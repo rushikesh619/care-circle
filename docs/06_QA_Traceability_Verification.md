@@ -170,3 +170,18 @@ TSX transpilation passed; 16 domain tests passed, including cached roster projec
 
 ### Consolidation decisions and unresolved policy
 Original v1 endpoints, embedded membership, direct group broadcasts, client-clock LWW and direct presigned views are superseded by the v2 contracts. No API behavior change is introduced. Proposed policy decisions include group limits, 15 MiB interpretation of the old 15 MB limit, 30-day archive/invite retention, 7-day queue, offline lock timeout, admin MFA, consent model, availability targets and authorized archive/sharing rules. They require product/security/privacy approval. Direct denial semantics must preserve the existing API's no-existence-disclosure rule; known revoked-group replay is 403. Any mismatch between prose and machine contracts remains a release blocker. The final logo is not selected.
+
+## Production-foundation increment — release remains NO-GO
+The prototype's 78 findings remain design-addressed and historical prototype evidence is preserved; none are certified as production-closed. New staging code is linked below. The following table records candidate implementation evidence, not passing tests. All other CC cases remain required and NOT RUN in production.
+
+| CC IDs | New implementation location | Remaining evidence |
+|---|---|---|
+| CC-002, 059, 064 | `app/server/index.mjs`, `rules.mjs`, `app/tests/rules.test.mjs` | Real multi-group negative ACL and assignment tests |
+| CC-008, 040 | `app/server/rules.mjs`, dose ack transaction | Mongo barrier races, complete state and alert history |
+| CC-021, 022, 023, 065 | `app/server/index.mjs`, `db.mjs` | Transaction rollback, outbox delivery, revocation and retry races |
+| CC-013, 014, 036 | `app/server/contracts.mjs` | Full standards validators, DTO conformance, DB validators |
+| CC-027 | `app/server/db.mjs` partial unique index | Actual concurrent schedule generation |
+| CC-056, 062 | `app/src/main.tsx`, scoped group reads | Native browser integration and cross-group cache tests |
+| CC-026, 053, 074 | in-memory unconfirmed retry; offline views locked | Durable IndexedDB, multi-tab and restart replay not implemented |
+
+No new Node test, dependency install/build, replica set integration, browser test, security scan or production QA was executed during this repository editing session. Historical 16/16 results are not new evidence. New tests are authored but unexecuted. Review app/README.md, run the tests and obtain approval before extending the staging system. Retention, privacy, actual authentication, vault, notification workers, recovery, load, accessibility and all 78 production acceptance cases remain release blockers.

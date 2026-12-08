@@ -3,7 +3,6 @@ import helmet from 'helmet';
 import {jwtVerify} from 'jose';
 import {randomUUID,createHash} from 'node:crypto';
 import {DateTime} from 'luxon';
-import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {connect,oid,tx} from './db.mjs';
 import {Fault,ensure,roles,taskReadable,taskWritable,dosePatch,canonical} from './rules.mjs';
@@ -72,7 +71,8 @@ api.get('/groups/:groupId/snapshot',read(async(req,a,s)=>{
   const tasks=await c('tasks').find({groupId:g,executionStatus:{$nin:['COMPLETED','CANCELLED']},scheduledAt:{$lte:weekEnd.toJSDate()},...(member.role==='CAREGIVER'?{assigneeId:a.userId}:{})},{session:s}).sort({scheduledAt:1,_id:1}).limit(501).toArray();
   const meds=await c('medications').find({groupId:g,isActive:true},{session:s}).limit(501).toArray();
   const doses=await c('medication_logs').find({groupId:g,$or:[{scheduledAt:{$gte:day.toJSDate(),$lt:end.toJSDate()}},{doseType:'PRN',actedAt:{$gte:day.toJSDate(),$lt:end.toJSDate()}}]},{session:s}).sort({scheduledAt:1,_id:1}).limit(1001).toArray();
-  return output('Snapshot',{snapshotId:randomUUID(),serverTime:new Date().toISOString(),group:groupDto(group,member),members:await roster(g,s),tasks:await Promise.all(tasks.slice(0,500).map(t=>taskDto(t,member.role,s))),medications:meds.slice(0,500).map(m=>dto('Medication',{...m,linkedPrescriptionDocId:null})),doseLogs:doses.slice(0,1000).map(d=>dto('Dose',d)),truncated:tasks.length>500||meds.length>500||doses.length>1000});
+  const projected=[];for(const t of tasks.slice(0,500))projected.push(await taskDto(t,member.role,s));
+  return output('Snapshot',{snapshotId:randomUUID(),serverTime:new Date().toISOString(),group:groupDto(group,member),members:await roster(g,s),tasks:projected,medications:meds.slice(0,500).map(m=>dto('Medication',{...m,linkedPrescriptionDocId:null})),doseLogs:doses.slice(0,1000).map(d=>dto('Dose',d)),truncated:tasks.length>500||meds.length>500||doses.length>1000});
 }));
 api.get('/tasks/:taskId',read(async(req,a,s)=>{
   const t=await c('tasks').findOne({_id:oid(req.params.taskId)},{session:s});ensure(t,404,'RESOURCE_NOT_FOUND');

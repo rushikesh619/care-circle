@@ -77,3 +77,7 @@ Local domain tests can also run without npm dependencies: `node --test prototype
 - `.gitignore`: excludes dependencies, build output and local secrets. Initialize a Git repository if desired; archive files are excluded by default to avoid duplicating history in Git. Keep a separate backup of the archive before removing it.
 
 No business rules, API wire formats or prototype behavior have been changed by this packaging step. QA evidence from earlier releases is historical; fresh checks are separately named.
+
+## Incremental implementation (production-foundation branch)
+
+See [app/README.md](app/README.md) for the Mongo-backed synthetic-only staging build, local run instructions, and limitations. The production release remains **NO-GO**; the six specifications and both wire contracts are unchanged as normative requirements. See the updated QA status in document 06. Do not deploy the staging app or enter actual patient information.

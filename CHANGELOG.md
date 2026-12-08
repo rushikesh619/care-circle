@@ -1,5 +1,10 @@
 # CareCircle changelog
 
+## Unreleased — synthetic staging foundation
+- Added isolated Express/MongoDB staging API and React workspace for scoped reads, dose acknowledgments and checklist changes.
+- Added transaction fence, version/idempotency checks, audit/outbox intent and rule tests; runtime verification pending.
+- No production release, final branding, contract version change or audit closure claimed.
+
 ## v2.2.0 — Consolidated project baseline (2026-12-08)
 - Unified six active specifications; retained REST and event contracts.
 - Responsive seven-screen redesign with consistent navigation, emergency SOS, dose cards, team and sync states.

@@ -53,3 +53,6 @@ GROUP_CREATED, GROUP_PROFILE_UPDATED, GROUP_SCOPE_CHANGED, MEMBER_JOINED, MEMBER
 | 422 | COMPLETION_DOC_REQUIRED, INVALID_DOCUMENT_LINK, SKIP_REASON_REQUIRED, DECLINE_REASON_REQUIRED, LATE_REASON_REQUIRED, INVALID_SCHEDULE, INVALID_TRANSITION, CHECKLIST_CONFIRMATION_REQUIRED, VALIDATION_FAILED: explicit correction |
 | 429 | RATE_LIMITED: Retry-After |
 | 503 | DEPENDENCY_UNAVAILABLE, TRANSACTION_RETRY_EXHAUSTED: retry same key with jitter |
+
+## Implementation increment (unverified)
+Staging route coverage: GET groups, group, members, snapshot and task; POST dose ack; PATCH checklist. Request and projected response validation reference the existing OpenAPI schemas. Pagination is incomplete; outbox records are not published, and no real-time transport or identity endpoints are enabled. All remaining routes fail closed; this is not a new wire version or a conformant complete API.
