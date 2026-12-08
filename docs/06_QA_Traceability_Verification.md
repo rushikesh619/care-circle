@@ -206,4 +206,4 @@ Candidate code `app/server/groups.mjs`, `group-rules.mjs`, `app/src/Groups.tsx` 
 5. Consent checkbox alignment: verify at 320/390/768/1440 widths.
 6. Two-profile revocation: remove selected family member, focus member window, verify old data cleared, remaining circle selected without relogin; no remaining circle -> onboarding.
 7–8. Scroll down, trigger validation error and confirmed mutation; verify fixed dismissible accessible error/success toast, no success on failure.
-Added dependency-free session-rules unit tests for selection, session identity and error classification. Tests and browser/Atlas regression NOT RUN by editor. No production audit closures.
+Added dependency-free session-rules unit tests for selection, session identity and error classification. Three dependency-free session-rules tests passed on Node 22.16.0 in an isolated container using copies of the committed source and test file (3 passed, 0 failed). Full dependency install, TypeScript build, live browser/Atlas and endpoint regression NOT RUN by editor. No production audit closures.
