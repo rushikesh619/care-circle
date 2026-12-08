@@ -10,6 +10,8 @@ import {dto,input,output} from './contracts.mjs';
 import {mountAuth} from './auth.mjs';
 import {mountGroups} from './groups.mjs';
 import {mountHandovers} from './handovers.mjs';
+import {mountMedications} from './medications.mjs';
+import {mountHistory} from './history.mjs';
 import mongoose from 'mongoose';
 const db=await connect(), app=express(), api=express.Router();
 const c=n=>db.collection(n), key=new TextEncoder().encode(process.env.JWT_SECRET);
@@ -93,6 +95,8 @@ async function taskDto(t,role,s){
   return dto('Task',{...t,isOverdue:!['COMPLETED','CANCELLED'].includes(t.executionStatus)&&Date.now()>=+t.scheduledAt+7200000,prerequisiteDocIds:visible(t.prerequisiteDocIds||[]),...(t.outcome?{outcome:{...t.outcome,uploadedDocIds:visible(t.outcome.uploadedDocIds||[])}}:{})});
 }
 mountHandovers(api,db,auth,scope,taskDto);
+mountMedications(api,db,auth,scope);
+mountHistory(api,db,auth,scope);
 const read=fn=>async(req,res)=>{const a=await auth(req);const result=await tx(s=>fn(req,a,s));res.json(result)};
 api.get('/groups',read(async(req,a,s)=>{
   await sessionCheck(a,s);

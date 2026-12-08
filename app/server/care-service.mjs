@@ -55,7 +55,7 @@ export function careService(api,db,auth,scope){
  }
  async function page(req,ctx,collection,filter,field,project,schema){
   const limit=req.query.limit===undefined?20:Number(req.query.limit);ensure(Number.isInteger(limit)&&limit>=1&&limit<=100,400,'INVALID_REQUEST');
-  const binding=JSON.stringify(canonical({user:String(ctx.a.userId),group:String(ctx.g),collection,query:Object.fromEntries(Object.entries(req.query).filter(([k])=>k!=='cursor'&&k!=='limit'))}));
+  const binding=JSON.stringify(canonical({user:String(ctx.a.userId),group:String(ctx.g),collection,params:req.params,query:Object.fromEntries(Object.entries(req.query).filter(([k])=>k!=='cursor'&&k!=='limit'))}));
   const q={...filter,groupId:ctx.g};
   if(req.query.cursor){const last=cursorDecode(req.query.cursor,binding);const d=new Date(last.at);ensure(Number.isFinite(+d),400,'INVALID_CURSOR');q.$and=[...(q.$and||[]),{$or:[{[field]:{$lt:d}},{[field]:d,_id:{$lt:oid(last.id)}}]}]}
   const rows=await c(collection).find(q,opt(ctx.s)).sort({[field]:-1,_id:-1}).limit(limit+1).toArray(),slice=rows.slice(0,limit),items=[];
