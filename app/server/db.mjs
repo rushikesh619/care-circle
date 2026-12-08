@@ -16,6 +16,16 @@ export async function connect(){
   }
   try{
   for(const [name,keys,opts] of [
+    ['users',{emailNormalized:1},{unique:true,partialFilterExpression:{emailNormalized:{$type:'string'}}}],
+    ['sessions',{userId:1,revokedAt:1},{}],
+    ['refresh_tokens',{tokenHash:1},{unique:true}],
+    ['refresh_tokens',{familyId:1},{}],
+    ['refresh_tokens',{purgeAfter:1},{expireAfterSeconds:0}],
+    ['identity_challenges',{userId:1,purpose:1},{}],
+    ['identity_challenges',{purgeAfter:1},{expireAfterSeconds:0}],
+    ['auth_attempts',{expiresAt:1},{expireAfterSeconds:0}],
+    ['mfa_enrollments',{userId:1},{unique:true}],
+    ['mfa_enrollments',{expiresAt:1},{expireAfterSeconds:0}],
     ['group_memberships',{groupId:1,userId:1},{unique:true}],
     ['group_memberships',{userId:1,removedAt:1,groupId:1},{}],
     ['tasks',{groupId:1,assigneeId:1,scheduledAt:1},{}],

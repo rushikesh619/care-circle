@@ -7,6 +7,8 @@ import {fileURLToPath} from 'node:url';
 import {connect,oid,tx} from './db.mjs';
 import {Fault,ensure,roles,taskReadable,taskWritable,dosePatch,canonical} from './rules.mjs';
 import {dto,input,output} from './contracts.mjs';
+import {mountAuth} from './auth.mjs';
+import mongoose from 'mongoose';
 const db=await connect(), app=express(), api=express.Router();
 const c=n=>db.collection(n), key=new TextEncoder().encode(process.env.JWT_SECRET);
 app.disable('x-powered-by');
@@ -27,6 +29,7 @@ async function sessionCheck(a,s){
   ensure(user&&session&&(user.emailVerifiedAt||user.phoneVerifiedAt),401,'SESSION_REVOKED');
   return session;
 }
+mountAuth(api,db,auth,sessionCheck);
 async function scope(a,g,s,write=false){
   const session=await sessionCheck(a,s),opt={session:s};
   const member=await c('group_memberships').findOne({groupId:g,userId:a.userId,removedAt:null},opt);
@@ -39,6 +42,39 @@ async function scope(a,g,s,write=false){
   return {member,group};
 }
 const groupDto=(g,m)=>dto('Group',{...g,role:m.role});
+api.post('/groups',async(req,res)=>{
+ input('/groups','post',req.body);
+ const a=await auth(req),b=req.body,k=req.get('Idempotency-Key');
+ ensure(k&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(k),400,'INVALID_REQUEST');
+ // Staging subset intentionally accepts fictional names and minimal medical fields only.
+ ensure(b.name.trim()&&b.recipient.name.trim()&&DateTime.now().setZone(b.timezone).isValid,422,'VALIDATION_FAILED');
+ ensure(b.consent.noticeVersion==='synthetic-v1'&&b.consent.authorityType==='SELF'&&b.consent.scope==='SYNTHETIC_TEST_ONLY'&&!b.consent.authorityRef,422,'CONSENT_REQUIRED');
+ ensure(Object.keys(b.recipient).every(x=>x==='name')&&!b.emergencyContacts?.length&&!b.preferredHospital&&!b.insurance,422,'SYNTHETIC_DATA_ONLY');
+ const h=createHash('sha256').update(JSON.stringify(canonical(b))).digest('hex');
+ const group=await tx(async s=>{
+  const opt={session:s},session=await sessionCheck(a,s);
+  ensure(session.mfaAt&&Date.now()-+session.mfaAt<600000,403,'MFA_REQUIRED');
+  // Serialize onboarding against other account-level writes.
+  const fenced=await c('users').updateOne({_id:a.userId,sessionEpoch:a.epoch,disabledAt:null,mfaEnabled:true},{$inc:{onboardingFence:1}},opt);
+  ensure(fenced.matchedCount===1,403,'MFA_REQUIRED');
+  const query={userId:a.userId,groupId:null,operation:'CREATE_GROUP',key:k};
+  const prior=await c('idempotency_records').findOne(query,opt);
+  if(prior){ensure(prior.requestHash===h,409,'IDEMPOTENCY_KEY_REUSED');const {group,member}=await scope(a,prior.responseRef,s);return groupDto(group,member)}
+  const ms=await c('group_memberships').find({userId:a.userId,removedAt:null},opt).limit(101).toArray();
+  ensure(ms.length<100&&(!ms.length||ms.some(m=>['PRIMARY_ADMIN','FAMILY_MEMBER'].includes(m.role))),403,'INSUFFICIENT_GROUP_ROLE');
+  const now=new Date(),gid=new mongoose.Types.ObjectId(),cid=new mongoose.Types.ObjectId();
+  const g={_id:gid,synthetic:true,name:b.name.trim(),timezone:b.timezone,recipient:{name:b.recipient.name.trim(),gender:'UNKNOWN',bloodGroup:'UNKNOWN',allergies:null,chronicConditions:null},emergencyContacts:[],status:'ACTIVE',consentId:cid,membershipVersion:1,authFence:0,activeAdminCount:1,activeMemberCount:1,version:1,createdAt:now,updatedAt:now,createdBy:a.userId};
+  const member={groupId:gid,userId:a.userId,role:'PRIMARY_ADMIN',relationLabel:'Creator',joinedAt:now,version:1,createdAt:now,updatedAt:now};
+  await c('care_groups').insertOne(g,opt);
+  await c('consent_records').insertOne({_id:cid,groupId:gid,authorityType:'SELF',noticeVersion:'synthetic-v1',scope:'SYNTHETIC_TEST_ONLY',recordedBy:a.userId,recordedAt:now},opt);
+  await c('group_memberships').insertOne(member,opt);
+  await c('timeline_entries').insertOne({groupId:gid,entryType:'GROUP_CREATED',title:'Care circle created',sourceType:'GROUP',referenceId:gid,actorId:a.userId,occurredAt:now,createdAt:now},opt);
+  await c('audit_logs').insertOne({groupId:gid,actorType:'USER',actorId:a.userId,action:'GROUP_CREATED',entityType:'GROUP',entityId:gid,requestId:req.requestId,metadata:{newVersion:1},occurredAt:now,createdAt:now},opt);
+  await c('outbox_events').insertOne({eventId:randomUUID(),groupId:gid,aggregateType:'GROUP',aggregateId:gid,aggregateVersion:1,eventType:'GROUP_CREATED',actorType:'USER',actorId:a.userId,correlationId:req.requestId,occurredAt:now,audiencePolicy:'SOURCE_AUTHORIZED',state:'PENDING',attempts:0,nextAttemptAt:now},opt);
+  await c('idempotency_records').insertOne({...query,requestHash:h,responseRef:gid,responseVersion:1,statusCode:201,expiresAt:new Date(+now+30*86400000)},opt);
+  return groupDto(g,member);
+ });res.status(201).json(group);
+});
 async function roster(g,s){
   const members=await c('group_memberships').find({groupId:g,removedAt:null},{session:s}).limit(101).toArray();
   ensure(members.length<=100,503,'DEPENDENCY_UNAVAILABLE');
