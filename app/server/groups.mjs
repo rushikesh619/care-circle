@@ -160,12 +160,12 @@ export function mountGroups(api,db,auth,sessionCheck,scope){
   const window=Math.floor(Date.now()/600000),attempt=await c('auth_attempts').findOneAndUpdate({_id:keyedHash(key(),'invite:'+a.userId+':'+window)},{$inc:{count:1},$setOnInsert:{expiresAt:new Date((window+2)*600000)}},{upsert:true,returnDocument:'after'});ensure(attempt.count<=15,429,'RATE_LIMITED');
   const result=await tx(async s=>{
    await sessionCheck(a,s);await fenceUser(a,s);const now=new Date(),h=hash(token);
+   const q={userId:a.userId,groupId:null,operation:'ACCEPT_INVITE',key:k},prior=await c('idempotency_records').findOne(q,opt(s));if(prior)ensure(prior.requestHash===h,409,'IDEMPOTENCY_KEY_REUSED');
    const i=await c('group_invites').findOne({tokenHash:h},opt(s));ensure(i,404,'INVITE_NOT_FOUND');
    const u=await c('users').findOne({_id:a.userId,synthetic:true,emailVerifiedAt:{$type:'date'},disabledAt:null},opt(s));ensure(u,401,'INVALID_CREDENTIALS');
    if(i.maxUses===1)ensure(i.intendedIdentifierHash===keyedHash(key(),u.emailNormalized),404,'INVITE_NOT_FOUND');
    const g=await c('care_groups').findOne({_id:i.groupId,status:'ACTIVE',synthetic:true},opt(s));ensure(g&&await c('consent_records').findOne({_id:g.consentId,groupId:g._id,withdrawnAt:null},opt(s)),404,'INVITE_NOT_FOUND');
-   await c('care_groups').updateOne({_id:g._id,membershipVersion:g.membershipVersion},{$inc:{authFence:1}},opt(s));
-   const q={userId:a.userId,groupId:null,operation:'ACCEPT_INVITE',key:k},prior=await c('idempotency_records').findOne(q,opt(s));if(prior)ensure(prior.requestHash===h,409,'IDEMPOTENCY_KEY_REUSED');
+   const fence=await c('care_groups').updateOne({_id:g._id,membershipVersion:g.membershipVersion},{$inc:{authFence:1}},opt(s));ensure(fence.matchedCount===1,409,'VERSION_CONFLICT');
    const prev=await c('invite_redemptions').findOne({inviteId:i._id,userId:a.userId},opt(s));
    if(prev){if(prev.status==='APPROVED')ensure(await c('group_memberships').findOne({groupId:g._id,userId:a.userId,removedAt:null},opt(s)),403,'NOT_GROUP_MEMBER');if(!prior)await c('idempotency_records').insertOne({...q,requestHash:h,responseRef:prev._id,statusCode:202,expiresAt:new Date(+now+30*day)},opt(s));return dto('Redemption',prev)}
    ensure(inviteStatus(i)!=='EXPIRED',410,'INVITE_EXPIRED');ensure(inviteStatus(i)==='PENDING'&&i.usedCount<i.maxUses,409,'INVITE_USED');

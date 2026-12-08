@@ -86,3 +86,6 @@ Database hosting decision: MongoDB Atlas is the selected database service; no lo
 
 ### Synthetic account onboarding increment
 Register/sign in using fictional @example.test identities, operator-issued verification, TOTP setup, session rotation/logout and consent-gated synthetic care group creation. See [application setup](app/README.md). This is not live contact verification or production authentication. The owner reported successful Atlas seed and application startup for the preceding increment; the new identity routes have not been live-tested.
+
+### Group and team increment
+Synthetic group profile/contact editing, one-time bound invitations, multi-use approval, membership changes, leave and admin promotion are implemented as candidate staging code. See [app/README.md](app/README.md). Existing data and Atlas settings preserved; integration tests remain required.

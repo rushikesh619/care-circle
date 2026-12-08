@@ -56,3 +56,6 @@ Staging uses salted scrypt, normalized @example.test identifiers, bounded per-pr
 
 ### MFA QR rendering
 The enrollment QR encodes the existing pending-enrollment otpauth URI in the browser using a bundled dependency. It is not sent to any external QR generator, logged or persisted by the new component. No server route, enrollment lifetime, TOTP policy or storage changes. Treat QR and manual key as equally sensitive. Do not show confirmed-enrollment secrets again.
+
+### Group management security increment
+Candidate implementation applies current group membership and admin MFA step-up within ten minutes for invite/member mutations, hashes invite tokens and intended identities, bounds redemption attempts per account, and never returns stored token hashes. Server uses reserved fictional phone numbers or explicitly labeled public short codes for synthetic contacts; no verified contact claim. UI displays only redacted standard DTOs, pending invite token in component state, and online-only actions. Production IP/token rate-limit coverage, constant-time recipient comparison review, multi-tab revocation, durable retry and real consent remain open.

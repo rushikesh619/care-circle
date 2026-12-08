@@ -59,3 +59,6 @@ Added responsive login, register, test verification, manual authenticator enroll
 
 ### Authenticator enrollment QR
 Show a high-contrast black/white QR with a four-module quiet zone during pending enrollment, with scanning instructions and an expandable manual-key fallback. Render from the existing otpauth URI locally as SVG; remove it when enrollment completes or the screen unmounts. Already-confirmed MFA remains unchanged. Mobile scanning and accessibility checks are pending.
+
+### Group and team UI increment
+Overview includes expandable group profile/emergency contact forms; Team includes member editing, promotion/removal/leave, invite creation, one-time copy/hide, invite history and approval requests. A separate Join care circle form is available before group creation and in the signed-in header. Account ID is the only applicant identifier in the current redemption DTO. Unsupported verified-contact and offline actions are not simulated. Browser/mobile/accessibility regression remains pending.

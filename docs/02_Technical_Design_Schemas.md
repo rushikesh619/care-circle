@@ -112,3 +112,6 @@ The owner selected Atlas instead of a self-managed local MongoDB instance. Retai
 
 ### Identity implementation increment
 Added unique partial email index, identity challenge and MFA enrollment TTL indexes, hashed refresh token family records, session lookup and rate-limit counters. Group creation atomically persists consent, group, initial membership, timeline, audit, outbox and idempotency. Existing fixture rows are preserved; no migration or deletion. Production schema validation, migrations, retention review and race tests remain pending.
+
+### Group management implementation increment
+Added invite token-hash/expiry indexes, unique invite redemption and active recipient indexes, notification dedupe and task assignment history indexes. Membership writes use group authorization fence and account onboarding fence; update membership and group versions/counts, assignment history, obsolete job state, notification intent, audit and outbox within transactions. Unassignment is bounded to 500 open tasks per operation and rejects larger workloads pending reviewed batch policy. Production races, migration and index execution plans remain unverified.

@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Added synthetic group profile/contact editing, hashed invitations, bound redemption and multi-use approval, membership role changes/removal/leave/admin promotion, assignment cleanup and Team/Overview UI.
 - Added local, scannable authenticator enrollment QR with manual-key fallback and QR decoding regression tests; existing MFA backend unchanged.
 - Added synthetic account registration, operator-issued verification, password sign-in, authenticator MFA, refresh rotation, logout/logout-all and initial group creation with linked UI and tests.
 - Selected MongoDB Atlas as the managed database; replaced local replica-set setup with TLS SRV configuration, synthetic database guardrails and configuration tests.
