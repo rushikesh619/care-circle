@@ -118,3 +118,6 @@ See QA plan and 78-finding remediation matrix. Must prove authorization through 
 | AC-10 | Two workers generate same scheduled dose | One active slot; no duplicate reminders |
 
 See [06 QA and traceability](06_QA_Traceability_Verification.md) for all 78 original audit findings and additional tests.
+
+## Identity/onboarding staging increment
+Fictional @example.test accounts register, complete an operator-issued test challenge, sign in, enroll a TOTP authenticator, and create a synthetic care group with explicit test-only notice and recent MFA. Group creation writes creator-only membership and unknown medical fields. Real verified email/phone, invitation redemption, clinical consent, recovery and full profile editing remain required and not enabled. Normative production behavior above is unchanged.

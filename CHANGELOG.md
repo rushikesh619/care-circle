@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Added synthetic account registration, operator-issued verification, password sign-in, authenticator MFA, refresh rotation, logout/logout-all and initial group creation with linked UI and tests.
 - Selected MongoDB Atlas as the managed database; replaced local replica-set setup with TLS SRV configuration, synthetic database guardrails and configuration tests.
 - Added isolated Express/MongoDB staging API and React workspace for scoped reads, dose acknowledgments and checklist changes.
 - Added transaction fence, version/idempotency checks, audit/outbox intent and rule tests; runtime verification pending.

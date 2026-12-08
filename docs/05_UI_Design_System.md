@@ -53,3 +53,6 @@ Recorded v2.2 browser checks covered seven screens at 1440, 768, 390 and 320 px 
 
 ## Implementation increment (unverified)
 The `app/src` React workspace uses the existing teal/navy tokens, responsive sidebar, SOS layout, tracker-first medication columns and roster. Both emblem assets and all three v2.2 screenshots were inspected; the final emblem remains unapproved and is not adopted. The staging UI disables unsupported screens/operations and does not use the prototype Engine or simulated identity switching. Full visual fidelity, accessible interaction, offline UX and seven-screen completion are pending browser verification.
+
+### Identity UI increment
+Added responsive login, register, test verification, manual authenticator enrollment and fictional group creation with consent checkbox. Existing fixture token entry is separate. Session restoration and refresh use server responses; no local token storage. Actual delivery, invitation redemption, recovery, error/accessibility and browser regression tests remain pending.

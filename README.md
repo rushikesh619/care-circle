@@ -83,3 +83,6 @@ No business rules, API wire formats or prototype behavior have been changed by t
 See [app/README.md](app/README.md) for the MongoDB Atlas-backed synthetic-only staging build, local application run instructions, and limitations. The production release remains **NO-GO**; the six specifications and both wire contracts are unchanged as normative requirements. See the updated QA status in document 06. Do not deploy the staging app or enter actual patient information.
 
 Database hosting decision: MongoDB Atlas is the selected database service; no local MongoDB installation is required. The current build permits only an isolated `carecircle_synthetic` database. Production Atlas configuration and validation remain release gates.
+
+### Synthetic account onboarding increment
+Register/sign in using fictional @example.test identities, operator-issued verification, TOTP setup, session rotation/logout and consent-gated synthetic care group creation. See [application setup](app/README.md). This is not live contact verification or production authentication. The owner reported successful Atlas seed and application startup for the preceding increment; the new identity routes have not been live-tested.

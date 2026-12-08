@@ -188,3 +188,6 @@ No new Node test, dependency install/build, replica set integration, browser tes
 
 ### Atlas migration increment
 Configuration unit tests are authored in `app/tests/config.test.mjs`: fixed synthetic database, Atlas hostname, TLS and majority writes, invalid URI/unsafe option rejection and redacted errors. Live Atlas authentication, index creation, transaction/rollback/concurrency tests, backup/restore and network access restrictions remain NOT RUN. CC-021/022/027/031/039/040/054/055/065/078 production acceptance remains open. No real data migration is included.
+
+### Identity increment verification
+Owner reported previous Atlas seed/application working, not a full integration suite. Added `app/tests/identity.test.mjs` for synthetic identifiers, salted password hashes, RFC TOTP vector, replay guard and encryption. New route/browser tests and live verification are NOT RUN. CC-003, 035, 067, 068, 076, 077 and 078 remain open for production; verify duplicate registration, challenge expiry/replay, concurrent refresh/reuse, revoked sessions, MFA enrollment/login/replay, creator-only group access, group idempotency, cookie origin and absence of secrets. No new production audit closures.

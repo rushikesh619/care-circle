@@ -56,3 +56,6 @@ GROUP_CREATED, GROUP_PROFILE_UPDATED, GROUP_SCOPE_CHANGED, MEMBER_JOINED, MEMBER
 
 ## Implementation increment (unverified)
 Staging route coverage: GET groups, group, members, snapshot and task; POST dose ack; PATCH checklist. Request and projected response validation reference the existing OpenAPI schemas. Pagination is incomplete; outbox records are not published, and no real-time transport or identity endpoints are enabled. All remaining routes fail closed; this is not a new wire version or a conformant complete API.
+
+### Identity route increment
+Implemented staging POST auth/register, verify, login, refresh, logout, logout-all, mfa/enroll, mfa/confirm and groups using existing wire schemas. Auth endpoints intentionally restrict registration to @example.test and group creation to synthetic-only consent. Verification delivery is an operator CLI, not an external contact provider. Password reset and remaining membership routes fail closed. No wire version change; complete conformance and integration verification remain pending.

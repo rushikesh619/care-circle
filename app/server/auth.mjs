@@ -63,7 +63,7 @@ export function mountAuth(api,db,auth,sessionCheck){
   const ok=await passwordMatches(req.body.password,user?.passwordHash);ensure(ok&&user?.emailVerifiedAt,401,'INVALID_CREDENTIALS');
   const result=await tx(async s=>{
    const opt={session:s},u=await c('users').findOne({_id:user._id,passwordHash:user.passwordHash,sessionEpoch:user.sessionEpoch,disabledAt:null},opt);
-   ensure(u,401,'INVALID_CREDENTIALS');let mfaAt=null;
+   ensure(u,401,'INVALID_CREDENTIALS');await c('users').updateOne({_id:u._id,sessionEpoch:u.sessionEpoch},{$inc:{authFence:1}},opt);let mfaAt=null;
    if(u.mfaEnabled){
     const step=matchTotp(unseal(u.mfaSecretEncrypted,key),req.body.mfaCode,Date.now(),u.mfaLastStep);
     ensure(step!==null,401,'MFA_REQUIRED');
@@ -100,7 +100,7 @@ export function mountAuth(api,db,auth,sessionCheck){
  for(const all of [false,true])api.post('/auth/'+(all?'logout-all':'logout'),async(req,res)=>{
   common(req);const a=await auth(req);await tx(async s=>{
    await sessionCheck(a,s);const opt={session:s},now=new Date(),filter=all?{userId:a.userId}:{_id:a.sid,userId:a.userId};
-   if(all)await c('users').updateOne({_id:a.userId},{$inc:{sessionEpoch:1}},opt);
+   if(all)await c('users').updateOne({_id:a.userId},{$inc:{sessionEpoch:1,authFence:1}},opt);
    await c('sessions').updateMany(filter,{$set:{revokedAt:now}},opt);
    await c('refresh_tokens').updateMany(all?{userId:a.userId}:{sessionId:a.sid},{$set:{revokedAt:now}},opt);
   });cookieClear(res);res.status(204).end();
@@ -108,7 +108,7 @@ export function mountAuth(api,db,auth,sessionCheck){
  api.post('/auth/mfa/enroll',async(req,res)=>{
   common(req);const a=await auth(req),bytes=randomBytes(20),encoded=base32(bytes),enrollmentId=id();
   const user=await tx(async s=>{
-   await sessionCheck(a,s);const opt={session:s},u=await c('users').findOne({_id:a.userId},opt);
+   await sessionCheck(a,s);const opt={session:s},u=await c('users').findOne({_id:a.userId},opt);await c('users').updateOne({_id:a.userId},{$inc:{authFence:1}},opt);
    ensure(!u.mfaEnabled&&u.passwordHash,409,'MFA_ALREADY_ENABLED');
    await c('mfa_enrollments').deleteMany({userId:a.userId},opt);
    await c('mfa_enrollments').insertOne({_id:enrollmentId,userId:a.userId,sessionId:a.sid,secretEncrypted:seal(bytes,key),expiresAt:new Date(Date.now()+600000)},opt);return u;

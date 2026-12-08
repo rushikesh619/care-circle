@@ -109,3 +109,6 @@ Separate Atlas projects and credentials for staging/prod, managed Mongo replica-
 
 ### Database hosting decision: MongoDB Atlas
 The owner selected Atlas instead of a self-managed local MongoDB instance. Retain transaction, majority write concern, primary read and index requirements. Synthetic staging uses a dedicated Atlas project/database and a server-only TLS SRV connection, with no local database dependency. Production requires a separately approved project/cluster, region, capacity, encryption, private networking or restricted egress IPs, backup/PITR and restore testing. Free development tier is not an approved production tier. See app/README.md. No live cluster connection has been verified in this change.
+
+### Identity implementation increment
+Added unique partial email index, identity challenge and MFA enrollment TTL indexes, hashed refresh token family records, session lookup and rate-limit counters. Group creation atomically persists consent, group, initial membership, timeline, audit, outbox and idempotency. Existing fixture rows are preserved; no migration or deletion. Production schema validation, migrations, retention review and race tests remain pending.

@@ -32,6 +32,24 @@ node --env-file=.env server/index.mjs
 ```
 In a second terminal run npm run dev, then open http://127.0.0.1:5173 and paste the generated short-lived synthetic token. To serve a compiled app from the API, run npm run build and use http://127.0.0.1:8080. Run npm test for reference and new rule tests. Never commit the token, secret or Atlas URI. Regenerate the test fixture/token when expired.
 
-Implemented: scoped group/snapshot/roster/task reads, dose acknowledgment and checklist mutation with version checks, group transaction fence, idempotency, audit/outbox intent. No outbox delivery, worker, account registration/MFA, real notifications, vault, full offline queue, or deployment. Contract pagination, database validators, independent session revocation race tests and full response conformance remain incomplete. All unsupported API operations return a failure, never fabricated success. No production readiness claim.
+Implemented: scoped group/snapshot/roster/task reads, dose acknowledgment and checklist mutation with version checks, group transaction fence, idempotency, audit/outbox intent. No outbox delivery, worker, production identity verification, real notifications, vault, full offline queue, or deployment. Contract pagination, database validators, independent session revocation race tests and full response conformance remain incomplete. All unsupported API operations return a failure, never fabricated success. No production readiness claim.
 
 Dependency installation, type-check, build, live Atlas integration and end-to-end browser verification have not been executed in the editing environment. Generate and review the lockfile before deployment work.
+
+## Normal account flow (synthetic development)
+
+Restart the API after pulling this update; it initializes the identity indexes in the existing Atlas database. No reset, reseed, new cluster or .env change is required. Visit http://127.0.0.1:5173 (use this exact origin, not localhost).
+
+1. Register using a fictional name and test email such as alex@example.test, and a unique test password of at least 12 characters.
+2. Issue a one-time verification code in a separate PowerShell terminal from app/:
+
+```powershell
+node --env-file=.env server/issue-verification.mjs alex@example.test
+```
+
+3. Enter the eight-digit code on Verify. This verifies a synthetic challenge, not ownership of a real email address. No SMTP or SMS is configured.
+4. Select Set up authenticator, manually add the displayed base32 setup key in an authenticator app (time-based, 6 digits, 30 seconds), and confirm the current code. Do not share the key. The code cannot be reused for sign-in during the same time step.
+5. Create a circle with fictional names and confirm the synthetic-only notice. If the admin MFA step is older than ten minutes, sign out and sign in with a fresh authenticator code.
+6. Sign out and sign in with password and authenticator code. The UI uses a 15-minute in-memory access token and rotating HttpOnly SameSite=Strict refresh cookie, with a 30-day absolute session limit. The cookie is not Secure in this explicitly HTTP loopback-only staging build; HTTPS and Secure cookies are mandatory before production.
+
+Existing fixture token entry remains available for testing the previously seeded caregiver workspace. Existing data is not deleted or migrated. Account recovery, email/phone delivery and proof, invite onboarding, Argon2id (this staging increment uses scrypt), breached-password screening, MFA recovery/step-up flows, comprehensive auditing, durable offline and production hardening remain open. No real identity or patient data. Configuration and identity tests can be run with npm test; live Atlas/browser auth regression tests remain required.
