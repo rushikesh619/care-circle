@@ -151,7 +151,7 @@ function mutation({path,method,collection,param,operation,event,aggregate,schema
 api.post('/medication-logs/:logId/ack',mutation({path:'/medication-logs/{logId}/ack',method:'post',collection:'medication_logs',param:'logId',operation:'LOG_MEDICATION_DOSE',event:'DOSE_STATUS_CHANGED',aggregate:'DOSE',schema:'Dose',authorize:()=>{},apply:async(r,req,a,s,now)=>{
   const patch=dosePatch(r,req.body,a.userId,now);
   await c('dose_history').insertOne({groupId:r.groupId,logId:r._id,previousStatus:r.status,newStatus:patch.status,previousVersion:r.version,actorId:a.userId,reason:patch.skipReason||patch.lateReason,actedAt:patch.actedAt,recordedAt:now,requestId:req.requestId,createdAt:now},{session:s});
-  await c('notifications').updateMany({groupId:r.groupId,sourceId:r._id,type:'DOSE_MISSED_ALERT',state:{$ne:'RESOLVED'}},{$set:{state:'RESOLVED',resolvedAt:now}},{session:s});
+  await c('notifications').updateMany({groupId:r.groupId,sourceId:r._id,type:'DOSE_MISSED_ALERT',state:{$ne:'RESOLVED'}},{$set:{state:'RESOLVED',resolvedAt:now},$inc:{version:1}},{session:s});
   return patch;
 }}));
 api.patch('/tasks/:taskId/checklist/:itemId',mutation({path:'/tasks/{taskId}/checklist/{itemId}',method:'patch',collection:'tasks',param:'taskId',operation:'TOGGLE_CHECKLIST_ITEM',event:'TASK_CHECKLIST_UPDATED',aggregate:'TASK',schema:'Task',authorize:(t,m,a)=>ensure(taskWritable(m.role,a.userId,t),403,'FORBIDDEN_RESOURCE_OWNER'),apply:async(t,req,a,s,now)=>{

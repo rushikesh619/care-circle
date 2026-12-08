@@ -27,7 +27,7 @@ export function careService(api,db,auth,scope){
   const next=await c(collection).findOneAndUpdate({_id:row._id,groupId:ctx.g,version:row.version},{$set:{...patch,updatedAt:new Date(),updatedBy:ctx.a.userId},$inc:{version:1},...(Object.keys(unset).length?{$unset:unset}:{})},{...opt(ctx.s),returnDocument:'after'});
   ensure(next,409,'VERSION_CONFLICT');return next;
  }
- function route({path,method='post',contract,operation,collection,param,schema,body=true,authorize,apply,project,status=200}){
+ function route({path,method='post',contract,operation,collection,param,schema,body=true,authorize,replayAuthorize=authorize,apply,project,status=200}){
   api[method](path,async(req,res)=>{
    if(body)input(contract,method,req.body);
    const a=await auth(req),k=req.get('Idempotency-Key'),match=req.get('If-Match');
@@ -38,9 +38,9 @@ export function careService(api,db,auth,scope){
     const r=param?await c(collection).findOne({_id:oid(req.params[param])},opt(s)):null;
     if(param)ensure(r,404,'RESOURCE_NOT_FOUND');
     const g=r?r.groupId:oid(req.params.groupId),{group,member}=await scope(a,g,s,true),ctx={a,g,s,group,member,req};
-    authorize(ctx,r);
     const q={userId:a.userId,groupId:g,operation,key:k},prior=await c('idempotency_records').findOne(q,opt(s));
-    if(prior){ensure(prior.requestHash===h,409,'IDEMPOTENCY_KEY_REUSED');const replay=await c(prior.responseCollection||collection).findOne({_id:prior.responseRef,groupId:g},opt(s));ensure(replay,404,'RESOURCE_NOT_FOUND');return project(replay,ctx)}
+    if(prior){replayAuthorize(ctx,r);ensure(prior.requestHash===h,409,'IDEMPOTENCY_KEY_REUSED');const replay=await c(prior.responseCollection||collection).findOne({_id:prior.responseRef,groupId:g},opt(s));ensure(replay,404,'RESOURCE_NOT_FOUND');return project(replay,ctx)}
+    authorize(ctx,r);
     if(param)ensure(r.version===Number(match.slice(1,-1)),409,'VERSION_CONFLICT');
     const x=await apply(ctx,r,req.body??{});
     await c('idempotency_records').insertOne({...q,requestHash:h,responseRef:x._id,responseCollection:schema==='Dose'?'medication_logs':collection,responseVersion:x.version,statusCode:status,expiresAt:new Date(Date.now()+30*86400000)},opt(s));
