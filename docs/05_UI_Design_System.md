@@ -65,3 +65,6 @@ Overview includes expandable group profile/emergency contact forms; Team include
 
 ### Group UX feedback corrections
 Sidebar closes join/create view when moving to another module with a selected group. Empty membership returns to onboarding. Confirmation modal requests MFA in place and retains form context. Floating viewport-fixed success, error and info toasts include dismiss controls and screen-reader status/alert semantics. Sensitive codes remain in current component memory; replacement is offered in the invitation row. Align consent checkbox using intrinsic fixed dimensions and top-aligned text. Device/browser accessibility and two-account regression pending.
+
+### Public authentication layout
+Unauthenticated and session-restoration views render only branding, the staging notice, authentication forms or loading status, and feedback. The workspace sidebar, recipient selector and signed-in controls are not mounted. After successful authentication, show the authenticated workspace or onboarding; on logout or invalidation, return to the public layout. Keep the layout responsive and retain accessible toast feedback. This is a UI boundary, not a substitute for server-side authorization.

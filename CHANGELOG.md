@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Separated public authentication and session-restoration screens from the signed-in workspace; validate fixture tokens before opening workspace.
 - Fixed eight reported group UX issues: replace lost invite secret, MFA step-up/session retry, join navigation, admin applicant identity, consent checkbox alignment, revoked group selection, floating error and success feedback. REST specification revision 2.1.0; existing v2 URLs retained.
 - Added synthetic group profile/contact editing, hashed invitations, bound redemption and multi-use approval, membership role changes/removal/leave/admin promotion, assignment cleanup and Team/Overview UI.
 - Added local, scannable authenticator enrollment QR with manual-key fallback and QR decoding regression tests; existing MFA backend unchanged.
