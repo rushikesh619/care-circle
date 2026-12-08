@@ -71,3 +71,6 @@ Unauthenticated and session-restoration views render only branding, the staging 
 
 ### First-circle onboarding and SOS corrections
 No sidebar/recipient selector until an authorized circle is selected; guide join/create and MFA only for creation, allow account security later. Login asks for TOTP only when required by server. Overview health fields include allergies and conditions with explicit unknown/none/list status. Contact confirmation badge says Test confirmed and timestamp. Team reveals code only in corresponding invitation row, creator only. Use existing transparent emblem in public/workspace branding and favicon (staging selection; final brand approval pending).
+
+### Core workflow UI
+Handovers list with execution filter, create/edit/assign/respond, checklist, notes and reasoned completion/cancellation/correction controls; caregiver access limited by server. Medications daily tracker and separate regimen editor, source, recorded schedule text, claims and corrections. Timeline with source-filtered entries, emergency coordination note and manager audit toggle. Reuse global toasts and Sync retry; sidebar Sync accessible while an uncertain write exists. Dates entered in device timezone; fixed-time slots use group timezone. Visual and accessibility verification pending.

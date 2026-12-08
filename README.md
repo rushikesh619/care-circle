@@ -95,3 +95,6 @@ Invitation code replacement, current-session MFA step-up, admin-only pending app
 
 ### Onboarding and SOS correction
 REST specification 2.2.0 (same API base): creator-only invite reveal with encrypted storage, synthetic contact confirmation, user MFA enrollment flag. Dedicated first-circle onboarding, conditional login MFA, SOS health fields, single code display and existing transparent emblem. No production closure; regression testing pending.
+
+### Core care workflows increment
+Implemented candidate task lifecycle, medication regimen and dose history, source-filtered timeline/audit, emergency notes and local reconciliation worker (`npm run worker`). See app/README.md for synthetic test instructions and limitations. Not a production release.

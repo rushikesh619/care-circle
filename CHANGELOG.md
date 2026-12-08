@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Added handover lifecycle, regimen management and rolling schedule generation, dose claim/release/correction/PRN, timeline/audit and emergency notes, local Atlas reconciliation process and corresponding UI. No external push, vault or durable offline support yet.
 - Guided first-circle onboarding, conditional MFA sign-in, SOS allergies/conditions and synthetic contact confirmation, creator-only encrypted invite code retrieval with one row display, existing transparent logo and favicon. REST revision 2.2.0.
 - Separated public authentication and session-restoration screens from the signed-in workspace; validate fixture tokens before opening workspace.
 - Fixed eight reported group UX issues: replace lost invite secret, MFA step-up/session retry, join navigation, admin applicant identity, consent checkbox alignment, revoked group selection, floating error and success feedback. REST specification revision 2.1.0; existing v2 URLs retained.
