@@ -197,3 +197,13 @@ Owner reported manual MFA working. Added `app/tests/mfa-qr.test.mjs` with a publ
 
 ### Group and team increment
 Candidate code `app/server/groups.mjs`, `group-rules.mjs`, `app/src/Groups.tsx` and `app/tests/group-rules.test.mjs` covers portions of CC-002/003/012/022/028/029/030/037/046/047/048/049/062/065/069/070/076. Unit test cases cover last-admin, recipient uniqueness, cap, derived expiration and synthetic contact validation. All new tests are authored, not run; live tests must prove bound recipient mismatch, expiry/revocation, concurrent single-use and approvals, role isolation, repeated same-user redemption, group/member versions, idempotent retry, last-admin race, assignment cleanup rollback, contact validation and secret-free listings. No production acceptance cases closed; no new browser or Atlas evidence.
+
+### Eight owner-reported UX issues (candidate fixes)
+1. Lost invite code: rotate and prove old token fails, usage/expiry/pending requests unchanged; replay cannot return secret.
+2. MFA freshness: show step-up modal, reject invalid/replayed code, retry original key only after confirmation; expired access refreshes once, expired/revoked refresh returns to login. Cancel leaves request unsubmitted.
+3. Join navigation: switch to Handovers/Team/Overview and verify form closes.
+4. Admin pending join request: name, verified synthetic email and account ID visible only to admin; roster and applicant responses unchanged.
+5. Consent checkbox alignment: verify at 320/390/768/1440 widths.
+6. Two-profile revocation: remove selected family member, focus member window, verify old data cleared, remaining circle selected without relogin; no remaining circle -> onboarding.
+7–8. Scroll down, trigger validation error and confirmed mutation; verify fixed dismissible accessible error/success toast, no success on failure.
+Added dependency-free session-rules unit tests for selection, session identity and error classification. Tests and browser/Atlas regression NOT RUN by editor. No production audit closures.

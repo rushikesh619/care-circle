@@ -124,3 +124,6 @@ Fictional @example.test accounts register, complete an operator-issued test chal
 
 ### Group and team staging increment
 Candidate implementation adds group profile/contact updates, bound single-use invitations, multi-use approval, role/relationship changes, admin promotion and leave/removal with last-admin and one-recipient guards. Staging permits fictional test identities and reserved phone numbers only; self-downgrade through PATCH is disallowed (another admin may downgrade; leave remains available). Admin promotion requires the target to have enrolled MFA. Full contact verification, consent review and owner approval of production policies remain required. Normative production requirements are unchanged.
+
+### User-reported group UX corrections
+Pending invitation secrets remain one-time; admin may rotate a lost code without changing expiry, usage or existing approval requests. Pending applicants' names and verified synthetic email are disclosed only to the approving group admin, not roster or applicant response. Sensitive actions prompt current-session MFA rather than require logout. Expired/revoked login is distinct from MFA freshness. Revoked active group recovers to an authorized remaining circle or empty onboarding. Floating success/error feedback and join navigation/checkbox corrected. Production tests pending.

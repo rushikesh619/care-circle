@@ -62,3 +62,6 @@ Show a high-contrast black/white QR with a four-module quiet zone during pending
 
 ### Group and team UI increment
 Overview includes expandable group profile/emergency contact forms; Team includes member editing, promotion/removal/leave, invite creation, one-time copy/hide, invite history and approval requests. A separate Join care circle form is available before group creation and in the signed-in header. Account ID is the only applicant identifier in the current redemption DTO. Unsupported verified-contact and offline actions are not simulated. Browser/mobile/accessibility regression remains pending.
+
+### Group UX feedback corrections
+Sidebar closes join/create view when moving to another module with a selected group. Empty membership returns to onboarding. Confirmation modal requests MFA in place and retains form context. Floating viewport-fixed success, error and info toasts include dismiss controls and screen-reader status/alert semantics. Sensitive codes remain in current component memory; replacement is offered in the invitation row. Align consent checkbox using intrinsic fixed dimensions and top-aligned text. Device/browser accessibility and two-account regression pending.

@@ -115,3 +115,6 @@ Added unique partial email index, identity challenge and MFA enrollment TTL inde
 
 ### Group management implementation increment
 Added invite token-hash/expiry indexes, unique invite redemption and active recipient indexes, notification dedupe and task assignment history indexes. Membership writes use group authorization fence and account onboarding fence; update membership and group versions/counts, assignment history, obsolete job state, notification intent, audit and outbox within transactions. Unassignment is bounded to 500 open tasks per operation and rejects larger workloads pending reviewed batch policy. Production races, migration and index execution plans remain unverified.
+
+### Group UX fixes
+Rotation replaces existing invite tokenHash transactionally, increments invite version, preserves bound identity, usage/expiry and approval rows. MFA step-up updates the active session timestamp and replay-protected account step in one transaction. Admin pending applicant projection queries only IDs from the scoped redemption page; no schema migration. No new production acceptance evidence.

@@ -89,3 +89,6 @@ Register/sign in using fictional @example.test identities, operator-issued verif
 
 ### Group and team increment
 Synthetic group profile/contact editing, one-time bound invitations, multi-use approval, membership changes, leave and admin promotion are implemented as candidate staging code. See [app/README.md](app/README.md). Existing data and Atlas settings preserved; integration tests remain required.
+
+### Group UX correction increment
+Invitation code replacement, current-session MFA step-up, admin-only pending applicant identity, session retry, revoked group fallback and floating mutation feedback. REST contract revision 2.1.0 (same /api/v2 base); async event contract unchanged. No new production closure.
