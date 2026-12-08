@@ -68,3 +68,6 @@ Sidebar closes join/create view when moving to another module with a selected gr
 
 ### Public authentication layout
 Unauthenticated and session-restoration views render only branding, the staging notice, authentication forms or loading status, and feedback. The workspace sidebar, recipient selector and signed-in controls are not mounted. After successful authentication, show the authenticated workspace or onboarding; on logout or invalidation, return to the public layout. Keep the layout responsive and retain accessible toast feedback. This is a UI boundary, not a substitute for server-side authorization.
+
+### First-circle onboarding and SOS corrections
+No sidebar/recipient selector until an authorized circle is selected; guide join/create and MFA only for creation, allow account security later. Login asks for TOTP only when required by server. Overview health fields include allergies and conditions with explicit unknown/none/list status. Contact confirmation badge says Test confirmed and timestamp. Team reveals code only in corresponding invitation row, creator only. Use existing transparent emblem in public/workspace branding and favicon (staging selection; final brand approval pending).

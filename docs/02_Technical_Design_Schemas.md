@@ -118,3 +118,6 @@ Added invite token-hash/expiry indexes, unique invite redemption and active reci
 
 ### Group UX fixes
 Rotation replaces existing invite tokenHash transactionally, increments invite version, preserves bound identity, usage/expiry and approval rows. MFA step-up updates the active session timestamp and replay-protected account step in one transaction. Admin pending applicant projection queries only IDs from the scoped redemption page; no schema migration. No new production acceptance evidence.
+
+### Invite recovery and contact confirmation
+New/rotated invite stores tokenEncrypted AES-256-GCM with domain-separated derived staging key, per-record random IV and AAD binding invite/group/original creator; tokenHash remains redemption lookup. Clear ciphertext on revoke or exhausted use; expiry denies reveal, existing 33-day TTL tombstone purges remaining ciphertext. No backfill for hash-only records. Contacts record server verifiedAt/verifiedBy on synthetic attestation; preserve only for unchanged identity/category/phone. User response projects boolean mfaEnabled. No migrations or new indexes. Production managed key rotation and earlier expiry cleanup remain open.

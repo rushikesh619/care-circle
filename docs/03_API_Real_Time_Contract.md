@@ -65,3 +65,6 @@ Candidate staging routes: PATCH groups/{groupId}, GET/PUT emergency-contacts, GE
 
 ### REST specification revision 2.1.0
 Added POST /auth/mfa/step-up (code, 204), POST /groups/{groupId}/invites/{inviteId}/rotate (Idempotency-Key and If-Match, 200 InviteCreated, no body), and AdminRedemptionPage for admin list, with nullable name/email for nonpending/unavailable records. Applicant redemption response is unchanged. Rotation replay returns INVITE_SECRET_NOT_REPLAYABLE; old hash invalid immediately. Existing /api/v2 base and AsyncAPI version are unchanged. Added errors MFA_NOT_ENROLLED and MFA_CODE_INVALID_OR_REUSED. Runtime contract validation pending.
+
+### REST specification revision 2.2.0
+POST /groups/{groupId}/invites/{inviteId}/reveal (creator/admin + fresh MFA; 200 InviteCreated; no mutation of code), Invite canRevealCode/canRotateCode flags, creator-only rotation; POST /groups/{groupId}/emergency-contacts/{contactId}/confirm (A/F; version and idempotency; 200 Group). User mfaEnabled flag; no password bypass. Legacy invite reveal returns INVITE_CODE_UNAVAILABLE. /api/v2 and AsyncAPI unchanged.

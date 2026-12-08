@@ -151,7 +151,7 @@ export function mountGroups(api,db,auth,sessionCheck,scope){
  mutation({route:'/groups/:groupId/emergency-contacts/:contactId/confirm',operation:'CONFIRM_CONTACT',body:false,adminOnly:false,replay:editReplay,apply:async(z,a,s,req)=>{
   ensure([admin,family].includes(z.member.role),403,'INSUFFICIENT_GROUP_ROLE');expected(req,z.group);
   const contactId=oid(req.params.contactId),contact=z.group.emergencyContacts.find(x=>same(x.id,contactId));ensure(contact,404,'RESOURCE_NOT_FOUND');
-  const {verifiedAt,verifiedBy,...details}=contact;contactsInput([details]);
+  const {verifiedAt,verifiedBy,...details}=contact;contactsInput([{...details,id:String(details.id)}]);
   const now=new Date(),contacts=z.group.emergencyContacts.map(x=>same(x.id,contactId)?{...x,verifiedAt:now,verifiedBy:a.userId}:x);
   const g=await changed('care_groups',z.group,{emergencyContacts:contacts},s);await event(s,a,req,g._id,'EMERGENCY_CONTACT_CONFIRMED','GROUP',g._id,g.version,{confirmation:'SYNTHETIC_MEMBER_ATTESTATION'});
   return {body:groupDto(g,z.member),version:g.version};

@@ -15,7 +15,7 @@ This is the replacement documentation set for CareCircle. It combines the origin
 | [05 UI/UX design & interaction](docs/05_UI_Design_System.md) | Responsive screens, visual tokens, component and interaction states |
 | [06 QA, traceability & verification](docs/06_QA_Traceability_Verification.md) | 78 audit findings, test gates, executed evidence, known gaps and approval decisions |
 
-Machine-readable contracts: [OpenAPI 3.1](contracts/openapi.json), [AsyncAPI 3.0](contracts/asyncapi.json). The REST `info.version` is 2.1.0 after the group UX revision; AsyncAPI remains 2.0.0. The product baseline remains v2.2 and `/api/v2` and event schemaVersion 2 are unchanged. Recorded test outputs are in `qa/`.
+Machine-readable contracts: [OpenAPI 3.1](contracts/openapi.json), [AsyncAPI 3.0](contracts/asyncapi.json). The REST `info.version` is 2.2.0 after the group UX revision; AsyncAPI remains 2.0.0. The product baseline remains v2.2 and `/api/v2` and event schemaVersion 2 are unchanged. Recorded test outputs are in `qa/`.
 
 ## Source-of-truth rules
 
@@ -68,7 +68,7 @@ Local domain tests can also run without npm dependencies: `node --test prototype
 
 ## Folder ownership and maintenance
 
-- `docs/` and `contracts/`: sole active specification baseline. Update related documents together; REST specification revision 2.1.0; AsyncAPI 2.0.0.
+- `docs/` and `contracts/`: sole active specification baseline. Update related documents together; REST specification revision 2.2.0; AsyncAPI 2.0.0.
 - `prototype/`: latest runnable demonstration and editable source. Not a production security boundary.
 - `qa/`: prior verification evidence plus packaging checks and fresh local domain test output. See document 06 for the active QA plan.
 - `assets/`: existing screenshots and unapproved logo concepts; no final logo selected or incorporated.
@@ -92,3 +92,6 @@ Synthetic group profile/contact editing, one-time bound invitations, multi-use a
 
 ### Group UX correction increment
 Invitation code replacement, current-session MFA step-up, admin-only pending applicant identity, session retry, revoked group fallback and floating mutation feedback. REST contract revision 2.1.0 (same /api/v2 base); async event contract unchanged. No new production closure.
+
+### Onboarding and SOS correction
+REST specification 2.2.0 (same API base): creator-only invite reveal with encrypted storage, synthetic contact confirmation, user MFA enrollment flag. Dedicated first-circle onboarding, conditional login MFA, SOS health fields, single code display and existing transparent emblem. No production closure; regression testing pending.

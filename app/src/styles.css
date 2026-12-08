@@ -10,3 +10,5 @@
 
 /* Dedicated guest layout; workspace sidebar is not rendered in this state. */
 .auth-shell{min-height:100vh;display:flex;flex-direction:column}.auth-header{justify-content:center;padding:24px 16px}.auth-header .brand{margin:0}.auth-main{width:min(100%,590px);margin:0 auto;padding:24px 24px 0;flex:1}.auth-main .login{width:100%;margin:24px auto}.auth-main footer{text-align:center}@media(max-width:740px){.auth-header{padding:20px 16px}.auth-main{padding:16px 16px 0}.auth-main .login{margin:16px auto}}
+
+.brand-logo{width:48px;height:48px;object-fit:contain;flex:0 0 48px}.auth-header:has(>button){justify-content:space-between}.onboarding-choices{display:grid;gap:10px;margin-top:20px}.onboarding-main .card{margin-top:16px}.back-choice{margin-bottom:8px}.mfa-ready{color:#075b51;font-weight:600}.mfa-setup{margin:16px 0}.group-form textarea{font:inherit;resize:vertical;min-width:0;width:100%;padding:10px;border:1px solid #c9d6de;border-radius:9px;color:#172d35}.group-form textarea:focus-visible{outline:3px solid #087b70;outline-offset:3px}
