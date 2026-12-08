@@ -5,7 +5,8 @@ import {tx,oid} from './db.mjs';
 import {Fault,ensure,canonical} from './rules.mjs';
 import {input,dto,output} from './contracts.mjs';
 import {secret,hash,identifier,keyedHash} from './identity.mjs';
-import {admin,family,recipient,eligible,inviteStatus,membershipChange,contactsInput} from './group-rules.mjs';
+import {admin,family,recipient,eligible,inviteStatus,membershipChange,contactsInput,retainContactConfirmation} from './group-rules.mjs';
+import {protectInvite,recoverInvite} from './invite-crypto.mjs';
 const id=()=>new mongoose.Types.ObjectId(),day=86400000;
 const same=(a,b)=>String(a)===String(b);
 const recent=s=>s.mfaAt&&Date.now()-+s.mfaAt<600000;
@@ -14,7 +15,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 export function mountGroups(api,db,auth,sessionCheck,scope){
  const c=n=>db.collection(n),opt=s=>({session:s});
  const groupDto=(g,m)=>dto('Group',{...g,role:m.role});
- const inviteDto=i=>dto('Invite',{...i,status:inviteStatus(i)});
+ const inviteDto=(i,a)=>dto('Invite',{...i,status:inviteStatus(i),canRevealCode:!!(a&&same(i.invitedBy,a.userId)&&inviteStatus(i)==='PENDING'&&i.usedCount<i.maxUses&&i.tokenEncrypted),canRotateCode:!!(a&&same(i.invitedBy,a.userId)&&inviteStatus(i)==='PENDING'&&i.usedCount<i.maxUses)});
  const memberDto=async(m,s)=>{const u=await c('users').findOne({_id:m.userId,synthetic:true},opt(s));ensure(u,404,'RESOURCE_NOT_FOUND');return dto('Member',{...m,name:u.name})};
  const get=async(n,filter,s)=>{const r=await c(n).findOne(filter,opt(s));ensure(r,404,'RESOURCE_NOT_FOUND');return r};
  function version(req){const m=req.get('If-Match');ensure(m&&/^"[1-9][0-9]{0,9}"$/.test(m),400,'INVALID_REQUEST');return Number(m.slice(1,-1))}
@@ -84,7 +85,7 @@ export function mountGroups(api,db,auth,sessionCheck,scope){
  async function consume(s,invite){
   ensure(inviteStatus(invite)==='PENDING'&&invite.usedCount<invite.maxUses,409,'INVITE_USED');
   const count=invite.usedCount+1;
-  return changed('group_invites',invite,{usedCount:count,status:count===invite.maxUses?'ACCEPTED':'PENDING'},s);
+  return changed('group_invites',invite,{usedCount:count,status:count===invite.maxUses?'ACCEPTED':'PENDING',...(count===invite.maxUses?{tokenEncrypted:null}:{})},s);
  }
  function mutation({route,method='post',contract,operation,status=200,adminOnly=true,body=true,replay,apply}){
   api[method](route,async(req,res)=>{
@@ -116,7 +117,7 @@ export function mountGroups(api,db,auth,sessionCheck,scope){
     await adminScope(a,g,s);const filter={groupId:g};
     if(req.query.cursor)filter._id={$lt:decodeCursor(req.query.cursor,g,a,n)};
     const rows=await c(n).find(filter,opt(s)).sort({_id:-1}).limit(limit+1).toArray(),page=rows.slice(0,limit);
-    let items=page.map(project);
+    let items=page.map(i=>n==='group_invites'?inviteDto(i,a):project(i));
     if(n==='invite_redemptions'){
      const ids=page.filter(r=>r.status==='PENDING_APPROVAL').map(r=>r.userId);
      const users=await c('users').find({_id:{$in:ids},synthetic:true,emailVerifiedAt:{$type:'date'},disabledAt:null},{...opt(s),projection:{name:1,emailNormalized:1}}).toArray();
@@ -142,9 +143,17 @@ export function mountGroups(api,db,auth,sessionCheck,scope){
  }});
  mutation({route:'/groups/:groupId/emergency-contacts',method:'put',contract:'/groups/{groupId}/emergency-contacts',operation:'EDIT_CONTACTS',adminOnly:false,replay:editReplay,apply:async(z,a,s,req)=>{
   ensure([admin,family].includes(z.member.role),403,'INSUFFICIENT_GROUP_ROLE');expected(req,z.group);contactsInput(req.body.contacts);
-  const existing=new Set(z.group.emergencyContacts.map(x=>String(x.id)));
-  const contacts=req.body.contacts.map(x=>{ensure(!x.id||existing.has(x.id.toLowerCase()),422,'VALIDATION_FAILED');return {...x,id:x.id?oid(x.id):id(),name:x.name.trim(),verifiedAt:null}}).sort((a,b)=>a.priority-b.priority);
+  const existing=new Map(z.group.emergencyContacts.map(x=>[String(x.id),x]));
+  const contacts=req.body.contacts.map(x=>{ensure(!x.id||existing.has(x.id.toLowerCase()),422,'VALIDATION_FAILED');const before=x.id?existing.get(x.id.toLowerCase()):null;const next={...x,id:x.id?oid(x.id):id(),name:x.name.trim()};return {...next,...retainContactConfirmation(before,next)}}).sort((a,b)=>a.priority-b.priority);
   const g=await changed('care_groups',z.group,{emergencyContacts:contacts},s);await event(s,a,req,g._id,'EMERGENCY_CONTACTS_UPDATED','GROUP',g._id,g.version);
+  return {body:groupDto(g,z.member),version:g.version};
+ }});
+ mutation({route:'/groups/:groupId/emergency-contacts/:contactId/confirm',operation:'CONFIRM_CONTACT',body:false,adminOnly:false,replay:editReplay,apply:async(z,a,s,req)=>{
+  ensure([admin,family].includes(z.member.role),403,'INSUFFICIENT_GROUP_ROLE');expected(req,z.group);
+  const contactId=oid(req.params.contactId),contact=z.group.emergencyContacts.find(x=>same(x.id,contactId));ensure(contact,404,'RESOURCE_NOT_FOUND');
+  const {verifiedAt,verifiedBy,...details}=contact;contactsInput([details]);
+  const now=new Date(),contacts=z.group.emergencyContacts.map(x=>same(x.id,contactId)?{...x,verifiedAt:now,verifiedBy:a.userId}:x);
+  const g=await changed('care_groups',z.group,{emergencyContacts:contacts},s);await event(s,a,req,g._id,'EMERGENCY_CONTACT_CONFIRMED','GROUP',g._id,g.version,{confirmation:'SYNTHETIC_MEMBER_ATTESTATION'});
   return {body:groupDto(g,z.member),version:g.version};
  }});
  mutation({route:'/groups/:groupId/invites',contract:'/groups/{groupId}/invites',operation:'CREATE_INVITE',status:201,replay:()=>{throw new Fault(409,'INVITE_SECRET_NOT_REPLAYABLE')},apply:async(z,a,s,req)=>{
@@ -152,19 +161,33 @@ export function mountGroups(api,db,auth,sessionCheck,scope){
   ensure(await c('group_invites').countDocuments({groupId:z.group._id,status:'PENDING',expiresAt:{$gt:now}},opt(s))<20,422,'GROUP_CAPACITY_REACHED');
   ensure(b.maxUses===1||!b.intendedIdentifier,422,'VALIDATION_FAILED');
   const token=secret(),i={_id:id(),groupId:z.group._id,tokenHash:hash(token),role:b.role,relationLabel:b.relationLabel.trim(),maxUses:b.maxUses,usedCount:0,status:'PENDING',expiresAt:new Date(+now+3*day),purgeAfter:new Date(+now+33*day),invitedBy:a.userId,version:1,createdAt:now,updatedAt:now,...(b.maxUses===1?{intendedIdentifierHash:keyedHash(key(),identifier(b.intendedIdentifier))}:{})};
-  await c('group_invites').insertOne(i,opt(s));await event(s,a,req,i.groupId,'INVITE_UPDATED','INVITE',i._id,i.version);
-  return {body:output('InviteCreated',{invite:inviteDto(i),token}),ref:i._id,version:1};
+  i.tokenEncrypted=protectInvite(token,i,key());await c('group_invites').insertOne(i,opt(s));await event(s,a,req,i.groupId,'INVITE_UPDATED','INVITE',i._id,i.version);
+  return {body:output('InviteCreated',{invite:inviteDto(i,a),token}),ref:i._id,version:1};
  }});
+ api.post('/groups/:groupId/invites/:inviteId/reveal',async(req,res)=>{
+  const a=await auth(req),g=oid(req.params.groupId),iid=oid(req.params.inviteId);
+  const result=await tx(async s=>{
+   await adminScope(a,g,s,true);
+   const i=await get('group_invites',{_id:iid,groupId:g},s);
+   ensure(same(i.invitedBy,a.userId),403,'INVITE_CREATOR_REQUIRED');
+   ensure(inviteStatus(i)==='PENDING'&&i.usedCount<i.maxUses,409,'INVALID_TRANSITION');
+   const token=recoverInvite(i,key());ensure(token,409,'INVITE_CODE_UNAVAILABLE');
+   const now=new Date();
+   await c('audit_logs').insertOne({groupId:g,actorType:'USER',actorId:a.userId,action:'INVITE_CODE_VIEWED',entityType:'INVITE',entityId:i._id,requestId:req.requestId,metadata:{version:i.version},occurredAt:now,createdAt:now},opt(s));
+   return output('InviteCreated',{invite:inviteDto(i,a),token});
+  });res.json(result);
+ });
  mutation({route:'/groups/:groupId/invites/:inviteId/rotate',operation:'ROTATE_INVITE',body:false,replay:()=>{throw new Fault(409,'INVITE_SECRET_NOT_REPLAYABLE')},apply:async(z,a,s,req)=>{
   const i=await get('group_invites',{_id:oid(req.params.inviteId),groupId:z.group._id},s);expected(req,i);
   ensure(inviteStatus(i)==='PENDING'&&i.usedCount<i.maxUses,409,'INVALID_TRANSITION');
-  const token=secret(),next=await changed('group_invites',i,{tokenHash:hash(token)},s);
+  ensure(same(i.invitedBy,a.userId),403,'INVITE_CREATOR_REQUIRED');
+  const token=secret(),next=await changed('group_invites',i,{tokenHash:hash(token),tokenEncrypted:protectInvite(token,i,key())},s);
   await event(s,a,req,i.groupId,'INVITE_UPDATED','INVITE',i._id,next.version,{secretRotated:true});
-  return {body:output('InviteCreated',{invite:inviteDto(next),token}),ref:i._id,version:next.version};
+  return {body:output('InviteCreated',{invite:inviteDto(next,a),token}),ref:i._id,version:next.version};
  }});
  mutation({route:'/groups/:groupId/invites/:inviteId',method:'delete',operation:'REVOKE_INVITE',body:false,status:204,apply:async(z,a,s,req)=>{
   const i=await get('group_invites',{_id:oid(req.params.inviteId),groupId:z.group._id},s);expected(req,i);ensure(inviteStatus(i)==='PENDING',409,'INVALID_TRANSITION');
-  const next=await changed('group_invites',i,{status:'REVOKED'},s);
+  const next=await changed('group_invites',i,{status:'REVOKED',tokenEncrypted:null},s);
   await c('invite_redemptions').updateMany({inviteId:i._id,status:'PENDING_APPROVAL'},{$set:{status:'REJECTED',decidedAt:new Date(),decidedBy:a.userId},$inc:{version:1}},opt(s));
   await event(s,a,req,i.groupId,'INVITE_UPDATED','INVITE',i._id,next.version);return {ref:i._id,version:next.version};
  }});

@@ -21,3 +21,9 @@ export function contactsInput(contacts){
   priorities.add(x.priority);if(x.id)ids.add(x.id.toLowerCase());
  }
 }
+
+// Confirmation is a member attestation for a saved synthetic contact, not OTP or phone ownership proof.
+export function retainContactConfirmation(before,next){
+ if(before&&before.verifiedAt&&['name','category','phone'].every(k=>before[k]===next[k]))return {verifiedAt:before.verifiedAt,verifiedBy:before.verifiedBy??null};
+ return {verifiedAt:null,verifiedBy:null};
+}

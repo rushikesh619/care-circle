@@ -35,7 +35,7 @@ export function mountAuth(api,db,auth,sessionCheck){
   const {user,sid,raw,expiresAt}=result;
   const accessToken=await new SignJWT({sid:String(sid),epoch:user.sessionEpoch}).setProtectedHeader({alg:'HS256'}).setSubject(String(user._id)).setIssuer('carecircle-local').setAudience('carecircle-api').setIssuedAt().setExpirationTime('15m').sign(key);
   res.cookie(cookie,raw,{...cookieOptions,maxAge:Math.max(0,+expiresAt-Date.now())});
-  res.json(output('Auth',{accessToken,user:dto('User',user),expiresIn:900}));
+  res.json(output('Auth',{accessToken,user:dto('User',{...user,mfaEnabled:user.mfaEnabled===true}),expiresIn:900}));
  }
  api.post('/auth/register',async(req,res)=>{
   common(req,'/auth/register');const email=identifier(req.body.identifier);await limitIdentifier('register',email,4);
@@ -64,7 +64,7 @@ export function mountAuth(api,db,auth,sessionCheck){
   const result=await tx(async s=>{
    const opt={session:s},u=await c('users').findOne({_id:user._id,passwordHash:user.passwordHash,sessionEpoch:user.sessionEpoch,disabledAt:null},opt);
    ensure(u,401,'INVALID_CREDENTIALS');await c('users').updateOne({_id:u._id,sessionEpoch:u.sessionEpoch},{$inc:{authFence:1}},opt);let mfaAt=null;
-   if(u.mfaEnabled){
+   if(u.mfaEnabled===true){
     const step=matchTotp(unseal(u.mfaSecretEncrypted,key),req.body.mfaCode,Date.now(),u.mfaLastStep);
     ensure(step!==null,401,'MFA_REQUIRED');
     const r=await c('users').updateOne({_id:u._id,mfaLastStep:{$lt:step}},{$set:{mfaLastStep:step}},opt);ensure(r.matchedCount===1,401,'MFA_REQUIRED');mfaAt=new Date();
