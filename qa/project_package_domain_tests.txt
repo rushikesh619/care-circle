@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: role per group, document/task/timeline projection
+ok 1 - role per group, document/task/timeline projection
+  ---
+  duration_ms: 8.16622
+  type: 'test'
+  ...
+# Subtest: new group creator only, unknown data
+ok 2 - new group creator only, unknown data
+  ---
+  duration_ms: 2.83609
+  type: 'test'
+  ...
+# Subtest: decline unassigns; old assignment rejected
+ok 3 - decline unassigns; old assignment rejected
+  ---
+  duration_ms: 1.126549
+  type: 'test'
+  ...
+# Subtest: only assignee may accept; checklist and completion gate
+ok 4 - only assignee may accept; checklist and completion gate
+  ---
+  duration_ms: 1.185602
+  type: 'test'
+  ...
+# Subtest: cross group task document link rejected
+ok 5 - cross group task document link rejected
+  ---
+  duration_ms: 1.371981
+  type: 'test'
+  ...
+# Subtest: atomic competing dose acknowledgments and idempotent retry
+ok 6 - atomic competing dose acknowledgments and idempotent retry
+  ---
+  duration_ms: 1.01533
+  type: 'test'
+  ...
+# Subtest: skip reason required
+ok 7 - skip reason required
+  ---
+  duration_ms: 0.581394
+  type: 'test'
+  ...
+# Subtest: dose generation deduplicates overlap and stop cancels future
+ok 8 - dose generation deduplicates overlap and stop cancels future
+  ---
+  duration_ms: 1.169541
+  type: 'test'
+  ...
+# Subtest: missed detection independent of reminder; family-only notification
+ok 9 - missed detection independent of reminder; family-only notification
+  ---
+  duration_ms: 1.972737
+  type: 'test'
+  ...
+# Subtest: revocation rejects queued dose and unassigns tasks
+ok 10 - revocation rejects queued dose and unassigns tasks
+  ---
+  duration_ms: 2.522643
+  type: 'test'
+  ...
+# Subtest: last admin guard
+ok 11 - last admin guard
+  ---
+  duration_ms: 0.520981
+  type: 'test'
+  ...
+# Subtest: invite secret hidden, redemption approval required, uses guarded
+ok 12 - invite secret hidden, redemption approval required, uses guarded
+  ---
+  duration_ms: 8.732593
+  type: 'test'
+  ...
+# Subtest: caregiver unlinked upload denied, metadata private by default
+ok 13 - caregiver unlinked upload denied, metadata private by default
+  ---
+  duration_ms: 1.291167
+  type: 'test'
+  ...
+# Subtest: PRN separate schedule and cooldown warning
+ok 14 - PRN separate schedule and cooldown warning
+  ---
+  duration_ms: 2.051848
+  type: 'test'
+  ...
+# Subtest: cached team projection contains only current group names and remains a snapshot
+ok 15 - cached team projection contains only current group names and remains a snapshot
+  ---
+  duration_ms: 1.334172
+  type: 'test'
+  ...
+# Subtest: pending dose overlay is scoped, blocks duplicates, and preserves confirmed state
+ok 16 - pending dose overlay is scoped, blocks duplicates, and preserves confirmed state
+  ---
+  duration_ms: 1.078336
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 116.931575

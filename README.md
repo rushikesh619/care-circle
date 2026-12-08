@@ -1,2 +1,79 @@
-# care-circle
-CareCircle coordinates care for a loved one across cities
+# CareCircle v2.2 — Consolidated documentation
+
+**Current engineering baseline · 8 December 2026**
+
+This is the replacement documentation set for CareCircle. It combines the original PRD/FSD, technical design and API/event contract with the 78-finding v2.0 remediation, v2.1 offline bug fixes and v2.2 responsive UI redesign. No previous document or patch note is required to interpret this baseline. Original files and prototype are unchanged. No new product or wire-protocol version is implied.
+
+## Read these six documents
+
+| Document | Authoritative responsibility |
+|---|---|
+| [01 Product & functional specification](docs/01_PRD_FSD.md) | Scope, actors, permissions, business rules, workflows, acceptance criteria |
+| [02 Technical architecture & database](docs/02_Technical_Design_Schemas.md) | Data models, constraints, indexes, transactions, outbox, background jobs |
+| [03 REST & real-time contract](docs/03_API_Real_Time_Contract.md) | Endpoints, DTO conventions, events, synchronization and errors |
+| [04 Security, privacy & operations](docs/04_Security_Offline_Operations.md) | Identity, file security, offline storage/replay, failure recovery, infrastructure |
+| [05 UI/UX design & interaction](docs/05_UI_Design_System.md) | Responsive screens, visual tokens, component and interaction states |
+| [06 QA, traceability & verification](docs/06_QA_Traceability_Verification.md) | 78 audit findings, test gates, executed evidence, known gaps and approval decisions |
+
+Machine-readable contracts: [OpenAPI 3.1](contracts/openapi.json), [AsyncAPI 3.0](contracts/asyncapi.json). Their `info.version` is 2.0.0 intentionally: v2.2 is the product/UI baseline, not a change to `/api/v2` or schemaVersion 2. Recorded test outputs are in `qa/`.
+
+## Source-of-truth rules
+
+01 defines business behavior; 02 specifies persistence; 03 and the machine contracts define transport; 04 defines security and reliability; 05 defines interaction and presentation; 06 defines verification. A conflict is a release blocker, not permission to pick whichever document is convenient. Role and ownership constraints must hold across all layers. Retain the latest v2.2 prototype as a reference UI, not a security boundary or a production backend.
+
+## Consolidated decisions replacing historical behavior
+
+| Original or superseded approach | Current baseline |
+|---|---|
+| Embedded group membership / global demo role | Normalized group memberships; per-group role |
+| Single task lifecycle including DECLINED and OVERDUE | Assignment + execution state; decline history, overdue derived |
+| REMINDED dose status | Separate reminder delivery state; MISSED means unconfirmed |
+| Schedule generation without slot identity | Versioned schedules and one unique active scheduled slot |
+| Client timestamp Last-Write-Wins | Expected-version CAS and explicit conflict review |
+| Broadcast clinical payloads to group rooms | Authorized per-user minimal invalidation and snapshot recovery |
+| Client S3 key plus HEAD, direct presigned GET | Bound upload session, validation, immutable object, authorized content gateway |
+| 15 MB upload cap | Defined as 15 MiB (15,728,640 bytes), pending owner approval |
+| Raw invite token and direct redemption | Hashed secret, intended recipient or admin approval, atomic usage |
+| Offline team hidden | Last authorized roster, read-only with freshness |
+| Offline dose card remains actionable | Pending overlay, canonical status retained, duplicate actions suppressed |
+| Earlier visual styling | Responsive v2.2 clinical palette and seven-screen layout |
+
+## Engineering readiness and pending approval
+
+The design addresses 78 audit findings at specification level. It is not verified production remediation. The latest recorded local domain result is 16/16; browser regression used mocked queue storage. Native IndexedDB, durable cache restoration, backend, external dependencies, security/legal review and production load testing remain pending. The final logo is not approved or incorporated. Detailed decisions, limitations and release gates are in 06.
+
+## Run the reference prototype
+
+Open [prototype/CareCircle_Preview.html](prototype/CareCircle_Preview.html) in Chrome or Edge. For storage features requiring a secure context, run from the project root:
+
+```sh
+cd prototype
+python -m http.server 8080 --bind 127.0.0.1
+```
+
+Then open http://127.0.0.1:8080/CareCircle_Preview.html. On Windows use `py` instead of `python` if necessary.
+
+For source development, with Node.js 22 and npm installed:
+
+```sh
+cd prototype
+npm install
+npm run dev
+# Open http://127.0.0.1:5173
+npm test
+npm run build
+```
+
+Local domain tests can also run without npm dependencies: `node --test prototype/domain.test.mjs` from the project root. Dependency installation and production build are not part of this packaging verification. The portable HTML uses a legacy embedded React runtime; the source targets React 18.3.1. Review dependencies and generate a lockfile before production engineering. The package.json version is retained from the original source and is not the documentation release version. No production backend, credentials or real patient data are included.
+
+## Folder ownership and maintenance
+
+- `docs/` and `contracts/`: sole active specification baseline. Update related documents together; machine contracts remain wire version 2.0.0.
+- `prototype/`: latest runnable demonstration and editable source. Not a production security boundary.
+- `qa/`: prior verification evidence plus packaging checks and fresh local domain test output. See document 06 for the active QA plan.
+- `assets/`: existing screenshots and unapproved logo concepts; no final logo selected or incorporated.
+- `archive/`: original source files and historical engineering ZIPs, plus the combined Markdown reference. Do not use these as active requirements or edit them to implement changes.
+- `CHANGELOG.md`: maintain concise release history, not duplicate specifications.
+- `.gitignore`: excludes dependencies, build output and local secrets. Initialize a Git repository if desired; archive files are excluded by default to avoid duplicating history in Git. Keep a separate backup of the archive before removing it.
+
+No business rules, API wire formats or prototype behavior have been changed by this packaging step. QA evidence from earlier releases is historical; fresh checks are separately named.

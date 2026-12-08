@@ -1,0 +1,217 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "CareCircle Socket.IO invalidation protocol",
+    "version": "2.0.0",
+    "description": "Server perspective. Socket.IO user room delivery; ws transport, authorization/recovery in docs/03. Not a raw WebSocket client API."
+  },
+  "channels": {
+    "stateInvalidated": {
+      "address": "state:invalidated",
+      "messages": {
+        "Invalidated": {
+          "$ref": "#/components/messages/Invalidated"
+        }
+      }
+    },
+    "accessRevoked": {
+      "address": "access:revoked",
+      "messages": {
+        "Revoked": {
+          "$ref": "#/components/messages/Revoked"
+        }
+      }
+    }
+  },
+  "operations": {
+    "sendInvalidated": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/stateInvalidated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/stateInvalidated/messages/Invalidated"
+        }
+      ]
+    },
+    "sendRevoked": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/accessRevoked"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/accessRevoked/messages/Revoked"
+        }
+      ]
+    }
+  },
+  "components": {
+    "messages": {
+      "Invalidated": {
+        "name": "state:invalidated",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "eventId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "schemaVersion": {
+              "const": 2
+            },
+            "eventType": {
+              "type": "string",
+              "enum": [
+                "GROUP_CREATED",
+                "GROUP_PROFILE_UPDATED",
+                "GROUP_SCOPE_CHANGED",
+                "MEMBER_JOINED",
+                "MEMBER_REMOVED",
+                "MEMBER_ROLE_CHANGED",
+                "INVITE_UPDATED",
+                "TASK_CREATED",
+                "TASK_UPDATED",
+                "TASK_ASSIGNED",
+                "TASK_ACCEPTED",
+                "TASK_DECLINED",
+                "TASK_STARTED",
+                "TASK_CHECKLIST_UPDATED",
+                "TASK_NOTE_ADDED",
+                "TASK_COMPLETED",
+                "TASK_CORRECTED",
+                "TASK_CANCELLED",
+                "TASK_OVERDUE",
+                "TASK_SLA_ESCALATED",
+                "MEDICATION_CREATED",
+                "MEDICATION_UPDATED",
+                "MEDICATION_STOPPED",
+                "DOSE_GENERATED",
+                "DOSE_REMINDER",
+                "DOSE_STATUS_CHANGED",
+                "DOSE_CLAIM_CHANGED",
+                "DOSE_MISSED_ALERT",
+                "DOSE_CORRECTED",
+                "DOCUMENT_UPLOADED",
+                "DOCUMENT_ARCHIVED",
+                "DOCUMENT_RESTORED",
+                "DOCUMENT_VISIBILITY_CHANGED",
+                "TIMELINE_ENTRY_CREATED",
+                "EMERGENCY_CONTACTS_UPDATED",
+                "EMERGENCY_NOTE_CREATED",
+                "NOTIFICATION_CHANGED"
+              ]
+            },
+            "groupId": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            },
+            "aggregateId": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            },
+            "aggregateType": {
+              "type": "string",
+              "enum": [
+                "GROUP",
+                "MEMBERSHIP",
+                "INVITE",
+                "TASK",
+                "MEDICATION",
+                "DOSE",
+                "DOCUMENT",
+                "TIMELINE",
+                "NOTIFICATION"
+              ]
+            },
+            "aggregateVersion": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "occurredAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "actorType": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "SYSTEM"
+              ]
+            },
+            "actorId": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            },
+            "correlationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "required": [
+            "eventId",
+            "schemaVersion",
+            "eventType",
+            "groupId",
+            "aggregateId",
+            "aggregateType",
+            "aggregateVersion",
+            "occurredAt",
+            "actorType",
+            "correlationId"
+          ]
+        }
+      },
+      "Revoked": {
+        "name": "access:revoked",
+        "contentType": "application/json",
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "eventId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "schemaVersion": {
+              "const": 2
+            },
+            "groupId": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            },
+            "occurredAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "correlationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "required": [
+            "eventId",
+            "schemaVersion",
+            "groupId",
+            "occurredAt",
+            "correlationId"
+          ]
+        }
+      }
+    }
+  }
+}

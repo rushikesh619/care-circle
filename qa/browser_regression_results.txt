@@ -1,0 +1,8 @@
+PASS caregiver offline team read-only, four cached members
+PASS offline taken overlay, no duplicate CTA, confirmed state distinct
+PASS reconnect commits dose and removes pending label
+PASS competing remote update preserves authoritative status and displays rejection
+PASS all seven screens at 1440px without horizontal overflow
+PASS all seven screens at 768px without horizontal overflow
+PASS all seven screens at 390px without horizontal overflow
+PASS all seven screens at 320px without horizontal overflow

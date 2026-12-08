@@ -1,0 +1,52 @@
+# CareCircle v2.2 — UI/UX design & interaction specification
+
+**Baseline:** CareCircle v2.2 consolidated specification, 8 December 2026. Supersedes original documentation and v2.0/v2.1/v2.2 patch notes. Proposed engineering requirements, not production implementation evidence. REST and event wire version remain v2.0.0; no protocol change is introduced by this consolidation.
+
+## Scope and decisions
+Responsive web application, not a native mobile design. The consolidated PRD/FSD, permissions, API/event contracts and domain model remain authoritative. The v2.1 offline fixes are required behavior across all screens. The UI redesign is a presentation-only iteration; it introduces no new patient capabilities. Existing demo identity and connection controls remain explicit testing affordances. No production branding was supplied, so the visual palette and typography below are proposed defaults.
+
+## Design tokens
+- Canvas #F5F7FA; surface #FFFFFF; ink #172D35; secondary text #566773; border #DCE4E9.
+- Primary teal #087B70; confirmed green; amber for pending synchronization; red accent reserved for emergency/error contexts. Text labels accompany status colors.
+- System sans-serif with Inter if locally installed; 14px base, 34px page title (28px mobile), 18px section heading, 12px secondary text. No external font dependencies.
+- Spacing increments 4/8/12/16/20/24/32px. Cards use 16px radius; input and button radius 9px. Visible keyboard focus outlines, labelled form controls, descriptive status labels, active navigation via aria-current. No formal accessibility certification.
+
+## Screen patterns
+| Screen | Layout and primary workflow |
+|---|---|
+| Overview | Patient switcher, access context, three summary metrics, SOS card with freshness and unknown data, shortcuts, notification panel. |
+| Handovers | Assignment and execution badges, checklist and notes, permitted actions and existing completion modal. |
+| Medications | Dose tracker is first in reading order; regimen cards adjacent on desktop, below on narrow screens. Taken/Skipped pending overlay and review links remain intact. |
+| Vault | Search authorized titles, archive filter, document cards, privacy status and allowed actions; offline and no-results states. |
+| Team | Member initials, role, relationship and self label; cached team available offline with timestamp; management online only. |
+| Timeline | Chronological entries and role-authorized audit panel; existing offline empty state. |
+| Sync | Existing per-mutation queue and demo scenario controls; clear pending/rejected outcomes. |
+
+## Responsive and interaction rules
+At desktop widths use a sticky sidebar and patient selector, two-column overview and medication content. Below 1120px, content columns stack. Below 740px, navigation wraps, actions wrap, and cards adapt to available width. At 360px or less, stats and SOS fields stack. Existing modal forms, busy-state button disabling, validation messages and permission guards remain. The prototype still uses a synchronous in-memory snapshot; a production skeleton/loading state must be connected to actual API loading rather than simulated as a finished backend feature. No clinical advice, emergency dispatch, real notifications or binary uploads are implemented.
+
+## Shared component and screen-state requirements
+| Component | Normal | Loading / empty | Failure / restricted |
+|---|---|---|---|
+| Patient switcher | Patient name and current role; authorized list only | Load authorized list; no group state | Reject stale selection; hide inaccessible group |
+| SOS card | Blood group, allergies, conditions and prioritized verified contacts | Unknown fields explicitly labeled | Offline freshness / lock policy; no fabricated medical values |
+| Task card | Type, time, assignee, assignment/execution, checklist and allowed actions | Skeleton; no authorized tasks | Validation and conflict feedback; no unauthorized details |
+| Dose card | Canonical status, schedule time, permitted CTAs | Skeleton; no doses for selected date | Pending overlay / conflict review / no duplicate CTA |
+| Regimen card | Source, schedule type, prescribed instructions, revision | No recorded regimens | Stop/edit only for authorized roles, clear inactive label |
+| Document card | Title/category/date, privacy label, allowed actions | No matching authorized records | Offline unavailable, upload validation/quarantine, no private metadata |
+| Team row | Avatar initials, name, role, relationship, self label | Loading; no cached roster distinguished from empty | Cached read-only label or revoked-access state |
+| Timeline/audit row | Authorized event, actor and time | No authorized activity | Offline unavailable; audit hidden from R/C |
+| Sync row | Pending/retry/confirmed/rejected status, review action | No pending actions | Conflict, storage error, revocation or needs-review |
+
+## Core connected user flows
+1. Onboard → choose patient → Overview → SOS or care module. Each page preserves the selected patient and independent role.
+2. Handovers → task card/detail → accept/decline → checklist and notes → optional document → completion gate → authorized timeline.
+3. Medications → dose card → Taken/Skipped form → online confirmed result or offline pending overlay → Sync review if necessary. Regimen changes are separate online actions.
+4. Vault → search/filter → authorized record / upload workflow → visibility or archive action → timeline invalidation. Never expose restricted record metadata in placeholders.
+5. Team → authorized roster → online invitation/management where permitted. Offline same cached roster with freshness, no management actions. Revocation clears the roster and patient context.
+
+## Branding and accessibility
+The teal/navy palette and system typography are proposed, not an approved final logo system. Logo concepts generated after the UI redesign remain unselected; do not assume a logo was adopted. Keep current prototype branding until a final choice is made. Aim for WCAG 2.2 AA: keyboard-operable dialogs, focus return, accessible names, descriptive errors, live status announcements, no color-only meaning, comfortable touch targets and readable SOS data. These are production requirements; full assistive technology testing is pending.
+
+## Verification and fidelity
+Recorded v2.2 browser checks covered seven screens at 1440, 768, 390 and 320 px and the offline roster/pending-dose flows. Test-only mocked queue storage was used. See [06 QA](06_QA_Traceability_Verification.md). The existing UI is a local prototype; true asynchronous loading, authentication, native storage and backend integrations are not demonstrated by its visual design.

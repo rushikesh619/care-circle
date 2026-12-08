@@ -1,0 +1,172 @@
+# CareCircle v2.2 — QA plan, audit traceability & verification
+
+**Baseline:** CareCircle v2.2 consolidated specification, 8 December 2026. Supersedes original documentation and v2.0/v2.1/v2.2 patch notes. Proposed engineering requirements, not production implementation evidence. REST and event wire version remain v2.0.0; no protocol change is introduced by this consolidation.
+
+## Entry and exit gates
+Review the 78-finding matrix against the proposed business rules and approve decisions before production engineering. Each CC row is a required acceptance case; use test ID QA-CC-nnn. Link automated test path, fixture, expected result, actual evidence and defect ID in CI. No Critical/High issue waived without formal risk acceptance by architecture, QA, product and privacy owners. Never test with real patient data. All production tests currently NOT RUN; local model tests recorded separately.
+
+## Test environments and methods
+| Layer | Execution and required evidence |
+|---|---|
+| Contract | OpenAPI 3.1 validator + AsyncAPI 3 validator; generated clients; property-based DTO/enum/conditional tests; schema compatibility diff |
+| Domain | Node test runner local model; production service unit tests per state-machine row, table-driven role checks |
+| Integration | Real Mongo replica set, Redis/BullMQ, isolated S3 test bucket, Socket.IO multi-node, mock push provider; transaction rollback and index explain evidence |
+| Concurrency | Barrier-controlled two independent sessions/worker processes; assert DB rows, versions, outbox and notifications after simultaneous mutation; repeat 100 times |
+| Offline | Real browser PWA, IndexedDB, network disconnect, multiple tabs, app restart, session expiry, revoked member, partial failure, stale snapshots; inspect queue and cache |
+| Security | Negative API and socket ACL matrix, IDOR/fuzz, session theft simulation, invite rate limits, unsafe file tests, log redaction, threat model and pentest |
+| Performance | Synthetic 100-member group and 100 concurrent active users cohort, realistic history/dose windows; report p50/p95/p99, index scans, CPU, job lag |
+| Recovery | Kill workers, Redis loss, S3 timeout, Mongo failover; restore backup and reconcile; verify RPO/RTO, no duplicate active slots |
+| UX/accessibility | Mobile/desktop, keyboard focus, screen-reader status, text labels, unknown SOS data, stale/pending/confirmed state distinction |
+
+## Critical invariant tests
+For each operation, verify response and no unauthorized side effects: (1) group membership/source ownership, (2) no cross-group references, (3) one active slot per medication/instant, (4) at least one group admin, (5) state changes require valid versions and permitted transition, (6) durable outbox and audit in same transaction, (7) no unapproved clinical data through socket, timeline, notification, cache or logs. Test denied requests with correct, incorrect, revoked and missing credentials. Replay keys after revocation and with different payload. Verify no content leaks via error shape or search counts.
+
+## Example adversarial cases
+- Setup caregiver assigned to Task A only; private Doc X linked to Task A, shared Doc Y in Group B. Attempt direct view, list/search, timeline, task projection, socket events, upload commit, completion evidence. Expected: no private metadata unless permitted; all cross-group refs denied; caregiver's own private completion evidence permitted by explicit rule without read access.
+- Setup two workers generate same 48h interval, then admin stops medication during generation and caregiver acknowledges existing dose. Expected: unique active slot, future unresolved cancelled, historical confirmation preserved, stale jobs superseded; no new authorization to send obsolete reminder after commit.
+- Setup offline caregiver pending acknowledgment, revoke membership remotely, reconnect. Expected: cache purged and pending mutation rejected 403, dose unchanged, no clinical content retained in rejection log. Repeat with conflicting dose version (409) and network timeout after commit (idempotent replay).
+- Setup single-use invite and two concurrent redemptions/approvals. Expected: exactly one approved membership, no duplicate, audit consistent. Last admin removal concurrent with transfer retains >=1 admin.
+- S3 upload mismatch size/MIME/checksum, replace staging bytes between validation and commit, crash after immutable promotion. Expected: commit only validated immutable version, no orphan persists beyond cleanup SLO, no unauthorized object association.
+
+## Release evidence
+Required: approved specs and retention policy, schema migration/rollback tests, 78 CC case evidence, complete OpenAPI/AsyncAPI validation, browser integration suite, service failure and restore results, pen-test findings resolved, legal/privacy review, performance and accessibility results, runbooks and monitoring. Prototype evidence alone is insufficient.
+
+## Offline regression gates (current baseline)
+| ID | Scenario | Expected |
+|---|---|---|
+| REG-01 | Caregiver opens Team then goes offline | Same authorized roster; stale timestamp; no membership-changing controls |
+| REG-02 | Mark dose taken/skipped offline and save queue | Pending overlay appears immediately; last confirmed status visible; duplicate dose actions suppressed |
+| REG-03 | Reconnect after queued action | Pending cleared after server acceptance; confirmed status shown |
+| REG-04 | Remote competing dose update | Canonical dose shown; rejected local action flagged for review |
+| REG-05 | Discard queued action | Pending overlay disappears; confirmed state and eligible actions restored |
+| REG-06 | Revocation while offline | No roster update until reconnect; then revoked group removed, rejected mutation scrubbed |
+| REG-07 | IndexedDB write failure | No pending-success display; no action silently lost |
+
+## Responsive and UX regression gates
+| ID | Scenario | Expected |
+|---|---|---|
+| UI-01 | All seven screens at 1440/768/390/320 px | No horizontal overflow; usable navigation and CTAs |
+| UI-02 | Keyboard navigation and modal forms | Visible focus, labelled fields, accessible validation and status |
+| UI-03 | Switch between patients/roles | Correct context, clear stale modals, authorized data only |
+| UI-04 | No roster snapshot or expired offline cache | Explicit unavailable or locked state, not empty team |
+| UI-05 | Network/validation/storage errors | No false success, pending writes preserved as appropriate |
+| UI-06 | SOS unknown data and offline view | Clear recipient, unknown values and freshness |
+
+## Original 78-finding remediation matrix
+Each CC identifier maps to the previous audit. **Specified** means the proposed document baseline addresses the finding; it does not mean production code exists or QA has passed. **Demo covered** means at least the core behavior is exercised by the local model, not all production scenarios. All 78 require production acceptance. Test details below are release gates, not executed backend results.
+
+| Finding | Remediation | Revised source | Required acceptance test | Status |
+|---|---|---|---|---|
+| CC-001 | Missing endpoints and task notes | 01 §§2–7; 03 endpoints; OpenAPI | Trace all in-scope actions to route and schema; task note persists and emits invalidation | Specified |
+| CC-002 | Global role | 01 §2; 02 memberships | Same user admin A and caregiver B sees separate permissions | Specified / demo covered |
+| CC-003 | Automatic family access | 01 §3 | Create as family; only creator is member; other account denied | Specified / demo covered |
+| CC-004 | Decline lifecycle | 01 §4 | Decline clears assignee and persists history; old version rejects | Specified / demo covered |
+| CC-005 | Task state transitions | 01 §4; 02 §5 | Start only accepted tasks; overdue never overwrites terminal/assignment state | Specified |
+| CC-006 | PRN | 01 §5; 03 medication routes | Ad hoc log without scheduled slot; no generated reminder; interval warning | Specified / demo covered |
+| CC-007 | Schedule anchor/timezone | 01 §5; 02 schedules | Test fixed/interval across midnight and DST, no duplicates | Specified |
+| CC-008 | Skip reason | 01 §5; 03 errors | Missing/blank skip reason 422, no mutation | Specified / demo covered |
+| CC-009 | Sharing default | 01 §6; 04 §3 | Upload without sharing flag yields private, including completion attachment | Specified / demo covered |
+| CC-010 | Recipient permissions | 01 §2 | Recipient can view private docs, cannot act on assignment; family can create | Specified / demo covered |
+| CC-011 | Timeline taxonomy | 01 §6; 03 timeline | Onboard and complete errand, verify event types and filter | Specified |
+| CC-012 | SOS structured fields | 01 §6; 02 group schema | Unknown/verified values and insurance fields serialize correctly | Specified |
+| CC-013 | Data representations | 01 §1; 02 §1; OpenAPI | Contract checks ObjectId, date-only and UTC serialization, no display labels as dates | Specified |
+| CC-014 | REST contract | 03; OpenAPI | Schema validate all paths, nulls, required fields and response/errors | Specified |
+| CC-015 | Clinical summary provenance | 01 §1/§6 | Summary source shown, no generated lab interpretation | Specified |
+| CC-016 | Private document broadcast | 03 real-time; 04 §2 | Capture caregiver socket while private upload; no resource event or metadata | Specified |
+| CC-017 | Reconnect recovery | 03 real-time; 04 §4 | Disconnect across mutation, reconnect, snapshot authoritative before replay | Specified |
+| CC-018 | Event envelope | 03; AsyncAPI | All event samples validate; groupId/version/UUID required | Specified |
+| CC-019 | Out-of-order events | 03 real-time | Deliver newer then older invalidation, UI never regresses | Specified |
+| CC-020 | Missing events | 03 catalog; AsyncAPI | Every mutation maps to event/invalidation and refreshes affected screen | Specified |
+| CC-021 | Transactional outbox | 02 §4–5 | Kill process before and after commit/publish; no lost state, duplicates harmless | Specified |
+| CC-022 | Offline idempotency | 02 §4; 04 §4 | Replay same key same payload once; different payload 409 | Specified |
+| CC-023 | Client LWW | 01 §7; 02 §4 | Clock manipulated, stale checklist version rejected | Specified |
+| CC-024 | Missed alert audience | 01 §5; 03 | Only A/F receive missed alert, caregiver no notification | Specified / demo covered |
+| CC-025 | Notification contract | 02 notifications; 03; 04 | Push/inbox dedupe, revoked recipient cannot fetch | Specified |
+| CC-026 | False offline sync | 04 §4; prototype queue | Persist full mutation; no ack on timeout; inspect sync status | Specified |
+| CC-027 | Dose uniqueness | 02 §3/§5 | Overlap generation and concurrent upsert yields single active slot | Specified / demo covered |
+| CC-028 | Cross-group refs | 01 §2; 02 §1/§4 | All cross-group document/task/medication links rejected | Specified / demo covered |
+| CC-029 | Unbounded membership | 01 §1; 02 memberships | At configured cap reject further redemption without corrupting counts | Specified |
+| CC-030 | Duplicate memberships | 02 indexes; 01 §3 | Redeem multiple invites concurrently for same user, single active member | Specified |
+| CC-031 | Index coverage | 02 §3 | Explain high-frequency filters and compare p95 at target load | Specified |
+| CC-032 | Archive retention | 01 §6; 02 §5 | Fake clock 30d; purge bytes, preserve allowed audit; restore race | Specified |
+| CC-033 | Med audit fields | 02 medications/logs/revisions | Edit/stop and correct dose; immutable historical snapshots retained | Specified |
+| CC-034 | Audit immutability | 04 §2; 02 audit | App writer cannot update/delete audit; unauthorized read denied | Specified |
+| CC-035 | Phone identity uniqueness | 04 §1; 02 users | Duplicate normalized verified phone rejected; phone-only allowed | Specified |
+| CC-036 | Runtime validation | 02 §1–2; OpenAPI | Invalid enums/negative interval/unknown fields rejected at API and DB | Specified |
+| CC-037 | Orphan policy | 01 §§3/6; 02 §2 | Remove assignee, archive linked doc, stop medication; historical references safe | Specified |
+| CC-038 | Pagination and search | 02 §3; 03 | Same timestamp pagination no duplicates; visibility filtered before count | Specified |
+| CC-039 | Infrastructure models | 02 §2 | Schema/index/migration tests for outbox, idempotency, uploads, jobs, notifications | Specified |
+| CC-040 | Concurrent ack | 01 §5; 02 §4 | Two distinct acknowledgments race; one succeeds, other 409 | Specified / demo covered |
+| CC-041 | Missed worker race | 01 §5; 02 §5 | Race worker and ack; canonical state correct, obsolete alert resolves | Specified |
+| CC-042 | Reminder failure | 01 §5; 02 §5 | Fail reminder, advance 45 min; unresolved dose becomes MISSED | Specified / demo covered |
+| CC-043 | Stop medication race | 01 §5; 02 §5 | Stop during recurrence and worker processing; no new valid reminder after boundary | Specified / demo covered |
+| CC-044 | Stale assignee | 01 §4; 02 §4 | Reassign while old acceptance/completion arrives; rejected | Specified |
+| CC-045 | Stale SLA jobs | 01 §4; 02 §5 | Job with old assignment/schedule version superseded; urgent assignment escalates now | Specified |
+| CC-046 | Orphan responsibilities | 01 §3; 02 §4 | Remove caregiver; open tasks unassigned and old jobs superseded | Specified / demo covered |
+| CC-047 | Invite concurrent use | 01 §3; 02 §4 | Two approvals single use; only one active membership | Specified |
+| CC-048 | TTL 410 | 01 §3; 02 invites | Expire invite, 410 throughout tombstone retention; eventual 404 | Specified |
+| CC-049 | Last admin | 01 §3; 02 §4 | Concurrent removals leave >=1 admin | Specified / demo covered |
+| CC-050 | Completion validity | 01 §4; 02 §4 | Missing/archived/wrong-group/wrong-assignment doc rejected; valid reason allowed | Specified |
+| CC-051 | S3 orphan/retry | 04 §3; 02 uploads | Crash after upload/after commit; same session recovers or cleanup | Specified |
+| CC-052 | Correction mechanism | 01 §§4–5; 02 history | Correct task/dose with reason; preserve previous record and alert resolution | Specified |
+| CC-053 | Partial sync | 04 §4 | Mixed success/conflict/timeout queue; preserve failed and dependency-blocked items | Specified |
+| CC-054 | Dependency failure | 04 §5 | Inject Redis/Mongo/S3/push/socket faults; no false success | Specified |
+| CC-055 | Disaster recovery | 02 §6; 04 §5 | Restore staging DB and rebuild jobs without duplicate slots | Specified |
+| CC-056 | Fabricated medical defaults | 01 §§3/6; prototype | Omit DOB/blood group/contact; unknown, no invented values | Specified |
+| CC-057 | Offline SOS freshness | 01 §6–7; 04 §4 | Offline displays stale time, lock after policy expiry | Specified |
+| CC-058 | Prototype integration | README; prototype tests; QA plan | Demo label visible, run real integration tests before release | Specified |
+| CC-059 | Caregiver task visibility | 01 §2; 03 | Assigned-only task list/direct reads/counts/events | Specified / demo covered |
+| CC-060 | Linked document leak | 01 §2/§6; 04 §2 | Restricted linked doc omitted from bundle metadata | Specified / demo covered |
+| CC-061 | Timeline privacy | 01 §6; 03 | Private/archived source invisible to caregiver timeline and events | Specified / demo covered |
+| CC-062 | Group switcher | 01 §2–3; prototype | User sees only current memberships; revoked group removed | Specified / demo covered |
+| CC-063 | Checklist/upload permission | 01 §2/§4/§6 | Unassigned or pending caregiver cannot edit/upload; linked authorized task works | Specified / demo covered |
+| CC-064 | Assignee authorization | 01 §2/§4 | Admin cannot accept on behalf of assignee; recipient denied | Specified / demo covered |
+| CC-065 | RBAC cache race | 02 §4; 04 §2 | Interleave cache refill/revocation; new decisions deny; write fence conflict | Specified |
+| CC-066 | Socket expiry | 03; 04 §1 | Expired/revoked session disconnected across nodes | Specified |
+| CC-067 | Logout access token | 04 §1 | Copied bearer after logout rejected, other session unaffected | Specified |
+| CC-068 | Concurrent refresh | 04 §1 | Multi-tab rotation returns 409 grace without new secret; reuse outside revokes | Specified |
+| CC-069 | Invite entropy | 04 §2; 02 invites | Random 32 bytes, hash only, rate-limit attempts | Specified |
+| CC-070 | Invite secret listing | 03; 04 §2 | Nonadmin denied; admin list excludes raw/hash token | Specified / demo covered |
+| CC-071 | S3 cross-group key | 04 §3 | Commit different user/group upload session rejected | Specified |
+| CC-072 | Actual file validation | 04 §3 | Oversize, MIME spoof, malware, changed object version quarantined/rejected | Specified |
+| CC-073 | URL residual access | 04 §3; 03 | No presigned GET; new gateway request after revoke denied | Specified |
+| CC-074 | Offline privacy | 04 §4 | Account switch/revoked access purges partition; expire session; note offline limits | Specified |
+| CC-075 | Logs and push | 04 §2 | Inject PHI/token into input; verify telemetry and push redaction | Specified |
+| CC-076 | Consent governance | 01 §3; 04 §2 | Consent missing blocks create, withdrawal locks access, verified data request processed | Specified |
+| CC-077 | Identity abuse/recovery | 04 §1; 03 | Throttle login/reset, verify contact, MFA for admin, generic responses | Specified |
+| CC-078 | Security baseline | 02 §6; 04 §5 | Verify TLS, encryption, least privilege, key rotation, CSP, scans and backup access | Specified |
+
+
+## Verification, limitations and decisions
+### Previously executed checks (recorded evidence)
+- All 78 audit IDs mapped to a proposed remediation and required acceptance test. These are design-level dispositions, not verified production closure.
+- Node 22 local model suite: **16 passed, 0 failed** (see ../qa/domain_test_results.txt). Covers cross-group roles, privacy projections, unknown profile defaults, assigned handover and completion gate, cross-group links, atomic simulated dose competition, idempotent retry, skipped-dose reason, overlapping recurrence, stopped regimen, missed alert recipients, membership removal, last-admin guard, invites, private upload, PRN warning.
+- TSX transpilation using locally installed TypeScript: passed. No full npm dependency installation/build or full type-check executed.
+- JSON syntax and internal `$ref` resolution: passed on OpenAPI/AsyncAPI. Full standards validators and generated-client compatibility tests not run. Business rules in docs supplement runtime schema conditionals.
+- Chromium smoke test via inline HTML in sandbox: dashboard render, accessible group switcher, caregiver document isolation, assigned task isolation, handover acceptance passed; no JS errors in these flows. Browser navigation to file/local HTTP was blocked by sandbox policy; IndexedDB was unavailable in inline page, correctly reported as unavailable and offline writes disabled. Full browser offline/secure-context integration not verified here.
+
+### Prototype fidelity and limitations
+The prototype is a local in-process model, not a real server or security boundary. All fixture state is visible to browser developer tools. It uses synthetic data only, demo identity switching instead of password login, and simulated commands instead of actual HTTP/Socket.IO. A single process serializes commands; this does not prove distributed transactions, real MongoDB uniqueness or worker concurrency. Metadata-only uploads do not touch S3 or verify bytes. No push provider, real file download, auth, MFA, legal consent verification, encryption, service worker, durable outbox, full cache persistence, retention worker or real distributed scheduler. Fixed-time recurrence demo supports IST only; production IANA/DST rules are specified. Scheduler runs on explicit control. Some production workflows are represented only in specs/contracts (e.g., data requests, emergency contact replacement, admin transfer, notification read, full paginated history, direct file streaming). Queue persistence is implemented using IndexedDB but full reload/account-lock policy and multi-tab synchronization require production integration. Reload resets in-memory server, so recovered queued entries require manual review. The standalone preview embeds legacy React solely for isolated demo portability; React source uses separate dependencies. Do not deploy either artifact as-is.
+
+### Product/architecture decisions proposed without explicit owner approval
+- Retain modular monolith; choose Express; MongoDB replica set; authoritative membership checks with group transaction fence (benchmark contention).
+- API v2 and minimal per-user invalidation/snapshot protocol rather than replayable clinical events; authenticated file gateway replaces direct presigned GET.
+- Assignment/execution split with computed overdue; no admin acceptance override; role/ownership clarified; checklist completion exception explicit.
+- Dose reminder delivery separate from adherence; missed means unconfirmed; CAS and corrections; optional claim, no clinical guarantee; PRN interval warning is sourced from recorded instructions.
+- Bounded group/array limits, normalized memberships, one linked recipient; hashed invitation tokens, verified target or admin approval. Demo all invitations require approval.
+- Unknown medical values are explicit; no invented defaults. Proposed NFR targets, retention periods, MFA and offline lock behavior require product/legal/security approval; health/audit/backup retention not finalized. These decisions may change after stakeholder review.
+
+### Production gate
+No-Go until approved design decisions, actual backend integration, schema migration and validators, authorization tests, 78 acceptance cases, full browser offline suite, load testing, disaster recovery, legal/privacy review, and security testing have passed. No external infrastructure or patient records were accessed.
+
+### Offline regression verification (v2.1)
+TSX transpilation passed; 16 domain tests passed, including cached roster projection and scoped pending dose presentation. Chromium inline HTML with test-only mocked queue storage passed caregiver roster offline/read-only, pending Taken UI and duplicate CTA suppression, reconnect confirmation, pending Skipped and competing remote update rejection. Native IndexedDB integration remains unverified in this sandbox; no production server involved.
+
+### Latest recorded v2.2 regression results
+- 16/16 domain tests passed, 0 failures (prior execution record retained).
+- Four offline browser scenarios passed using mocked queue storage; seven screens checked at each of four viewport sizes without horizontal overflow.
+- Native IndexedDB integration, production API/S3/Socket.IO/BullMQ, full standards validators, load/security/accessibility tests remain unverified.
+- This documentation consolidation does not constitute fresh execution of the earlier browser tests. See [domain test output](../qa/domain_test_results.txt) and [browser regression output](../qa/browser_regression_results.txt).
+
+### Consolidation decisions and unresolved policy
+Original v1 endpoints, embedded membership, direct group broadcasts, client-clock LWW and direct presigned views are superseded by the v2 contracts. No API behavior change is introduced. Proposed policy decisions include group limits, 15 MiB interpretation of the old 15 MB limit, 30-day archive/invite retention, 7-day queue, offline lock timeout, admin MFA, consent model, availability targets and authorized archive/sharing rules. They require product/security/privacy approval. Direct denial semantics must preserve the existing API's no-existence-disclosure rule; known revoked-group replay is 403. Any mismatch between prose and machine contracts remains a release blocker. The final logo is not selected.

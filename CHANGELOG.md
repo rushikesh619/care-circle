@@ -1,0 +1,19 @@
+# CareCircle changelog
+
+## v2.2.0 — Consolidated project baseline (2026-12-08)
+- Unified six active specifications; retained REST and event contracts.
+- Responsive seven-screen redesign with consistent navigation, emergency SOS, dose cards, team and sync states.
+- Packaged reference prototype, QA evidence, original inputs, historical releases and unapproved logo concepts.
+- Packaging does not change runtime behavior or wire versions.
+
+## v2.1 — Offline bug fixes
+- Read-only cached team visibility while offline.
+- Pending dose status overlay, duplicate CTA prevention, reconnect conflict handling.
+
+## v2.0 — Architecture and QA remediation
+- 78 audit findings mapped to proposed specification fixes and acceptance tests.
+- Versioned state transitions, per-group RBAC, reliable event/sync design, privacy and worker safeguards.
+- Local interactive reference implementation and domain tests, not a production backend.
+
+## v1.0 — Original design
+- Original PRD/FSD, technical schema, API/events contract and React prototype.

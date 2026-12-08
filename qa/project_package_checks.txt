@@ -1,0 +1,7 @@
+All relative Markdown links in README and six active specifications resolve.
+asyncapi.json: valid JSON; byte-identical to consolidated baseline.
+openapi.json: valid JSON; byte-identical to consolidated baseline.
+All nine prototype source/preview files are byte-identical to v2.2.
+Exactly six active Markdown specifications; historical copies isolated under archive/.
+Three historical engineering ZIPs passed CRC checks.
+Fresh local domain tests: 16 passed, 0 failed. Browser/build/backend tests not rerun.

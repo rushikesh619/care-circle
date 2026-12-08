@@ -1,0 +1,7 @@
+Consolidation checks (this run)
+PASS all 78 unique ordered audit IDs preserved
+PASS six consolidated topic documents and README
+PASS relative Markdown file links in package resolve
+PASS both JSON contracts parse and internal references resolve
+PASS both contract files byte-identical to v2.2 baseline
+Previous domain/browser execution records copied unchanged; not rerun in this consolidation.
