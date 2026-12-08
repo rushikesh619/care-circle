@@ -8,6 +8,7 @@ import {connect,oid,tx} from './db.mjs';
 import {Fault,ensure,roles,taskReadable,taskWritable,dosePatch,canonical} from './rules.mjs';
 import {dto,input,output} from './contracts.mjs';
 import {mountAuth} from './auth.mjs';
+import {mountGroups} from './groups.mjs';
 import mongoose from 'mongoose';
 const db=await connect(), app=express(), api=express.Router();
 const c=n=>db.collection(n), key=new TextEncoder().encode(process.env.JWT_SECRET);
@@ -41,6 +42,7 @@ async function scope(a,g,s,write=false){
   if(write){const r=await c('care_groups').updateOne({_id:g,status:'ACTIVE',membershipVersion:group.membershipVersion},{$inc:{authFence:1}},opt);ensure(r.matchedCount===1,409,'VERSION_CONFLICT')}
   return {member,group};
 }
+mountGroups(api,db,auth,sessionCheck,scope);
 const groupDto=(g,m)=>dto('Group',{...g,role:m.role});
 api.post('/groups',async(req,res)=>{
  input('/groups','post',req.body);
