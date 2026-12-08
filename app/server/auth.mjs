@@ -105,6 +105,21 @@ export function mountAuth(api,db,auth,sessionCheck){
    await c('refresh_tokens').updateMany(all?{userId:a.userId}:{sessionId:a.sid},{$set:{revokedAt:now}},opt);
   });cookieClear(res);res.status(204).end();
  });
+ api.post('/auth/mfa/step-up',async(req,res)=>{
+  common(req,'/auth/mfa/step-up');const a=await auth(req);
+  await limitIdentifier('mfa-step-up',String(a.userId));
+  await tx(async s=>{
+   await sessionCheck(a,s);const opt={session:s};
+   const u=await c('users').findOne({_id:a.userId,sessionEpoch:a.epoch,disabledAt:null,mfaEnabled:true},opt);
+   ensure(u,403,'MFA_NOT_ENROLLED');
+   const step=matchTotp(unseal(u.mfaSecretEncrypted,key),req.body.code,Date.now(),u.mfaLastStep);
+   ensure(step!==null,422,'MFA_CODE_INVALID_OR_REUSED');
+   const r=await c('users').updateOne({_id:u._id,mfaLastStep:{$lt:step},sessionEpoch:a.epoch},{$set:{mfaLastStep:step}},opt);
+   ensure(r.matchedCount===1,422,'MFA_CODE_INVALID_OR_REUSED');
+   const updated=await c('sessions').updateOne({_id:a.sid,userId:a.userId,revokedAt:null,expiresAt:{$gt:new Date()}},{$set:{mfaAt:new Date()}},opt);
+   ensure(updated.matchedCount===1,401,'SESSION_REVOKED');
+  });res.status(204).end();
+ });
  api.post('/auth/mfa/enroll',async(req,res)=>{
   common(req);const a=await auth(req),bytes=randomBytes(20),encoded=base32(bytes),enrollmentId=id();
   const user=await tx(async s=>{

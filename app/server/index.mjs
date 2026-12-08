@@ -96,8 +96,9 @@ api.get('/groups',read(async(req,a,s)=>{
   await sessionCheck(a,s);
   const ms=await c('group_memberships').find({userId:a.userId,removedAt:null},{session:s}).limit(101).toArray();
   ensure(ms.length<=100,503,'DEPENDENCY_UNAVAILABLE');
-  const items=[];
-  for(const m of ms){try{const {group,member}=await scope(a,m.groupId,s);items.push(groupDto(group,member))}catch(e){if(!(e instanceof Fault)||e.status!==403)throw e}}
+  const items=[];let mfaBlocked=false;
+  for(const m of ms){try{const {group,member}=await scope(a,m.groupId,s);items.push(groupDto(group,member))}catch(e){if(!(e instanceof Fault)||e.status!==403)throw e;if(e.code==='MFA_REQUIRED')mfaBlocked=true}}
+  if(!items.length&&mfaBlocked)throw new Fault(403,'MFA_REQUIRED');
   return output('GroupPage',{items,nextCursor:null});
 }));
 api.get('/groups/:groupId',read(async(req,a,s)=>{const {group,member}=await scope(a,oid(req.params.groupId),s);return groupDto(group,member)}));
@@ -155,5 +156,5 @@ api.patch('/tasks/:taskId/checklist/:itemId',mutation({path:'/tasks/{taskId}/che
 api.use((_req,_res,next)=>next(new Fault(503,'DEPENDENCY_UNAVAILABLE')));
 app.use('/api/v2',api);
 app.use(express.static(fileURLToPath(new URL('../dist',import.meta.url)),{index:'index.html',dotfiles:'deny'}));
-app.use((err,req,res,next)=>{if(res.headersSent)return next(err);const status=err instanceof Fault?err.status:err.type==='entity.parse.failed'?400:err.type==='entity.too.large'?413:503;const code=err instanceof Fault?err.code:status===400?'INVALID_REQUEST':status===413?'FILE_TOO_LARGE':'DEPENDENCY_UNAVAILABLE';res.status(status).json({error:{code,message:code,requestId:req.requestId}})});
+app.use((err,req,res,next)=>{if(res.headersSent)return next(err);const status=err instanceof Fault?err.status:err.type==='entity.parse.failed'?400:err.type==='entity.too.large'?413:503;const code=err instanceof Fault?err.code:status===400?'INVALID_REQUEST':status===413?'FILE_TOO_LARGE':'DEPENDENCY_UNAVAILABLE';res.status(status).json({error:{code,message:code,details:{},requestId:req.requestId}})});
 app.listen(Number(process.env.PORT||8080),'127.0.0.1',()=>console.log('CareCircle synthetic-only server connected to Atlas; listening on loopback'));

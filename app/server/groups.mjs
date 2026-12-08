@@ -108,7 +108,7 @@ export function mountGroups(api,db,auth,sessionCheck,scope){
  function decodeCursor(raw,g,a,n){
   try{ensure(typeof raw==='string'&&raw.length<=2000,400,'INVALID_CURSOR');const [p,sig,extra]=raw.split('.');const actual=createHmac('sha256',key()).update(p).digest('base64url');ensure(!extra&&sig&&sig.length===actual.length&&timingSafeEqual(Buffer.from(sig),Buffer.from(actual)),400,'INVALID_CURSOR');const x=JSON.parse(Buffer.from(p,'base64url').toString());ensure(x.g===String(g)&&x.u===String(a.userId)&&x.collection===n,400,'INVALID_CURSOR');return oid(x.last)}catch{throw new Fault(400,'INVALID_CURSOR')}
  }
- for(const [path,n,schema,project] of [['invites','group_invites','InvitePage',inviteDto],['redemptions','invite_redemptions','RedemptionPage',r=>dto('Redemption',r)]]){
+ for(const [path,n,schema,project] of [['invites','group_invites','InvitePage',inviteDto],['redemptions','invite_redemptions','AdminRedemptionPage',r=>dto('Redemption',r)]]){
   api.get('/groups/:groupId/'+path,async(req,res)=>{
    const a=await auth(req),g=oid(req.params.groupId),limit=req.query.limit===undefined?20:Number(req.query.limit);
    ensure(Number.isInteger(limit)&&limit>=1&&limit<=100,400,'INVALID_REQUEST');
@@ -116,7 +116,14 @@ export function mountGroups(api,db,auth,sessionCheck,scope){
     await adminScope(a,g,s);const filter={groupId:g};
     if(req.query.cursor)filter._id={$lt:decodeCursor(req.query.cursor,g,a,n)};
     const rows=await c(n).find(filter,opt(s)).sort({_id:-1}).limit(limit+1).toArray(),page=rows.slice(0,limit);
-    return output(schema,{items:page.map(project),nextCursor:rows.length>limit?signedCursor(g,a,n,page.at(-1)._id):null});
+    let items=page.map(project);
+    if(n==='invite_redemptions'){
+     const ids=page.filter(r=>r.status==='PENDING_APPROVAL').map(r=>r.userId);
+     const users=await c('users').find({_id:{$in:ids},synthetic:true,emailVerifiedAt:{$type:'date'},disabledAt:null},{...opt(s),projection:{name:1,emailNormalized:1}}).toArray();
+     const byId=new Map(users.map(u=>[String(u._id),u]));
+     items=items.map(r=>{const u=r.status==='PENDING_APPROVAL'?byId.get(r.userId):null;return {...r,name:u?.name??null,email:u?.emailNormalized??null}});
+    }
+    return output(schema,{items,nextCursor:rows.length>limit?signedCursor(g,a,n,page.at(-1)._id):null});
    }));
   });
  }
@@ -147,6 +154,13 @@ export function mountGroups(api,db,auth,sessionCheck,scope){
   const token=secret(),i={_id:id(),groupId:z.group._id,tokenHash:hash(token),role:b.role,relationLabel:b.relationLabel.trim(),maxUses:b.maxUses,usedCount:0,status:'PENDING',expiresAt:new Date(+now+3*day),purgeAfter:new Date(+now+33*day),invitedBy:a.userId,version:1,createdAt:now,updatedAt:now,...(b.maxUses===1?{intendedIdentifierHash:keyedHash(key(),identifier(b.intendedIdentifier))}:{})};
   await c('group_invites').insertOne(i,opt(s));await event(s,a,req,i.groupId,'INVITE_UPDATED','INVITE',i._id,i.version);
   return {body:output('InviteCreated',{invite:inviteDto(i),token}),ref:i._id,version:1};
+ }});
+ mutation({route:'/groups/:groupId/invites/:inviteId/rotate',operation:'ROTATE_INVITE',body:false,replay:()=>{throw new Fault(409,'INVITE_SECRET_NOT_REPLAYABLE')},apply:async(z,a,s,req)=>{
+  const i=await get('group_invites',{_id:oid(req.params.inviteId),groupId:z.group._id},s);expected(req,i);
+  ensure(inviteStatus(i)==='PENDING'&&i.usedCount<i.maxUses,409,'INVALID_TRANSITION');
+  const token=secret(),next=await changed('group_invites',i,{tokenHash:hash(token)},s);
+  await event(s,a,req,i.groupId,'INVITE_UPDATED','INVITE',i._id,next.version,{secretRotated:true});
+  return {body:output('InviteCreated',{invite:inviteDto(next),token}),ref:i._id,version:next.version};
  }});
  mutation({route:'/groups/:groupId/invites/:inviteId',method:'delete',operation:'REVOKE_INVITE',body:false,status:204,apply:async(z,a,s,req)=>{
   const i=await get('group_invites',{_id:oid(req.params.inviteId),groupId:z.group._id},s);expected(req,i);ensure(inviteStatus(i)==='PENDING',409,'INVALID_TRANSITION');
