@@ -185,3 +185,6 @@ The prototype's 78 findings remain design-addressed and historical prototype evi
 | CC-026, 053, 074 | in-memory unconfirmed retry; offline views locked | Durable IndexedDB, multi-tab and restart replay not implemented |
 
 No new Node test, dependency install/build, replica set integration, browser test, security scan or production QA was executed during this repository editing session. Historical 16/16 results are not new evidence. New tests are authored but unexecuted. Review app/README.md, run the tests and obtain approval before extending the staging system. Retention, privacy, actual authentication, vault, notification workers, recovery, load, accessibility and all 78 production acceptance cases remain release blockers.
+
+### Atlas migration increment
+Configuration unit tests are authored in `app/tests/config.test.mjs`: fixed synthetic database, Atlas hostname, TLS and majority writes, invalid URI/unsafe option rejection and redacted errors. Live Atlas authentication, index creation, transaction/rollback/concurrency tests, backup/restore and network access restrictions remain NOT RUN. CC-021/022/027/031/039/040/054/055/065/078 production acceptance remains open. No real data migration is included.

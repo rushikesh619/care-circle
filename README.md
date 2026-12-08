@@ -80,4 +80,6 @@ No business rules, API wire formats or prototype behavior have been changed by t
 
 ## Incremental implementation (production-foundation branch)
 
-See [app/README.md](app/README.md) for the Mongo-backed synthetic-only staging build, local run instructions, and limitations. The production release remains **NO-GO**; the six specifications and both wire contracts are unchanged as normative requirements. See the updated QA status in document 06. Do not deploy the staging app or enter actual patient information.
+See [app/README.md](app/README.md) for the MongoDB Atlas-backed synthetic-only staging build, local application run instructions, and limitations. The production release remains **NO-GO**; the six specifications and both wire contracts are unchanged as normative requirements. See the updated QA status in document 06. Do not deploy the staging app or enter actual patient information.
+
+Database hosting decision: MongoDB Atlas is the selected database service; no local MongoDB installation is required. The current build permits only an isolated `carecircle_synthetic` database. Production Atlas configuration and validation remain release gates.

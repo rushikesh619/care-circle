@@ -13,7 +13,7 @@ app.disable('x-powered-by');
 app.use(helmet());
 app.use((req,res,next)=>{req.requestId=randomUUID();res.set('X-Request-Id',req.requestId);res.set('Cache-Control','no-store');next()});
 app.use(express.json({limit:'32kb',strict:true}));
-app.get('/health/live',(_req,res)=>res.json({status:'ok',stage:'synthetic-local'}));
+app.get('/health/live',(_req,res)=>res.json({status:'ok',stage:'synthetic-atlas'}));
 async function auth(req){
   let p;
   try{const header=req.get('Authorization');if(!header?.startsWith('Bearer '))throw Error();p=(await jwtVerify(header.slice(7),key,{algorithms:['HS256'],issuer:'carecircle-local',audience:'carecircle-api',requiredClaims:['sub','sid','exp','iat','epoch'],maxTokenAge:'15m'})).payload}
@@ -118,4 +118,4 @@ api.use((_req,_res,next)=>next(new Fault(503,'DEPENDENCY_UNAVAILABLE')));
 app.use('/api/v2',api);
 app.use(express.static(fileURLToPath(new URL('../dist',import.meta.url)),{index:'index.html',dotfiles:'deny'}));
 app.use((err,req,res,next)=>{if(res.headersSent)return next(err);const status=err instanceof Fault?err.status:err.type==='entity.parse.failed'?400:err.type==='entity.too.large'?413:503;const code=err instanceof Fault?err.code:status===400?'INVALID_REQUEST':status===413?'FILE_TOO_LARGE':'DEPENDENCY_UNAVAILABLE';res.status(status).json({error:{code,message:code,requestId:req.requestId}})});
-app.listen(Number(process.env.PORT||8080),'127.0.0.1',()=>console.log('CareCircle synthetic-only server listening on loopback'));
+app.listen(Number(process.env.PORT||8080),'127.0.0.1',()=>console.log('CareCircle synthetic-only server connected to Atlas; listening on loopback'));

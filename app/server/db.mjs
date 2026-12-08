@@ -1,14 +1,20 @@
 import mongoose from 'mongoose';
 import {ensure} from './rules.mjs';
+import {databaseConfig} from './config.mjs';
 export const oid=x=>{ensure(typeof x==='string'&&/^[a-f0-9]{24}$/i.test(x),400,'INVALID_ID');return new mongoose.Types.ObjectId(x)};
 export async function connect(){
-  if(process.env.CARE_CIRCLE_STAGE!=='synthetic-local'||!process.env.MONGO_URI||!process.env.JWT_SECRET||Buffer.byteLength(process.env.JWT_SECRET)<32)throw new Error('Synthetic-local stage, Mongo URI and >=32 byte JWT secret required');
-  const uri=new URL(process.env.MONGO_URI);
-  if(uri.hostname!=='127.0.0.1'||uri.pathname!=='/carecircle_synthetic'||uri.searchParams.get('replicaSet')!=='rs0')throw new Error('Only isolated local synthetic Mongo replica set is permitted');
-  await mongoose.connect(process.env.MONGO_URI,{serverSelectionTimeoutMS:5000,readPreference:'primary'});
-  const db=mongoose.connection.db;
-  const hello=await db.admin().command({hello:1});
-  if(!hello.setName)throw new Error('Replica set required');
+  const config=databaseConfig();
+  let db;
+  try{
+    await mongoose.connect(config.uri,config.options);
+    db=mongoose.connection.db;
+    const hello=await db.admin().command({hello:1});
+    if(!hello.setName||!hello.logicalSessionTimeoutMinutes||!hello.isWritablePrimary)throw new Error('Replica set with transactions required');
+  }catch{
+    await mongoose.disconnect().catch(()=>{});
+    throw new Error('Atlas connection failed. Check the cluster, database user, IP access list, TLS and replica-set availability. Credentials are not logged.');
+  }
+  try{
   for(const [name,keys,opts] of [
     ['group_memberships',{groupId:1,userId:1},{unique:true}],
     ['group_memberships',{userId:1,removedAt:1,groupId:1},{}],
@@ -23,6 +29,10 @@ export async function connect(){
     ['task_notes',{groupId:1,taskId:1,createdAt:1},{}],
     ['dose_history',{groupId:1,logId:1,recordedAt:1},{}]
   ])await db.collection(name).createIndex(keys,opts);
+  }catch{
+    await mongoose.disconnect().catch(()=>{});
+    throw new Error('Atlas index initialization failed. Check database permissions and existing index definitions.');
+  }
   return db;
 }
 export async function tx(fn){
