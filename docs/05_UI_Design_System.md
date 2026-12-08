@@ -56,3 +56,6 @@ The `app/src` React workspace uses the existing teal/navy tokens, responsive sid
 
 ### Identity UI increment
 Added responsive login, register, test verification, manual authenticator enrollment and fictional group creation with consent checkbox. Existing fixture token entry is separate. Session restoration and refresh use server responses; no local token storage. Actual delivery, invitation redemption, recovery, error/accessibility and browser regression tests remain pending.
+
+### Authenticator enrollment QR
+Show a high-contrast black/white QR with a four-module quiet zone during pending enrollment, with scanning instructions and an expandable manual-key fallback. Render from the existing otpauth URI locally as SVG; remove it when enrollment completes or the screen unmounts. Already-confirmed MFA remains unchanged. Mobile scanning and accessibility checks are pending.

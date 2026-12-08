@@ -191,3 +191,6 @@ Configuration unit tests are authored in `app/tests/config.test.mjs`: fixed synt
 
 ### Identity increment verification
 Owner reported previous Atlas seed/application working, not a full integration suite. Added `app/tests/identity.test.mjs` for synthetic identifiers, salted password hashes, RFC TOTP vector, replay guard and encryption. New route/browser tests and live verification are NOT RUN. CC-003, 035, 067, 068, 076, 077 and 078 remain open for production; verify duplicate registration, challenge expiry/replay, concurrent refresh/reuse, revoked sessions, MFA enrollment/login/replay, creator-only group access, group idempotency, cookie origin and absence of secrets. No new production audit closures.
+
+### MFA QR increment
+Owner reported manual MFA working. Added `app/tests/mfa-qr.test.mjs` with a public fixture that rasterizes the SVG module path, checks the four-module quiet zone and decodes it back to the exact otpauth URI, plus invalid-input checks. New tests and browser/device scan verification are NOT RUN in the editing environment because npm registry access is unavailable. Required manual regression: scan a pending enrollment, confirm the authenticator code, check the QR disappears, verify manual fallback and no external QR requests. No new production audit closure.

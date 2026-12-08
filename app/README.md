@@ -48,7 +48,7 @@ node --env-file=.env server/issue-verification.mjs alex@example.test
 ```
 
 3. Enter the eight-digit code on Verify. This verifies a synthetic challenge, not ownership of a real email address. No SMTP or SMS is configured.
-4. Select Set up authenticator, manually add the displayed base32 setup key in an authenticator app (time-based, 6 digits, 30 seconds), and confirm the current code. Do not share the key. The code cannot be reused for sign-in during the same time step.
+4. Select Set up authenticator and scan the QR code in your authenticator app. If scanning is unavailable, expand the manual setup key (time-based, 6 digits, 30 seconds). Confirm the current code. Do not share or screenshot the QR or key. The QR is generated locally in the browser; no third-party QR service is used. Existing confirmed enrollments are not re-exposed. The code cannot be reused for sign-in during the same time step.
 5. Create a circle with fictional names and confirm the synthetic-only notice. If the admin MFA step is older than ten minutes, sign out and sign in with a fresh authenticator code.
 6. Sign out and sign in with password and authenticator code. The UI uses a 15-minute in-memory access token and rotating HttpOnly SameSite=Strict refresh cookie, with a 30-day absolute session limit. The cookie is not Secure in this explicitly HTTP loopback-only staging build; HTTPS and Secure cookies are mandatory before production.
 

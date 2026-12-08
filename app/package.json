@@ -22,12 +22,15 @@
     "ajv-formats": "3.0.1",
     "luxon": "3.7.2",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "qrcode": "1.5.4"
   },
   "devDependencies": {
     "vite": "6.4.1",
     "typescript": "5.8.3",
     "@types/react": "18.3.18",
-    "@types/react-dom": "18.3.5"
+    "@types/react-dom": "18.3.5",
+    "@types/qrcode": "1.5.5",
+    "jsqr": "1.4.0"
   }
 }

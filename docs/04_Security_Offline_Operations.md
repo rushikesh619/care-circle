@@ -53,3 +53,6 @@ Use a separate development Atlas project, a dedicated database user restricted t
 
 ### Identity implementation increment — synthetic-only
 Staging uses salted scrypt, normalized @example.test identifiers, bounded per-process/IP and persistent identifier counters, hashed operator-issued challenge, 15-minute JWTs, hashed rotating refresh tokens with five-second reuse grace, 30-day session expiry, session/epoch checks, logout and TOTP encrypted using a derived staging key. Auth POSTs require exact loopback Origin; refresh cookie HttpOnly SameSite Strict but Secure=false for HTTP loopback only, a deliberate staging deviation. Browser Web Locks coordinate refresh; no complete cross-tab account lifecycle guarantees. No real contact verification, Argon2id, breached-password screening, recovery, production key management, full audit of identity operations or distributed rate-limit verification. No production data until security/privacy approval and tests.
+
+### MFA QR rendering
+The enrollment QR encodes the existing pending-enrollment otpauth URI in the browser using a bundled dependency. It is not sent to any external QR generator, logged or persisted by the new component. No server route, enrollment lifetime, TOTP policy or storage changes. Treat QR and manual key as equally sensitive. Do not show confirmed-enrollment secrets again.
