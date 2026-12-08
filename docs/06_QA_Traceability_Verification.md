@@ -213,3 +213,5 @@ Candidate fix in `app/src/main.tsx` and `styles.css`: separate public layout, no
 
 ### Seven owner-reported onboarding/SOS/invite corrections
 Test initial verify -> join/create options -> MFA/create or join without MFA -> workspace, then logout/login without MFA; MFA-enrolled login still prompts and rejects invalid code. Test pending invitation creator reveal across logout/reload, same original code works, other admin denied, expired/revoked/exhausted denied, legacy hash-only behavior, one displayed code. Test allergies/conditions null vs empty vs list; saved contact attestation timestamp and reset after phone/name/category changes; unauthorized writes denied. Check logo/favicon and responsive layout. Added invite crypto and contact confirmation unit tests, authored not run; live Atlas/browser regression pending. No production audit closure.
+
+Legacy compatibility: a known valid original code can be encrypted without rotation; verify wrong code, other administrator, expiry and reuse rejection; original code must still redeem after the operation. Browser and Atlas verification pending.

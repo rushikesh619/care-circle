@@ -68,3 +68,5 @@ Added POST /auth/mfa/step-up (code, 204), POST /groups/{groupId}/invites/{invite
 
 ### REST specification revision 2.2.0
 POST /groups/{groupId}/invites/{inviteId}/reveal (creator/admin + fresh MFA; 200 InviteCreated; no mutation of code), Invite canRevealCode/canRotateCode flags, creator-only rotation; POST /groups/{groupId}/emergency-contacts/{contactId}/confirm (A/F; version and idempotency; 200 Group). User mfaEnabled flag; no password bypass. Legacy invite reveal returns INVITE_CODE_UNAVAILABLE. /api/v2 and AsyncAPI unchanged.
+
+POST /groups/{groupId}/invites/{inviteId}/remember accepts the known existing token with version/idempotency, creator/admin recent MFA and hash comparison; adds encrypted copy without changing token hash, expiry, usage or approvals. Incorrect token -> INVITE_CODE_MISMATCH. Legacy recovery is not hash reversal.

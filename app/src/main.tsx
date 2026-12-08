@@ -70,7 +70,7 @@ function App(){
    result=await authenticated(path,o);
   }
   if(o.method&&o.method!=='GET'&&!path.startsWith('/auth/refresh')&&!path.endsWith('/mfa/enroll')){
-   const msg=path.endsWith('/invites')?'Invitation created.':path.endsWith('/rotate')?'New invitation code generated.':path.endsWith('/reveal')?'Invitation code retrieved.':path.endsWith('/confirm')&&path.includes('/emergency-contacts/')?'Test contact confirmed.':path.endsWith('/decision')?'Join request updated.':path==='/invites/accept'?(result?.status==='APPROVED'?'Invitation accepted.':result?.status==='PENDING_APPROVAL'?'Join request submitted.':'Join request reviewed.'):path==='/groups'?'Care circle created.':path.endsWith('/mfa/confirm')?'Authenticator confirmed.':o.method==='DELETE'?'Removed successfully.':'Changes saved successfully.';
+   const msg=path.endsWith('/invites')?'Invitation created.':path.endsWith('/rotate')?'New invitation code generated.':path.endsWith('/reveal')?'Invitation code retrieved.':path.endsWith('/remember')?'Existing invitation code saved.':path.endsWith('/confirm')&&path.includes('/emergency-contacts/')?'Test contact confirmed.':path.endsWith('/decision')?'Join request updated.':path==='/invites/accept'?(result?.status==='APPROVED'?'Invitation accepted.':result?.status==='PENDING_APPROVAL'?'Join request submitted.':'Join request reviewed.'):path==='/groups'?'Care circle created.':path.endsWith('/mfa/confirm')?'Authenticator confirmed.':o.method==='DELETE'?'Removed successfully.':'Changes saved successfully.';
    toast('success',msg);
   }
   return result;

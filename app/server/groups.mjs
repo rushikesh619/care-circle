@@ -177,6 +177,15 @@ export function mountGroups(api,db,auth,sessionCheck,scope){
    return output('InviteCreated',{invite:inviteDto(i,a),token});
   });res.json(result);
  });
+ mutation({route:'/groups/:groupId/invites/:inviteId/remember',contract:'/groups/{groupId}/invites/{inviteId}/remember',operation:'REMEMBER_INVITE',replay:()=>{throw new Fault(409,'INVITE_SECRET_NOT_REPLAYABLE')},apply:async(z,a,s,req)=>{
+  const i=await get('group_invites',{_id:oid(req.params.inviteId),groupId:z.group._id},s);expected(req,i);
+  ensure(same(i.invitedBy,a.userId),403,'INVITE_CREATOR_REQUIRED');
+  ensure(inviteStatus(i)==='PENDING'&&i.usedCount<i.maxUses&&!i.tokenEncrypted,409,'INVALID_TRANSITION');
+  const token=req.body.token;ensure(timingSafeEqual(Buffer.from(hash(token)),Buffer.from(i.tokenHash)),422,'INVITE_CODE_MISMATCH');
+  const next=await changed('group_invites',i,{tokenEncrypted:protectInvite(token,i,key())},s);
+  await event(s,a,req,i.groupId,'INVITE_UPDATED','INVITE',i._id,next.version,{existingCodeProtected:true});
+  return {body:output('InviteCreated',{invite:inviteDto(next,a),token}),ref:i._id,version:next.version};
+ }});
  mutation({route:'/groups/:groupId/invites/:inviteId/rotate',operation:'ROTATE_INVITE',body:false,replay:()=>{throw new Fault(409,'INVITE_SECRET_NOT_REPLAYABLE')},apply:async(z,a,s,req)=>{
   const i=await get('group_invites',{_id:oid(req.params.inviteId),groupId:z.group._id},s);expected(req,i);
   ensure(inviteStatus(i)==='PENDING'&&i.usedCount<i.maxUses,409,'INVALID_TRANSITION');
