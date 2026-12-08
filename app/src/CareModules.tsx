@@ -8,14 +8,13 @@ const active=(t:Row)=>!['COMPLETED','CANCELLED'].includes(t.executionStatus);
 const run=(p:Props,path:string,method:string,body?:Row,version?:number)=>p.submit({path,method,body,version,key:crypto.randomUUID(),group:p.group.id});
 function usePage(p:Props,path:string){
  const [items,setItems]=useState<Row[]>([]),[cursor,setCursor]=useState<string|null>(null),[loading,setLoading]=useState(true);
- const seq=useRef(0);
+ const seq=useRef(0),lastPath=useRef('');
  async function load(more=false){const n=++seq.current;setLoading(true);
   try{const x=await p.request(path+(path.includes('?')?'&':'?')+'limit=30'+(more&&cursor?'&cursor='+encodeURIComponent(cursor):''));if(n!==seq.current)return;setItems(old=>more?[...old,...x.items]:x.items);setCursor(x.nextCursor)}
   catch(e){if(n===seq.current){setItems([]);setCursor(null);p.onError(e instanceof Error?title(e.message):'Unable to load records')}}
   finally{if(n===seq.current)setLoading(false)}
  }
- useEffect(()=>{setItems([]);setCursor(null);void load();return()=>{seq.current++}},[path]);
- useEffect(()=>{void load()},[p.stamp]);
+ useEffect(()=>{if(lastPath.current!==path){setItems([]);setCursor(null);lastPath.current=path}void load();return()=>{seq.current++}},[path,p.stamp]);
  return {items,cursor,loading,load};
 }
 function PageMore({data,disabled}:{data:ReturnType<typeof usePage>;disabled:boolean}){return <div className="actions">{data.cursor&&<button disabled={disabled||data.loading} onClick={()=>data.load(true)}>Load more</button>}<button disabled={disabled||data.loading} onClick={()=>data.load()}>{data.loading?'Loading…':'Refresh'}</button></div>}
@@ -77,4 +76,9 @@ export function History(p:Props){
  const [audit,setAudit]=useState(false),[note,setNote]=useState('');
  const list=usePage(p,'/groups/'+p.group.id+(audit&&manager(p)?'/audit-logs':'/timeline'));
  return <div className="stack"><article className="card"><div className="section-head"><h2>{audit?'Audit history':'Care timeline'}</h2>{manager(p)&&<button disabled={p.disabled} onClick={()=>setAudit(!audit)}>{audit?'View timeline':'View audit history'}</button>}</div>{!audit&&manager(p)&&<form className="group-form" onSubmit={async e=>{e.preventDefault();if(await run(p,'/groups/'+p.group.id+'/emergency-notes','POST',{text:note}))setNote('')}}><label>Emergency coordination note<textarea required maxLength={2000} value={note} onChange={e=>setNote(e.target.value)}/></label><p className="muted">For fictional coordination records only. Does not dispatch emergency services.</p><button className="primary" disabled={p.disabled}>Add note</button></form>}</article>{list.items.map(r=><article className="card" key={r.id}><h3>{audit?title(r.action):r.title}</h3><p>{p.fmt(r.occurredAt)} · {r.actorType==='SYSTEM'?'System':p.members.find(m=>m.userId===r.actorId)?.name||'Member'}</p>{r.summary&&<p>{r.summary}</p>}{audit&&<p className="muted">{title(r.entityType)} · Request {r.requestId}</p>}</article>)}{!list.items.length&&<p>{list.loading?'Loading…':'No visible entries in this page.'}</p>}<PageMore data={list} disabled={p.disabled}/></div>
+}
+
+export function Inbox(p:Props&{groups:Row[]}){
+ const list=usePage(p,'/notifications');
+ return <div className="stack"><article className="card"><h2>Notification inbox</h2><p className="muted">In-app events for your authorized care circles. External push and email reminders are not enabled.</p></article>{list.items.map(n=><article className="card" key={n.id}><div className="section-head"><h3>{n.type==='DOSE_MISSED_ALERT'?'Dose unconfirmed at deadline':title(n.type)}</h3><span className="status">{title(n.state)}</span></div><p>{p.groups.find(g=>g.id===n.groupId)?.name||'Authorized care circle'} · {p.fmt(n.createdAt)}</p>{n.state==='UNREAD'&&<button disabled={p.disabled} onClick={async()=>{if(await run(p,'/notifications/'+n.id+'/read','POST',undefined,n.version))await list.load()}}>Mark as read</button>}</article>)}{!list.items.length&&<article className="card">{list.loading?'Loading inbox…':'No visible notifications in this page.'}</article>}<PageMore data={list} disabled={p.disabled}/></div>
 }

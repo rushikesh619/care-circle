@@ -34,6 +34,7 @@ export async function connect(){
     ['invite_redemptions',{inviteId:1,userId:1},{unique:true}],
     ['invite_redemptions',{groupId:1,status:1},{}],
     ['notifications',{userId:1,dedupeKey:1},{unique:true}],
+    ['notifications',{userId:1,createdAt:-1,_id:-1},{}],
     ['task_assignment_history',{groupId:1,taskId:1,assignmentVersion:1},{}],
     ['group_memberships',{userId:1,removedAt:1,groupId:1},{}],
     ['tasks',{groupId:1,assigneeId:1,scheduledAt:1},{}],

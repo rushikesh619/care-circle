@@ -70,3 +70,5 @@ Known legacy codes may be protected only after creator/admin recent MFA and cons
 
 ### Core workflow staging safeguards
 Every new route uses authenticated current group scope, role/ownership checks, version/idempotency for writes and audit/outbox. Caregiver task access limited to assigned tasks; decline response is redacted and subsequent access denied. Vault references fail closed. Medication actions record synthetic events, never clinical guidance; missed means unconfirmed. Local worker rechecks active group and consent within group-fenced transactions and does not send external messages. Uncertain writes retain in-memory key in Sync, no durable queue. Full security, worker concurrency, and clinical safety validation remain required.
+
+Notification listing and mark-read require owner, current group and source permission; revoked or unreadable source excluded. No notification payloads cached offline. External delivery not enabled.

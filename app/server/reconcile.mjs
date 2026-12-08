@@ -32,7 +32,7 @@ async function pass(){
    await c('dose_history').insertOne({groupId:d.groupId,logId:d._id,previousStatus:'SCHEDULED',newStatus:'MISSED',previousVersion:d.version-1,actorType:'SYSTEM',recordedAt:new Date(),createdAt:new Date()},o);
    const members=await c('group_memberships').find({groupId:d.groupId,removedAt:null,role:{$in:['PRIMARY_ADMIN','FAMILY_MEMBER']}},o).toArray();
    for(const m of members){const time=new Date();await c('notifications').updateOne({userId:m.userId,dedupeKey:'DOSE_MISSED_ALERT:'+d._id},{$setOnInsert:{groupId:d.groupId,type:'DOSE_MISSED_ALERT',sourceId:d._id,priority:'HIGH',state:'UNREAD',deliveryState:'PENDING',version:1,createdAt:time,updatedAt:time}},{...o,upsert:true})}
-   await systemEvent(s,d.groupId,'DOSE_STATUS_CHANGED','DOSE',d,{reasonCode:'UNCONFIRMED_DEADLINE'});
+   await systemEvent(s,d.groupId,'DOSE_MISSED_ALERT','DOSE',d,{reasonCode:'UNCONFIRMED_DEADLINE'});
   });
  }
  for await(const candidate of c('tasks').find({assignmentStatus:'ACCEPTED',executionStatus:'NOT_STARTED',scheduledAt:{$lte:new Date(+now+7200000)}},{projection:{_id:1,groupId:1}})){
@@ -40,7 +40,7 @@ async function pass(){
   await withGroup(candidate.groupId,async(s,o)=>{
    const t=await c('tasks').findOne({_id:candidate._id,groupId:candidate.groupId,assignmentStatus:'ACCEPTED',executionStatus:'NOT_STARTED',scheduledAt:{$lte:new Date(Date.now()+7200000)}},o);if(!t)return;
    if(!await c('group_memberships').findOne({groupId:t.groupId,userId:t.assigneeId,removedAt:null,role:{$in:['PRIMARY_ADMIN','FAMILY_MEMBER','CAREGIVER']}},o))return;
-   const n=await c('tasks').findOneAndUpdate({_id:t._id,version:t.version,assignmentVersion:t.assignmentVersion,scheduleVersion:t.scheduleVersion},{$set:{executionStatus:'IN_PROGRESS',updatedAt:new Date()},$inc:{version:1}},{...o,returnDocument:'after'});if(n)await systemEvent(s,t.groupId,'TASK_UPDATED','TASK',n);
+   const n=await c('tasks').findOneAndUpdate({_id:t._id,version:t.version,assignmentVersion:t.assignmentVersion,scheduleVersion:t.scheduleVersion},{$set:{executionStatus:'IN_PROGRESS',updatedAt:new Date()},$inc:{version:1}},{...o,returnDocument:'after'});if(n)await systemEvent(s,t.groupId,'TASK_STARTED','TASK',n);
   });
  }
 }

@@ -39,8 +39,8 @@ export function careService(api,db,auth,scope){
     if(param)ensure(r,404,'RESOURCE_NOT_FOUND');
     const g=r?r.groupId:oid(req.params.groupId),{group,member}=await scope(a,g,s,true),ctx={a,g,s,group,member,req};
     const q={userId:a.userId,groupId:g,operation,key:k},prior=await c('idempotency_records').findOne(q,opt(s));
-    if(prior){replayAuthorize(ctx,r);ensure(prior.requestHash===h,409,'IDEMPOTENCY_KEY_REUSED');const replay=await c(prior.responseCollection||collection).findOne({_id:prior.responseRef,groupId:g},opt(s));ensure(replay,404,'RESOURCE_NOT_FOUND');return project(replay,ctx)}
-    authorize(ctx,r);
+    if(prior){await replayAuthorize(ctx,r);ensure(prior.requestHash===h,409,'IDEMPOTENCY_KEY_REUSED');const replay=await c(prior.responseCollection||collection).findOne({_id:prior.responseRef,groupId:g},opt(s));ensure(replay,404,'RESOURCE_NOT_FOUND');return project(replay,ctx)}
+    await authorize(ctx,r);
     if(param)ensure(r.version===Number(match.slice(1,-1)),409,'VERSION_CONFLICT');
     const x=await apply(ctx,r,req.body??{});
     await c('idempotency_records').insertOne({...q,requestHash:h,responseRef:x._id,responseCollection:schema==='Dose'?'medication_logs':collection,responseVersion:x.version,statusCode:status,expiresAt:new Date(Date.now()+30*86400000)},opt(s));

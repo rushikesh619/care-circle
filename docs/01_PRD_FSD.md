@@ -133,3 +133,5 @@ Replaces earlier hash-only/one-time display product rule for new and rotated inv
 
 ### Core care workflow staging increment
 Candidate implementation adds task create/edit/assign/respond/notes/complete/cancel/correct and scoped historical lists; checklist content is set on create, existing item toggle retained. Evidence links remain blocked until verified vault storage exists, explicit no-document reason permitted. Medication create/edit/stop with revisions, fixed/interval/PRN slots, claim/release, correction and date-filtered history; UI records existing fictional clinician instructions only. Timeline source-filtering, A/F audit and coordination notes. Local worker starts accepted tasks, extends 48h horizon and marks unconfirmed doses MISSED; no SLA/reminder push delivery. Timezone change for an existing regimen is rejected pending explicit reviewed migration. Production acceptance pending.
+
+In-app inbox now displays authorized task/missed-dose events, with read state. SLA escalation, scheduled reminder delivery, push devices and real-time invalidations remain pending.

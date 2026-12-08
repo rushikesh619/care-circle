@@ -1,14 +1,14 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import './styles.css';
-import {Handovers,Medications,History,type CareCommand} from './CareModules';
+import {Handovers,Medications,History,Inbox,type CareCommand} from './CareModules';
 import {Identity,Onboarding,MfaSetup} from './Identity';
 import {RedeemInvite,TeamManagement,GroupProfile} from './Groups';
 import {Toasts,StepUp,type Toast} from './Feedback';
 import {sessionIdentity,selectGroup,isRevokedGroup,isSessionError} from './session-rules.mjs';
 type Row=Record<string,any>;
 type Snapshot={snapshotId:string;serverTime:string;group:Row;members:Row[];tasks:Row[];medications:Row[];doseLogs:Row[];truncated:boolean};
-const tabs=['Overview','Handovers','Medications','Vault','Timeline','Team','Sync'];
+const tabs=['Overview','Handovers','Medications','Vault','Timeline','Team','Notifications','Sync'];
 class ApiError extends Error{constructor(public status:number,public code:string){super(code)}}
 async function api(token:string,path:string,options:RequestInit={}){
  const res=await fetch('/api/v2'+path,{...options,headers:{...(token?{Authorization:'Bearer '+token}:{}),Accept:'application/json',...(options.body?{'Content-Type':'application/json'}:{}),...options.headers},cache:'no-store',credentials:'same-origin',signal:options.signal??AbortSignal.timeout(15000)});
@@ -141,6 +141,7 @@ function App(){
  {tab==='Medications'&&<Medications key={gid+':'+role} group={snap.group} members={snap.members} me={me} stamp={snap.serverTime} disabled={disabled} request={request} submit={send} onError={setError} fmt={fmt}/>}
  {tab==='Team'&&<TeamManagement key={snap.group.id+':'+snap.group.role} {...groupProps} group={snap.group} members={snap.members} me={me}/>}
  {tab==='Sync'&&<article className="card">{pending?<><h2>Unconfirmed request</h2><p>Retry uses the original idempotency key and original data. It is not a new action.</p><button className="primary" disabled={busy||!online} onClick={()=>send(pending)}>Retry same request</button></>:<p>No unconfirmed request in this session.</p>}<p>Durable offline storage is not implemented; do not close the tab with an unconfirmed action.</p></article>}
+ {tab==='Notifications'&&<Inbox key={gid+':'+role} group={snap.group} groups={groups} members={snap.members} me={me} stamp={snap.serverTime} disabled={disabled} request={request} submit={send} onError={setError} fmt={fmt}/>}
  {tab==='Timeline'&&<History key={gid+':'+role} group={snap.group} members={snap.members} me={me} stamp={snap.serverTime} disabled={disabled} request={request} submit={send} onError={setError} fmt={fmt}/>}
  {tab==='Vault'&&<article className="card"><h2>Not enabled in this staging build</h2><p>Authorized file access and source-filtered history require their production services. No simulated records are shown.</p></article>}
  </>}<footer>CareCircle · Synthetic staging foundation · Not for clinical use</footer></section></main><Toasts items={toasts} dismiss={dismiss}/>{stepUpOpen&&<StepUp verify={verifyStepUp} cancel={cancelStepUp}/>}</div>

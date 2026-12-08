@@ -218,3 +218,5 @@ Legacy compatibility: a known valid original code can be encrypted without rotat
 
 ### Core workflow regression increment
 Authored schedule unit tests (fixed local time, UTC interval, PRN, DST gap/overlap). No executed build/unit/live Atlas evidence from editor. Verify create/edit/assign/reassign/decline/accept with exact owner and version, caregiver isolation, checklist and note history, completion reason requirements, cancellation, outcome revisions, invalid vault link, stale idempotency and membership removal. Verify regimen edit/stop and history preservation, unique future slots, claim expiry and conflict, PRN warning, correction audit, worker rolling horizon and missed status under repeated/concurrent passes. Verify source-filtered timeline/audit, emergency note, cross-group cursor rejection and Sync retry. No new production audit closures.
+
+Inbox regression pending: own vs other member notification IDs, cross-group cursor/ownership, removed membership, reassigned caregiver task, manager missed-dose visibility, mark-read idempotency and resolved-state preservation. No build/live tests executed; no production closure.

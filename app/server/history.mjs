@@ -21,7 +21,7 @@ export function mountHistory(api,db,auth,scope){
  route({path:'/groups/:groupId/emergency-notes',contract:'/groups/{groupId}/emergency-notes',operation:'ADD_EMERGENCY_NOTE',collection:'timeline_entries',schema:'Timeline',status:201,project:r=>dto('Timeline',r),authorize:x=>ensure(manager(x.member),403,'INSUFFICIENT_GROUP_ROLE'),apply:async(x,_,b)=>{
   const now=new Date(),n={_id:id(),groupId:x.g,text:clean(b.text),createdBy:x.a.userId,createdAt:now,version:1};await c('emergency_notes').insertOne(n,opt(x.s));
   const t={_id:id(),groupId:x.g,entryType:'EMERGENCY_NOTE',sourceType:'EMERGENCY_NOTE',referenceId:n._id,title:'Emergency coordination note',summary:n.text,actorId:x.a.userId,occurredAt:now,createdAt:now,version:1};
-  await c('timeline_entries').insertOne(t,opt(x.s));await event(x,'EMERGENCY_NOTE_ADDED','GROUP',{_id:x.g,version:x.group.version});return t
+  await c('timeline_entries').insertOne(t,opt(x.s));await event(x,'EMERGENCY_NOTE_CREATED','TIMELINE',t);return t
  }});
  read('/groups/:groupId/audit-logs',async(req,a,s)=>{
   const g=oid(req.params.groupId),{member}=await scope(a,g,s);ensure(manager(member),403,'INSUFFICIENT_GROUP_ROLE');const filter={};

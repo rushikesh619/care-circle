@@ -74,3 +74,5 @@ No sidebar/recipient selector until an authorized circle is selected; guide join
 
 ### Core workflow UI
 Handovers list with execution filter, create/edit/assign/respond, checklist, notes and reasoned completion/cancellation/correction controls; caregiver access limited by server. Medications daily tracker and separate regimen editor, source, recorded schedule text, claims and corrections. Timeline with source-filtered entries, emergency coordination note and manager audit toggle. Reuse global toasts and Sync retry; sidebar Sync accessible while an uncertain write exists. Dates entered in device timezone; fixed-time slots use group timezone. Visual and accessibility verification pending.
+
+Added Notifications workspace item with own authorized records, group label, date, state and mark-as-read. No simulated push delivery.

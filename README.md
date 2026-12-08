@@ -98,3 +98,5 @@ REST specification 2.2.0 (same API base): creator-only invite reveal with encryp
 
 ### Core care workflows increment
 Implemented candidate task lifecycle, medication regimen and dose history, source-filtered timeline/audit, emergency notes and local reconciliation worker (`npm run worker`). See app/README.md for synthetic test instructions and limitations. Not a production release.
+
+Added authorized in-app notification inbox and read-state updates. Delivery to external devices remains pending.
