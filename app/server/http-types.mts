@@ -31,6 +31,7 @@ export type UserRow = {
   disabledAt?: Date | null;
   authFence?: number;
   challengeFence?: number;
+  onboardingFence?: number;
   createdAt: Date;
   updatedAt: Date;
   version: number;
@@ -44,11 +45,29 @@ export type MemberRow = {
   relationLabel: string;
   version: number;
   removedAt?: Date | null;
+  joinedAt?: Date;
+  createdAt?: Date;
+  updatedAt?: Date;
+};
+export type StoredContact = {
+  id: Id;
+  name: string;
+  category: string;
+  phone: string;
+  priority: number;
+  notes?: string;
+  verifiedAt?: Date | null;
+  verifiedBy?: Id | null;
 };
 export type GroupRow = {
   _id: Id;
   name: string;
   timezone: string;
+  recipient: Record<string, unknown>;
+  emergencyContacts: StoredContact[];
+  authFence?: number;
+  activeMemberCount?: number;
+  activeAdminCount?: number;
   membershipVersion: number;
   consentId: Id;
   status: string;
