@@ -1,4 +1,4 @@
-name: Typed migration verification and formatting export (service fixes)
+name: Typed migration verification and formatting export (Mongo update fixes)
 
 on:
   push:

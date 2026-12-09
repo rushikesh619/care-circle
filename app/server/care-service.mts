@@ -42,8 +42,9 @@ type RouteOptions = {
 export function careService(api: Router, db: Database, auth: Auth, scope: Scope) {
   const c = <T extends Document>(n: string) => db.collection<T>(n),
     opt = (s: Session) => ({ session: s });
-  const key = process.env.JWT_SECRET;
-  ensure(key, 503, 'DEPENDENCY_UNAVAILABLE');
+  const configuredKey = process.env.JWT_SECRET;
+  ensure(configuredKey, 503, 'DEPENDENCY_UNAVAILABLE');
+  const key = configuredKey;
 
   async function event(ctx: RequestContext, type: string, aggregate: string, r: ResourceRef, meta: Record<string, unknown> = {}) {
     const { s, a, req, g } = ctx,
@@ -132,7 +133,7 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
       { ...opt(ctx.s), upsert: true },
     );
   }
-  async function change(ctx: RequestContext, collection: string, row: VersionedResource, patch: Record<string, unknown>, unset: Record<string, string> = {}) {
+  async function change(ctx: RequestContext, collection: string, row: VersionedResource, patch: Record<string, unknown>, unset: Record<string, '' | true | 1> = {}) {
     const next = await c<{ _id: Id; groupId: Id; version: number }>(collection).findOneAndUpdate(
       { _id: row._id, groupId: ctx.g, version: row.version },
       {
@@ -140,7 +141,7 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
         $inc: { version: 1 },
         ...(Object.keys(unset).length ? { $unset: unset } : {}),
       },
-      { ...opt(ctx.s), returnDocument: 'after' },
+      { ...opt(ctx.s), returnDocument: 'after', includeResultMetadata: false },
     );
     ensure(next, 409, 'VERSION_CONFLICT');
     return next;

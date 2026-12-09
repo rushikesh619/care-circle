@@ -15,8 +15,9 @@ function notificationRow(value: VersionedResource | null): NotificationRow {
 }
 export function mountNotifications(api: Router, db: Database, auth: Auth, scope: Scope, sessionCheck: SessionCheck) {
   const { c, opt, route, change, event } = careService(api, db, auth, scope);
-  const key = process.env.JWT_SECRET;
-  ensure(key, 503, 'DEPENDENCY_UNAVAILABLE');
+  const configuredKey = process.env.JWT_SECRET;
+  ensure(configuredKey, 503, 'DEPENDENCY_UNAVAILABLE');
+  const key = configuredKey;
   async function visible(n: NotificationRow, x: Pick<RequestContext, 'a' | 'member' | 's'>) {
     if (!same(n.userId, x.a.userId)) return false;
     if (n.type.startsWith('TASK_')) {
