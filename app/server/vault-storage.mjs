@@ -70,5 +70,5 @@ export async function removeUploadVersions(key){
   for(const row of [...(page.Versions||[]),...(page.DeleteMarkers||[])])if(row.Key===key)await removeVersion(key,row.VersionId);
   if(!page.IsTruncated)break;KeyMarker=page.NextKeyMarker;VersionIdMarker=page.NextVersionIdMarker;
   ensure(KeyMarker,503,'VAULT_CLEANUP_INCOMPLETE');
- }while(true);
+ }while(KeyMarker);
 }

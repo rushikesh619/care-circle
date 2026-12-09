@@ -14,7 +14,6 @@ import {mountMedications} from './medications.mjs';
 import {mountHistory} from './history.mjs';
 import {mountNotifications} from './notifications.mjs';
 import {mountVault} from './vault.mjs';
-import {canReadDocument} from './vault-rules.mjs';
 import mongoose from 'mongoose';
 const db=await connect(), app=express(), api=express.Router();
 const c=n=>db.collection(n), key=new TextEncoder().encode(process.env.JWT_SECRET);
@@ -103,7 +102,7 @@ mountHistory(api,db,auth,scope);
 mountNotifications(api,db,auth,scope,sessionCheck);
 mountVault(api,db,auth,scope);
 const read=fn=>async(req,res)=>{const a=await auth(req);const result=await tx(s=>fn(req,a,s));res.json(result)};
-api.get('/groups',read(async(req,a,s)=>{
+api.get('/groups',read(async(_req,a,s)=>{
   await sessionCheck(a,s);
   const ms=await c('group_memberships').find({userId:a.userId,removedAt:null},{session:s}).limit(101).toArray();
   ensure(ms.length<=100,503,'DEPENDENCY_UNAVAILABLE');
@@ -162,7 +161,7 @@ api.post('/medication-logs/:logId/ack',mutation({path:'/medication-logs/{logId}/
   await c('notifications').updateMany({groupId:r.groupId,sourceId:r._id,type:'DOSE_MISSED_ALERT',state:{$ne:'RESOLVED'}},{$set:{state:'RESOLVED',resolvedAt:now},$inc:{version:1}},{session:s});
   return patch;
 }}));
-api.patch('/tasks/:taskId/checklist/:itemId',mutation({path:'/tasks/{taskId}/checklist/{itemId}',method:'patch',collection:'tasks',param:'taskId',operation:'TOGGLE_CHECKLIST_ITEM',event:'TASK_CHECKLIST_UPDATED',aggregate:'TASK',schema:'Task',authorize:(t,m,a)=>ensure(taskWritable(m.role,a.userId,t),403,'FORBIDDEN_RESOURCE_OWNER'),apply:async(t,req,a,s,now)=>{
+api.patch('/tasks/:taskId/checklist/:itemId',mutation({path:'/tasks/{taskId}/checklist/{itemId}',method:'patch',collection:'tasks',param:'taskId',operation:'TOGGLE_CHECKLIST_ITEM',event:'TASK_CHECKLIST_UPDATED',aggregate:'TASK',schema:'Task',authorize:(t,m,a)=>ensure(taskWritable(m.role,a.userId,t),403,'FORBIDDEN_RESOURCE_OWNER'),apply:async(t,req,a,_s,now)=>{
   ensure(t.assignmentVersion===req.body.assignmentVersion,409,'ASSIGNMENT_CHANGED');
   const item=oid(req.params.itemId);ensure(t.checklist.some(x=>String(x.id)===String(item)),404,'RESOURCE_NOT_FOUND');
   return {checklist:t.checklist.map(x=>String(x.id)===String(item)?{...x,isDone:req.body.isDone,modifiedAt:now,modifiedBy:a.userId,...(req.body.isDone?{doneAt:now,doneBy:a.userId}:{doneAt:null,doneBy:null})}:x),executionStatus:req.body.isDone?'IN_PROGRESS':t.executionStatus,updatedAt:now,updatedBy:a.userId};

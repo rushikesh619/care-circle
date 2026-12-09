@@ -1,11 +1,11 @@
 import mongoose from 'mongoose';
-import {randomUUID,createHash,createHmac,timingSafeEqual} from 'node:crypto';
+import {randomUUID,createHmac,timingSafeEqual} from 'node:crypto';
 import {DateTime} from 'luxon';
 import {tx,oid} from './db.mjs';
 import {Fault,ensure,canonical} from './rules.mjs';
 import {input,dto,output} from './contracts.mjs';
 import {secret,hash,identifier,keyedHash} from './identity.mjs';
-import {admin,family,recipient,eligible,inviteStatus,membershipChange,contactsInput,retainContactConfirmation} from './group-rules.mjs';
+import {admin,family,eligible,inviteStatus,membershipChange,contactsInput,retainContactConfirmation} from './group-rules.mjs';
 import {protectInvite,recoverInvite} from './invite-crypto.mjs';
 const id=()=>new mongoose.Types.ObjectId(),day=86400000;
 const same=(a,b)=>String(a)===String(b);
@@ -151,7 +151,7 @@ export function mountGroups(api,db,auth,sessionCheck,scope){
  mutation({route:'/groups/:groupId/emergency-contacts/:contactId/confirm',operation:'CONFIRM_CONTACT',body:false,adminOnly:false,replay:editReplay,apply:async(z,a,s,req)=>{
   ensure([admin,family].includes(z.member.role),403,'INSUFFICIENT_GROUP_ROLE');expected(req,z.group);
   const contactId=oid(req.params.contactId),contact=z.group.emergencyContacts.find(x=>same(x.id,contactId));ensure(contact,404,'RESOURCE_NOT_FOUND');
-  const {verifiedAt,verifiedBy,...details}=contact;contactsInput([{...details,id:String(details.id)}]);
+  const {verifiedAt:_verifiedAt,verifiedBy:_verifiedBy,...details}=contact;contactsInput([{...details,id:String(details.id)}]);
   const now=new Date(),contacts=z.group.emergencyContacts.map(x=>same(x.id,contactId)?{...x,verifiedAt:now,verifiedBy:a.userId}:x);
   const g=await changed('care_groups',z.group,{emergencyContacts:contacts},s);await event(s,a,req,g._id,'EMERGENCY_CONTACT_CONFIRMED','GROUP',g._id,g.version,{confirmation:'SYNTHETIC_MEMBER_ATTESTATION'});
   return {body:groupDto(g,z.member),version:g.version};
@@ -224,14 +224,14 @@ export function mountGroups(api,db,auth,sessionCheck,scope){
    await c('idempotency_records').insertOne({...q,requestHash:h,responseRef:r._id,statusCode:202,expiresAt:new Date(+now+30*day)},opt(s));return dto('Redemption',r);
   });res.status(202).json(result);
  });
- mutation({route:'/groups/:groupId/redemptions/:redemptionId/decision',contract:'/groups/{groupId}/redemptions/{redemptionId}/decision',operation:'DECIDE_REDEMPTION',replay:async(p,z,a,s)=>dto('Redemption',await get('invite_redemptions',{_id:p.responseRef,groupId:z.group._id},s)),apply:async(z,a,s,req)=>{
+ mutation({route:'/groups/:groupId/redemptions/:redemptionId/decision',contract:'/groups/{groupId}/redemptions/{redemptionId}/decision',operation:'DECIDE_REDEMPTION',replay:async(p,z,_a,s)=>dto('Redemption',await get('invite_redemptions',{_id:p.responseRef,groupId:z.group._id},s)),apply:async(z,a,s,req)=>{
   const r=await get('invite_redemptions',{_id:oid(req.params.redemptionId),groupId:z.group._id},s);expected(req,r);ensure(r.status==='PENDING_APPROVAL',409,'INVALID_TRANSITION');
   const i=await get('group_invites',{_id:r.inviteId,groupId:z.group._id},s);
   if(req.body.approve){ensure(inviteStatus(i)!=='EXPIRED',410,'INVITE_EXPIRED');await addMember(s,a,req,z.group,i,r.userId);await consume(s,i)}
   const next=await changed('invite_redemptions',r,{status:req.body.approve?'APPROVED':'REJECTED',decidedAt:new Date(),decidedBy:a.userId},s);
   await event(s,a,req,z.group._id,'INVITE_UPDATED','INVITE',i._id,req.body.approve?i.version+1:i.version);return {body:dto('Redemption',next),ref:r._id,version:next.version};
  }});
- mutation({route:'/groups/:groupId/members/:userId',method:'patch',contract:'/groups/{groupId}/members/{userId}',operation:'EDIT_MEMBER',replay:async(p,z,a,s)=>memberDto(await get('group_memberships',{_id:p.responseRef,groupId:z.group._id,removedAt:null},s),s),apply:async(z,a,s,req)=>{
+ mutation({route:'/groups/:groupId/members/:userId',method:'patch',contract:'/groups/{groupId}/members/{userId}',operation:'EDIT_MEMBER',replay:async(p,z,_a,s)=>memberDto(await get('group_memberships',{_id:p.responseRef,groupId:z.group._id,removedAt:null},s),s),apply:async(z,a,s,req)=>{
   const m=await get('group_memberships',{groupId:z.group._id,userId:oid(req.params.userId),removedAt:null},s);expected(req,m);
   const role=req.body.role??m.role;ensure(role!==admin||m.role===admin,422,'INVALID_TRANSITION');
   if(same(m.userId,a.userId))ensure(role===admin,422,'INVALID_TRANSITION'); // use another admin to downgrade, or leave.

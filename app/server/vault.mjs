@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {oid,tx} from './db.mjs';
 import {ensure} from './rules.mjs';
-import {dto,input,output} from './contracts.mjs';
+import {dto,output} from './contracts.mjs';
 import {careService,id,same,clean} from './care-service.mjs';
 import {canReadDocument,archiveManager,canBindTask,categories} from './vault-rules.mjs';
 import {vaultEnabled,presign,validateObject,content,exists} from './vault-storage.mjs';
@@ -27,7 +27,7 @@ export function mountVault(api,db,auth,scope){
  read('/upload-sessions/:uploadId',async(req,a,s)=>{const u=await c('upload_sessions').findOne({_id:oid(req.params.uploadId)},opt(s));ensure(u&&same(u.uploadedBy,a.userId),404,'RESOURCE_NOT_FOUND');await scope(a,u.groupId,s);return upload(+u.expiresAt<=Date.now()&&u.state!=='COMMITTED'?{...u,state:'EXPIRED'}:u)});
  // External scan/promotion happens before the fenced transaction; current session/task ownership is checked again by route().
  // Keep immutable candidate version in request-local state, never in user parameters.
- api.post('/upload-sessions/:uploadId/validate',async(req,res,next)=>{
+ api.post('/upload-sessions/:uploadId/validate',async(req,_res,next)=>{
   enabled();const a=await auth(req),uid=oid(req.params.uploadId);
   ensure(/^"[1-9][0-9]*"$/.test(req.get('If-Match')||'')&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.get('Idempotency-Key')||''),400,'INVALID_REQUEST');
   const u=await readUpload(a,uid,async(u,x)=>{await bound(x,u);return u});

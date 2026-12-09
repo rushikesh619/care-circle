@@ -26,12 +26,14 @@ export function VaultUpload(p:UploadProps){
    if(!cmd.commitBody)cmd.commitBody={title:title.trim(),category,documentDate:date,sharedWithCaregivers:manager&&shared,...(summary.trim()?{summary:summary.trim(),summaryProvenance:provenance}:{})};
    if(cmd.session){setStage('Checking upload status…');cmd.session=await p.request('/upload-sessions/'+cmd.session.id)}
    if(!cmd.session||cmd.session.state==='PENDING'&&!cmd.started){setStage('Preparing secure upload…');cmd.session=await p.request('/groups/'+p.group.id+'/documents/presign-upload',{method:'POST',headers:{'Idempotency-Key':cmd.begin},body:JSON.stringify(cmd.meta)});}
+   if(!cmd.session)throw Error('Upload session not confirmed');
    if(cmd.session.state==='PENDING'&&!cmd.started){
     const u=new URL(cmd.session.uploadUrl);if(u.protocol!=='https:'||!u.hostname.endsWith('.amazonaws.com'))throw Error('Untrusted storage endpoint');
     const form=new FormData();for(const [k,v] of Object.entries(cmd.session.formFields||{}))form.append(k,String(v));form.append('file',file);
     setStage('Uploading file…');const r=await fetch(u,{method:'POST',body:form,credentials:'omit',signal:AbortSignal.timeout(120000),redirect:'error'});if(!r.ok)throw Error('Storage upload failed');cmd.started=true;
    }
    if(['PENDING','UPLOADED'].includes(cmd.session.state)){setStage('Validating and scanning file…');cmd.session=await p.request('/upload-sessions/'+cmd.session.id+'/validate',{method:'POST',headers:{'Idempotency-Key':cmd.validate,'If-Match':'"'+cmd.session.version+'"'},signal:AbortSignal.timeout(180000)})}
+   if(!cmd.session)throw Error('Upload validation not confirmed');
    if(cmd.session.state==='EXPIRED'||cmd.session.state==='FAILED')throw Error('Upload session expired or rejected. Start a new upload.');
    if(!['VALIDATED','COMMITTED'].includes(cmd.session.state))throw Error('Upload validation not confirmed');
    setStage('Saving document…');const d=await p.request('/groups/'+p.group.id+'/documents',{method:'POST',headers:{'Idempotency-Key':cmd.commit},body:JSON.stringify({...cmd.commitBody,uploadId:cmd.session.id})});
