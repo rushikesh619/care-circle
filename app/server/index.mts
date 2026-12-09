@@ -1,7 +1,15 @@
 import express from 'express';
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import type { Document } from 'mongodb';
-import type { Authenticated, Id, Session, SessionRow, UserRow, GroupRow, MemberRow } from './http-types.mts';
+import type {
+  Authenticated,
+  Id,
+  Session,
+  SessionRow,
+  UserRow,
+  GroupRow,
+  MemberRow,
+} from './http-types.mts';
 import { isRecord, idText, type TaskAccess } from './domain-types.mts';
 import type { GroupResource, VersionedResource } from './care-service.mts';
 import helmet from 'helmet';
@@ -29,8 +37,24 @@ import { mountNotifications } from './notifications.mts';
 import { mountVault } from './vault.mts';
 import mongoose from 'mongoose';
 type Body = Record<string, unknown>;
-type IdempotencyRow = {userId: Id; groupId: Id | null; operation: string; key: string; requestHash: string; responseRef: Id; responseVersion?: number; statusCode: number; expiresAt: Date};
-type StoredTask = VersionedResource & TaskAccess & {executionStatus: string; assignmentVersion: number; scheduledAt: Date; checklist: (Record<string, unknown> & {id: Id; isDone: boolean})[]};
+type IdempotencyRow = {
+  userId: Id;
+  groupId: Id | null;
+  operation: string;
+  key: string;
+  requestHash: string;
+  responseRef: Id;
+  responseVersion?: number;
+  statusCode: number;
+  expiresAt: Date;
+};
+type StoredTask = VersionedResource &
+  TaskAccess & {
+    executionStatus: string;
+    assignmentVersion: number;
+    scheduledAt: Date;
+    checklist: (Record<string, unknown> & { id: Id; isDone: boolean })[];
+  };
 type StoredDose = VersionedResource & Parameters<typeof dosePatch>[0];
 function record(value: unknown): Body {
   ensure(isRecord(value), 400, 'INVALID_REQUEST');
@@ -54,30 +78,66 @@ function idList(value: unknown): Id[] {
   });
 }
 function taskRow(row: VersionedResource): StoredTask {
-  ensure(typeof row.executionStatus === 'string' && typeof row.assignmentStatus === 'string' &&
-    typeof row.assignmentVersion === 'number' && row.scheduledAt instanceof Date &&
-    (row.assigneeId === null || row.assigneeId instanceof mongoose.Types.ObjectId) &&
-    Array.isArray(row.checklist), 503, 'DEPENDENCY_UNAVAILABLE');
+  ensure(
+    typeof row.executionStatus === 'string' &&
+      typeof row.assignmentStatus === 'string' &&
+      typeof row.assignmentVersion === 'number' &&
+      row.scheduledAt instanceof Date &&
+      (row.assigneeId === null || row.assigneeId instanceof mongoose.Types.ObjectId) &&
+      Array.isArray(row.checklist),
+    503,
+    'DEPENDENCY_UNAVAILABLE',
+  );
   const items: unknown[] = row.checklist;
   const checklist = items.map((item) => {
-    ensure(isRecord(item) && item.id instanceof mongoose.Types.ObjectId && typeof item.isDone === 'boolean', 503, 'DEPENDENCY_UNAVAILABLE');
-    return {...item, id:item.id, isDone:item.isDone};
+    ensure(
+      isRecord(item) &&
+        item.id instanceof mongoose.Types.ObjectId &&
+        typeof item.isDone === 'boolean',
+      503,
+      'DEPENDENCY_UNAVAILABLE',
+    );
+    return { ...item, id: item.id, isDone: item.isDone };
   });
-  return {...row, executionStatus:row.executionStatus, assignmentStatus:row.assignmentStatus, assignmentVersion:row.assignmentVersion,
-    scheduledAt:row.scheduledAt, assigneeId:row.assigneeId, checklist};
+  return {
+    ...row,
+    executionStatus: row.executionStatus,
+    assignmentStatus: row.assignmentStatus,
+    assignmentVersion: row.assignmentVersion,
+    scheduledAt: row.scheduledAt,
+    assigneeId: row.assigneeId,
+    checklist,
+  };
 }
 function doseRow(row: VersionedResource): StoredDose {
-  ensure(typeof row.doseType === 'string' && typeof row.status === 'string' && row.createdAt instanceof Date, 503, 'DEPENDENCY_UNAVAILABLE');
+  ensure(
+    typeof row.doseType === 'string' &&
+      typeof row.status === 'string' &&
+      row.createdAt instanceof Date,
+    503,
+    'DEPENDENCY_UNAVAILABLE',
+  );
   let claim: StoredDose['claim'] = null;
   if (row.claim) {
-    ensure(isRecord(row.claim) && row.claim.userId instanceof mongoose.Types.ObjectId && row.claim.expiresAt instanceof Date, 503, 'DEPENDENCY_UNAVAILABLE');
-    claim = {userId: row.claim.userId, expiresAt: row.claim.expiresAt};
+    ensure(
+      isRecord(row.claim) &&
+        row.claim.userId instanceof mongoose.Types.ObjectId &&
+        row.claim.expiresAt instanceof Date,
+      503,
+      'DEPENDENCY_UNAVAILABLE',
+    );
+    claim = { userId: row.claim.userId, expiresAt: row.claim.expiresAt };
   }
-  return {...row, doseType:row.doseType, status:row.status, createdAt:row.createdAt, claim};
+  return { ...row, doseType: row.doseType, status: row.status, createdAt: row.createdAt, claim };
 }
 function acknowledgement(b: Body): Parameters<typeof dosePatch>[1] {
-  return {status: text(b.status), actedAt: text(b.actedAt), skipReason: typeof b.skipReason === 'string' ? b.skipReason : undefined,
-    lateReason: typeof b.lateReason === 'string' ? b.lateReason : undefined, claimConflictAcknowledged: b.claimConflictAcknowledged === true};
+  return {
+    status: text(b.status),
+    actedAt: text(b.actedAt),
+    skipReason: typeof b.skipReason === 'string' ? b.skipReason : undefined,
+    lateReason: typeof b.lateReason === 'string' ? b.lateReason : undefined,
+    claimConflictAcknowledged: b.claimConflictAcknowledged === true,
+  };
 }
 const db = await connect(),
   app = express(),
@@ -138,7 +198,10 @@ async function scope(a: Authenticated, g: Id, s: Session, write = false) {
   ensure(member && roles.includes(member.role), 403, 'NOT_GROUP_MEMBER');
   if (member.role === 'PRIMARY_ADMIN')
     ensure(session.mfaAt && Date.now() - +session.mfaAt < 43200000, 403, 'MFA_REQUIRED');
-  const group = await c<GroupRow>('care_groups').findOne({ _id: g, status: 'ACTIVE', synthetic: true }, opt);
+  const group = await c<GroupRow>('care_groups').findOne(
+    { _id: g, status: 'ACTIVE', synthetic: true },
+    opt,
+  );
   ensure(group, 403, 'CONSENT_REQUIRED');
   ensure(
     await c('consent_records').findOne(
@@ -159,7 +222,7 @@ async function scope(a: Authenticated, g: Id, s: Session, write = false) {
   return { member, group };
 }
 mountGroups(api, db, auth, sessionCheck, scope);
-const groupDto = (g: GroupRow, m: {role: string}) => dto('Group', { ...g, role: m.role });
+const groupDto = (g: GroupRow, m: { role: string }) => dto('Group', { ...g, role: m.role });
 api.post('/groups', async (req, res) => {
   input('/groups', 'post', req.body);
   const a = await auth(req),
@@ -174,7 +237,9 @@ api.post('/groups', async (req, res) => {
   );
   // Staging subset intentionally accepts fictional names and minimal medical fields only.
   ensure(
-    text(b.name).trim() && text(recipient.name).trim() && DateTime.now().setZone(text(b.timezone)).isValid,
+    text(b.name).trim() &&
+      text(recipient.name).trim() &&
+      DateTime.now().setZone(text(b.timezone)).isValid,
     422,
     'VALIDATION_FAILED',
   );
@@ -361,7 +426,11 @@ async function taskDto(t: GroupResource, role: string, s: Session) {
   const outcome = isRecord(t.outcome) ? t.outcome : undefined;
   const evidence = idList(outcome?.uploadedDocIds);
   const ids = [...prerequisites, ...evidence];
-  ensure(typeof t.executionStatus === 'string' && t.scheduledAt instanceof Date, 503, 'DEPENDENCY_UNAVAILABLE');
+  ensure(
+    typeof t.executionStatus === 'string' && t.scheduledAt instanceof Date,
+    503,
+    'DEPENDENCY_UNAVAILABLE',
+  );
   const filter = {
     _id: { $in: ids },
     groupId: t.groupId,
@@ -373,7 +442,7 @@ async function taskDto(t: GroupResource, role: string, s: Session) {
   };
   const allowed = new Set(
     (
-      await c<{_id: Id}>('medical_documents')
+      await c<{ _id: Id }>('medical_documents')
         .find(filter, { session: s, projection: { _id: 1 } })
         .toArray()
     ).map((x) => idText(x._id)),
@@ -385,9 +454,7 @@ async function taskDto(t: GroupResource, role: string, s: Session) {
       !['COMPLETED', 'CANCELLED'].includes(t.executionStatus) &&
       Date.now() >= +t.scheduledAt + 7200000,
     prerequisiteDocIds: visible(prerequisites),
-    ...(outcome
-      ? { outcome: { ...outcome, uploadedDocIds: visible(evidence) } }
-      : {}),
+    ...(outcome ? { outcome: { ...outcome, uploadedDocIds: visible(evidence) } } : {}),
   });
 }
 mountHandovers(api, db, auth, scope, taskDto);
@@ -395,11 +462,13 @@ mountMedications(api, db, auth, scope);
 mountHistory(api, db, auth, scope);
 mountNotifications(api, db, auth, scope, sessionCheck);
 mountVault(api, db, auth, scope);
-const read = (fn: (req: Request, a: Authenticated, s: Session) => Promise<unknown>): RequestHandler => async (req, res) => {
-  const a = await auth(req);
-  const result = await tx((s) => fn(req, a, s));
-  res.json(result);
-};
+const read =
+  (fn: (req: Request, a: Authenticated, s: Session) => Promise<unknown>): RequestHandler =>
+  async (req, res) => {
+    const a = await auth(req);
+    const result = await tx((s) => fn(req, a, s));
+    res.json(result);
+  };
 api.get(
   '/groups',
   read(async (_req, a, s) => {
@@ -462,7 +531,7 @@ api.get(
       .sort({ scheduledAt: 1, _id: 1 })
       .limit(501)
       .toArray();
-    const meds = await c<GroupResource & {linkedPrescriptionDocId?: Id | null}>('medications')
+    const meds = await c<GroupResource & { linkedPrescriptionDocId?: Id | null }>('medications')
       .find({ groupId: g, isActive: true }, { session: s })
       .limit(501)
       .toArray();
@@ -525,11 +594,17 @@ api.get(
   }),
 );
 type MutationOptions<T extends VersionedResource> = {
-  path: string; method: 'post' | 'patch'; collection: 'tasks' | 'medication_logs'; param: string;
-  operation: string; event: string; aggregate: string; schema: 'Task' | 'Dose';
+  path: string;
+  method: 'post' | 'patch';
+  collection: 'tasks' | 'medication_logs';
+  param: string;
+  operation: string;
+  event: string;
+  aggregate: string;
+  schema: 'Task' | 'Dose';
   parse: (row: VersionedResource) => T;
   authorize: (row: T, member: MemberRow, actor: Authenticated) => void;
-  apply: (row: T, req: Request, actor: Authenticated, session: Session, now: Date) => Promise<Body>;
+  apply: (row: T, req: Request, actor: Authenticated, session: Session, now: Date) => Body | Promise<Body>;
 };
 function mutation<T extends VersionedResource>({
   path,
@@ -564,9 +639,7 @@ function mutation<T extends VersionedResource>({
     const version = Number(match.slice(1, -1)),
       hash = createHash('sha256')
         .update(
-          JSON.stringify(
-            canonical({ target: idText(target), params: req.params, body, version }),
-          ),
+          JSON.stringify(canonical({ target: idText(target), params: req.params, body, version })),
         )
         .digest('hex');
     const result = await tx(async (s) => {
@@ -585,7 +658,9 @@ function mutation<T extends VersionedResource>({
       ensure(r.version === version, 409, 'VERSION_CONFLICT');
       const now = new Date(),
         patch = await apply(r, req, a, s, now);
-      const changed = await c<{_id: Id; groupId: Id; version: number}>(collection).findOneAndUpdate(
+      const changed = await c<{ _id: Id; groupId: Id; version: number }>(
+        collection,
+      ).findOneAndUpdate(
         { _id: target, groupId: r.groupId, version },
         { $set: patch, $inc: { version: 1 } },
         { ...opt, returnDocument: 'after', includeResultMetadata: false },
@@ -700,7 +775,7 @@ api.patch(
     parse: taskRow,
     authorize: (t, m, a) =>
       ensure(taskWritable(m.role, a.userId, t), 403, 'FORBIDDEN_RESOURCE_OWNER'),
-    apply: async (t, req, a, _s, now) => {
+    apply: (t, req, a, _s, now) => {
       const b = payload(req);
       ensure(typeof b.isDone === 'boolean', 400, 'INVALID_REQUEST');
       ensure(t.assignmentVersion === b.assignmentVersion, 409, 'ASSIGNMENT_CHANGED');
@@ -718,9 +793,7 @@ api.patch(
                 isDone: b.isDone,
                 modifiedAt: now,
                 modifiedBy: a.userId,
-                ...(b.isDone
-                  ? { doneAt: now, doneBy: a.userId }
-                  : { doneAt: null, doneBy: null }),
+                ...(b.isDone ? { doneAt: now, doneBy: a.userId } : { doneAt: null, doneBy: null }),
               }
             : x,
         ),

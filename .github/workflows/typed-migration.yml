@@ -1,4 +1,4 @@
-name: Typed migration verification and formatting export (server entry migration)
+name: Typed migration verification and formatting export (final runtime smoke tests)
 
 on:
   push:
