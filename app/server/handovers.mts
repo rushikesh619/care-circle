@@ -7,14 +7,41 @@ import { oid, type Database } from './db.mts';
 import { ensure, taskReadable, taskWritable } from './rules.mts';
 import { dto } from './contracts.mts';
 import { canReadDocument, validEvidence } from './vault-rules.mts';
-import { careService, id, same, manager, terminal, clean, type GroupResource, type VersionedResource } from './care-service.mts';
-type StoredOutcome = {completedBy: Id; completedAt: Date; revision: number};
-type StoredTask = VersionedResource & {assigneeId: Id | null; assignmentStatus: string; executionStatus: string; assignmentVersion: number; scheduleVersion: number; scheduledAt: Date; createdBy: Id; checklist: (Record<string, unknown> & {isDone: boolean})[]; requiresDocumentUpload?: boolean; outcome?: StoredOutcome};
+import {
+  careService,
+  id,
+  same,
+  manager,
+  terminal,
+  clean,
+  type GroupResource,
+  type VersionedResource,
+} from './care-service.mts';
+type StoredOutcome = { completedBy: Id; completedAt: Date; revision: number };
+type StoredTask = VersionedResource & {
+  assigneeId: Id | null;
+  assignmentStatus: string;
+  executionStatus: string;
+  assignmentVersion: number;
+  scheduleVersion: number;
+  scheduledAt: Date;
+  createdBy: Id;
+  checklist: (Record<string, unknown> & { isDone: boolean })[];
+  requiresDocumentUpload?: boolean;
+  outcome?: StoredOutcome;
+};
 type Body = Record<string, unknown>;
-type TaskPatch = Body & {scheduledAt?: Date};
+type TaskPatch = Body & { scheduledAt?: Date };
 type TaskAuthorize = (ctx: RequestContext, task: StoredTask) => unknown;
-type TaskApply = (ctx: RequestContext, task: StoredTask, body: Body) => VersionedResource | Promise<VersionedResource>;
-type RouteExtras = {project?: (row: VersionedResource, ctx: RequestContext) => unknown; replayAuthorize?: TaskAuthorize};
+type TaskApply = (
+  ctx: RequestContext,
+  task: StoredTask,
+  body: Body,
+) => VersionedResource | Promise<VersionedResource>;
+type RouteExtras = {
+  project?: (row: VersionedResource, ctx: RequestContext) => unknown;
+  replayAuthorize?: TaskAuthorize;
+};
 function body(value: unknown): Body {
   ensure(isRecord(value), 400, 'INVALID_REQUEST');
   return value;
@@ -30,29 +57,73 @@ function instant(value: unknown): Date {
   return date;
 }
 function taskRow(r: GroupResource | null): StoredTask {
-  ensure(r && typeof r.version === 'number' && typeof r.assignmentVersion === 'number' && typeof r.scheduleVersion === 'number' &&
-    typeof r.assignmentStatus === 'string' && typeof r.executionStatus === 'string' && r.scheduledAt instanceof Date &&
-    r.createdBy instanceof mongoose.Types.ObjectId && (r.assigneeId === null || r.assigneeId instanceof mongoose.Types.ObjectId) &&
-    Array.isArray(r.checklist), 503, 'DEPENDENCY_UNAVAILABLE');
+  ensure(
+    r &&
+      typeof r.version === 'number' &&
+      typeof r.assignmentVersion === 'number' &&
+      typeof r.scheduleVersion === 'number' &&
+      typeof r.assignmentStatus === 'string' &&
+      typeof r.executionStatus === 'string' &&
+      r.scheduledAt instanceof Date &&
+      r.createdBy instanceof mongoose.Types.ObjectId &&
+      (r.assigneeId === null || r.assigneeId instanceof mongoose.Types.ObjectId) &&
+      Array.isArray(r.checklist),
+    503,
+    'DEPENDENCY_UNAVAILABLE',
+  );
   const checklist: unknown[] = r.checklist;
   const items = checklist.map((item) => {
     ensure(isRecord(item) && typeof item.isDone === 'boolean', 503, 'DEPENDENCY_UNAVAILABLE');
-    return {...item, isDone: item.isDone};
+    return { ...item, isDone: item.isDone };
   });
   let outcome: StoredOutcome | undefined;
   if (r.outcome !== undefined && r.outcome !== null) {
-    ensure(isRecord(r.outcome) && r.outcome.completedBy instanceof mongoose.Types.ObjectId && r.outcome.completedAt instanceof Date &&
-      typeof r.outcome.revision === 'number', 503, 'DEPENDENCY_UNAVAILABLE');
-    outcome = {...r.outcome, completedBy: r.outcome.completedBy, completedAt: r.outcome.completedAt, revision: r.outcome.revision};
+    ensure(
+      isRecord(r.outcome) &&
+        r.outcome.completedBy instanceof mongoose.Types.ObjectId &&
+        r.outcome.completedAt instanceof Date &&
+        typeof r.outcome.revision === 'number',
+      503,
+      'DEPENDENCY_UNAVAILABLE',
+    );
+    outcome = {
+      ...r.outcome,
+      completedBy: r.outcome.completedBy,
+      completedAt: r.outcome.completedAt,
+      revision: r.outcome.revision,
+    };
   }
-  return {...r, version:r.version, assignmentVersion:r.assignmentVersion, scheduleVersion:r.scheduleVersion,
-    assignmentStatus:r.assignmentStatus, executionStatus:r.executionStatus, scheduledAt:r.scheduledAt,
-    createdBy:r.createdBy, assigneeId:r.assigneeId, checklist:items, outcome, requiresDocumentUpload:r.requiresDocumentUpload === true};
+  return {
+    ...r,
+    version: r.version,
+    assignmentVersion: r.assignmentVersion,
+    scheduleVersion: r.scheduleVersion,
+    assignmentStatus: r.assignmentStatus,
+    executionStatus: r.executionStatus,
+    scheduledAt: r.scheduledAt,
+    createdBy: r.createdBy,
+    assigneeId: r.assigneeId,
+    checklist: items,
+    outcome,
+    requiresDocumentUpload: r.requiresDocumentUpload === true,
+  };
 }
-export function mountHandovers(api: Router, db: Database, auth: Auth, scope: Scope, taskDto: (task: GroupResource, role: string, session: Session) => Promise<unknown>) {
+export function mountHandovers(
+  api: Router,
+  db: Database,
+  auth: Auth,
+  scope: Scope,
+  taskDto: (task: GroupResource, role: string, session: Session) => Promise<unknown>,
+) {
   const h = careService(api, db, auth, scope),
     { c, opt, event, timeline, notify, change, route, read, page } = h;
-  const changeTask = async (x: RequestContext, collection: string, t: StoredTask, p: Body, unset: Record<string, '' | true | 1> = {}) => taskRow(await change(x, collection, t, p, unset));
+  const changeTask = async (
+    x: RequestContext,
+    collection: string,
+    t: StoredTask,
+    p: Body,
+    unset: Record<string, '' | true | 1> = {},
+  ) => taskRow(await change(x, collection, t, p, unset));
   const project = (row: GroupResource, x: RequestContext) => {
     const r = taskRow(row);
     ensure(taskReadable(x.member.role, x.a.userId, r), 404, 'RESOURCE_NOT_FOUND');
@@ -83,7 +154,13 @@ export function mountHandovers(api: Router, db: Database, auth: Auth, scope: Sco
       'INVALID_ASSIGNEE',
     );
   }
-  async function history(x: RequestContext, t: StoredTask, action: string, assignee: Id | null, reason?: string | null) {
+  async function history(
+    x: RequestContext,
+    t: StoredTask,
+    action: string,
+    assignee: Id | null,
+    reason?: string | null,
+  ) {
     const now = new Date();
     await c('task_assignment_history').insertOne(
       {
@@ -131,7 +208,10 @@ export function mountHandovers(api: Router, db: Database, auth: Auth, scope: Sco
       const ids = array(b.prerequisiteDocIds).map(oid);
       ensure(new Set(ids.map(idText)).size === ids.length, 422, 'VALIDATION_FAILED');
       for (const did of ids) {
-        const d = await c<EvidenceDocument & {_id: Id; groupId: Id}>('medical_documents').findOne({ _id: did, groupId: x.g }, opt(x.s));
+        const d = await c<EvidenceDocument & { _id: Id; groupId: Id }>('medical_documents').findOne(
+          { _id: did, groupId: x.g },
+          opt(x.s),
+        );
         ensure(
           d && canReadDocument(x.member.role, x.a.userId, d),
           422,
@@ -187,7 +267,14 @@ export function mountHandovers(api: Router, db: Database, auth: Auth, scope: Sco
       return t;
     },
   });
-  const task = (suffix: string, method: 'post' | 'patch', operation: string, authorize: TaskAuthorize, apply: TaskApply, extra: RouteExtras = {}) =>
+  const task = (
+    suffix: string,
+    method: 'post' | 'patch',
+    operation: string,
+    authorize: TaskAuthorize,
+    apply: TaskApply,
+    extra: RouteExtras = {},
+  ) =>
     route({
       ...base,
       param: 'taskId',
@@ -197,8 +284,10 @@ export function mountHandovers(api: Router, db: Database, auth: Auth, scope: Sco
       operation,
       authorize: (x, row) => authorize(x, taskRow(row)),
       apply: (x, row, payload) => apply(x, taskRow(row), body(payload)),
-      ...(extra.project ? {project: extra.project} : {}),
-      ...(extra.replayAuthorize ? {replayAuthorize: (x, row) => extra.replayAuthorize?.(x, taskRow(row))} : {}),
+      ...(extra.project ? { project: extra.project } : {}),
+      ...(extra.replayAuthorize
+        ? { replayAuthorize: (x, row) => extra.replayAuthorize?.(x, taskRow(row)) }
+        : {}),
     });
   task('', 'patch', 'EDIT_TASK', manage, async (x, t, b) => {
     open(t);
@@ -336,7 +425,10 @@ export function mountHandovers(api: Router, db: Database, auth: Auth, scope: Sco
       'VALIDATION_FAILED',
     );
     for (const did of evidence) {
-      const d = await c<EvidenceDocument & {_id: Id; groupId: Id}>('medical_documents').findOne({ _id: did, groupId: x.g }, opt(x.s));
+      const d = await c<EvidenceDocument & { _id: Id; groupId: Id }>('medical_documents').findOne(
+        { _id: did, groupId: x.g },
+        opt(x.s),
+      );
       ensure(
         validEvidence(d, t, correction && previous ? previous.completedBy : x.a.userId),
         422,
@@ -448,7 +540,7 @@ export function mountHandovers(api: Router, db: Database, auth: Auth, scope: Sco
         filter[k] = value;
       }
     if (req.query.from || req.query.to) {
-      const range: {$gte?: Date; $lt?: Date} = {};
+      const range: { $gte?: Date; $lt?: Date } = {};
       for (const [q, op] of [
         ['from', '$gte'],
         ['to', '$lt'],
@@ -460,7 +552,11 @@ export function mountHandovers(api: Router, db: Database, auth: Auth, scope: Sco
       filter.scheduledAt = range;
     }
     if (req.query.isOverdue !== undefined) {
-      ensure(typeof req.query.isOverdue === 'string' && ['true', 'false'].includes(req.query.isOverdue), 400, 'INVALID_REQUEST');
+      ensure(
+        typeof req.query.isOverdue === 'string' && ['true', 'false'].includes(req.query.isOverdue),
+        400,
+        'INVALID_REQUEST',
+      );
       const overdue = {
         executionStatus: { $nin: ['COMPLETED', 'CANCELLED'] },
         scheduledAt: { $lte: new Date(Date.now() - 7200000) },
