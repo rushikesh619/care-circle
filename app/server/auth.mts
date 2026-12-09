@@ -22,15 +22,47 @@ import {
 const id = () => new mongoose.Types.ObjectId(),
   days = 30 * 86400000;
 const cookie = 'cc_refresh_token';
-const cookieOptions: CookieOptions = { httpOnly: true, sameSite: 'strict', secure: false, path: '/api/v2/auth' }; // HTTP loopback staging ONLY.
+const cookieOptions: CookieOptions = {
+  httpOnly: true,
+  sameSite: 'strict',
+  secure: false,
+  path: '/api/v2/auth',
+}; // HTTP loopback staging ONLY.
 const allowedOrigins = new Set(['http://127.0.0.1:5173', 'http://127.0.0.1:8080']);
-type RefreshToken = {_id: Id; sessionId: Id; familyId: Id; userId: Id; tokenHash: string; expiresAt: Date; purgeAfter: Date; createdAt: Date; consumedAt?: Date | null; revokedAt?: Date | null; replacementId?: Id};
-type Challenge = {_id: Id; userId: Id; purpose: string; secretHash: string; expiresAt: Date; consumedAt?: Date | null; purgeAfter: Date};
-type Enrollment = {_id: Id; userId: Id; sessionId: Id; secretEncrypted: string; expiresAt: Date};
-type Attempt = {_id: string; count: number; expiresAt: Date};
-type AuthCollections = { users: UserRow; sessions: SessionRow; refresh_tokens: RefreshToken; identity_challenges: Challenge; mfa_enrollments: Enrollment; auth_attempts: Attempt };
-type SessionResult = {user: UserRow; sid: Id; raw: string; expiresAt: Date};
-type RefreshResult = SessionResult | {error: 'SESSION_REVOKED' | 'REFRESH_IN_PROGRESS'};
+type RefreshToken = {
+  _id: Id;
+  sessionId: Id;
+  familyId: Id;
+  userId: Id;
+  tokenHash: string;
+  expiresAt: Date;
+  purgeAfter: Date;
+  createdAt: Date;
+  consumedAt?: Date | null;
+  revokedAt?: Date | null;
+  replacementId?: Id;
+};
+type Challenge = {
+  _id: Id;
+  userId: Id;
+  purpose: string;
+  secretHash: string;
+  expiresAt: Date;
+  consumedAt?: Date | null;
+  purgeAfter: Date;
+};
+type Enrollment = { _id: Id; userId: Id; sessionId: Id; secretEncrypted: string; expiresAt: Date };
+type Attempt = { _id: string; count: number; expiresAt: Date };
+type AuthCollections = {
+  users: UserRow;
+  sessions: SessionRow;
+  refresh_tokens: RefreshToken;
+  identity_challenges: Challenge;
+  mfa_enrollments: Enrollment;
+  auth_attempts: Attempt;
+};
+type SessionResult = { user: UserRow; sid: Id; raw: string; expiresAt: Date };
+type RefreshResult = SessionResult | { error: 'SESSION_REVOKED' | 'REFRESH_IN_PROGRESS' };
 function field(body: Record<string, unknown>, name: string): string {
   const value = body[name];
   ensure(typeof value === 'string', 400, 'INVALID_REQUEST');
@@ -45,7 +77,8 @@ export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: S
   const c = <K extends keyof AuthCollections>(n: K) => db.collection<AuthCollections[K]>(n),
     key = new TextEncoder().encode(process.env.JWT_SECRET);
 
-  const origin = (req: Request) => ensure(allowedOrigins.has(req.get('Origin') ?? ''), 403, 'INVALID_ORIGIN');
+  const origin = (req: Request) =>
+    ensure(allowedOrigins.has(req.get('Origin') ?? ''), 403, 'INVALID_ORIGIN');
   const readCookie = (req: Request) => {
     const values = (req.get('Cookie') || '')
       .split(';')
@@ -54,7 +87,7 @@ export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: S
     return values.length === 1 ? values[0].slice(cookie.length + 1) : '';
   };
   const cookieClear = (res: Response) => res.clearCookie(cookie, cookieOptions);
-  const limited = new Map<string | undefined, {count: number; until: number}>(); // local single process limiter; persistent counters below for identifier attempts.
+  const limited = new Map<string | undefined, { count: number; until: number }>(); // local single process limiter; persistent counters below for identifier attempts.
   function throttle(req: Request) {
     const k = req.ip,
       now = Date.now();
@@ -80,7 +113,11 @@ export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: S
     throttle(req);
     if (path) input(path, 'post', req.body);
   };
-  async function newSession(user: UserRow, s: Session, mfaAt: Date | null = null): Promise<SessionResult> {
+  async function newSession(
+    user: UserRow,
+    s: Session,
+    mfaAt: Date | null = null,
+  ): Promise<SessionResult> {
     const now = new Date(),
       sid = id(),
       familyId = id(),
