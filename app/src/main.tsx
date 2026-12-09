@@ -1,3 +1,4 @@
+import { safeHandler } from './safe-handler';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { parseAuthSession, type AuthSession, type User } from './auth-types';
@@ -123,7 +124,7 @@ function App() {
     setSecurity(false);
     setFirstChoice(null);
   }
-  function authRefresh() {
+  function authRefresh(): Promise<AuthSession> {
     if (refreshFlight.current) return refreshFlight.current;
     const run = async () => {
       try {
@@ -137,7 +138,7 @@ function App() {
       }
     };
     const flight = navigator.locks
-      ? navigator.locks.request('carecircle-auth-refresh', run)
+      ? navigator.locks.request('carecircle-auth-refresh', run).then(parseAuthSession)
       : run();
     refreshFlight.current = flight;
     void flight
@@ -461,7 +462,7 @@ function App() {
       if (!lock.current && !busy && !stepFlight.current && !pending) {
         const c = current.current;
         if (c.token && c.gid) void snapshotLatest(c.gid, true, false);
-        else if (c.token) void reloadGroups('', false);
+        else if (c.token) void reloadLatest('', false);
       }
     };
     const timer = window.setInterval(tick, 30000);
@@ -480,7 +481,7 @@ function App() {
       const renew = async () => {
         if (!active || sessionIdentity(current.current.token) !== sessionIdentity(token)) return;
         if (lock.current || busy || stepFlight.current) {
-          retry = window.setTimeout(renew, 500);
+          retry = window.setTimeout(safeHandler(errorLatest, renew), 500);
           return;
         }
         if (fixtureMode.current) {
@@ -494,12 +495,12 @@ function App() {
           if (active && !isSessionError(e)) {
             setSnap(null);
             errorLatest('Unable to refresh your session. Reconnect and retry.');
-            retry = window.setTimeout(renew, 10000);
+            retry = window.setTimeout(safeHandler(errorLatest, renew), 10000);
           }
         }
       };
       const timer = window.setTimeout(
-        renew,
+        safeHandler(errorLatest, renew),
         Math.max(0, p.exp * 1000 - Date.now() - (account ? 60000 : 0)),
       );
       return () => {
@@ -551,7 +552,7 @@ function App() {
       setBusy(false);
     }
   }
-  const role = snap?.group.role,
+  const role = snap?.group.role ?? '',
     me = (() => {
       try {
         return tokenClaims(token).sub;
@@ -638,7 +639,7 @@ function App() {
               <small>CARE COORDINATION</small>
             </div>
           </div>
-          <button disabled={disabled} onClick={() => signOut()}>
+          <button disabled={disabled} onClick={safeHandler(setError, () => signOut())}>
             Sign out
           </button>
         </header>
@@ -648,7 +649,7 @@ function App() {
             <article className="card login" role="status">
               <h2>Opening your care workspace</h2>
               <p>Checking authorized care circles.</p>
-              <button disabled={disabled} onClick={() => reloadGroups()}>
+              <button disabled={disabled} onClick={safeHandler(setError, () => reloadGroups())}>
                 Refresh
               </button>
             </article>
@@ -671,7 +672,7 @@ function App() {
                 <button disabled={disabled} onClick={() => setFirstChoice('create')}>
                   Create a care circle
                 </button>
-                <button disabled={disabled} onClick={() => reloadGroups()}>
+                <button disabled={disabled} onClick={safeHandler(setError, () => reloadGroups())}>
                   Refresh my care circles
                 </button>
               </div>
@@ -781,7 +782,7 @@ function App() {
                   {joining ? 'Back to workspace' : 'Join care circle'}
                 </button>
               )}
-              <button disabled={disabled} onClick={() => signOut()}>
+              <button disabled={disabled} onClick={safeHandler(setError, () => signOut())}>
                 Sign out
               </button>
               {account && (
@@ -848,7 +849,7 @@ function App() {
                   ? 'Select an authorized group or refresh.'
                   : 'Reconnect to retrieve authoritative records.'}
               </p>
-              <button disabled={!online || busy} onClick={() => (gid ? refresh() : reloadGroups())}>
+              <button disabled={!online || busy} onClick={safeHandler(setError, () => (gid ? refresh() : reloadGroups()))}>
                 Refresh
               </button>
             </article>
@@ -884,16 +885,16 @@ function App() {
                     <small>EMERGENCY / SOS</small>
                     <h2>{snap.group.recipient.name}</h2>
                     <div className="details">
-                      {[
+                      {([
                         ['Blood group', snap.group.recipient.bloodGroup],
                         ['Allergies', snap.group.recipient.allergies],
                         ['Conditions', snap.group.recipient.chronicConditions],
                         ['Preferred hospital', snap.group.preferredHospital],
-                      ].map(([k, v]) => (
+                      ] as const).map(([k, v]) => (
                         <div key={k}>
                           <small>{k}</small>
                           <strong>
-                            {Array.isArray(v) ? (v.length ? v.join(', ') : 'None known') : name(v)}
+                            {typeof v === 'object' && v !== null ? (v.length ? v.join(', ') : 'None known') : name(v)}
                           </strong>
                         </div>
                       ))}
@@ -967,7 +968,7 @@ function App() {
                       <button
                         className="primary"
                         disabled={busy || !online}
-                        onClick={() => send(pending)}
+                        onClick={safeHandler(setError, () => send(pending))}
                       >
                         Retry same request
                       </button>

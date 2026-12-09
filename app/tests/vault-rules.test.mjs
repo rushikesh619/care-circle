@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
   canReadDocument,
-  archiveManager,
   canBindTask,
   inspectBytes,
   validEvidence,

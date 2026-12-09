@@ -11,7 +11,7 @@ type Schema = {
   enum?: unknown[];
   oneOf?: Schema[];
   anyOf?: Schema[];
-  properties?: Record<string, Schema>;
+  properties?: Record<string, Schema | undefined>;
   required?: string[];
   additionalProperties?: boolean | Schema;
   items?: Schema;

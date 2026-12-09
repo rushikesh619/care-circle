@@ -1,3 +1,4 @@
+import { safeHandler } from './safe-handler';
 import React, { useState } from 'react';
 import { AuthenticatorQr } from './AuthenticatorQr';
 import {
@@ -107,7 +108,7 @@ export function Identity({
         ))}
       </div>
       {notice && <p role="status">{notice}</p>}
-      <form onSubmit={submit}>
+      <form onSubmit={safeHandler(onError, submit)}>
         {mode === 'fixture' ? (
           <label>
             Fixture token
@@ -237,14 +238,14 @@ export function MfaSetup({
         <button
           type="button"
           disabled={busy}
-          onClick={() =>
+          onClick={safeHandler(onError, () =>
             run(async () => {
               setEnrollment(
                 parseMfaEnrollment(await request('/auth/mfa/enroll', { method: 'POST' })),
               );
               setCode('');
             })
-          }
+          )}
         >
           Set up authenticator
         </button>
@@ -390,7 +391,7 @@ export function Onboarding({
       ) : (
         <>
           <p className="mfa-ready">✓ Authenticator configured</p>
-          <form onSubmit={create}>
+          <form onSubmit={safeHandler(onError, create)}>
             <label>
               Fictional circle name
               <input

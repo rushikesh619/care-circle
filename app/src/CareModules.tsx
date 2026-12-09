@@ -1,3 +1,4 @@
+import { safeHandler } from './safe-handler';
 import React, { useEffect, useRef, useState } from 'react';
 import { VaultUpload, downloadDocument } from './Vault';
 import type { Group, Member, Task, TaskNote, Medication, Dose, Timeline } from './api-types';
@@ -70,17 +71,17 @@ function usePage<T>(p: Props, path: string, parse: (raw: unknown) => Page<T>) {
       sequence.current++;
     };
   }, [path, p.stamp, loadLatest]);
-  return { items, cursor, loading, load };
+  return { items, cursor, loading, load, onError: p.onError };
 }
-function PageMore({ data, disabled }: { data: { cursor: string | null; loading: boolean; load: (more?: boolean) => Promise<void> }; disabled: boolean }) {
+function PageMore({ data, disabled }: { data: { cursor: string | null; loading: boolean; load: (more?: boolean) => Promise<void>; onError: (message: string) => void }; disabled: boolean }) {
   return (
     <div className="actions">
       {data.cursor && (
-        <button type="button" disabled={disabled || data.loading} onClick={() => data.load(true)}>
+        <button type="button" disabled={disabled || data.loading} onClick={safeHandler(data.onError, () => data.load(true))}>
           Load more
         </button>
       )}
-      <button type="button" disabled={disabled || data.loading} onClick={() => data.load()}>
+      <button type="button" disabled={disabled || data.loading} onClick={safeHandler(data.onError, () => data.load())}>
         {data.loading ? 'Loading…' : 'Refresh'}
       </button>
     </div>
@@ -153,7 +154,7 @@ function TaskForm({ p, task, done }: { p: Props; task?: Task; done: () => void }
       done();
   }
   return (
-    <form className="group-form care-form" onSubmit={save}>
+    <form className="group-form care-form" onSubmit={safeHandler(p.onError, save)}>
       <label>
         Type
         <select value={kind} onChange={(e) => setKind(e.target.value)}>
@@ -334,13 +335,13 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
                 type="checkbox"
                 checked={i.isDone}
                 disabled={p.disabled || !writable}
-                onChange={(e) =>
+                onChange={safeHandler(p.onError, (e) =>
                   action('/checklist/' + i.id, 'PATCH', {
                     assignmentVersion: t.assignmentVersion,
                     isDone: e.target.checked,
                     clientOccurredAt: new Date().toISOString(),
                   })
-                }
+                )}
               />
               {i.label}
             </label>
@@ -373,12 +374,12 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
             <button
               className="primary"
               disabled={p.disabled}
-              onClick={() =>
+              onClick={safeHandler(p.onError, () =>
                 action('/respond', 'POST', {
                   assignmentVersion: t.assignmentVersion,
                   action: 'ACCEPT',
                 })
-              }
+              )}
             >
               Accept
             </button>
@@ -413,7 +414,7 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
             Correct outcome
           </button>
         )}
-        <button disabled={p.disabled} onClick={() => (notes ? setNotes(null) : loadNotes())}>
+        <button disabled={p.disabled} onClick={safeHandler(p.onError, () => (notes ? setNotes(null) : loadNotes()))}>
           {' '}
           {notes ? 'Hide notes' : 'View notes'}
         </button>
@@ -429,14 +430,14 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
             <button
               key={id}
               disabled={p.disabled}
-              onClick={async () => {
+              onClick={safeHandler(p.onError, async () => {
                 try {
                   const d = await readResponse(p.request, 'Document', '/documents/' + id);
                   await downloadDocument(p.request, d);
                 } catch (e) {
                   p.onError(e instanceof Error ? title(e.message) : 'Download failed');
                 }
-              }}
+              })}
             >
               Download linked document
             </button>
@@ -616,7 +617,7 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
             <p>No notes.</p>
           )}
           {notesCursor && (
-            <button disabled={p.disabled} onClick={() => loadNotes(true)}>
+            <button disabled={p.disabled} onClick={safeHandler(p.onError, () => loadNotes(true))}>
               Load more notes
             </button>
           )}
@@ -723,7 +724,7 @@ function MedForm({ p, m, done }: { p: Props; m?: Medication; done: () => void })
       done();
   }
   return (
-    <form className="group-form care-form" onSubmit={save}>
+    <form className="group-form care-form" onSubmit={safeHandler(p.onError, save)}>
       <p className="muted">
         Copy only fictional clinician-provided details. This app does not prescribe or calculate
         treatment.
@@ -879,14 +880,14 @@ function Regimen({ p, m }: { p: Props; m: Medication }) {
         <div>
           <button
             disabled={p.disabled}
-            onClick={async () => {
+            onClick={safeHandler(p.onError, async () => {
               try {
                 const d = await readResponse(p.request, 'Document', '/documents/' + m.linkedPrescriptionDocId);
                 await downloadDocument(p.request, d);
               } catch (e) {
                 p.onError(e instanceof Error ? title(e.message) : 'Download failed');
               }
-            }}
+            })}
           >
             Download prescription
           </button>
@@ -898,13 +899,13 @@ function Regimen({ p, m }: { p: Props; m: Medication }) {
             <button disabled={p.disabled} onClick={() => setEdit(!edit)}>
               Edit regimen
             </button>
-            <button className="danger-outline" disabled={p.disabled} onClick={stop}>
+            <button className="danger-outline" disabled={p.disabled} onClick={safeHandler(p.onError, stop)}>
               Stop regimen
             </button>
           </>
         )}
         {m.isActive && m.frequencyType === 'PRN' && (
-          <button disabled={p.disabled} onClick={prn}>
+          <button disabled={p.disabled} onClick={safeHandler(p.onError, prn)}>
             Record PRN already taken
           </button>
         )}
@@ -973,22 +974,22 @@ function DoseCard({ p, d }: { p: Props; d: Dose }) {
         <div className="actions">
           <button
             disabled={p.disabled || !!claim}
-            onClick={() => run(p, path + '/claim', 'POST', undefined, d.version)}
+            onClick={safeHandler(p.onError, () => run(p, path + '/claim', 'POST', undefined, d.version))}
           >
             Claim
           </button>
           {claim && claim.userId === p.me && (
             <button
               disabled={p.disabled}
-              onClick={() => run(p, path + '/release', 'POST', undefined, d.version)}
+              onClick={safeHandler(p.onError, () => run(p, path + '/release', 'POST', undefined, d.version))}
             >
               Release
             </button>
           )}
-          <button className="primary" disabled={p.disabled} onClick={() => ack('TAKEN')}>
+          <button className="primary" disabled={p.disabled} onClick={safeHandler(p.onError, () => ack('TAKEN'))}>
             Taken
           </button>
-          <button disabled={p.disabled} onClick={() => ack('SKIPPED')}>
+          <button disabled={p.disabled} onClick={safeHandler(p.onError, () => ack('SKIPPED'))}>
             Skipped
           </button>
         </div>
@@ -1001,7 +1002,7 @@ function DoseCard({ p, d }: { p: Props; d: Dose }) {
       {correct && (
         <form
           className="group-form care-form"
-          onSubmit={async (e) => {
+          onSubmit={safeHandler(p.onError, async (e) => {
             e.preventDefault();
             if (
               await run(
@@ -1018,7 +1019,7 @@ function DoseCard({ p, d }: { p: Props; d: Dose }) {
               )
             )
               setCorrect(false);
-          }}
+          })}
         >
           <label>
             Corrected status
@@ -1098,7 +1099,7 @@ export function Medications(p: Props) {
         {logs.items
           .slice()
           .sort(
-            (a, b) => +new Date(a.scheduledAt || a.actedAt) - +new Date(b.scheduledAt || b.actedAt),
+            (a, b) => Date.parse(a.scheduledAt || a.actedAt || '1970-01-01T00:00:00Z') - Date.parse(b.scheduledAt || b.actedAt || '1970-01-01T00:00:00Z'),
           )
           .map((d) => (
             <DoseCard key={d.id + ':' + d.version} p={p} d={d} />
@@ -1219,7 +1220,7 @@ function TimelineCard({ p, r }: { p: Props; r: Timeline }) {
         )}
         {r.details && r.details.length > 0 && (
           <dl className="timeline-details">
-            {r.details.map((d: Row, i: number) => (
+            {r.details.map((d, i) => (
               <div key={i}>
                 <dt>{d.label}</dt>
                 <dd>{d.kind === 'DATETIME' ? p.fmt(d.value) : d.value}</dd>
@@ -1321,7 +1322,7 @@ export function History(p: Props) {
         {adding && manager(p) && (
           <form
             className="group-form care-form"
-            onSubmit={async (e) => {
+            onSubmit={safeHandler(p.onError, async (e) => {
               e.preventDefault();
               if (
                 await run(p, '/groups/' + p.group.id + '/emergency-notes', 'POST', { text: note })
@@ -1329,7 +1330,7 @@ export function History(p: Props) {
                 setNote('');
                 setAdding(false);
               }
-            }}
+            })}
           >
             <label>
               Emergency coordination note
@@ -1395,10 +1396,10 @@ export function Inbox(p: Props & { groups: Group[] }) {
           {n.state === 'UNREAD' && (
             <button
               disabled={p.disabled}
-              onClick={async () => {
+              onClick={safeHandler(p.onError, async () => {
                 if (await run(p, '/notifications/' + n.id + '/read', 'POST', undefined, n.version))
                   await list.load();
-              }}
+              })}
             >
               Mark as read
             </button>

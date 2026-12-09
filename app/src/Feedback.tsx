@@ -1,3 +1,4 @@
+import { safeHandler } from './safe-handler';
 import React, { useEffect, useRef, useState } from 'react';
 export type Toast = { id: string; kind: 'success' | 'error' | 'info'; message: string };
 function ToastItem({ item, dismiss }: { item: Toast; dismiss: (id: string) => void }) {
@@ -68,7 +69,7 @@ export function StepUp({
       </p>
       <form
         className="group-form"
-        onSubmit={async (e) => {
+        onSubmit={safeHandler(setError, async (e) => {
           e.preventDefault();
           if (busy) return;
           setBusy(true);
@@ -81,12 +82,11 @@ export function StepUp({
           } finally {
             setBusy(false);
           }
-        }}
+        })}
       >
         <label>
           Authenticator code
           <input
-            autoFocus
             inputMode="numeric"
             autoComplete="one-time-code"
             pattern="[0-9]{6}"

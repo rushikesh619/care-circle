@@ -1,3 +1,4 @@
+import { safeHandler } from './safe-handler';
 import React, { useEffect, useRef, useState } from 'react';
 import type { Group, Member, Invite, AdminRedemption, Contact } from './api-types';
 import { parseResponse, isResponse, readResponse, type ApiRequest, type RequestBody } from './api-response';
@@ -50,6 +51,9 @@ function useCommand(p: Props) {
         },
         ...(cmd.body !== undefined ? { body: JSON.stringify(cmd.body) } : {}),
       });
+      if (cmd.path === '/invites/accept') parseResponse('Redemption', result);
+      if (cmd.path.endsWith('/invites') || /\/(reveal|rotate|remember)$/.test(cmd.path)) parseResponse('InviteCreated', result);
+      if (cmd.path === '/groups' || (cmd.method === 'PATCH' && /^\/groups\/[^/]+$/.test(cmd.path)) || cmd.path.includes('/emergency-contacts')) parseResponse('Group', result);
       setUncertain(null);
       return { result };
     } catch (e) {
@@ -120,7 +124,7 @@ export function RedeemInvite(p: Props) {
         </button>
       </form>
       {notice && <p role="status">{notice}</p>}
-      <button disabled={p.busy || !!uncertain} onClick={() => p.onChanged()}>
+      <button disabled={p.busy || !!uncertain} onClick={safeHandler(p.onError, () => p.onChanged())}>
         Refresh my care circles
       </button>
     </article>
@@ -130,7 +134,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
   const admin = p.group.role === 'PRIMARY_ADMIN',
     base = '/groups/' + p.group.id;
   const [invites, setInvites] = useState<Invite[]>([]),
-    [requests, setRequests] = useState<Row[]>([]),
+    [requests, setRequests] = useState<AdminRedemption[]>([]),
     [nextInvites, setNextInvites] = useState<string | null>(null),
     [nextRequests, setNextRequests] = useState<string | null>(null);
   const [role, setRole] = useState('CAREGIVER'),
@@ -245,7 +249,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                 key={m.userId + ':' + m.version}
                 member={m}
                 disabled={disabled}
-                onSave={(b) => action(base + '/members/' + m.userId, 'PATCH', b, m.version)}
+                onSave={safeHandler(p.onError, (b) => action(base + '/members/' + m.userId, 'PATCH', b, m.version))}
                 onRemove={() => {
                   if (window.confirm('Remove this member and release their open assignments?'))
                     void action(base + '/members/' + m.userId, 'DELETE', undefined, m.version);
@@ -354,7 +358,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
           <article className="card">
             <div className="section-head">
               <h2>Invitations</h2>
-              <button disabled={disabled} onClick={() => load()}>
+              <button disabled={disabled} onClick={safeHandler(p.onError, () => load())}>
                 Refresh
               </button>
             </div>
@@ -378,14 +382,14 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                             <>
                               <button
                                 disabled={disabled}
-                                onClick={async () => {
+                                onClick={safeHandler(p.onError, async () => {
                                   try {
                                     await navigator.clipboard.writeText(revealed.code);
                                     setMessage('Token copied. Share it privately.');
                                   } catch {
                                     setMessage('Copy unavailable; select the code manually.');
                                   }
-                                }}
+                                })}
                               >
                                 Copy code
                               </button>
@@ -394,7 +398,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                           ) : (
                             <button
                               disabled={disabled}
-                              onClick={() => action(base + '/invites/' + i.id + '/reveal', 'POST')}
+                              onClick={safeHandler(p.onError, () => action(base + '/invites/' + i.id + '/reveal', 'POST'))}
                             >
                               Show code
                             </button>
@@ -509,7 +513,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
               <p>{loading ? 'Loading…' : 'No invitations.'}</p>
             )}
             {nextInvites && (
-              <button disabled={disabled} onClick={() => load('invites')}>
+              <button disabled={disabled} onClick={safeHandler(p.onError, () => load('invites'))}>
                 Load more invitations
               </button>
             )}
@@ -528,27 +532,27 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                       <button
                         className="primary"
                         disabled={disabled}
-                        onClick={() =>
+                        onClick={safeHandler(p.onError, () =>
                           action(
                             base + '/redemptions/' + r.id + '/decision',
                             'POST',
                             { approve: true },
                             r.version,
                           )
-                        }
+                        )}
                       >
                         Approve
                       </button>
                       <button
                         disabled={disabled}
-                        onClick={() =>
+                        onClick={safeHandler(p.onError, () =>
                           action(
                             base + '/redemptions/' + r.id + '/decision',
                             'POST',
                             { approve: false },
                             r.version,
                           )
-                        }
+                        )}
                       >
                         Reject
                       </button>
@@ -560,7 +564,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
               <p>{loading ? 'Loading…' : 'No requests.'}</p>
             )}
             {nextRequests && (
-              <button disabled={disabled} onClick={() => load('redemptions')}>
+              <button disabled={disabled} onClick={safeHandler(p.onError, () => load('redemptions'))}>
                 Load more requests
               </button>
             )}
@@ -573,9 +577,9 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
           <button
             className="primary"
             disabled={p.busy}
-            onClick={() =>
+            onClick={safeHandler(p.onError, () =>
               action(uncertain.path, uncertain.method, uncertain.body, uncertain.version)
-            }
+            )}
           >
             Retry same request
           </button>
@@ -648,11 +652,11 @@ export function GroupProfile(p: Props & { group: Group }) {
   const g = p.group,
     base = '/groups/' + g.id;
   const [allergyMode, setAllergyMode] = useState(
-      g.recipient.allergies == null ? 'unknown' : g.recipient.allergies.length ? 'list' : 'none',
+      (g.recipient.allergies === null || g.recipient.allergies === undefined) ? 'unknown' : g.recipient.allergies.length ? 'list' : 'none',
     ),
     [allergies, setAllergies] = useState((g.recipient.allergies || []).join('\n')),
     [conditionMode, setConditionMode] = useState(
-      g.recipient.chronicConditions == null
+      (g.recipient.chronicConditions === null || g.recipient.chronicConditions === undefined)
         ? 'unknown'
         : g.recipient.chronicConditions.length
           ? 'list'
@@ -896,7 +900,7 @@ export function GroupProfile(p: Props & { group: Group }) {
         <button
           className="primary"
           disabled={p.busy}
-          onClick={() => save(uncertain.path, uncertain.method, uncertain.body, uncertain.version!)}
+          onClick={safeHandler(p.onError, () => save(uncertain.path, uncertain.method, uncertain.body, uncertain.version!))}
         >
           Retry same request
         </button>

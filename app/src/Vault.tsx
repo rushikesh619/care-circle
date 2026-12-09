@@ -1,3 +1,4 @@
+import { safeHandler } from './safe-handler';
 import React, { useEffect, useRef, useState } from 'react';
 import type { CareCommand } from './CareModules';
 import type { Group, Task, Member, Document, Upload } from './api-types';
@@ -227,7 +228,7 @@ export function VaultUpload(p: UploadProps) {
       </p>
     );
   return (
-    <form className="group-form care-form" onSubmit={submit}>
+    <form className="group-form care-form" onSubmit={safeHandler(p.onError, submit)}>
       <p className="muted">Fictional documents only · PDF, JPEG, PNG, WebP · 15 MiB maximum.</p>
       <fieldset disabled={busy || p.disabled || fixed}>
         <label>
@@ -524,13 +525,13 @@ export function Vault(p: VaultProps) {
               {!d.isArchived && (
                 <button
                   disabled={disabled}
-                  onClick={async () => {
+                  onClick={safeHandler(p.onError, async () => {
                     try {
                       await downloadDocument(p.request, d);
                     } catch (e) {
                       p.onError(err(e));
                     }
-                  }}
+                  })}
                 >
                   Download
                 </button>
@@ -539,11 +540,11 @@ export function Vault(p: VaultProps) {
                 <>
                   <button
                     disabled={disabled}
-                    onClick={() =>
+                    onClick={safeHandler(p.onError, () =>
                       action(d, '/sharing', 'PATCH', {
                         sharedWithCaregivers: !d.sharedWithCaregivers,
                       })
-                    }
+                    )}
                   >
                     {d.sharedWithCaregivers ? 'Stop caregiver sharing' : 'Share with caregivers'}
                   </button>
@@ -562,7 +563,7 @@ export function Vault(p: VaultProps) {
                 </>
               )}
               {manage && d.isArchived && (
-                <button disabled={disabled} onClick={() => action(d, '/restore', 'POST')}>
+                <button disabled={disabled} onClick={safeHandler(p.onError, () => action(d, '/restore', 'POST'))}>
                   Restore
                 </button>
               )}
@@ -582,11 +583,11 @@ export function Vault(p: VaultProps) {
       )}
       <div className="actions">
         {cursor && (
-          <button disabled={disabled || loading} onClick={() => load(true)}>
+          <button disabled={disabled || loading} onClick={safeHandler(p.onError, () => load(true))}>
             Load more
           </button>
         )}
-        <button disabled={disabled || loading} onClick={() => load()}>
+        <button disabled={disabled || loading} onClick={safeHandler(p.onError, () => load())}>
           Refresh
         </button>
       </div>
