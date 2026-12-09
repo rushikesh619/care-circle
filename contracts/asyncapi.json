@@ -86,6 +86,8 @@
                 "TASK_CANCELLED",
                 "TASK_OVERDUE",
                 "TASK_SLA_ESCALATED",
+                "TASK_REMINDER_24H",
+                "TASK_REMINDER_2H",
                 "MEDICATION_CREATED",
                 "MEDICATION_UPDATED",
                 "MEDICATION_STOPPED",

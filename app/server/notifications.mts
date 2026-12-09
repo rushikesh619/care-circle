@@ -14,6 +14,7 @@ import type {
 import { idText, isRecord, type TaskAccess } from './domain-types.mts';
 import { oid, tx, type Database } from './db.mts';
 import { Fault, ensure, taskReadable } from './rules.mts';
+import { alertVisible, isHandoverAlert, type AlertTask } from './handover-alerts.mts';
 import { dto, output } from './contracts.mts';
 import { careService, manager, same, type VersionedResource } from './care-service.mts';
 type NotificationRow = VersionedResource & {
@@ -22,6 +23,8 @@ type NotificationRow = VersionedResource & {
   type: string;
   state: string;
   createdAt: Date;
+  scheduleVersion?: number;
+  assignmentVersion?: number;
 };
 function notificationRow(value: VersionedResource | null): NotificationRow {
   ensure(
@@ -56,6 +59,24 @@ export function mountNotifications(
   const key = configuredKey;
   async function visible(n: NotificationRow, x: Pick<RequestContext, 'a' | 'member' | 's'>) {
     if (!same(n.userId, x.a.userId)) return false;
+    if (isHandoverAlert(n.type)) {
+      const task = await c<AlertTask & { _id: Id; groupId: Id }>('tasks').findOne(
+        { _id: n.sourceId, groupId: n.groupId },
+        opt(x.s),
+      );
+      return (
+        !!task &&
+        alertVisible(
+          {
+            type: n.type,
+            assignmentVersion: n.assignmentVersion,
+            scheduleVersion: n.scheduleVersion,
+          },
+          task,
+          { role: x.member.role, userId: x.a.userId },
+        )
+      );
+    }
     if (n.type.startsWith('TASK_')) {
       const t = await c<TaskAccess & { _id: Id; groupId: Id }>('tasks').findOne(
         { _id: n.sourceId, groupId: n.groupId },

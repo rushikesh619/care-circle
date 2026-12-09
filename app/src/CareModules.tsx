@@ -1443,6 +1443,14 @@ export function History(p: Props) {
   );
 }
 
+const notificationLabels: Record<string, string> = {
+  DOSE_MISSED_ALERT: 'Dose unconfirmed at deadline',
+  TASK_SLA_ESCALATED: 'Handover awaiting acceptance',
+  TASK_REMINDER_24H: 'Handover reminder: 24-hour window',
+  TASK_REMINDER_2H: 'Handover reminder: two-hour window',
+  TASK_OVERDUE: 'Handover overdue',
+};
+
 export function Inbox(p: Props & { groups: Group[] }) {
   const list = usePage(p, '/notifications', pageReader('NotificationPage'));
   return (
@@ -1457,10 +1465,11 @@ export function Inbox(p: Props & { groups: Group[] }) {
       {list.items.map((n) => (
         <article className="card" key={n.id}>
           <div className="section-head">
-            <h3>
-              {n.type === 'DOSE_MISSED_ALERT' ? 'Dose unconfirmed at deadline' : title(n.type)}
-            </h3>
-            <span className="status">{title(n.state)}</span>
+            <h3>{notificationLabels[n.type] ?? title(n.type)}</h3>
+            <span className="status">
+              {n.priority === 'HIGH' ? 'High priority · ' : ''}
+              {title(n.state)}
+            </span>
           </div>
           <p>
             {p.groups.find((g) => g.id === n.groupId)?.name || 'Authorized care circle'} ·{' '}

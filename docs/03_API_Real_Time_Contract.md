@@ -81,3 +81,5 @@ Existing GET /groups/{groupId}/timeline adds optional actorName, sourceTitle, de
 
 ### REST specification 2.4.0 — vault
 Mounted existing presign-upload, own status, validate, commit, authorized document list/get/content, sharing/archive/restore. Added GET /groups/{groupId}/vault-status (configuration flag only) and optional Snapshot.documentCount. Upload contains short-lived S3 signed fields; content gateway returns attachment bytes, no stored public URL. Task prerequisite/outcome and Medication.linkedPrescriptionDocId validated and permission-filtered. Document timeline source-authorized. Existing /api/v2 and AsyncAPI version unchanged. Endpoint/schema integration testing pending.
+
+Handover alert increment: TASK_REMINDER_24H and TASK_REMINDER_2H join the AsyncAPI event catalog; TASK_SLA_ESCALATED and TASK_OVERDUE retain their existing names. The Notification DTO is unchanged (type is a string). Delivery remains inbox-only; transactional outbox intents are not socket delivery. Current source, assignment and schedule authorization is rechecked before listing or marking as read.

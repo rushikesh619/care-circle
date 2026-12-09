@@ -295,6 +295,7 @@ export function mountHandovers(
       rescheduled = p.scheduledAt && +p.scheduledAt !== +t.scheduledAt;
     if (rescheduled) {
       p.scheduleVersion = t.scheduleVersion + 1;
+      p.reminderEligibleFrom = new Date();
       await invalidate(x, t);
     }
     const n = await changeTask(x, 'tasks', t, p);
@@ -337,6 +338,7 @@ export function mountHandovers(
         accept
           ? {
               assignmentStatus: 'ACCEPTED',
+              reminderEligibleFrom: new Date(),
               executionStatus:
                 Date.now() >= +t.scheduledAt - 7200000 ? 'IN_PROGRESS' : 'NOT_STARTED',
             }

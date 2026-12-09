@@ -4,6 +4,7 @@ import { connect, tx } from './db.mts';
 import { generateSlots, type StoredRegimen } from './schedules.mts';
 import { cleanupVault } from './vault-cleanup.mts';
 import { idText } from './domain-types.mts';
+import { handoverAlerts, alertAudience, type HandoverAlertKind } from './handover-alerts.mts';
 type Id = mongoose.Types.ObjectId;
 type GroupRow = {
   _id: Id;
@@ -34,6 +35,9 @@ type TaskRow = {
   scheduleVersion: number;
   scheduledAt: Date;
   updatedAt: Date;
+  createdBy: Id;
+  assignedAt?: Date;
+  reminderEligibleFrom?: Date;
 };
 type MembershipRow = { groupId: Id; userId: Id; role: string; removedAt?: Date | null };
 type SystemAudit = {
@@ -73,19 +77,22 @@ type DoseHistory = {
   recordedAt: Date;
   createdAt: Date;
 };
-type DoseNotification = {
+type WorkerNotification = {
   userId: Id;
   dedupeKey: string;
   groupId: Id;
-  type: 'DOSE_MISSED_ALERT';
+  type: 'DOSE_MISSED_ALERT' | HandoverAlertKind;
   sourceId: Id;
-  priority: 'HIGH';
+  priority: 'NORMAL' | 'HIGH';
   state: 'UNREAD';
   deliveryState: 'PENDING';
   version: number;
   createdAt: Date;
   updatedAt: Date;
+  assignmentVersion?: number;
+  scheduleVersion?: number;
 };
+type AlertReceipt = { jobKey: string; groupId: Id; taskId: Id; createdAt: Date };
 type Collections = {
   care_groups: GroupRow;
   consent_records: ConsentRow;
@@ -96,7 +103,8 @@ type Collections = {
   audit_logs: SystemAudit;
   outbox_events: Outbox;
   dose_history: DoseHistory;
-  notifications: DoseNotification;
+  notifications: WorkerNotification;
+  handover_alert_receipts: AlertReceipt;
 };
 const db = await connect(),
   c = <K extends keyof Collections>(n: K) => db.collection<Collections[K]>(n);
@@ -269,6 +277,79 @@ async function pass() {
       await systemEvent(s, d.groupId, 'DOSE_MISSED_ALERT', 'DOSE', d, {
         reasonCode: 'UNCONFIRMED_DEADLINE',
       });
+    });
+  }
+  // Re-read under the group fence: no stale assignment or removed member may receive an alert.
+  for await (const candidate of c('tasks').find(
+    {
+      executionStatus: { $in: ['NOT_STARTED', 'IN_PROGRESS'] },
+      $or: [
+        { scheduledAt: { $lte: new Date(+now + 24 * 3600000) } },
+        {
+          assignmentStatus: 'PENDING_ACCEPTANCE',
+          assignedAt: { $lte: new Date(+now - 6 * 3600000) },
+        },
+      ],
+    },
+    { projection: { _id: 1, groupId: 1 } },
+  )) {
+    if (stopping) break;
+    await withGroup(candidate.groupId, async (s, o) => {
+      const task = await c('tasks').findOne(
+        { _id: candidate._id, groupId: candidate.groupId },
+        o,
+      );
+      if (!task) return;
+      const alerts = handoverAlerts(task, new Date());
+      if (!alerts.length) return;
+      const members = await c('group_memberships')
+        .find({ groupId: task.groupId, removedAt: null }, o)
+        .toArray();
+      for (const alert of alerts) {
+        const receipt = await c('handover_alert_receipts').updateOne(
+          { jobKey: alert.key },
+          {
+            $setOnInsert: {
+              groupId: task.groupId,
+              taskId: task._id,
+              createdAt: new Date(),
+            },
+          },
+          { ...o, upsert: true },
+        );
+        if (!receipt.upsertedCount) continue;
+        for (const member of members) {
+          if (!alertAudience(alert.type, task, member)) continue;
+          const time = new Date();
+          await c('notifications').updateOne(
+            { userId: member.userId, dedupeKey: alert.key },
+            {
+              $setOnInsert: {
+                groupId: task.groupId,
+                type: alert.type,
+                sourceId: task._id,
+                priority: alert.priority,
+                state: 'UNREAD',
+                deliveryState: 'PENDING',
+                version: 1,
+                scheduleVersion: alert.scheduleVersion,
+                ...(alert.assignmentVersion === undefined
+                  ? {}
+                  : { assignmentVersion: alert.assignmentVersion }),
+                createdAt: time,
+                updatedAt: time,
+              },
+            },
+            { ...o, upsert: true },
+          );
+        }
+        await systemEvent(s, task.groupId, alert.type, 'TASK', task, {
+          scheduleVersion: alert.scheduleVersion,
+          ...(alert.assignmentVersion === undefined
+            ? {}
+            : { assignmentVersion: alert.assignmentVersion }),
+        });
+      }
     });
   }
   for await (const candidate of c('tasks').find(

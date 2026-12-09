@@ -244,3 +244,5 @@ All nine outstanding route/service implementations are now strict `.mts` modules
 ## Development QA automation increment
 
 The application includes Node watch/coverage, local Swagger contract checks, a read-only live API smoke command and a Playwright suite using intercepted synthetic API responses at desktop and mobile viewports. The GitHub quality workflow includes a separate browser job with failure artifacts. See ../app/DEVELOPMENT.md. Mocked browser results do not close live identity, Atlas, S3/ClamAV, offline, authorization concurrency or production acceptance gates. The existing 78-finding traceability matrix remains authoritative.
+
+Handover alert regression unit tests cover SLA boundaries, reminder eligibility and downtime, terminal/overdue semantics, revision dedupe keys and current audience checks. Live competing worker, reassignment/revocation and transaction rollback tests remain required for CC-045 and related release gates.

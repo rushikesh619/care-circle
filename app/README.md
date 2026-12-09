@@ -103,3 +103,7 @@ The active app uses ES2024, ESLint flat config, strict TypeScript, Prettier, Rea
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for Swagger, Nodemon, concurrent development processes,
 unit-test watch, coverage, Playwright browser checks and the live read-only API smoke check.
+
+## Handover alert increment (synthetic staging)
+
+The reconciliation worker now creates in-app SLA, 24-hour and two-hour handover reminders, and overdue alerts. SLA goes to current admins and the eligible creator; reminders go to the accepted assignee; overdue goes to admins, eligible creator and current assignee. Receipts, notifications, audit and outbox intent are committed under the same group transaction fence. The SLA and reminder keys include assignment and schedule revisions; overdue uses schedule revision only. Obsolete or terminal alerts are omitted from the inbox. New acceptance/rescheduling records the reminder eligibility time; legacy accepted records without this field do not backfill reminders. After downtime only the most recent eligible pre-task reminder is issued. No external push, real-time delivery or guaranteed notification timing. The worker must be running. No new environment settings or destructive migration. Live Atlas transaction and worker integration acceptance remain pending.
