@@ -32,6 +32,7 @@ jobs:
           git restore --source=HEAD --worktree -- app/package-lock.json
           cd app
           npm run format
+          npm run format
       - name: Verify source file hashes and export differences
         shell: bash
         run: |
