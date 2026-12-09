@@ -27,12 +27,18 @@ export default tseslint.config(
       'no-new-func': 'error',
       'no-unused-vars': [
         'error',
-        { args: 'all', argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' },
+        {
+          args: 'all',
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          caughtErrorsIgnorePattern: '^_',
+        },
       ],
     },
   },
   {
     files: ['**/*.{js,mjs,cjs}', 'vite.config.ts'],
+    ignores: ['src/**'],
     languageOptions: { globals: globals.node },
   },
   {

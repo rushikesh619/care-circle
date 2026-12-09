@@ -229,3 +229,5 @@ Five vault rule tests passed in an isolated Node 22.16.0 environment using copie
 
 ### Engineering quality gate
 Added ES2024 ESLint flat config, type-aware TypeScript/React Hooks/accessibility checks, Prettier, staged hook and strict validation commands. Added runtime shape validation of auth/session/MFA and group-create success responses based on existing REST contract. No new production audit closure. Legacy lint/format findings and dependency/build validation remain unverified because local GitHub/npm DNS access is unavailable; do not treat configured gates as passing tests.
+
+Three focused authentication-boundary tests added in app/tests/auth-types.test.mjs. Tests check optional MFA state, malformed auth replies, enrollment and group creation IDs. Execution evidence recorded separately when available.
