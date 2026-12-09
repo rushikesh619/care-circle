@@ -24,7 +24,7 @@
     "prepare": "node scripts/install-hooks.mjs",
     "generate:api": "node scripts/generate-api-types.mjs",
     "check:contracts": "node scripts/generate-api-types.mjs --check",
-    "setup:dev": "npm --prefix tooling install --no-audit --no-fund",
+    "setup:dev": "npm --prefix tooling ci --no-audit --no-fund",
     "dev:api": "npm --prefix tooling run api",
     "dev:worker": "npm --prefix tooling run worker",
     "dev:all": "npm --prefix tooling run dev",

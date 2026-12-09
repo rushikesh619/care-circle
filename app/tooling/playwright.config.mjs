@@ -11,6 +11,7 @@ export default defineConfig({
   outputDir: 'test-results',
   use: {
     baseURL: 'http://127.0.0.1:5174',
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -19,7 +20,7 @@ export default defineConfig({
     { name: 'mobile-chromium', use: { ...devices['Pixel 7'] } },
   ],
   webServer: {
-    command: 'npm run dev -- --port 5174 --strictPort',
+    command: 'npm run dev -- --mode qa --port 5174 --strictPort',
     cwd: fileURLToPath(new URL('../', import.meta.url)),
     url: 'http://127.0.0.1:5174',
     reuseExistingServer: false,

@@ -14,9 +14,8 @@ npm run test:e2e:install
 ```
 
 The tooling dependencies are isolated under `app/tooling` so the application lockfile and production
-runtime dependencies remain unchanged. The tooling package pins direct versions; commit its
-npm-generated `package-lock.json` after the first successful install. On subsequent checkouts use
-`npm ci --prefix tooling` when the tooling lockfile is present.
+runtime dependencies remain unchanged. Both packages use committed npm-generated lockfiles.
+`setup:dev` installs the exact tooling dependency graph using `npm ci`.
 
 Keep the existing local `.env` with a synthetic Atlas database. The default API and web ports are
 8080 and 5173. The browser test server uses a separate port, 5174.
@@ -41,7 +40,8 @@ Keep the existing local `.env` with a synthetic Atlas database. The default API 
 Run only one combined development command at a time. Use Ctrl+C to stop the process group.
 The worker changes synthetic records as part of existing reconciliation; the browser suite does not
 use the worker or connect to the database. Playwright starts a separate Vite process and intercepts
-all application API calls. It fails if its isolated port is already occupied.
+all application API calls. Vite's QA mode disables the live API proxy, and service workers are
+blocked in this mocked suite. It fails if its isolated port is already occupied.
 
 ## Swagger / OpenAPI
 

@@ -75,13 +75,7 @@ jobs:
       - name: Install application dependencies
         run: npm ci --no-audit --no-fund
       - name: Install development tooling
-        run: |
-          if [ -f tooling/package-lock.json ]; then
-            npm ci --prefix tooling --no-audit --no-fund
-          else
-            npm run setup:dev
-            node -e "for (const line of require('node:fs').readFileSync('tooling/package-lock.json','utf8').split('\n')) console.log('TOOLING_LOCK:'+line)"
-          fi
+        run: npm run setup:dev
       - name: Install Chromium
         run: npm --prefix tooling run browsers:ci
       - name: Browser regression
