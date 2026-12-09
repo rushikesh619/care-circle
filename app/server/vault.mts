@@ -3,22 +3,49 @@ import mongoose from 'mongoose';
 import type { Router, Request } from 'express';
 import type { Filter } from 'mongodb';
 import type { Auth, Scope, Authenticated, Id, Session, RequestContext } from './http-types.mts';
-import { isRecord, type FileDescriptor, type TaskAccess, type DocumentAccess } from './domain-types.mts';
+import {
+  isRecord,
+  type FileDescriptor,
+  type TaskAccess,
+  type DocumentAccess,
+} from './domain-types.mts';
 import { oid, tx, type Database } from './db.mts';
 import { ensure } from './rules.mts';
 import { dto, output } from './contracts.mts';
-import { careService, id, same, clean, type GroupResource, type VersionedResource } from './care-service.mts';
+import {
+  careService,
+  id,
+  same,
+  clean,
+  type GroupResource,
+  type VersionedResource,
+} from './care-service.mts';
 import { canReadDocument, archiveManager, canBindTask, categories } from './vault-rules.mts';
 import { vaultEnabled, presign, validateObject, content, exists } from './vault-storage.mts';
-type UploadRow = VersionedResource & FileDescriptor & {
-  uploadedBy: Id; state: string; stagingKey: string; expiresAt: Date;
-  linkedTaskId?: Id; assignmentVersion?: number; scanState?: string;
-  objectKey?: string; objectVersion?: string; committedDocId?: Id;
-};
-type DocumentRow = VersionedResource & FileDescriptor & DocumentAccess & {
-  uploadedBy: Id; objectKey: string; objectVersion: string; isArchived: boolean;
-  linkedTaskId?: Id; assignmentVersion?: number; purgeAfter?: Date;
-};
+type UploadRow = VersionedResource &
+  FileDescriptor & {
+    uploadedBy: Id;
+    state: string;
+    stagingKey: string;
+    expiresAt: Date;
+    linkedTaskId?: Id;
+    assignmentVersion?: number;
+    scanState?: string;
+    objectKey?: string;
+    objectVersion?: string;
+    committedDocId?: Id;
+  };
+type DocumentRow = VersionedResource &
+  FileDescriptor &
+  DocumentAccess & {
+    uploadedBy: Id;
+    objectKey: string;
+    objectVersion: string;
+    isArchived: boolean;
+    linkedTaskId?: Id;
+    assignmentVersion?: number;
+    purgeAfter?: Date;
+  };
 type VaultContext = Pick<RequestContext, 'a' | 'g' | 's' | 'member'>;
 type Candidate = Awaited<ReturnType<typeof validateObject>>;
 function optionalId(value: unknown): Id | undefined {
@@ -34,27 +61,69 @@ function optionalString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 function uploadRow(r: GroupResource | null): UploadRow {
-  ensure(r && typeof r.version === 'number' && r.uploadedBy instanceof mongoose.Types.ObjectId &&
-    typeof r.state === 'string' && typeof r.stagingKey === 'string' && r.expiresAt instanceof Date &&
-    typeof r.mimeType === 'string' && typeof r.sizeBytes === 'number' && typeof r.checksum === 'string',
-    503, 'DEPENDENCY_UNAVAILABLE');
-  return {...r, version: r.version, uploadedBy: r.uploadedBy, state: r.state, stagingKey: r.stagingKey,
-    expiresAt: r.expiresAt, mimeType: r.mimeType, sizeBytes: r.sizeBytes, checksum: r.checksum,
-    linkedTaskId: optionalId(r.linkedTaskId), assignmentVersion: optionalNumber(r.assignmentVersion),
-    scanState: optionalString(r.scanState), objectKey: optionalString(r.objectKey),
-    objectVersion: optionalString(r.objectVersion), committedDocId: optionalId(r.committedDocId)};
+  ensure(
+    r &&
+      typeof r.version === 'number' &&
+      r.uploadedBy instanceof mongoose.Types.ObjectId &&
+      typeof r.state === 'string' &&
+      typeof r.stagingKey === 'string' &&
+      r.expiresAt instanceof Date &&
+      typeof r.mimeType === 'string' &&
+      typeof r.sizeBytes === 'number' &&
+      typeof r.checksum === 'string',
+    503,
+    'DEPENDENCY_UNAVAILABLE',
+  );
+  return {
+    ...r,
+    version: r.version,
+    uploadedBy: r.uploadedBy,
+    state: r.state,
+    stagingKey: r.stagingKey,
+    expiresAt: r.expiresAt,
+    mimeType: r.mimeType,
+    sizeBytes: r.sizeBytes,
+    checksum: r.checksum,
+    linkedTaskId: optionalId(r.linkedTaskId),
+    assignmentVersion: optionalNumber(r.assignmentVersion),
+    scanState: optionalString(r.scanState),
+    objectKey: optionalString(r.objectKey),
+    objectVersion: optionalString(r.objectVersion),
+    committedDocId: optionalId(r.committedDocId),
+  };
 }
 function documentRow(r: GroupResource | null): DocumentRow {
-  ensure(r && typeof r.version === 'number' && r.uploadedBy instanceof mongoose.Types.ObjectId &&
-    typeof r.objectKey === 'string' && typeof r.objectVersion === 'string' && typeof r.isArchived === 'boolean' &&
-    typeof r.mimeType === 'string' && typeof r.sizeBytes === 'number' && typeof r.checksum === 'string',
-    503, 'DEPENDENCY_UNAVAILABLE');
-  return {...r, version: r.version, uploadedBy: r.uploadedBy, objectKey: r.objectKey, objectVersion: r.objectVersion,
-    isArchived: r.isArchived, mimeType: r.mimeType, sizeBytes: r.sizeBytes, checksum: r.checksum,
-    linkedTaskId: optionalId(r.linkedTaskId), assignmentVersion: optionalNumber(r.assignmentVersion),
-    scanState: optionalString(r.scanState), purgeAfter: optionalDate(r.purgeAfter),
-    purgedAt: optionalDate(r.purgedAt), purgingAt: optionalDate(r.purgingAt),
-    sharedWithCaregivers: r.sharedWithCaregivers === true};
+  ensure(
+    r &&
+      typeof r.version === 'number' &&
+      r.uploadedBy instanceof mongoose.Types.ObjectId &&
+      typeof r.objectKey === 'string' &&
+      typeof r.objectVersion === 'string' &&
+      typeof r.isArchived === 'boolean' &&
+      typeof r.mimeType === 'string' &&
+      typeof r.sizeBytes === 'number' &&
+      typeof r.checksum === 'string',
+    503,
+    'DEPENDENCY_UNAVAILABLE',
+  );
+  return {
+    ...r,
+    version: r.version,
+    uploadedBy: r.uploadedBy,
+    objectKey: r.objectKey,
+    objectVersion: r.objectVersion,
+    isArchived: r.isArchived,
+    mimeType: r.mimeType,
+    sizeBytes: r.sizeBytes,
+    checksum: r.checksum,
+    linkedTaskId: optionalId(r.linkedTaskId),
+    assignmentVersion: optionalNumber(r.assignmentVersion),
+    scanState: optionalString(r.scanState),
+    purgeAfter: optionalDate(r.purgeAfter),
+    purgedAt: optionalDate(r.purgedAt),
+    purgingAt: optionalDate(r.purgingAt),
+    sharedWithCaregivers: r.sharedWithCaregivers === true,
+  };
 }
 function body(value: unknown): Record<string, unknown> {
   ensure(isRecord(value), 400, 'INVALID_REQUEST');
@@ -71,7 +140,8 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
     upload = (r: unknown) => dto('Upload', r);
   const candidates = new WeakMap<Request, Candidate>();
   const enabled = () => ensure(vaultEnabled(), 503, 'VAULT_NOT_CONFIGURED');
-  const own = (x: VaultContext, u: UploadRow) => ensure(same(u.uploadedBy, x.a.userId), 404, 'RESOURCE_NOT_FOUND');
+  const own = (x: VaultContext, u: UploadRow) =>
+    ensure(same(u.uploadedBy, x.a.userId), 404, 'RESOURCE_NOT_FOUND');
   async function bound(x: VaultContext, row: GroupResource | null) {
     const u = uploadRow(row);
     own(x, u);
@@ -79,15 +149,23 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
     if (x.member.role === 'CAREGIVER' || u.linkedTaskId) {
       const t =
         u.linkedTaskId &&
-        (await c<TaskAccess & {_id: Id; groupId: Id}>('tasks').findOne({ _id: u.linkedTaskId, groupId: x.g }, opt(x.s)));
+        (await c<TaskAccess & { _id: Id; groupId: Id }>('tasks').findOne(
+          { _id: u.linkedTaskId, groupId: x.g },
+          opt(x.s),
+        ));
       ensure(
-        typeof u.assignmentVersion === 'number' && canBindTask(x.member.role, x.a.userId, t, u.assignmentVersion),
+        typeof u.assignmentVersion === 'number' &&
+          canBindTask(x.member.role, x.a.userId, t, u.assignmentVersion),
         403,
         'FORBIDDEN_RESOURCE_OWNER',
       );
     }
   }
-  const readUpload = async <T,>(a: Authenticated, uid: Id, fn: (u: UploadRow, x: VaultContext) => Promise<T>) =>
+  const readUpload = async <T,>(
+    a: Authenticated,
+    uid: Id,
+    fn: (u: UploadRow, x: VaultContext) => Promise<T>,
+  ) =>
     tx(async (s) => {
       const u = await c<UploadRow>('upload_sessions').findOne({ _id: uid }, opt(s));
       ensure(u && same(u.uploadedBy, a.userId), 404, 'RESOURCE_NOT_FOUND');
@@ -131,7 +209,10 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
         createdAt: new Date(),
         expiresAt: new Date(Date.now() + 300000),
         ...(b.linkedTaskId
-          ? { linkedTaskId: oid(b.linkedTaskId), assignmentVersion: optionalNumber(b.assignmentVersion) }
+          ? {
+              linkedTaskId: oid(b.linkedTaskId),
+              assignmentVersion: optionalNumber(b.assignmentVersion),
+            }
           : {}),
       };
       await bound(x, u);
@@ -157,7 +238,10 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
     return { enabled: vaultEnabled() };
   });
   read('/upload-sessions/:uploadId', async (req, a, s) => {
-    const u = await c<UploadRow>('upload_sessions').findOne({ _id: oid(req.params.uploadId) }, opt(s));
+    const u = await c<UploadRow>('upload_sessions').findOne(
+      { _id: oid(req.params.uploadId) },
+      opt(s),
+    );
     ensure(u && same(u.uploadedBy, a.userId), 404, 'RESOURCE_NOT_FOUND');
     await scope(a, u.groupId, s);
     return upload(
@@ -183,7 +267,11 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
       return u;
     });
     if (u.state === 'PENDING' || u.state === 'UPLOADED') {
-      ensure(u.version === Number((req.get('If-Match') ?? '').slice(1, -1)), 409, 'VERSION_CONFLICT');
+      ensure(
+        u.version === Number((req.get('If-Match') ?? '').slice(1, -1)),
+        409,
+        'VERSION_CONFLICT',
+      );
       candidates.set(req, await validateObject(u));
     }
     next();
@@ -201,11 +289,7 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
     apply: async (x, row) => {
       const u = uploadRow(row);
       const candidate = candidates.get(x.req);
-      ensure(
-        ['PENDING', 'UPLOADED'].includes(u.state) && candidate,
-        409,
-        'INVALID_TRANSITION',
-      );
+      ensure(['PENDING', 'UPLOADED'].includes(u.state) && candidate, 409, 'INVALID_TRANSITION');
       return change(x, 'upload_sessions', u, {
         ...candidate,
         state: 'VALIDATED',
@@ -232,9 +316,13 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
           404,
           'RESOURCE_NOT_FOUND',
         );
-        const t = await c<TaskAccess & {_id: Id; groupId: Id}>('tasks').findOne({ _id: d.linkedTaskId, groupId: x.g }, opt(x.s));
+        const t = await c<TaskAccess & { _id: Id; groupId: Id }>('tasks').findOne(
+          { _id: d.linkedTaskId, groupId: x.g },
+          opt(x.s),
+        );
         ensure(
-          typeof d.assignmentVersion === 'number' && canBindTask(x.member.role, x.a.userId, t, d.assignmentVersion),
+          typeof d.assignmentVersion === 'number' &&
+            canBindTask(x.member.role, x.a.userId, t, d.assignmentVersion),
           404,
           'RESOURCE_NOT_FOUND',
         );
@@ -300,7 +388,8 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
       z = await scope(a, g, s),
       filter: Filter<GroupResource> = { scanState: 'CLEAN', purgedAt: null, purgingAt: null };
     ensure(
-      req.query.archived === undefined || (typeof req.query.archived === 'string' && ['true', 'false'].includes(req.query.archived)),
+      req.query.archived === undefined ||
+        (typeof req.query.archived === 'string' && ['true', 'false'].includes(req.query.archived)),
       400,
       'INVALID_REQUEST',
     );
@@ -315,7 +404,11 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
       if (z.member.role === 'FAMILY_MEMBER') filter.uploadedBy = a.userId;
     } else if (z.member.role === 'CAREGIVER') filter.sharedWithCaregivers = true;
     if (req.query.category) {
-      ensure(typeof req.query.category === 'string' && categories.includes(req.query.category), 400, 'INVALID_REQUEST');
+      ensure(
+        typeof req.query.category === 'string' && categories.includes(req.query.category),
+        400,
+        'INVALID_REQUEST',
+      );
       filter.category = req.query.category;
     }
     if (req.query.q) {
@@ -333,7 +426,10 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
     );
   });
   async function scopedDoc(req: Request, a: Authenticated, s: Session, archived = false) {
-    const d = await c<DocumentRow>('medical_documents').findOne({ _id: oid(req.params.docId) }, opt(s));
+    const d = await c<DocumentRow>('medical_documents').findOne(
+      { _id: oid(req.params.docId) },
+      opt(s),
+    );
     ensure(d, 404, 'RESOURCE_NOT_FOUND');
     const z = await scope(a, d.groupId, s);
     ensure(canReadDocument(z.member.role, a.userId, d, archived), 404, 'RESOURCE_NOT_FOUND');
@@ -368,13 +464,16 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
         opt(s),
       );
     });
-    const extensions: Record<string, string> = {'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'};
+    const extensions: Record<string, string> = {
+      'application/pdf': 'pdf',
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+    };
     res.set('Content-Type', initial.mimeType);
     res.set(
       'Content-Disposition',
-      'attachment; filename="carecircle-document.' +
-        extensions[initial.mimeType] +
-        '"',
+      'attachment; filename="carecircle-document.' + extensions[initial.mimeType] + '"',
     );
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Cache-Control', 'no-store');
@@ -405,7 +504,8 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
     method: 'patch',
     operation: 'SHARE_DOCUMENT',
     apply: async (x, row, payload) => {
-      const d = documentRow(row), b = body(payload);
+      const d = documentRow(row),
+        b = body(payload);
       ensure(typeof b.sharedWithCaregivers === 'boolean', 400, 'INVALID_REQUEST');
       ensure(!d.isArchived, 409, 'INVALID_TRANSITION');
       const n = await change(x, 'medical_documents', d, {
