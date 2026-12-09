@@ -45,31 +45,29 @@ export async function generateSlots(db, m, s, now = new Date()) {
   const end = new Date(+now + 48 * 3600000);
   for (const at of scheduleSlots(m, now, end)) {
     const slotKey = at.toISOString();
-    await db
-      .collection('medication_logs')
-      .updateOne(
-        { medicationId: m._id, slotKey, doseType: 'SCHEDULED', activeSlot: true },
-        {
-          $setOnInsert: {
-            groupId: m.groupId,
-            medicationId: m._id,
-            scheduleVersion: m.scheduleVersion,
-            doseType: 'SCHEDULED',
-            activeSlot: true,
-            slotKey,
-            scheduledAt: at,
-            status: 'SCHEDULED',
-            reminderState: 'PENDING',
-            medicationName: m.name,
-            dosage: m.dosage,
-            instructions: m.instructions,
-            version: 1,
-            createdAt: now,
-            updatedAt: now,
-          },
+    await db.collection('medication_logs').updateOne(
+      { medicationId: m._id, slotKey, doseType: 'SCHEDULED', activeSlot: true },
+      {
+        $setOnInsert: {
+          groupId: m.groupId,
+          medicationId: m._id,
+          scheduleVersion: m.scheduleVersion,
+          doseType: 'SCHEDULED',
+          activeSlot: true,
+          slotKey,
+          scheduledAt: at,
+          status: 'SCHEDULED',
+          reminderState: 'PENDING',
+          medicationName: m.name,
+          dosage: m.dosage,
+          instructions: m.instructions,
+          version: 1,
+          createdAt: now,
+          updatedAt: now,
         },
-        { session: s, upsert: true },
-      );
+      },
+      { session: s, upsert: true },
+    );
   }
   await db
     .collection('medications')

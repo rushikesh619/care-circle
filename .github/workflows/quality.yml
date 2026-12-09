@@ -3,17 +3,7 @@ name: CareCircle quality
 on:
   push:
     branches: [main, production-foundation]
-    paths:
-      - 'app/**'
-      - 'prototype/**'
-      - 'contracts/**'
-      - '.github/workflows/quality.yml'
   pull_request:
-    paths:
-      - 'app/**'
-      - 'prototype/**'
-      - 'contracts/**'
-      - '.github/workflows/quality.yml'
   workflow_dispatch:
 
 permissions:
@@ -43,14 +33,7 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         id: install
-        shell: bash
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci --no-audit --no-fund
-          else
-            echo "::warning::No committed lockfile yet; review and commit the generated lockfile."
-            npm install --no-audit --no-fund
-          fi
+        run: npm ci --no-audit --no-fund
       - name: Syntax check
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run check:syntax

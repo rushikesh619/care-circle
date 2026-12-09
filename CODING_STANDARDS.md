@@ -16,7 +16,7 @@ The active application is app/ (React 18 / TypeScript / Node ES modules). The hi
 
 ## Commands
 
-Run from app/ after npm install:
+Run from app/ after `npm ci`:
 
 | Command | Purpose |
 | --- | --- |
@@ -36,8 +36,8 @@ Husky installs from app/ into app/.husky (Git root is the parent). The pre-commi
 
 ## Initial adoption / known debt
 
-The inherited code contains broad Row/Request types, unsafe API parsing, compressed formatting, effect dependency issues and unverified builds. This increment adds the strict rules and typed authentication/session/enrollment boundaries, and removes several unnecessary explicit any annotations. It does not claim the complete legacy codebase is clean. Strict lint and format checks may fail initially. No blanket legacy-file exceptions, warning budget or fake baseline is configured. Format once, inspect the diff, then fix remaining unsafe types/hooks and other findings in reviewable batches. Do not merge until required validation succeeds.
+The active application has been formatted and the strict TypeScript compiler errors found in the initial CI run have been corrected. The second full CI run (commit 0dc22e3) passed dependency installation, 41 JavaScript syntax checks, strict TypeScript, all 54 unit tests and Vite build; ESLint reported 496 frontend errors. The formatter verification run passed formatting and all 54 tests after correcting transfer discrepancies. Remaining lint debt includes broad Row/Request types, unsafe API parsing, effect dependencies and asynchronous JSX handlers. No blanket legacy-file exceptions, warning budget or fake baseline is configured. Refactor remaining findings in reviewable batches; do not merge until the strict validation gate passes.
 
-No lockfile was present at adoption. Generate app/package-lock.json with npm install in a network-enabled checkout, review it and commit it. Once present, use npm ci in CI and locally for reproducible installs. Do not fabricate a lockfile or use --force / --legacy-peer-deps to hide dependency conflicts.
+The npm-generated app/package-lock.json is committed and `npm ci` succeeded on GitHub Actions. Use `npm ci` locally and in CI for reproducible installs; use `npm install` only for deliberate dependency updates and commit the reviewed lockfile. Do not use --force / --legacy-peer-deps to hide dependency conflicts.
 
 Quality checks use no Atlas/AWS credentials and do not start the backend or worker. Passing these checks is not production acceptance or live security/integration testing. The original 78 findings remain tracked.

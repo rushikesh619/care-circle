@@ -22,19 +22,17 @@ try {
         { $set: { consumedAt: now } },
         { session },
       );
-    await db
-      .collection('identity_challenges')
-      .insertOne(
-        {
-          userId: u._id,
-          purpose: 'SYNTHETIC_VERIFY',
-          secretHash: keyedHash(process.env.JWT_SECRET, email + ':' + code),
-          expiresAt: new Date(+now + 600000),
-          purgeAfter: new Date(+now + 86400000),
-          consumedAt: null,
-        },
-        { session },
-      );
+    await db.collection('identity_challenges').insertOne(
+      {
+        userId: u._id,
+        purpose: 'SYNTHETIC_VERIFY',
+        secretHash: keyedHash(process.env.JWT_SECRET, email + ':' + code),
+        expiresAt: new Date(+now + 600000),
+        purgeAfter: new Date(+now + 86400000),
+        consumedAt: null,
+      },
+      { session },
+    );
   });
   console.log('Synthetic verification code (10 minutes; never share): ' + code);
 } finally {

@@ -107,4 +107,4 @@ Timeline enrichment and height-responsive sidebar navigation: REST specification
 Optional private S3/ClamAV document pipeline and Vault UI, source-authorized document timeline/count, task evidence and prescription links. Setup: [app/VAULT_SETUP.md](app/VAULT_SETUP.md). Existing Atlas-only staging still runs. Real storage/scanner integration tests remain open. No production acceptance claim.
 
 ### Engineering standards
-See [CODING_STANDARDS.md](CODING_STANDARDS.md) for ES2024, ESLint/TypeScript, Prettier, staged checks and CI. Strict validation is required; initial legacy cleanup and full build verification remain pending.
+See [CODING_STANDARDS.md](CODING_STANDARDS.md) for ES2024, ESLint/TypeScript, Prettier, staged checks and CI. Committed npm lockfile, formatted active app, corrected initial TypeScript diagnostics, and ran GitHub Actions: syntax checks, strict TypeScript, 54 unit tests and Vite build passed; Prettier and tests passed on the verified formatted source. Strict frontend ESLint debt remains; no production or live integration closure.

@@ -16,7 +16,7 @@ Example (placeholders only):
 
 ```dotenv
 CARE_CIRCLE_STAGE=synthetic-atlas
-MONGO_URI=***YOUR_CLUSTER.mongodb.net/carecircle_synthetic?retryWrites=true&w=majority
+MONGO_URI=mongodb+srv://YOUR_DB_USER:YOUR_ENCODED_PASSWORD@YOUR_CLUSTER.mongodb.net/carecircle_synthetic?retryWrites=true&w=majority
 JWT_SECRET=YOUR_GENERATED_SECRET
 PORT=8080
 ```
@@ -97,4 +97,4 @@ Optional private versioned S3 + loopback ClamAV, see [VAULT_SETUP.md](VAULT_SETU
 
 ## Engineering quality checks
 
-The active app uses ES2024, ESLint flat config, strict TypeScript, Prettier, React Hooks/accessibility rules and Husky/lint-staged. See [CODING_STANDARDS.md](../CODING_STANDARDS.md). After npm install, use npm run check:syntax, npm run format, npm run lint, npm run typecheck, npm test and npm run build; npm run validate runs the strict checks in order. Existing lint/format/type debt is expected to surface on first execution. No full dependency install or validation has been verified by this editor. Commit the generated package-lock.json once available. Existing data and env are unchanged.
+The active app uses ES2024, ESLint flat config, strict TypeScript, Prettier, React Hooks/accessibility rules and Husky/lint-staged. See [CODING_STANDARDS.md](../CODING_STANDARDS.md). Use `npm ci` with the committed lockfile, then `npm run check:syntax`, `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`; `npm run validate` runs the strict checks in order. GitHub Actions confirmed locked dependency installation, strict TypeScript, 54 unit tests and a Vite build. The formatting verification run passed Prettier and all 54 tests. Remaining strict frontend lint errors require a typed API/domain migration; no rule suppression is used. See the quality workflow for current results. Existing data and env are unchanged.
