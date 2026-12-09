@@ -8,7 +8,7 @@ function* sourceFiles(directory) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) yield* sourceFiles(path);
-    else if (entry.isFile() && /\.(?:mjs|cjs|js)$/.test(entry.name)) yield path;
+    else if (entry.isFile() && !entry.name.endsWith('.d.mts') && /\.(?:mjs|cjs|js|mts)$/.test(entry.name)) yield path;
   }
 }
 

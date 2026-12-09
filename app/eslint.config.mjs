@@ -6,7 +6,7 @@ import hooks from 'eslint-plugin-react-hooks';
 import a11y from 'eslint-plugin-jsx-a11y';
 import prettier from 'eslint-config-prettier/flat';
 
-const typedFiles = ['src/**/*.{ts,tsx,mts}', 'vite.config.ts'];
+const typedFiles = ['src/**/*.{ts,tsx,mts}', 'server/**/*.mts', 'vite.config.ts'];
 
 export default tseslint.config(
   {
@@ -37,7 +37,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.{js,mjs,cjs}', 'vite.config.ts'],
+    files: ['**/*.{js,mjs,cjs}', 'server/**/*.mts', 'vite.config.ts'],
     ignores: ['src/**'],
     languageOptions: { globals: globals.node },
   },
