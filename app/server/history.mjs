@@ -31,11 +31,13 @@ export function mountHistory(api,db,auth,scope){
    if(r.sourceType==='TASK'){
     const t=await c('tasks').findOne({_id:r.referenceId,groupId:g},opt(s));if(!t||!taskReadable(member.role,a.userId,t))return null;
     const rev=await historical('task_outcome_revisions',{groupId:g,taskId:t._id},r,'revision','occurredAt');
-    context={task:t,outcome:rev?.outcome,revisionReason:rev?.reason};
+    const compatible=rev&&(r.entryType==='TASK_COMPLETED'?rev.revision===1:rev.revision>1);
+    context={task:t,outcome:compatible?rev.outcome:undefined,revisionReason:compatible?rev.reason:undefined};
    }else if(r.sourceType==='MEDICATION'){
     if(!await c('medications').findOne({_id:r.referenceId,groupId:g},opt(s)))return null;
     const rev=await historical('medication_revisions',{groupId:g,medicationId:r.referenceId},r,'scheduleVersion','effectiveAt');
-    context={medication:rev?.snapshot,revisionReason:rev?.reason};
+    const compatible=rev?.snapshot&&(r.entryType==='MEDICATION_STARTED'?rev.scheduleVersion===1&&rev.snapshot.isActive===true:r.entryType==='MEDICATION_STOPPED'?rev.snapshot.isActive===false:rev.scheduleVersion>1&&rev.snapshot.isActive===true);
+    context={medication:compatible?rev.snapshot:undefined,revisionReason:compatible?rev.reason:undefined};
    }else if(r.sourceType==='EMERGENCY_NOTE'){
     const n=await c('emergency_notes').findOne({_id:r.referenceId,groupId:g},opt(s));if(!n)return null;r={...r,summary:n.text};
    }else if(r.sourceType==='MEMBERSHIP'){
