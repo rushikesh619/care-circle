@@ -1,152 +1,1035 @@
-import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {createRoot} from 'react-dom/client';
-import {parseAuthSession,type AuthSession,type User} from './auth-types';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { parseAuthSession, type AuthSession, type User } from './auth-types';
 import './styles.css';
-import {Vault} from './Vault';
-import {Handovers,Medications,History,Inbox,type CareCommand} from './CareModules';
-import {Identity,Onboarding,MfaSetup} from './Identity';
-import {RedeemInvite,TeamManagement,GroupProfile} from './Groups';
-import {Toasts,StepUp,type Toast} from './Feedback';
-import {sessionIdentity,selectGroup,isRevokedGroup,isSessionError} from './session-rules.mjs';
-type Row=Record<string,any>;
-type Snapshot={snapshotId:string;serverTime:string;group:Row;members:Row[];tasks:Row[];medications:Row[];doseLogs:Row[];documentCount?:number;truncated:boolean};
-const tabs=['Overview','Handovers','Medications','Vault','Timeline','Team','Notifications','Sync'];
-class ApiError extends Error{constructor(public status:number,public code:string){super(code)}}
-async function api(token:string,path:string,options:RequestInit={}){
- const res=await fetch('/api/v2'+path,{...options,headers:{...(token?{Authorization:'Bearer '+token}:{}),Accept:'application/json',...(options.body?{'Content-Type':'application/json'}:{}),...options.headers},cache:'no-store',credentials:'same-origin',signal:options.signal??AbortSignal.timeout(15000)});
- if(!res.ok){const body=await res.json().catch(()=>({}));throw new ApiError(res.status,body.error?.code||'REQUEST_FAILED')}
- if(res.status===204)return null;if(path.endsWith('/content')&&path.startsWith('/documents/'))return res.blob();const raw=await res.text();return raw?JSON.parse(raw):null;
+import { Vault } from './Vault';
+import { Handovers, Medications, History, Inbox, type CareCommand } from './CareModules';
+import { Identity, Onboarding, MfaSetup } from './Identity';
+import { RedeemInvite, TeamManagement, GroupProfile } from './Groups';
+import { Toasts, StepUp, type Toast } from './Feedback';
+import { sessionIdentity, selectGroup, isRevokedGroup, isSessionError } from './session-rules.mjs';
+type Row = Record<string, any>;
+type Snapshot = {
+  snapshotId: string;
+  serverTime: string;
+  group: Row;
+  members: Row[];
+  tasks: Row[];
+  medications: Row[];
+  doseLogs: Row[];
+  documentCount?: number;
+  truncated: boolean;
+};
+const tabs = [
+  'Overview',
+  'Handovers',
+  'Medications',
+  'Vault',
+  'Timeline',
+  'Team',
+  'Notifications',
+  'Sync',
+];
+class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+  ) {
+    super(code);
+  }
 }
-const name=(x:unknown)=>String(x??'Unknown').replaceAll('_',' ');
-function App(){
- const [token,setToken]=useState(''),[account,setAccount]=useState<User|null>(null),[restoring,setRestoring]=useState(true),[onboard,setOnboard]=useState(false),[joining,setJoining]=useState(false),[security,setSecurity]=useState(false),[firstChoice,setFirstChoice]=useState<'create'|'join'|null>(null),[groups,setGroups]=useState<Row[]>([]),[gid,setGid]=useState(''),[snap,setSnap]=useState<Snapshot|null>(null),[tab,setTab]=useState('Overview'),[toasts,setToasts]=useState<Toast[]>([]),[stepUpOpen,setStepUpOpen]=useState(false),[busy,setBusy]=useState(false),[online,setOnline]=useState(navigator.onLine);
- const [pending,setPending]=useState<CareCommand|null>(null);
- const generation=useRef(0),lock=useRef(false),current=useRef({token:'',gid:''}),refreshFlight=useRef<Promise<AuthSession>|null>(null),stepFlight=useRef<{promise:Promise<void>;resolve:()=>void;reject:(e:Error)=>void}|null>(null),fixtureMode=useRef(false);
- const fmt=(v:unknown)=>typeof v==='string'||typeof v==='number'||v instanceof Date?new Date(v).toLocaleString('en-IN',{timeZone:snap?.group.timezone||'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}):'Unknown';
- const dismiss=useCallback((id:string)=>setToasts(x=>x.filter(t=>t.id!==id)),[]);
- function toast(kind:Toast['kind'],message:string){if(!message)return;setToasts(x=>[...x.filter(t=>t.message!==message),{id:crypto.randomUUID(),kind,message}].slice(-4))}
- const setError=(s:string)=>{if(s)toast('error',s)};
- function cancelStepUp(){const pending=stepFlight.current;stepFlight.current=null;setStepUpOpen(false);pending?.reject(new ApiError(403,'MFA_CONFIRMATION_CANCELLED'))}
- function clear(){generation.current++;cancelStepUp();current.current={token:'',gid:''};fixtureMode.current=false;setToken('');setGroups([]);setGid('');setSnap(null);setPending(null);setAccount(null);setOnboard(false);setJoining(false);setSecurity(false);setFirstChoice(null)}
- function authRefresh(){
-  if(refreshFlight.current)return refreshFlight.current;
-  const run=async()=>{try{return parseAuthSession(await api('','/auth/refresh',{method:'POST'}))}catch(e){if(e instanceof ApiError&&e.code==='REFRESH_IN_PROGRESS'){await new Promise(r=>setTimeout(r,1000));return parseAuthSession(await api('','/auth/refresh',{method:'POST'}))}throw e}};
-  const flight=navigator.locks?navigator.locks.request('carecircle-auth-refresh',run):run();
-  refreshFlight.current=flight;void flight.finally(()=>{if(refreshFlight.current===flight)refreshFlight.current=null}).catch(()=>{});return flight;
- }
- async function renewSession(original:string){
-  const identity=sessionIdentity(original);
-  if(!identity||fixtureMode.current){clear();toast('error','Your session has expired. Sign in again.');throw new ApiError(401,'SESSION_REVOKED')}
-  try{
-   const a=await authRefresh();
-   if(sessionIdentity(current.current.token)!==identity)throw new Error('Session changed. Please sign in again.');
-   if(sessionIdentity(a.accessToken)!==identity){clear();toast('error','Session changed in another browser tab. Sign in again.');throw new ApiError(401,'SESSION_REVOKED')}
-   current.current={...current.current,token:a.accessToken};setToken(a.accessToken);setAccount(a.user);return a.accessToken;
-  }catch(e){if(isSessionError(e)&&sessionIdentity(current.current.token)===identity){clear();toast('error','Your session has expired. Please sign in again.')}throw e}
- }
- async function authenticated(path:string,options:RequestInit={}){
-  let t=current.current.token;const identity=sessionIdentity(t);
-  if(!identity)throw new ApiError(401,'SESSION_REVOKED');
-  try{return await api(t,path,options)}catch(e){
-   if(!isSessionError(e))throw e;
-   if(sessionIdentity(current.current.token)!==identity)throw e;
-   t=current.current.token!==t?current.current.token:await renewSession(t);
-   try{return await api(t,path,options)}catch(second){if(isSessionError(second)&&sessionIdentity(current.current.token)===identity){clear();toast('error','Your session has expired. Please sign in again.')}throw second}
+async function api(token: string, path: string, options: RequestInit = {}) {
+  const res = await fetch('/api/v2' + path, {
+    ...options,
+    headers: {
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      Accept: 'application/json',
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...options.headers,
+    },
+    cache: 'no-store',
+    credentials: 'same-origin',
+    signal: options.signal ?? AbortSignal.timeout(15000),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, body.error?.code || 'REQUEST_FAILED');
   }
- }
- function requireStepUp(){
-  if(stepFlight.current)return stepFlight.current.promise;
-  let resolve!:()=>void,reject!:(e:Error)=>void;const promise=new Promise<void>((yes,no)=>{resolve=yes;reject=no});
-  stepFlight.current={promise,resolve,reject};setStepUpOpen(true);return promise;
- }
- async function verifyStepUp(code:string){
-  await authenticated('/auth/mfa/step-up',{method:'POST',body:JSON.stringify({code})});
-  const step=stepFlight.current;stepFlight.current=null;setStepUpOpen(false);step?.resolve();toast('success','Authenticator confirmed.');
- }
- async function request(path:string,o:RequestInit={},interactive=true){
-  const identity=sessionIdentity(current.current.token),originalGroup=current.current.gid;
-  let result;
-  try{result=await authenticated(path,o)}catch(e){
-   if(!(interactive&&e instanceof ApiError&&e.status===403&&e.code==='MFA_REQUIRED'&&(path.startsWith('/groups')||path.startsWith('/documents/')||path.startsWith('/upload-sessions/'))))throw e;
-   await requireStepUp();
-   if(sessionIdentity(current.current.token)!==identity)throw new ApiError(401,'SESSION_REVOKED');
-   result=await authenticated(path,o);
+  if (res.status === 204) return null;
+  if (path.endsWith('/content') && path.startsWith('/documents/')) return res.blob();
+  const raw = await res.text();
+  return raw ? JSON.parse(raw) : null;
+}
+const name = (x: unknown) => String(x ?? 'Unknown').replaceAll('_', ' ');
+function App() {
+  const [token, setToken] = useState(''),
+    [account, setAccount] = useState<User | null>(null),
+    [restoring, setRestoring] = useState(true),
+    [onboard, setOnboard] = useState(false),
+    [joining, setJoining] = useState(false),
+    [security, setSecurity] = useState(false),
+    [firstChoice, setFirstChoice] = useState<'create' | 'join' | null>(null),
+    [groups, setGroups] = useState<Row[]>([]),
+    [gid, setGid] = useState(''),
+    [snap, setSnap] = useState<Snapshot | null>(null),
+    [tab, setTab] = useState('Overview'),
+    [toasts, setToasts] = useState<Toast[]>([]),
+    [stepUpOpen, setStepUpOpen] = useState(false),
+    [busy, setBusy] = useState(false),
+    [online, setOnline] = useState(navigator.onLine);
+  const [pending, setPending] = useState<CareCommand | null>(null);
+  const generation = useRef(0),
+    lock = useRef(false),
+    current = useRef({ token: '', gid: '' }),
+    refreshFlight = useRef<Promise<AuthSession> | null>(null),
+    stepFlight = useRef<{
+      promise: Promise<void>;
+      resolve: () => void;
+      reject: (e: Error) => void;
+    } | null>(null),
+    fixtureMode = useRef(false);
+  const fmt = (v: unknown) =>
+    typeof v === 'string' || typeof v === 'number' || v instanceof Date
+      ? new Date(v).toLocaleString('en-IN', {
+          timeZone: snap?.group.timezone || 'Asia/Kolkata',
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        })
+      : 'Unknown';
+  const dismiss = useCallback((id: string) => setToasts((x) => x.filter((t) => t.id !== id)), []);
+  function toast(kind: Toast['kind'], message: string) {
+    if (!message) return;
+    setToasts((x) =>
+      [...x.filter((t) => t.message !== message), { id: crypto.randomUUID(), kind, message }].slice(
+        -4,
+      ),
+    );
   }
-  if(path.startsWith('/documents/')&&path.endsWith('/content')&&(sessionIdentity(current.current.token)!==identity||current.current.gid!==originalGroup))throw new ApiError(403,'DOCUMENT_CONTEXT_CHANGED');
-  if(o.method&&o.method!=='GET'&&!path.startsWith('/auth/refresh')&&!path.endsWith('/mfa/enroll')&&!path.endsWith('/presign-upload')&&!path.endsWith('/validate')){
-   const msg=path.endsWith('/documents')?'Document saved successfully.':path.endsWith('/sharing')?'Document sharing updated.':path.endsWith('/restore')?'Document restored.':path.endsWith('/invites')?'Invitation created.':path.endsWith('/rotate')?'New invitation code generated.':path.endsWith('/reveal')?'Invitation code retrieved.':path.endsWith('/remember')?'Existing invitation code saved.':path.endsWith('/confirm')&&path.includes('/emergency-contacts/')?'Test contact confirmed.':path.endsWith('/decision')?'Join request updated.':path==='/invites/accept'?(result?.status==='APPROVED'?'Invitation accepted.':result?.status==='PENDING_APPROVAL'?'Join request submitted.':'Join request reviewed.'):path==='/groups'?'Care circle created.':path.endsWith('/mfa/confirm')?'Authenticator confirmed.':o.method==='DELETE'?'Removed successfully.':'Changes saved successfully.';
-   toast('success',msg);
-  }
-  return result;
- }
- async function loadSnapshot(g:string,allowRecovery=true,interactive=false){
-  const identity=sessionIdentity(current.current.token),seq=++generation.current;
-  if(!g||!identity)return;
-  try{const next=await request('/groups/'+g+'/snapshot',{},interactive);if(seq===generation.current&&sessionIdentity(current.current.token)===identity&&current.current.gid===g)setSnap(next)}
-  catch(e){if(seq!==generation.current||sessionIdentity(current.current.token)!==identity)return;
-   setSnap(null);
-   if(allowRecovery&&(isRevokedGroup(e)||(e instanceof ApiError&&e.status===404))){
-    setGroups(xs=>xs.filter(x=>x.id!==g));current.current={...current.current,gid:''};setGid('');setPending(null);
-    toast('info','Access to this care circle changed. Selecting another authorized circle.');
-    await reloadGroups(g,false);
-   }else if(e instanceof ApiError&&e.code==='MFA_REQUIRED'){setError('Authenticator confirmation is required. Select Refresh to continue.')}
-   else if(!isSessionError(e))setError('Snapshot unavailable. '+(e instanceof Error?e.message.replaceAll('_',' '):'Reconnect before recording actions.'));
-  }
- }
- async function refresh(_t=token,g=gid){return loadSnapshot(g,true,true)}
- async function reloadGroups(excluded='',interactive=true){
-  const identity=sessionIdentity(current.current.token),seq=++generation.current;if(!identity)return;
-  try{
-   const list=await request('/groups',{},interactive);
-   if(seq!==generation.current||sessionIdentity(current.current.token)!==identity)return;
-   const items=list.items.filter((x:Row)=>x.id!==excluded);
-   const old=current.current.gid,g=selectGroup(items,old);
-   setGroups(items);if(g!==old){setSnap(null);setPending(null);setGid(g);current.current={...current.current,gid:g};setJoining(false);setOnboard(!g);setSecurity(false);setFirstChoice(null)}
-   if(g)await loadSnapshot(g,false,interactive);
-   else{setOnboard(true);setJoining(false);setSnap(null)}
-  }catch(e){if(seq===generation.current&&sessionIdentity(current.current.token)===identity)setError(e instanceof Error?e.message.replaceAll('_',' '):'Unable to reload care circles')}
- }
- async function openSession(t:string,user:User|null){
-  // Fixture input is not trusted until the backend accepts it.
-  if(!user)await api(t,'/groups');
-  generation.current++;fixtureMode.current=!user;current.current={token:t,gid:''};setToken(t);setAccount(user);setGroups([]);setGid('');setSnap(null);setOnboard(false);setJoining(false);setSecurity(false);setFirstChoice(null);
-  await reloadGroups();
- }
- useEffect(()=>{let active=true;(async()=>{try{const a=await authRefresh();if(active)await openSession(a.accessToken,a.user)}catch{}finally{if(active)setRestoring(false)}})();return()=>{active=false}},[]);
- async function signOut(all=false){if(lock.current||pending)return;lock.current=true;setBusy(true);try{await authenticated(all?'/auth/logout-all':'/auth/logout',{method:'POST'});clear();toast('success',all?'All sessions signed out.':'Signed out successfully.')}catch(e){if(!isSessionError(e))setError('Server logout was not confirmed. Reconnect and retry.')}finally{lock.current=false;setBusy(false)}}
- function switchGroup(g:string){if(pending||busy)return;generation.current++;setSnap(null);setGid(g);current.current={...current.current,gid:g};setTab('Overview');setOnboard(false);setJoining(false);setSecurity(false);void loadSnapshot(g,true,true)}
- function navigate(t:string){if(busy||pending&&t!=='Sync'||!token)return;if(!gid)return;setJoining(false);setOnboard(false);setSecurity(false);setTab(t)}
- useEffect(()=>{function offline(){setOnline(false);generation.current++;setSnap(null);setError('Offline access is not enabled. Reconnect before recording actions.')}function reconnect(){setOnline(true);const c=current.current;if(c.token)void reloadGroups('',false)}window.addEventListener('offline',offline);window.addEventListener('online',reconnect);return()=>{window.removeEventListener('offline',offline);window.removeEventListener('online',reconnect)}},[]);
- useEffect(()=>{if(!token||!online)return;const tick=()=>{if(!lock.current&&!busy&&!stepFlight.current&&!pending){const c=current.current;if(c.token&&c.gid)void loadSnapshot(c.gid,true,false);else if(c.token)void reloadGroups('',false)}};const timer=window.setInterval(tick,30000);window.addEventListener('focus',tick);return()=>{clearInterval(timer);window.removeEventListener('focus',tick)}},[token,gid,online,busy,pending]);
- useEffect(()=>{if(!token)return;let active=true;let retry:number|undefined;try{
-  const p=JSON.parse(atob(token.split('.')[1].replaceAll('-','+').replaceAll('_','/')));
-  const renew=async()=>{if(!active||sessionIdentity(current.current.token)!==sessionIdentity(token))return;if(lock.current||busy||stepFlight.current){retry=window.setTimeout(renew,500);return}if(fixtureMode.current){clear();setError('Fixture session expired. Sign in again.');return}
-   try{await renewSession(current.current.token)}catch(e){if(active&&!isSessionError(e)){setSnap(null);setError('Unable to refresh your session. Reconnect and retry.');retry=window.setTimeout(renew,10000)}}
+  const setError = (s: string) => {
+    if (s) toast('error', s);
   };
-  const timer=window.setTimeout(renew,Math.max(0,p.exp*1000-Date.now()-(account?60000:0)));
-  return()=>{active=false;clearTimeout(timer);clearTimeout(retry)};
- }catch{clear()}},[token,account,busy]);
- async function send(command:CareCommand):Promise<boolean>{if(lock.current||!online||command.group!==gid)return false;lock.current=true;setBusy(true);setPending(command);try{await request(command.path,{method:command.method,headers:{'Idempotency-Key':command.key,...(command.version!==undefined?{'If-Match':'"'+command.version+'"'}:{})},...(command.body!==undefined?{body:JSON.stringify(command.body)}:{})});setPending(null);await loadSnapshot(command.group);return true}catch(e){if(isSessionError(e)){setPending(null);setError('Session ended. Review the previous action after signing in.')}else if(isRevokedGroup(e)){setPending(null);await loadSnapshot(command.group)}else if(e instanceof ApiError&&[400,403,404,409,410,422].includes(e.status)){setPending(null);setError('Action not accepted: '+name(e.code)+'. Review the current record.');await loadSnapshot(command.group)}else{setError('No confirmation received. Retry the same action from Sync; do not record it again.');await loadSnapshot(command.group)}return false}finally{lock.current=false;setBusy(false)}}
- const role=snap?.group.role,me=(()=>{try{return JSON.parse(atob(token.split('.')[1].replaceAll('-','+').replaceAll('_','/'))).sub}catch{return ''}})();
- const disabled=busy||!!pending||!online;
- const groupProps={request,busy:disabled,setBusy,onError:setError,onChanged:()=>reloadGroups()};
- async function publicRequest(path:string,o:RequestInit={}){const r=await api('',path,o);if(path==='/auth/register')toast('success','Registration submitted. Verify your test account.');else if(path==='/auth/verify')toast('success','Account verified.');else if(path==='/auth/login')toast('success','Signed in successfully.');return r}
- const mfaConfirmed=()=>setAccount(a=>a?{...a,mfaEnabled:true}:a);
- const groupCreated=async (g:{id:string})=>{const identity=sessionIdentity(current.current.token);await reloadGroups();if(identity&&sessionIdentity(current.current.token)===identity){generation.current++;setSnap(null);setGid(g.id);current.current={...current.current,gid:g.id};setOnboard(false);setJoining(false);setFirstChoice(null);setTab('Overview');await loadSnapshot(g.id,true,true)}};
- // Public authentication screens are a separate render branch: no workspace navigation or recipient data is mounted.
- if(restoring||!token)return <div className="auth-shell"><header className="auth-header"><div className="brand"><img className="brand-logo" src="/carecircle-logo.png" alt=""/><div><strong>CareCircle</strong><small>CARE COORDINATION</small></div></div></header><main className="auth-main"><div className="notice">Synthetic staging • No real patient data</div>{restoring?<article className="card login" role="status" aria-live="polite">Checking session…</article>:<Identity request={publicRequest} onAuthenticated={a=>openSession(a.accessToken,a.user)} busy={busy} setBusy={setBusy} onError={setError} onFixture={t=>openSession(t,null)}/>}<footer>CareCircle · Synthetic staging foundation · Not for clinical use</footer></main><Toasts items={toasts} dismiss={dismiss}/>{token&&stepUpOpen&&<StepUp verify={verifyStepUp} cancel={cancelStepUp}/>}</div>;
- // A verified account with no authorized circle stays in guided onboarding, not the workspace shell.
- if(!gid)return <div className="auth-shell"><header className="auth-header"><div className="brand"><img className="brand-logo" src="/carecircle-logo.png" alt=""/><div><strong>CareCircle</strong><small>CARE COORDINATION</small></div></div><button disabled={disabled} onClick={()=>signOut()}>Sign out</button></header><main className="auth-main onboarding-main"><div className="notice">Synthetic staging • No real patient data</div>{!onboard?<article className="card login" role="status"><h2>Opening your care workspace</h2><p>Checking authorized care circles.</p><button disabled={disabled} onClick={()=>reloadGroups()}>Refresh</button></article>:!firstChoice?<article className="card login"><small>WELCOME TO CARECIRCLE</small><h1>How would you like to get started?</h1><p>Join an existing circle using an invitation, or create a new circle as its administrator.</p><div className="onboarding-choices"><button className="primary" disabled={disabled} onClick={()=>setFirstChoice('join')}>Join a care circle</button><button disabled={disabled} onClick={()=>setFirstChoice('create')}>Create a care circle</button><button disabled={disabled} onClick={()=>reloadGroups()}>Refresh my care circles</button></div></article>:<><button className="back-choice" disabled={disabled} onClick={()=>setFirstChoice(null)}>← Back to options</button>{firstChoice==='join'?<RedeemInvite {...groupProps}/>:<Onboarding request={request} busy={disabled} setBusy={setBusy} onError={setError} mfaEnabled={account?.mfaEnabled===true} onMfaConfirmed={mfaConfirmed} onGroup={groupCreated}/>}</>}<footer>CareCircle · Synthetic staging foundation · Not for clinical use</footer></main><Toasts items={toasts} dismiss={dismiss}/>{stepUpOpen&&<StepUp verify={verifyStepUp} cancel={cancelStepUp}/>}</div>;
- return <div className="shell"><aside><div className="brand"><img className="brand-logo" src="/carecircle-logo.png" alt=""/><div><strong>CareCircle</strong><small>CARE COORDINATION</small></div></div><nav aria-label="Care workspace">{tabs.map(t=><button key={t} aria-current={tab===t?'page':undefined} disabled={busy||!!pending&&t!=='Sync'||!token} onClick={()=>navigate(t)}>{t}</button>)}</nav><p className="muted">Private care workspace<br/>Synthetic staging only</p></aside><main><header><div><small>CARE RECIPIENT</small>{token?<select aria-label="Select care recipient" value={gid} disabled={disabled} onChange={e=>switchGroup(e.target.value)}>{groups.map(g=><option key={g.id} value={g.id}>{g.recipient.name} · {name(g.role)}</option>)}</select>:<strong>Connect a synthetic session</strong>}</div>{token&&<div className="actions">{account&&<button disabled={disabled} onClick={()=>{setOnboard(!onboard);setJoining(false);setSecurity(false)}}>{onboard?'Back to workspace':'New care circle'}</button>}{account&&<button disabled={disabled} onClick={()=>{setJoining(!joining);setOnboard(false);setSecurity(false)}}>{joining?'Back to workspace':'Join care circle'}</button>}<button disabled={disabled} onClick={()=>signOut()}>Sign out</button>{account&&<button disabled={disabled} onClick={()=>{setSecurity(!security);setOnboard(false);setJoining(false)}}>Account security</button>}{account&&<button disabled={disabled} onClick={()=>{if(window.confirm('Sign out all sessions?'))void signOut(true)}}>Sign out all</button>}</div>}</header><section className="content"><div className="notice">Synthetic staging • No real patient data • No emergency dispatch or clinical advice</div>{security&&account?<article className="card"><h1>Account security</h1>{account.mfaEnabled?<p className="mfa-ready">✓ Authenticator configured</p>:<MfaSetup request={request} busy={disabled} setBusy={setBusy} onError={setError} onConfirmed={mfaConfirmed}/>}</article>:joining&&account?<RedeemInvite {...groupProps}/>:onboard&&account?<Onboarding request={request} busy={disabled} setBusy={setBusy} onError={setError} mfaEnabled={account?.mfaEnabled===true} onMfaConfirmed={mfaConfirmed} onGroup={groupCreated}/>:!snap?<article className="card"><h1>{busy?'Loading workspace':'Workspace unavailable'}</h1><p>{online?'Select an authorized group or refresh.':'Reconnect to retrieve authoritative records.'}</p><button disabled={!online||busy} onClick={()=>gid?refresh():reloadGroups()}>Refresh</button></article>:<><small>{name(role)} ACCESS · {snap.group.timezone}</small><h1>{tab==='Overview'?'Care overview':tab}</h1><p className="muted">Last confirmed snapshot: {fmt(snap.serverTime)}{snap.truncated?' · Partial result — full pagination unavailable':''}</p>
- {tab==='Overview'&&<><div className="metrics">{[['Open handovers',snap.tasks.length],['Unconfirmed doses',snap.doseLogs.filter(d=>['SCHEDULED','MISSED'].includes(d.status)).length],['Accessible documents',snap.documentCount??0]].map(([label,count])=><article className="card" key={label}><small>{label}</small><strong className="metric">{count}</strong></article>)}</div><article className="card sos"><small>EMERGENCY / SOS</small><h2>{snap.group.recipient.name}</h2><div className="details">{[['Blood group',snap.group.recipient.bloodGroup],['Allergies',snap.group.recipient.allergies],['Conditions',snap.group.recipient.chronicConditions],['Preferred hospital',snap.group.preferredHospital]].map(([k,v])=><div key={k}><small>{k}</small><strong>{Array.isArray(v)?v.length?v.join(', '):'None known':name(v)}</strong></div>)}</div><h3>Emergency contacts</h3>{snap.group.emergencyContacts.length?snap.group.emergencyContacts.map((c:Row)=><p key={c.id}>{c.name} · {c.phone} · {c.verifiedAt?'Test confirmed '+fmt(c.verifiedAt):'Unverified'}</p>):<p>No recorded contacts.</p>}<p className="muted">Do not rely on this staging app for emergencies.</p></article></>}
- {tab==='Overview'&&['PRIMARY_ADMIN','FAMILY_MEMBER'].includes(role)&&<GroupProfile key={snap.group.id} {...groupProps} group={snap.group}/>}
- {tab==='Handovers'&&<Handovers key={gid+':'+role} group={snap.group} members={snap.members} me={me} stamp={snap.serverTime} disabled={disabled} request={request} submit={send} onError={setError} fmt={fmt} setTransferBusy={setBusy}/>}
- {tab==='Medications'&&<Medications key={gid+':'+role} group={snap.group} members={snap.members} me={me} stamp={snap.serverTime} disabled={disabled} request={request} submit={send} onError={setError} fmt={fmt} setTransferBusy={setBusy}/>}
- {tab==='Team'&&<TeamManagement key={snap.group.id+':'+snap.group.role} {...groupProps} group={snap.group} members={snap.members} me={me}/>}
- {tab==='Sync'&&<article className="card">{pending?<><h2>Unconfirmed request</h2><p>Retry uses the original idempotency key and original data. It is not a new action.</p><button className="primary" disabled={busy||!online} onClick={()=>send(pending)}>Retry same request</button></>:<p>No unconfirmed request in this session.</p>}<p>Durable offline storage is not implemented; do not close the tab with an unconfirmed action.</p></article>}
- {tab==='Notifications'&&<Inbox key={gid+':'+role} group={snap.group} groups={groups} members={snap.members} me={me} stamp={snap.serverTime} disabled={disabled} request={request} submit={send} onError={setError} fmt={fmt}/>}
- {tab==='Timeline'&&<History key={gid+':'+role} group={snap.group} members={snap.members} me={me} stamp={snap.serverTime} disabled={disabled} request={request} submit={send} onError={setError} fmt={fmt}/>}
- {tab==='Vault'&&<Vault key={gid+':'+role} group={snap.group} members={snap.members} tasks={snap.tasks} me={me} stamp={snap.serverTime} disabled={disabled} request={request} submit={send} onError={setError} fmt={fmt} setTransferBusy={setBusy}/>}
- </>}<footer>CareCircle · Synthetic staging foundation · Not for clinical use</footer></section></main><Toasts items={toasts} dismiss={dismiss}/>{stepUpOpen&&<StepUp verify={verifyStepUp} cancel={cancelStepUp}/>}</div>
+  function cancelStepUp() {
+    const pending = stepFlight.current;
+    stepFlight.current = null;
+    setStepUpOpen(false);
+    pending?.reject(new ApiError(403, 'MFA_CONFIRMATION_CANCELLED'));
+  }
+  function clear() {
+    generation.current++;
+    cancelStepUp();
+    current.current = { token: '', gid: '' };
+    fixtureMode.current = false;
+    setToken('');
+    setGroups([]);
+    setGid('');
+    setSnap(null);
+    setPending(null);
+    setAccount(null);
+    setOnboard(false);
+    setJoining(false);
+    setSecurity(false);
+    setFirstChoice(null);
+  }
+  function authRefresh() {
+    if (refreshFlight.current) return refreshFlight.current;
+    const run = async () => {
+      try {
+        return parseAuthSession(await api('', '/auth/refresh', { method: 'POST' }));
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'REFRESH_IN_PROGRESS') {
+          await new Promise((r) => setTimeout(r, 1000));
+          return parseAuthSession(await api('', '/auth/refresh', { method: 'POST' }));
+        }
+        throw e;
+      }
+    };
+    const flight = navigator.locks
+      ? navigator.locks.request('carecircle-auth-refresh', run)
+      : run();
+    refreshFlight.current = flight;
+    void flight
+      .finally(() => {
+        if (refreshFlight.current === flight) refreshFlight.current = null;
+      })
+      .catch(() => {});
+    return flight;
+  }
+  async function renewSession(original: string) {
+    const identity = sessionIdentity(original);
+    if (!identity || fixtureMode.current) {
+      clear();
+      toast('error', 'Your session has expired. Sign in again.');
+      throw new ApiError(401, 'SESSION_REVOKED');
+    }
+    try {
+      const a = await authRefresh();
+      if (sessionIdentity(current.current.token) !== identity)
+        throw new Error('Session changed. Please sign in again.');
+      if (sessionIdentity(a.accessToken) !== identity) {
+        clear();
+        toast('error', 'Session changed in another browser tab. Sign in again.');
+        throw new ApiError(401, 'SESSION_REVOKED');
+      }
+      current.current = { ...current.current, token: a.accessToken };
+      setToken(a.accessToken);
+      setAccount(a.user);
+      return a.accessToken;
+    } catch (e) {
+      if (isSessionError(e) && sessionIdentity(current.current.token) === identity) {
+        clear();
+        toast('error', 'Your session has expired. Please sign in again.');
+      }
+      throw e;
+    }
+  }
+  async function authenticated(path: string, options: RequestInit = {}) {
+    let t = current.current.token;
+    const identity = sessionIdentity(t);
+    if (!identity) throw new ApiError(401, 'SESSION_REVOKED');
+    try {
+      return await api(t, path, options);
+    } catch (e) {
+      if (!isSessionError(e)) throw e;
+      if (sessionIdentity(current.current.token) !== identity) throw e;
+      t = current.current.token !== t ? current.current.token : await renewSession(t);
+      try {
+        return await api(t, path, options);
+      } catch (second) {
+        if (isSessionError(second) && sessionIdentity(current.current.token) === identity) {
+          clear();
+          toast('error', 'Your session has expired. Please sign in again.');
+        }
+        throw second;
+      }
+    }
+  }
+  function requireStepUp() {
+    if (stepFlight.current) return stepFlight.current.promise;
+    let resolve!: () => void, reject!: (e: Error) => void;
+    const promise = new Promise<void>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    stepFlight.current = { promise, resolve, reject };
+    setStepUpOpen(true);
+    return promise;
+  }
+  async function verifyStepUp(code: string) {
+    await authenticated('/auth/mfa/step-up', { method: 'POST', body: JSON.stringify({ code }) });
+    const step = stepFlight.current;
+    stepFlight.current = null;
+    setStepUpOpen(false);
+    step?.resolve();
+    toast('success', 'Authenticator confirmed.');
+  }
+  async function request(path: string, o: RequestInit = {}, interactive = true) {
+    const identity = sessionIdentity(current.current.token),
+      originalGroup = current.current.gid;
+    let result;
+    try {
+      result = await authenticated(path, o);
+    } catch (e) {
+      if (
+        !(
+          interactive &&
+          e instanceof ApiError &&
+          e.status === 403 &&
+          e.code === 'MFA_REQUIRED' &&
+          (path.startsWith('/groups') ||
+            path.startsWith('/documents/') ||
+            path.startsWith('/upload-sessions/'))
+        )
+      )
+        throw e;
+      await requireStepUp();
+      if (sessionIdentity(current.current.token) !== identity)
+        throw new ApiError(401, 'SESSION_REVOKED');
+      result = await authenticated(path, o);
+    }
+    if (
+      path.startsWith('/documents/') &&
+      path.endsWith('/content') &&
+      (sessionIdentity(current.current.token) !== identity || current.current.gid !== originalGroup)
+    )
+      throw new ApiError(403, 'DOCUMENT_CONTEXT_CHANGED');
+    if (
+      o.method &&
+      o.method !== 'GET' &&
+      !path.startsWith('/auth/refresh') &&
+      !path.endsWith('/mfa/enroll') &&
+      !path.endsWith('/presign-upload') &&
+      !path.endsWith('/validate')
+    ) {
+      const msg = path.endsWith('/documents')
+        ? 'Document saved successfully.'
+        : path.endsWith('/sharing')
+          ? 'Document sharing updated.'
+          : path.endsWith('/restore')
+            ? 'Document restored.'
+            : path.endsWith('/invites')
+              ? 'Invitation created.'
+              : path.endsWith('/rotate')
+                ? 'New invitation code generated.'
+                : path.endsWith('/reveal')
+                  ? 'Invitation code retrieved.'
+                  : path.endsWith('/remember')
+                    ? 'Existing invitation code saved.'
+                    : path.endsWith('/confirm') && path.includes('/emergency-contacts/')
+                      ? 'Test contact confirmed.'
+                      : path.endsWith('/decision')
+                        ? 'Join request updated.'
+                        : path === '/invites/accept'
+                          ? result?.status === 'APPROVED'
+                            ? 'Invitation accepted.'
+                            : result?.status === 'PENDING_APPROVAL'
+                              ? 'Join request submitted.'
+                              : 'Join request reviewed.'
+                          : path === '/groups'
+                            ? 'Care circle created.'
+                            : path.endsWith('/mfa/confirm')
+                              ? 'Authenticator confirmed.'
+                              : o.method === 'DELETE'
+                                ? 'Removed successfully.'
+                                : 'Changes saved successfully.';
+      toast('success', msg);
+    }
+    return result;
+  }
+  async function loadSnapshot(g: string, allowRecovery = true, interactive = false) {
+    const identity = sessionIdentity(current.current.token),
+      seq = ++generation.current;
+    if (!g || !identity) return;
+    try {
+      const next = await request('/groups/' + g + '/snapshot', {}, interactive);
+      if (
+        seq === generation.current &&
+        sessionIdentity(current.current.token) === identity &&
+        current.current.gid === g
+      )
+        setSnap(next);
+    } catch (e) {
+      if (seq !== generation.current || sessionIdentity(current.current.token) !== identity) return;
+      setSnap(null);
+      if (allowRecovery && (isRevokedGroup(e) || (e instanceof ApiError && e.status === 404))) {
+        setGroups((xs) => xs.filter((x) => x.id !== g));
+        current.current = { ...current.current, gid: '' };
+        setGid('');
+        setPending(null);
+        toast('info', 'Access to this care circle changed. Selecting another authorized circle.');
+        await reloadGroups(g, false);
+      } else if (e instanceof ApiError && e.code === 'MFA_REQUIRED') {
+        setError('Authenticator confirmation is required. Select Refresh to continue.');
+      } else if (!isSessionError(e))
+        setError(
+          'Snapshot unavailable. ' +
+            (e instanceof Error
+              ? e.message.replaceAll('_', ' ')
+              : 'Reconnect before recording actions.'),
+        );
+    }
+  }
+  async function refresh(_t = token, g = gid) {
+    return loadSnapshot(g, true, true);
+  }
+  async function reloadGroups(excluded = '', interactive = true) {
+    const identity = sessionIdentity(current.current.token),
+      seq = ++generation.current;
+    if (!identity) return;
+    try {
+      const list = await request('/groups', {}, interactive);
+      if (seq !== generation.current || sessionIdentity(current.current.token) !== identity) return;
+      const items = list.items.filter((x: Row) => x.id !== excluded);
+      const old = current.current.gid,
+        g = selectGroup(items, old);
+      setGroups(items);
+      if (g !== old) {
+        setSnap(null);
+        setPending(null);
+        setGid(g);
+        current.current = { ...current.current, gid: g };
+        setJoining(false);
+        setOnboard(!g);
+        setSecurity(false);
+        setFirstChoice(null);
+      }
+      if (g) await loadSnapshot(g, false, interactive);
+      else {
+        setOnboard(true);
+        setJoining(false);
+        setSnap(null);
+      }
+    } catch (e) {
+      if (seq === generation.current && sessionIdentity(current.current.token) === identity)
+        setError(
+          e instanceof Error ? e.message.replaceAll('_', ' ') : 'Unable to reload care circles',
+        );
+    }
+  }
+  async function openSession(t: string, user: User | null) {
+    // Fixture input is not trusted until the backend accepts it.
+    if (!user) await api(t, '/groups');
+    generation.current++;
+    fixtureMode.current = !user;
+    current.current = { token: t, gid: '' };
+    setToken(t);
+    setAccount(user);
+    setGroups([]);
+    setGid('');
+    setSnap(null);
+    setOnboard(false);
+    setJoining(false);
+    setSecurity(false);
+    setFirstChoice(null);
+    await reloadGroups();
+  }
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const a = await authRefresh();
+        if (active) await openSession(a.accessToken, a.user);
+      } catch {
+      } finally {
+        if (active) setRestoring(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+  async function signOut(all = false) {
+    if (lock.current || pending) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      await authenticated(all ? '/auth/logout-all' : '/auth/logout', { method: 'POST' });
+      clear();
+      toast('success', all ? 'All sessions signed out.' : 'Signed out successfully.');
+    } catch (e) {
+      if (!isSessionError(e)) setError('Server logout was not confirmed. Reconnect and retry.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  function switchGroup(g: string) {
+    if (pending || busy) return;
+    generation.current++;
+    setSnap(null);
+    setGid(g);
+    current.current = { ...current.current, gid: g };
+    setTab('Overview');
+    setOnboard(false);
+    setJoining(false);
+    setSecurity(false);
+    void loadSnapshot(g, true, true);
+  }
+  function navigate(t: string) {
+    if (busy || (pending && t !== 'Sync') || !token) return;
+    if (!gid) return;
+    setJoining(false);
+    setOnboard(false);
+    setSecurity(false);
+    setTab(t);
+  }
+  useEffect(() => {
+    function offline() {
+      setOnline(false);
+      generation.current++;
+      setSnap(null);
+      setError('Offline access is not enabled. Reconnect before recording actions.');
+    }
+    function reconnect() {
+      setOnline(true);
+      const c = current.current;
+      if (c.token) void reloadGroups('', false);
+    }
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', reconnect);
+    return () => {
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('online', reconnect);
+    };
+  }, []);
+  useEffect(() => {
+    if (!token || !online) return;
+    const tick = () => {
+      if (!lock.current && !busy && !stepFlight.current && !pending) {
+        const c = current.current;
+        if (c.token && c.gid) void loadSnapshot(c.gid, true, false);
+        else if (c.token) void reloadGroups('', false);
+      }
+    };
+    const timer = window.setInterval(tick, 30000);
+    window.addEventListener('focus', tick);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', tick);
+    };
+  }, [token, gid, online, busy, pending]);
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    let retry: number | undefined;
+    try {
+      const p = JSON.parse(atob(token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')));
+      const renew = async () => {
+        if (!active || sessionIdentity(current.current.token) !== sessionIdentity(token)) return;
+        if (lock.current || busy || stepFlight.current) {
+          retry = window.setTimeout(renew, 500);
+          return;
+        }
+        if (fixtureMode.current) {
+          clear();
+          setError('Fixture session expired. Sign in again.');
+          return;
+        }
+        try {
+          await renewSession(current.current.token);
+        } catch (e) {
+          if (active && !isSessionError(e)) {
+            setSnap(null);
+            setError('Unable to refresh your session. Reconnect and retry.');
+            retry = window.setTimeout(renew, 10000);
+          }
+        }
+      };
+      const timer = window.setTimeout(
+        renew,
+        Math.max(0, p.exp * 1000 - Date.now() - (account ? 60000 : 0)),
+      );
+      return () => {
+        active = false;
+        clearTimeout(timer);
+        clearTimeout(retry);
+      };
+    } catch {
+      clear();
+    }
+  }, [token, account, busy]);
+  async function send(command: CareCommand): Promise<boolean> {
+    if (lock.current || !online || command.group !== gid) return false;
+    lock.current = true;
+    setBusy(true);
+    setPending(command);
+    try {
+      await request(command.path, {
+        method: command.method,
+        headers: {
+          'Idempotency-Key': command.key,
+          ...(command.version !== undefined ? { 'If-Match': '"' + command.version + '"' } : {}),
+        },
+        ...(command.body !== undefined ? { body: JSON.stringify(command.body) } : {}),
+      });
+      setPending(null);
+      await loadSnapshot(command.group);
+      return true;
+    } catch (e) {
+      if (isSessionError(e)) {
+        setPending(null);
+        setError('Session ended. Review the previous action after signing in.');
+      } else if (isRevokedGroup(e)) {
+        setPending(null);
+        await loadSnapshot(command.group);
+      } else if (e instanceof ApiError && [400, 403, 404, 409, 410, 422].includes(e.status)) {
+        setPending(null);
+        setError('Action not accepted: ' + name(e.code) + '. Review the current record.');
+        await loadSnapshot(command.group);
+      } else {
+        setError(
+          'No confirmation received. Retry the same action from Sync; do not record it again.',
+        );
+        await loadSnapshot(command.group);
+      }
+      return false;
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  const role = snap?.group.role,
+    me = (() => {
+      try {
+        return JSON.parse(atob(token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/'))).sub;
+      } catch {
+        return '';
+      }
+    })();
+  const disabled = busy || !!pending || !online;
+  const groupProps = {
+    request,
+    busy: disabled,
+    setBusy,
+    onError: setError,
+    onChanged: () => reloadGroups(),
+  };
+  async function publicRequest(path: string, o: RequestInit = {}) {
+    const r = await api('', path, o);
+    if (path === '/auth/register')
+      toast('success', 'Registration submitted. Verify your test account.');
+    else if (path === '/auth/verify') toast('success', 'Account verified.');
+    else if (path === '/auth/login') toast('success', 'Signed in successfully.');
+    return r;
+  }
+  const mfaConfirmed = () => setAccount((a) => (a ? { ...a, mfaEnabled: true } : a));
+  const groupCreated = async (g: { id: string }) => {
+    const identity = sessionIdentity(current.current.token);
+    await reloadGroups();
+    if (identity && sessionIdentity(current.current.token) === identity) {
+      generation.current++;
+      setSnap(null);
+      setGid(g.id);
+      current.current = { ...current.current, gid: g.id };
+      setOnboard(false);
+      setJoining(false);
+      setFirstChoice(null);
+      setTab('Overview');
+      await loadSnapshot(g.id, true, true);
+    }
+  };
+  // Public authentication screens are a separate render branch: no workspace navigation or recipient data is mounted.
+  if (restoring || !token)
+    return (
+      <div className="auth-shell">
+        <header className="auth-header">
+          <div className="brand">
+            <img className="brand-logo" src="/carecircle-logo.png" alt="" />
+            <div>
+              <strong>CareCircle</strong>
+              <small>CARE COORDINATION</small>
+            </div>
+          </div>
+        </header>
+        <main className="auth-main">
+          <div className="notice">Synthetic staging • No real patient data</div>
+          {restoring ? (
+            <article className="card login" role="status" aria-live="polite">
+              Checking session…
+            </article>
+          ) : (
+            <Identity
+              request={publicRequest}
+              onAuthenticated={(a) => openSession(a.accessToken, a.user)}
+              busy={busy}
+              setBusy={setBusy}
+              onError={setError}
+              onFixture={(t) => openSession(t, null)}
+            />
+          )}
+          <footer>CareCircle · Synthetic staging foundation · Not for clinical use</footer>
+        </main>
+        <Toasts items={toasts} dismiss={dismiss} />
+        {token && stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
+      </div>
+    );
+  // A verified account with no authorized circle stays in guided onboarding, not the workspace shell.
+  if (!gid)
+    return (
+      <div className="auth-shell">
+        <header className="auth-header">
+          <div className="brand">
+            <img className="brand-logo" src="/carecircle-logo.png" alt="" />
+            <div>
+              <strong>CareCircle</strong>
+              <small>CARE COORDINATION</small>
+            </div>
+          </div>
+          <button disabled={disabled} onClick={() => signOut()}>
+            Sign out
+          </button>
+        </header>
+        <main className="auth-main onboarding-main">
+          <div className="notice">Synthetic staging • No real patient data</div>
+          {!onboard ? (
+            <article className="card login" role="status">
+              <h2>Opening your care workspace</h2>
+              <p>Checking authorized care circles.</p>
+              <button disabled={disabled} onClick={() => reloadGroups()}>
+                Refresh
+              </button>
+            </article>
+          ) : !firstChoice ? (
+            <article className="card login">
+              <small>WELCOME TO CARECIRCLE</small>
+              <h1>How would you like to get started?</h1>
+              <p>
+                Join an existing circle using an invitation, or create a new circle as its
+                administrator.
+              </p>
+              <div className="onboarding-choices">
+                <button
+                  className="primary"
+                  disabled={disabled}
+                  onClick={() => setFirstChoice('join')}
+                >
+                  Join a care circle
+                </button>
+                <button disabled={disabled} onClick={() => setFirstChoice('create')}>
+                  Create a care circle
+                </button>
+                <button disabled={disabled} onClick={() => reloadGroups()}>
+                  Refresh my care circles
+                </button>
+              </div>
+            </article>
+          ) : (
+            <>
+              <button
+                className="back-choice"
+                disabled={disabled}
+                onClick={() => setFirstChoice(null)}
+              >
+                ← Back to options
+              </button>
+              {firstChoice === 'join' ? (
+                <RedeemInvite {...groupProps} />
+              ) : (
+                <Onboarding
+                  request={request}
+                  busy={disabled}
+                  setBusy={setBusy}
+                  onError={setError}
+                  mfaEnabled={account?.mfaEnabled === true}
+                  onMfaConfirmed={mfaConfirmed}
+                  onGroup={groupCreated}
+                />
+              )}
+            </>
+          )}
+          <footer>CareCircle · Synthetic staging foundation · Not for clinical use</footer>
+        </main>
+        <Toasts items={toasts} dismiss={dismiss} />
+        {stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
+      </div>
+    );
+  return (
+    <div className="shell">
+      <aside>
+        <div className="brand">
+          <img className="brand-logo" src="/carecircle-logo.png" alt="" />
+          <div>
+            <strong>CareCircle</strong>
+            <small>CARE COORDINATION</small>
+          </div>
+        </div>
+        <nav aria-label="Care workspace">
+          {tabs.map((t) => (
+            <button
+              key={t}
+              aria-current={tab === t ? 'page' : undefined}
+              disabled={busy || (!!pending && t !== 'Sync') || !token}
+              onClick={() => navigate(t)}
+            >
+              {t}
+            </button>
+          ))}
+        </nav>
+        <p className="muted">
+          Private care workspace
+          <br />
+          Synthetic staging only
+        </p>
+      </aside>
+      <main>
+        <header>
+          <div>
+            <small>CARE RECIPIENT</small>
+            {token ? (
+              <select
+                aria-label="Select care recipient"
+                value={gid}
+                disabled={disabled}
+                onChange={(e) => switchGroup(e.target.value)}
+              >
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.recipient.name} · {name(g.role)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <strong>Connect a synthetic session</strong>
+            )}
+          </div>
+          {token && (
+            <div className="actions">
+              {account && (
+                <button
+                  disabled={disabled}
+                  onClick={() => {
+                    setOnboard(!onboard);
+                    setJoining(false);
+                    setSecurity(false);
+                  }}
+                >
+                  {onboard ? 'Back to workspace' : 'New care circle'}
+                </button>
+              )}
+              {account && (
+                <button
+                  disabled={disabled}
+                  onClick={() => {
+                    setJoining(!joining);
+                    setOnboard(false);
+                    setSecurity(false);
+                  }}
+                >
+                  {joining ? 'Back to workspace' : 'Join care circle'}
+                </button>
+              )}
+              <button disabled={disabled} onClick={() => signOut()}>
+                Sign out
+              </button>
+              {account && (
+                <button
+                  disabled={disabled}
+                  onClick={() => {
+                    setSecurity(!security);
+                    setOnboard(false);
+                    setJoining(false);
+                  }}
+                >
+                  Account security
+                </button>
+              )}
+              {account && (
+                <button
+                  disabled={disabled}
+                  onClick={() => {
+                    if (window.confirm('Sign out all sessions?')) void signOut(true);
+                  }}
+                >
+                  Sign out all
+                </button>
+              )}
+            </div>
+          )}
+        </header>
+        <section className="content">
+          <div className="notice">
+            Synthetic staging • No real patient data • No emergency dispatch or clinical advice
+          </div>
+          {security && account ? (
+            <article className="card">
+              <h1>Account security</h1>
+              {account.mfaEnabled ? (
+                <p className="mfa-ready">✓ Authenticator configured</p>
+              ) : (
+                <MfaSetup
+                  request={request}
+                  busy={disabled}
+                  setBusy={setBusy}
+                  onError={setError}
+                  onConfirmed={mfaConfirmed}
+                />
+              )}
+            </article>
+          ) : joining && account ? (
+            <RedeemInvite {...groupProps} />
+          ) : onboard && account ? (
+            <Onboarding
+              request={request}
+              busy={disabled}
+              setBusy={setBusy}
+              onError={setError}
+              mfaEnabled={account?.mfaEnabled === true}
+              onMfaConfirmed={mfaConfirmed}
+              onGroup={groupCreated}
+            />
+          ) : !snap ? (
+            <article className="card">
+              <h1>{busy ? 'Loading workspace' : 'Workspace unavailable'}</h1>
+              <p>
+                {online
+                  ? 'Select an authorized group or refresh.'
+                  : 'Reconnect to retrieve authoritative records.'}
+              </p>
+              <button disabled={!online || busy} onClick={() => (gid ? refresh() : reloadGroups())}>
+                Refresh
+              </button>
+            </article>
+          ) : (
+            <>
+              <small>
+                {name(role)} ACCESS · {snap.group.timezone}
+              </small>
+              <h1>{tab === 'Overview' ? 'Care overview' : tab}</h1>
+              <p className="muted">
+                Last confirmed snapshot: {fmt(snap.serverTime)}
+                {snap.truncated ? ' · Partial result — full pagination unavailable' : ''}
+              </p>
+              {tab === 'Overview' && (
+                <>
+                  <div className="metrics">
+                    {[
+                      ['Open handovers', snap.tasks.length],
+                      [
+                        'Unconfirmed doses',
+                        snap.doseLogs.filter((d) => ['SCHEDULED', 'MISSED'].includes(d.status))
+                          .length,
+                      ],
+                      ['Accessible documents', snap.documentCount ?? 0],
+                    ].map(([label, count]) => (
+                      <article className="card" key={label}>
+                        <small>{label}</small>
+                        <strong className="metric">{count}</strong>
+                      </article>
+                    ))}
+                  </div>
+                  <article className="card sos">
+                    <small>EMERGENCY / SOS</small>
+                    <h2>{snap.group.recipient.name}</h2>
+                    <div className="details">
+                      {[
+                        ['Blood group', snap.group.recipient.bloodGroup],
+                        ['Allergies', snap.group.recipient.allergies],
+                        ['Conditions', snap.group.recipient.chronicConditions],
+                        ['Preferred hospital', snap.group.preferredHospital],
+                      ].map(([k, v]) => (
+                        <div key={k}>
+                          <small>{k}</small>
+                          <strong>
+                            {Array.isArray(v) ? (v.length ? v.join(', ') : 'None known') : name(v)}
+                          </strong>
+                        </div>
+                      ))}
+                    </div>
+                    <h3>Emergency contacts</h3>
+                    {snap.group.emergencyContacts.length ? (
+                      snap.group.emergencyContacts.map((c: Row) => (
+                        <p key={c.id}>
+                          {c.name} · {c.phone} ·{' '}
+                          {c.verifiedAt ? 'Test confirmed ' + fmt(c.verifiedAt) : 'Unverified'}
+                        </p>
+                      ))
+                    ) : (
+                      <p>No recorded contacts.</p>
+                    )}
+                    <p className="muted">Do not rely on this staging app for emergencies.</p>
+                  </article>
+                </>
+              )}
+              {tab === 'Overview' && ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(role) && (
+                <GroupProfile key={snap.group.id} {...groupProps} group={snap.group} />
+              )}
+              {tab === 'Handovers' && (
+                <Handovers
+                  key={gid + ':' + role}
+                  group={snap.group}
+                  members={snap.members}
+                  me={me}
+                  stamp={snap.serverTime}
+                  disabled={disabled}
+                  request={request}
+                  submit={send}
+                  onError={setError}
+                  fmt={fmt}
+                  setTransferBusy={setBusy}
+                />
+              )}
+              {tab === 'Medications' && (
+                <Medications
+                  key={gid + ':' + role}
+                  group={snap.group}
+                  members={snap.members}
+                  me={me}
+                  stamp={snap.serverTime}
+                  disabled={disabled}
+                  request={request}
+                  submit={send}
+                  onError={setError}
+                  fmt={fmt}
+                  setTransferBusy={setBusy}
+                />
+              )}
+              {tab === 'Team' && (
+                <TeamManagement
+                  key={snap.group.id + ':' + snap.group.role}
+                  {...groupProps}
+                  group={snap.group}
+                  members={snap.members}
+                  me={me}
+                />
+              )}
+              {tab === 'Sync' && (
+                <article className="card">
+                  {pending ? (
+                    <>
+                      <h2>Unconfirmed request</h2>
+                      <p>
+                        Retry uses the original idempotency key and original data. It is not a new
+                        action.
+                      </p>
+                      <button
+                        className="primary"
+                        disabled={busy || !online}
+                        onClick={() => send(pending)}
+                      >
+                        Retry same request
+                      </button>
+                    </>
+                  ) : (
+                    <p>No unconfirmed request in this session.</p>
+                  )}
+                  <p>
+                    Durable offline storage is not implemented; do not close the tab with an
+                    unconfirmed action.
+                  </p>
+                </article>
+              )}
+              {tab === 'Notifications' && (
+                <Inbox
+                  key={gid + ':' + role}
+                  group={snap.group}
+                  groups={groups}
+                  members={snap.members}
+                  me={me}
+                  stamp={snap.serverTime}
+                  disabled={disabled}
+                  request={request}
+                  submit={send}
+                  onError={setError}
+                  fmt={fmt}
+                />
+              )}
+              {tab === 'Timeline' && (
+                <History
+                  key={gid + ':' + role}
+                  group={snap.group}
+                  members={snap.members}
+                  me={me}
+                  stamp={snap.serverTime}
+                  disabled={disabled}
+                  request={request}
+                  submit={send}
+                  onError={setError}
+                  fmt={fmt}
+                />
+              )}
+              {tab === 'Vault' && (
+                <Vault
+                  key={gid + ':' + role}
+                  group={snap.group}
+                  members={snap.members}
+                  tasks={snap.tasks}
+                  me={me}
+                  stamp={snap.serverTime}
+                  disabled={disabled}
+                  request={request}
+                  submit={send}
+                  onError={setError}
+                  fmt={fmt}
+                  setTransferBusy={setBusy}
+                />
+              )}
+            </>
+          )}
+          <footer>CareCircle · Synthetic staging foundation · Not for clinical use</footer>
+        </section>
+      </main>
+      <Toasts items={toasts} dismiss={dismiss} />
+      {stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
+    </div>
+  );
 }
-createRoot(document.getElementById('root')!).render(<App/>);
+createRoot(document.getElementById('root')!).render(<App />);

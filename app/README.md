@@ -10,13 +10,13 @@ Requires Node 22+, npm and a MongoDB Atlas replica-set cluster. No local MongoDB
 2. Under Database Access, create a dedicated database user with readWrite only on carecircle_synthetic, restricted to the development cluster where possible. Do not use the Atlas account password or a production database user.
 3. Under Network Access, add the public outbound IP of the computer running the API. Avoid 0.0.0.0/0. For a hosted API later, allowlist its egress IP or configure private networking.
 4. Choose Connect > Drivers > Node.js. Copy the SRV connection string, replace the database username/password, and specify /carecircle_synthetic before the query parameters. Percent-encode reserved characters in credentials. Use only the common supported URI options in server/config.mjs.
-5. Copy .env.example to .env, replace the URI placeholders, and generate a unique JWT secret using the command shown in .env.example. Keep .env out of Git, never use a VITE_ variable for credentials, and never expose the URI to the browser.
+5. Copy .env.example to .env, replace the URI placeholders, and generate a unique JWT secret using the command shown in .env.example. Keep .env out of Git, never use a VITE\_ variable for credentials, and never expose the URI to the browser.
 
 Example (placeholders only):
 
 ```dotenv
 CARE_CIRCLE_STAGE=synthetic-atlas
-MONGO_URI=mongodb+srv://YOUR_DB_USER:YOUR_ENCODED_PASSWORD@YOUR_CLUSTER.mongodb.net/carecircle_synthetic?retryWrites=true&w=majority
+MONGO_URI=***YOUR_CLUSTER.mongodb.net/carecircle_synthetic?retryWrites=true&w=majority
 JWT_SECRET=YOUR_GENERATED_SECRET
 PORT=8080
 ```
@@ -24,12 +24,14 @@ PORT=8080
 The server validates the Atlas hostname, fixed database name, URI options, TLS settings and replica-set session support before initializing indexes. Startup errors intentionally omit the connection string and credentials. The fixture command inserts synthetic rows only; it does not migrate or delete existing data. Use a new isolated development database and do not enter real patient information.
 
 Then:
+
 ```sh
 cd app
 npm install
 node --env-file=.env server/seed.mjs
 node --env-file=.env server/index.mjs
 ```
+
 In a second terminal run npm run dev, then open http://127.0.0.1:5173 and paste the generated short-lived synthetic token. To serve a compiled app from the API, run npm run build and use http://127.0.0.1:8080. Run npm test for reference and new rule tests. Never commit the token, secret or Atlas URI. Regenerate the test fixture/token when expired.
 
 Implemented: scoped group/snapshot/roster/task reads, dose acknowledgment and checklist mutation with version checks, group transaction fence, idempotency, audit/outbox intent. No outbox delivery, worker, production identity verification, real notifications, vault, full offline queue, or deployment. Contract pagination, database validators, independent session revocation race tests and full response conformance remain incomplete. All unsupported API operations return a failure, never fabricated success. No production readiness claim.
@@ -66,26 +68,33 @@ Pull the branch and restart the API/frontend. No database reset, seed or .env ch
 The API also supports group profile fields not yet exposed in the UI. Invitation/admin lists use signed cursor pagination; general group/member pagination, secure offline storage, full notification inbox, recovery, and production contact verification remain pending. The admin pending-approval DTO now includes name, verified synthetic email and account ID; confirm the requesting identity before approval. No new live Atlas or browser regression tests executed by the editor. Existing user-reported manual MFA success is not a production acceptance result.
 
 ## Group UX fixes
+
 Use Generate new code on a pending, unexpired invite when the original is lost. Replacement invalidates the prior secret but preserves uses, expiry and pending approvals. The new secret is shown only in the current UI, never stored in plaintext. Pending join requests show applicant name, verified synthetic email and account ID only to admins. Sensitive actions prompt for a fresh authenticator code without signing out; expired sessions attempt one same-session refresh, otherwise return to sign-in when invalid/revoked. Focus/poll detects lost group access and reloads the remaining authorized circles. Sidebar navigation closes join/create forms when a circle is selected. Success/error feedback is presented as floating accessible toasts. Existing database and env settings unchanged. Restart API/frontend after pulling. Test live in two separate browser profiles; see QA document.
 
 ### Authentication screen layout
+
 Login, registration, verification, fixture entry and session-restoration screens use a separate public layout. Workspace navigation and recipient selection are not mounted until authentication succeeds and session restoration finishes. Sign-out or session invalidation returns to the public layout. Fixture tokens are validated by the server before opening the workspace. No configuration or database change.
 
 ### Onboarding, SOS and invite retrieval update
+
 Verified members without MFA may sign in with email/password; enrolled users are prompted for a TOTP code only after password validation. First-time members without a circle see Join/Create options without workspace sidebar. Create requires MFA; invited non-admin roles do not. Account security allows later enrollment. In Overview expand Edit recipient and emergency contacts to set allergies/conditions as unknown, none known, or list. Save contacts and use Confirm test contact; timestamp records a fictional member attestation, not external phone verification. Editing contact name/category/phone resets confirmation. Invite creator can Show code/Copy code in the matching pending row after recent MFA; encrypted copies are retained for new/rotated invites, never returned in lists. Legacy hash-only invite remains valid but cannot be recovered; replace only when needed. Existing shared code still works until expiry/revocation/exhaustion. No duplicate code display. Bundled transparent emblem from assets/logo-concepts is used as staging logo and favicon. Existing Atlas and JWT secret remain required; changing JWT secret invalidates recovery of encrypted codes. No new environment variable or dependency.
 
 For active legacy invites, if a recipient still has the original code, choose Save existing code and enter it privately. The server verifies its hash before encrypting; shared codes continue working unchanged. Rotate only when the code is truly lost or exposed. Do not share real invitation tokens in screenshots or chat.
 
 ## Care workflow increment
+
 Handovers now supports group-scoped create/edit, assignment/reassignment, accept/decline, checklist, notes, completion with explicit missing-document/incomplete-checklist reasons, cancellation, admin outcome correction and paginated historical records. Vault-linked evidence is blocked until real vault service exists. Medications supports recording fictional regimens, fixed local times/UTC intervals/PRN, edit/stop with schedule revisions, 48h future generation, date-filtered dose history, claim/release, taken/skipped, correction and PRN warning acknowledgment. No dosing advice. Timeline includes source-filtered task/regimen events, emergency coordination notes and A/F audit view. To keep future slots generated and mark unconfirmed doses MISSED, run in a third terminal from app/: `npm run worker` (local Mongo-backed reconciliation every minute, no Redis or push). `npm run reconcile` runs one pass. Existing Atlas settings and data preserved; new indexes created on API/worker startup. No new package dependencies. Browser/Atlas tests and build not executed by editor. Worker does not provide SLA/reminder delivery, real-time or guaranteed clinical monitoring. Vault, Redis/BullMQ, Socket.IO and durable offline still pending.
 
 Notification inbox is now available in the sidebar for authorized assignment events and unconfirmed-dose alerts. Mark as read is versioned and ownership checked; revoked groups and inaccessible sources are filtered. No external push delivery or device registration. Local worker does not yet implement SLA/reminder/overdue notification jobs.
 
 ### Timeline and short-viewport navigation
+
 Timeline restores the prototype's Care timeline and separate Audit trail panels. Event cards include authorized source title, actor, date/time and relevant historical details from task outcomes or medication revisions. Legacy records without sufficient history explicitly show partial details; no current regimen is substituted. Filter by activity type. Desktop sidebar scrolls independently at reduced viewport height; mobile navigation remains wrapped and scrollable. Restart API and frontend; no dependency or database reset required.
 
 ## Document vault staging increment
+
 Optional private versioned S3 + loopback ClamAV, see [VAULT_SETUP.md](VAULT_SETUP.md) for bucket/CORS/IAM/scanner/env setup. Existing Atlas-only workflows continue with VAULT_ENABLED unset/false. Run npm install for AWS SDK dependencies. Upload, search/filter, role sharing, authorized download, archive/restore, accessible document count and timeline implemented; handovers support prerequisite selection and current-assignment evidence upload/receipt IDs; medication editor supports prescription links. Safe preview and hardened format parsing not implemented. Retention cleanup disabled by default; existing worker can run it after reviewed setup. No real records. Five isolated helper tests pass; full build and live S3/ClamAV/Atlas tests not executed.
 
 ## Engineering quality checks
+
 The active app uses ES2024, ESLint flat config, strict TypeScript, Prettier, React Hooks/accessibility rules and Husky/lint-staged. See [CODING_STANDARDS.md](../CODING_STANDARDS.md). After npm install, use npm run check:syntax, npm run format, npm run lint, npm run typecheck, npm test and npm run build; npm run validate runs the strict checks in order. Existing lint/format/type debt is expected to surface on first execution. No full dependency install or validation has been verified by this editor. Commit the generated package-lock.json once available. Existing data and env are unchanged.

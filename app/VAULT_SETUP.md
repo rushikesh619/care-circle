@@ -20,7 +20,7 @@ In Permissions > Cross-origin resource sharing use:
 ]
 ```
 
-Use a dedicated least-privilege AWS identity/profile, not root credentials or a broad admin policy. App requires s3:GetBucketVersioning and s3:GetBucketPublicAccessBlock on bucket; s3:PutObject, s3:GetObject, s3:GetObjectVersion only on staging/* and validated/* objects. Cleanup additionally needs s3:ListBucketVersions on bucket (prefix-restricted), and s3:DeleteObjectVersion on those object prefixes. Prefer separate restricted cleanup credentials. Review IAM with your administrator; require TLS and deny public grants. Use AWS CLI SSO or local shared AWS profile with temporary credentials. Never put keys in VITE_ variables, source files, browser storage or chat.
+Use a dedicated least-privilege AWS identity/profile, not root credentials or a broad admin policy. App requires s3:GetBucketVersioning and s3:GetBucketPublicAccessBlock on bucket; s3:PutObject, s3:GetObject, s3:GetObjectVersion only on staging/_ and validated/_ objects. Cleanup additionally needs s3:ListBucketVersions on bucket (prefix-restricted), and s3:DeleteObjectVersion on those object prefixes. Prefer separate restricted cleanup credentials. Review IAM with your administrator; require TLS and deny public grants. Use AWS CLI SSO or local shared AWS profile with temporary credentials. Never put keys in VITE\_ variables, source files, browser storage or chat.
 
 Configure a staging-prefix lifecycle rule to expire current/noncurrent staging versions after a short period (e.g. two days), remove expired delete markers and abort incomplete multipart uploads. Never apply to validated/ files. If cleanup is disabled, archived and orphan validated versions remain and require reviewed cleanup.
 

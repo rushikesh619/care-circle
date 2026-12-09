@@ -1,104 +1,1412 @@
-import React,{useEffect,useRef,useState} from 'react';
-import {VaultUpload,downloadDocument} from './Vault';
-type Row=Record<string,any>;
-export type CareCommand={path:string;method:string;body?:Row;version?:number;key:string;group:string};
-type Props={group:Row;members:Row[];me:string;stamp:string;disabled:boolean;request:(p:string,o?:RequestInit)=>Promise<any>;submit:(c:CareCommand)=>Promise<boolean>;onError:(s:string)=>void;fmt:(v:unknown)=>string;setTransferBusy?:(b:boolean)=>void};
-const title=(x:unknown)=>String(x??'Unknown').replaceAll('_',' ');
-const manager=(p:Props)=>['PRIMARY_ADMIN','FAMILY_MEMBER'].includes(p.group.role);
-const active=(t:Row)=>!['COMPLETED','CANCELLED'].includes(t.executionStatus);
-const run=(p:Props,path:string,method:string,body?:Row,version?:number)=>p.submit({path,method,body,version,key:crypto.randomUUID(),group:p.group.id});
-function usePage(p:Props,path:string){
- const [items,setItems]=useState<Row[]>([]),[cursor,setCursor]=useState<string|null>(null),[loading,setLoading]=useState(true);
- const seq=useRef(0),lastPath=useRef('');
- async function load(more=false){const n=++seq.current;setLoading(true);
-  try{const x=await p.request(path+(path.includes('?')?'&':'?')+'limit=30'+(more&&cursor?'&cursor='+encodeURIComponent(cursor):''));if(n!==seq.current)return;setItems(old=>more?[...old,...x.items]:x.items);setCursor(x.nextCursor)}
-  catch(e){if(n===seq.current){setItems([]);setCursor(null);p.onError(e instanceof Error?title(e.message):'Unable to load records')}}
-  finally{if(n===seq.current)setLoading(false)}
- }
- useEffect(()=>{if(lastPath.current!==path){setItems([]);setCursor(null);lastPath.current=path}void load();return()=>{seq.current++}},[path,p.stamp]);
- return {items,cursor,loading,load};
+import React, { useEffect, useRef, useState } from 'react';
+import { VaultUpload, downloadDocument } from './Vault';
+type Row = Record<string, any>;
+export type CareCommand = {
+  path: string;
+  method: string;
+  body?: Row;
+  version?: number;
+  key: string;
+  group: string;
+};
+type Props = {
+  group: Row;
+  members: Row[];
+  me: string;
+  stamp: string;
+  disabled: boolean;
+  request: (p: string, o?: RequestInit) => Promise<any>;
+  submit: (c: CareCommand) => Promise<boolean>;
+  onError: (s: string) => void;
+  fmt: (v: unknown) => string;
+  setTransferBusy?: (b: boolean) => void;
+};
+const title = (x: unknown) => String(x ?? 'Unknown').replaceAll('_', ' ');
+const manager = (p: Props) => ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(p.group.role);
+const active = (t: Row) => !['COMPLETED', 'CANCELLED'].includes(t.executionStatus);
+const run = (p: Props, path: string, method: string, body?: Row, version?: number) =>
+  p.submit({ path, method, body, version, key: crypto.randomUUID(), group: p.group.id });
+function usePage(p: Props, path: string) {
+  const [items, setItems] = useState<Row[]>([]),
+    [cursor, setCursor] = useState<string | null>(null),
+    [loading, setLoading] = useState(true);
+  const seq = useRef(0),
+    lastPath = useRef('');
+  async function load(more = false) {
+    const n = ++seq.current;
+    setLoading(true);
+    try {
+      const x = await p.request(
+        path +
+          (path.includes('?') ? '&' : '?') +
+          'limit=30' +
+          (more && cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
+      );
+      if (n !== seq.current) return;
+      setItems((old) => (more ? [...old, ...x.items] : x.items));
+      setCursor(x.nextCursor);
+    } catch (e) {
+      if (n === seq.current) {
+        setItems([]);
+        setCursor(null);
+        p.onError(e instanceof Error ? title(e.message) : 'Unable to load records');
+      }
+    } finally {
+      if (n === seq.current) setLoading(false);
+    }
+  }
+  useEffect(() => {
+    if (lastPath.current !== path) {
+      setItems([]);
+      setCursor(null);
+      lastPath.current = path;
+    }
+    void load();
+    return () => {
+      seq.current++;
+    };
+  }, [path, p.stamp]);
+  return { items, cursor, loading, load };
 }
-function PageMore({data,disabled}:{data:ReturnType<typeof usePage>;disabled:boolean}){return <div className="actions">{data.cursor&&<button type="button" disabled={disabled||data.loading} onClick={()=>data.load(true)}>Load more</button>}<button type="button" disabled={disabled||data.loading} onClick={()=>data.load()}>{data.loading?'Loading…':'Refresh'}</button></div>}
-function dateInput(v:unknown){if(!(typeof v==='string'||typeof v==='number'||v instanceof Date)||!v)return '';const d=new Date(v);return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
-const instant=(v:string)=>new Date(v).toISOString();
-function TaskForm({p,task,done}:{p:Props;task?:Row;done:()=>void}){
- const [kind,setKind]=useState(task?.type||'APPOINTMENT'),[name,setName]=useState(task?.title||''),[desc,setDesc]=useState(task?.description||''),[when,setWhen]=useState(dateInput(task?.scheduledAt)),[facility,setFacility]=useState(task?.location?.facilityName||''),[doctor,setDoctor]=useState(task?.location?.doctorName||''),[address,setAddress]=useState(task?.location?.address||''),[map,setMap]=useState(task?.location?.mapUrl||''),[who,setWho]=useState(''),[check,setCheck]=useState(''),[docs,setDocs]=useState(task?.requiresDocumentUpload===true),[prereq,setPrereq]=useState<string[]>(task?.prerequisiteDocIds||[]);
- const documentList=usePage(p,'/groups/'+p.group.id+'/documents');
- async function save(e:React.FormEvent){e.preventDefault();if(p.disabled)return;const lines=check.split('\n').map(x=>x.trim()).filter(Boolean);if(lines.length>100||lines.some(x=>x.length>200)){p.onError('Checklist allows 100 items, 200 characters each.');return}
- const b:Row={type:kind,title:name,scheduledAt:instant(when),requiresDocumentUpload:docs,...(desc.trim()?{description:desc.trim()}:{}),...(facility.trim()?{location:{facilityName:facility.trim(),...(doctor.trim()?{doctorName:doctor.trim()}:{}),...(address.trim()?{address:address.trim()}:{}),...(map.trim()?{mapUrl:map.trim()}:{})}}:{})};
- if(!task){b.assigneeId=who||null;b.checklist=lines.map(label=>({label}));b.prerequisiteDocIds=prereq}
- if(task&&JSON.stringify(prereq)!==JSON.stringify(task.prerequisiteDocIds||[]))b.prerequisiteDocIds=prereq;
- if(await run(p,task?'/tasks/'+task.id:'/groups/'+p.group.id+'/tasks',task?'PATCH':'POST',b,task?.version))done()
- }
- return <form className="group-form care-form" onSubmit={save}><label>Type<select value={kind} onChange={e=>setKind(e.target.value)}><option value="APPOINTMENT">Appointment</option><option value="ERRAND">Errand</option><option value="LAB_TEST">Lab test</option></select></label><label>Title<input required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label><label>Description<textarea rows={3} maxLength={2000} value={desc} onChange={e=>setDesc(e.target.value)}/></label><label>Scheduled time (your device timezone)<input type="datetime-local" required value={when} onChange={e=>setWhen(e.target.value)}/></label><label>Fictional facility<input maxLength={200} value={facility} onChange={e=>setFacility(e.target.value)}/></label><label>Fictional clinician<input maxLength={200} value={doctor} onChange={e=>setDoctor(e.target.value)}/></label><label>Address<input maxLength={500} value={address} onChange={e=>setAddress(e.target.value)}/></label><label>Map URL (HTTPS)<input type="url" maxLength={2000} value={map} onChange={e=>setMap(e.target.value)}/></label>{!task&&<><label>Assign to<select value={who} onChange={e=>setWho(e.target.value)}><option value="">Unassigned</option>{p.members.filter(m=>m.role!=='CARE_RECIPIENT').map(m=><option key={m.userId} value={m.userId}>{m.name} · {title(m.role)}</option>)}</select></label><label>Checklist (one item per line)<textarea rows={4} value={check} onChange={e=>setCheck(e.target.value)}/></label></>}<label className="inline-check"><input type="checkbox" checked={docs} onChange={e=>setDocs(e.target.checked)}/>Document evidence required (or a recorded reason)</label><label>Prerequisite documents<select multiple value={prereq} onChange={e=>setPrereq(Array.from(e.target.selectedOptions).map(x=>x.value))}>{[...new Map([...prereq.map(id=>({id,title:'Existing linked document '+id})),...documentList.items].map(d=>[d.id,d])).values()].map(d=><option key={d.id} value={d.id}>{d.title}</option>)}</select></label><PageMore data={documentList} disabled={p.disabled}/><div className="actions"><button className="primary" disabled={p.disabled}>{task?'Save handover':'Create handover'}</button><button type="button" disabled={p.disabled} onClick={done}>Cancel</button></div></form>
+function PageMore({ data, disabled }: { data: ReturnType<typeof usePage>; disabled: boolean }) {
+  return (
+    <div className="actions">
+      {data.cursor && (
+        <button type="button" disabled={disabled || data.loading} onClick={() => data.load(true)}>
+          Load more
+        </button>
+      )}
+      <button type="button" disabled={disabled || data.loading} onClick={() => data.load()}>
+        {data.loading ? 'Loading…' : 'Refresh'}
+      </button>
+    </div>
+  );
 }
-function TaskCard({p,t}:{p:Props;t:Row}){
- const [mode,setMode]=useState(''),[assignee,setAssignee]=useState(t.assigneeId||''),[note,setNote]=useState(''),[summary,setSummary]=useState(t.outcome?.summaryNote||''),[docReason,setDocReason]=useState(t.outcome?.noDocumentReason||''),[checkReason,setCheckReason]=useState(t.outcome?.incompleteChecklistReason||''),[reason,setReason]=useState(''),[notes,setNotes]=useState<Row[]|null>(null),[notesCursor,setNotesCursor]=useState<string|null>(null),[evidence,setEvidence]=useState<string>((t.outcome?.uploadedDocIds||[]).join('\n')),[uploading,setUploading]=useState(false);
- const path='/tasks/'+t.id,own=t.assigneeId===p.me&&p.group.role!=='CARE_RECIPIENT',writable=own&&active(t)&&t.assignmentStatus==='ACCEPTED',incomplete=t.checklist.some((i:Row)=>!i.isDone);
- async function action(suffix:string,method:string,b:Row){if(await run(p,path+suffix,method,b,t.version)){setMode('');setNote('');setReason('')}}
- async function loadNotes(more=false){try{const r=await p.request(path+'/notes?limit=30'+(more&&notesCursor?'&cursor='+encodeURIComponent(notesCursor):''));setNotes(xs=>more?[...(xs||[]),...r.items]:r.items);setNotesCursor(r.nextCursor)}catch(e){setNotes(null);p.onError(e instanceof Error?title(e.message):'Unable to load notes')}}
- return <article className="card handover-card"><div className="section-head"><h2>{t.title}</h2><span className="status">{title(t.executionStatus)}</span></div><p>{title(t.type)} · {p.fmt(t.scheduledAt)} · {title(t.assignmentStatus)}</p>{t.isOverdue&&<p className="error">Overdue · not completed</p>}{t.description&&<p>{t.description}</p>}<p className="muted">Assigned to: {p.members.find(m=>m.userId===t.assigneeId)?.name||'Unassigned'}</p>{t.location&&<p>{[t.location.facilityName,t.location.doctorName,t.location.address].filter(Boolean).join(' · ')}{t.location.mapUrl&&/^https:\/\//i.test(t.location.mapUrl)&&<> · <a href={t.location.mapUrl} target="_blank" rel="noreferrer">Map</a></>}</p>}
- {t.checklist.length>0&&<div><h3>Checklist</h3>{t.checklist.map((i:Row)=><label className="check" key={i.id}><input type="checkbox" checked={i.isDone} disabled={p.disabled||!writable} onChange={e=>action('/checklist/'+i.id,'PATCH',{assignmentVersion:t.assignmentVersion,isDone:e.target.checked,clientOccurredAt:new Date().toISOString()})}/>{i.label}</label>)}</div>}
- {t.outcome&&<div className="record-outcome"><h3>Outcome · revision {t.outcome.revision}</h3><p>{t.outcome.summaryNote}</p>{t.outcome.noDocumentReason&&<p>Evidence reason: {t.outcome.noDocumentReason}</p>}{t.outcome.incompleteChecklistReason&&<p>Incomplete checklist: {t.outcome.incompleteChecklistReason}</p>}</div>}
- <div className="actions">{manager(p)&&active(t)&&<><button disabled={p.disabled} onClick={()=>setMode('edit')}>Edit</button><button disabled={p.disabled} onClick={()=>setMode('assign')}>{t.assigneeId?'Reassign':'Assign'}</button></>}{own&&active(t)&&t.assignmentStatus==='PENDING_ACCEPTANCE'&&<><button className="primary" disabled={p.disabled} onClick={()=>action('/respond','POST',{assignmentVersion:t.assignmentVersion,action:'ACCEPT'})}>Accept</button><button disabled={p.disabled} onClick={()=>setMode('decline')}>Decline</button></>}{writable&&<><button disabled={p.disabled} onClick={()=>setMode('note')}>Add note</button><button className="primary" disabled={p.disabled} onClick={()=>setMode('complete')}>Complete</button></>}{active(t)&&(p.group.role==='PRIMARY_ADMIN'||p.group.role==='FAMILY_MEMBER'&&t.createdBy===p.me)&&<button className="danger-outline" disabled={p.disabled} onClick={()=>setMode('cancel')}>Cancel task</button>}{p.group.role==='PRIMARY_ADMIN'&&t.executionStatus==='COMPLETED'&&<button disabled={p.disabled} onClick={()=>setMode('correct')}>Correct outcome</button>}<button disabled={p.disabled} onClick={()=>notes?setNotes(null):loadNotes()}> {notes?'Hide notes':'View notes'}</button></div>
- {[...(t.prerequisiteDocIds||[]),...(t.outcome?.uploadedDocIds||[])].length>0&&<div className="actions">{[...new Set<string>([...(t.prerequisiteDocIds||[]),...(t.outcome?.uploadedDocIds||[])])].map(id=><button key={id} disabled={p.disabled} onClick={async()=>{try{const d=await p.request('/documents/'+id);await downloadDocument(p.request,d)}catch(e){p.onError(e instanceof Error?title(e.message):'Download failed')}}}>Download linked document</button>)}</div>}
- {writable&&mode==='complete'&&<><button disabled={p.disabled} onClick={()=>setUploading(!uploading)}>{uploading?'Close evidence upload':'Upload completion evidence'}</button>{uploading&&<VaultUpload {...p} task={t} onCommitted={d=>{setEvidence(x=>[...new Set([...x.split(/\s+/).filter(Boolean),d.id])].join('\n'));setUploading(false)}}/>}</>}
- {mode==='edit'&&<TaskForm p={p} task={t} done={()=>setMode('')}/>}
- {mode==='assign'&&<form className="group-form care-form" onSubmit={e=>{e.preventDefault();void action('/assign','PATCH',{assigneeId:assignee})}}><label>Assignee<select required value={assignee} onChange={e=>setAssignee(e.target.value)}><option value="">Select a member</option>{p.members.filter(m=>m.role!=='CARE_RECIPIENT').map(m=><option key={m.userId} value={m.userId}>{m.name}</option>)}</select></label><button className="primary" disabled={p.disabled}>Confirm assignment</button></form>}
- {['decline','cancel','note'].includes(mode)&&<form className="group-form care-form" onSubmit={e=>{e.preventDefault();void action(mode==='decline'?'/respond':mode==='cancel'?'/cancel':'/notes','POST',mode==='decline'?{assignmentVersion:t.assignmentVersion,action:'DECLINE',declineReason:note}:mode==='cancel'?{reason:note}:{assignmentVersion:t.assignmentVersion,text:note,clientOccurredAt:new Date().toISOString()})}}><label>{mode==='note'?'Note':'Reason'}<textarea required maxLength={mode==='note'?2000:500} rows={3} value={note} onChange={e=>setNote(e.target.value)}/></label><button className="primary" disabled={p.disabled}>Confirm {mode}</button></form>}
- {['complete','correct'].includes(mode)&&<form className="group-form care-form" onSubmit={e=>{e.preventDefault();void action('/'+mode,'POST',{assignmentVersion:t.assignmentVersion,summaryNote:summary,uploadedDocIds:evidence.split(/\s+/).filter(Boolean),...(docReason.trim()&&!evidence.trim()?{noDocumentReason:docReason}:{}),...(incomplete?{incompleteChecklistReason:checkReason}:{}),...(mode==='correct'?{reason}:{})})}}><label>Outcome summary<textarea required minLength={8} maxLength={2000} rows={4} value={summary} onChange={e=>setSummary(e.target.value)}/></label><label>Evidence document receipt IDs (one per line)<textarea rows={2} value={evidence} onChange={e=>setEvidence(e.target.value)}/></label>{t.requiresDocumentUpload&&!evidence.trim()&&<label>Reason no document was provided<textarea required minLength={10} maxLength={500} value={docReason} onChange={e=>setDocReason(e.target.value)}/></label>}{incomplete&&<label>Reason for incomplete checklist<textarea required minLength={10} maxLength={500} value={checkReason} onChange={e=>setCheckReason(e.target.value)}/></label>}{mode==='correct'&&<label>Correction reason<input required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>}<button className="primary" disabled={p.disabled}>Confirm {mode==='complete'?'completion':'correction'}</button></form>}
- {mode&&mode!=='edit'&&<button type="button" disabled={p.disabled} onClick={()=>setMode('')}>Close form</button>}
- {notes&&<section className="care-form"><h3>Task notes</h3>{notes.length?notes.map(n=><div key={n.id}><p>{n.text}</p><small>{p.members.find(m=>m.userId===n.authorId)?.name||'Member'} · {p.fmt(n.occurredAt)}</small></div>):<p>No notes.</p>}{notesCursor&&<button disabled={p.disabled} onClick={()=>loadNotes(true)}>Load more notes</button>}</section>}</article>
+function dateInput(v: unknown) {
+  if (!(typeof v === 'string' || typeof v === 'number' || v instanceof Date) || !v) return '';
+  const d = new Date(v);
+  return new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
-export function Handovers(p:Props){
- const [create,setCreate]=useState(false),[status,setStatus]=useState('');const list=usePage(p,'/groups/'+p.group.id+'/tasks'+(status?'?executionStatus='+status:''));
- return <div className="stack"><article className="card"><div className="section-head"><h2>Care handovers</h2>{manager(p)&&<button className="primary" disabled={p.disabled} onClick={()=>setCreate(!create)}>{create?'Close':'New handover'}</button>}</div>{create&&<TaskForm p={p} done={()=>setCreate(false)}/>}<label className="filter-label">Execution status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="">All</option>{['NOT_STARTED','IN_PROGRESS','COMPLETED','CANCELLED'].map(v=><option key={v} value={v}>{title(v)}</option>)}</select></label></article>{list.items.map(t=><TaskCard key={t.id+':'+t.assignmentVersion} p={p} t={t}/>)}{!list.items.length&&<article className="card">{list.loading?'Loading handovers…':'No authorized handovers match this filter.'}</article>}<PageMore data={list} disabled={p.disabled}/></div>
+const instant = (v: string) => new Date(v).toISOString();
+function TaskForm({ p, task, done }: { p: Props; task?: Row; done: () => void }) {
+  const [kind, setKind] = useState(task?.type || 'APPOINTMENT'),
+    [name, setName] = useState(task?.title || ''),
+    [desc, setDesc] = useState(task?.description || ''),
+    [when, setWhen] = useState(dateInput(task?.scheduledAt)),
+    [facility, setFacility] = useState(task?.location?.facilityName || ''),
+    [doctor, setDoctor] = useState(task?.location?.doctorName || ''),
+    [address, setAddress] = useState(task?.location?.address || ''),
+    [map, setMap] = useState(task?.location?.mapUrl || ''),
+    [who, setWho] = useState(''),
+    [check, setCheck] = useState(''),
+    [docs, setDocs] = useState(task?.requiresDocumentUpload === true),
+    [prereq, setPrereq] = useState<string[]>(task?.prerequisiteDocIds || []);
+  const documentList = usePage(p, '/groups/' + p.group.id + '/documents');
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (p.disabled) return;
+    const lines = check
+      .split('\n')
+      .map((x) => x.trim())
+      .filter(Boolean);
+    if (lines.length > 100 || lines.some((x) => x.length > 200)) {
+      p.onError('Checklist allows 100 items, 200 characters each.');
+      return;
+    }
+    const b: Row = {
+      type: kind,
+      title: name,
+      scheduledAt: instant(when),
+      requiresDocumentUpload: docs,
+      ...(desc.trim() ? { description: desc.trim() } : {}),
+      ...(facility.trim()
+        ? {
+            location: {
+              facilityName: facility.trim(),
+              ...(doctor.trim() ? { doctorName: doctor.trim() } : {}),
+              ...(address.trim() ? { address: address.trim() } : {}),
+              ...(map.trim() ? { mapUrl: map.trim() } : {}),
+            },
+          }
+        : {}),
+    };
+    if (!task) {
+      b.assigneeId = who || null;
+      b.checklist = lines.map((label) => ({ label }));
+      b.prerequisiteDocIds = prereq;
+    }
+    if (task && JSON.stringify(prereq) !== JSON.stringify(task.prerequisiteDocIds || []))
+      b.prerequisiteDocIds = prereq;
+    if (
+      await run(
+        p,
+        task ? '/tasks/' + task.id : '/groups/' + p.group.id + '/tasks',
+        task ? 'PATCH' : 'POST',
+        b,
+        task?.version,
+      )
+    )
+      done();
+  }
+  return (
+    <form className="group-form care-form" onSubmit={save}>
+      <label>
+        Type
+        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="APPOINTMENT">Appointment</option>
+          <option value="ERRAND">Errand</option>
+          <option value="LAB_TEST">Lab test</option>
+        </select>
+      </label>
+      <label>
+        Title
+        <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label>
+        Description
+        <textarea
+          rows={3}
+          maxLength={2000}
+          value={desc}
+          onChange={(e) => setDesc(e.target.value)}
+        />
+      </label>
+      <label>
+        Scheduled time (your device timezone)
+        <input
+          type="datetime-local"
+          required
+          value={when}
+          onChange={(e) => setWhen(e.target.value)}
+        />
+      </label>
+      <label>
+        Fictional facility
+        <input maxLength={200} value={facility} onChange={(e) => setFacility(e.target.value)} />
+      </label>
+      <label>
+        Fictional clinician
+        <input maxLength={200} value={doctor} onChange={(e) => setDoctor(e.target.value)} />
+      </label>
+      <label>
+        Address
+        <input maxLength={500} value={address} onChange={(e) => setAddress(e.target.value)} />
+      </label>
+      <label>
+        Map URL (HTTPS)
+        <input type="url" maxLength={2000} value={map} onChange={(e) => setMap(e.target.value)} />
+      </label>
+      {!task && (
+        <>
+          <label>
+            Assign to
+            <select value={who} onChange={(e) => setWho(e.target.value)}>
+              <option value="">Unassigned</option>
+              {p.members
+                .filter((m) => m.role !== 'CARE_RECIPIENT')
+                .map((m) => (
+                  <option key={m.userId} value={m.userId}>
+                    {m.name} · {title(m.role)}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            Checklist (one item per line)
+            <textarea rows={4} value={check} onChange={(e) => setCheck(e.target.value)} />
+          </label>
+        </>
+      )}
+      <label className="inline-check">
+        <input type="checkbox" checked={docs} onChange={(e) => setDocs(e.target.checked)} />
+        Document evidence required (or a recorded reason)
+      </label>
+      <label>
+        Prerequisite documents
+        <select
+          multiple
+          value={prereq}
+          onChange={(e) => setPrereq(Array.from(e.target.selectedOptions).map((x) => x.value))}
+        >
+          {[
+            ...new Map(
+              [
+                ...prereq.map((id) => ({ id, title: 'Existing linked document ' + id })),
+                ...documentList.items,
+              ].map((d) => [d.id, d]),
+            ).values(),
+          ].map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.title}
+            </option>
+          ))}
+        </select>
+      </label>
+      <PageMore data={documentList} disabled={p.disabled} />
+      <div className="actions">
+        <button className="primary" disabled={p.disabled}>
+          {task ? 'Save handover' : 'Create handover'}
+        </button>
+        <button type="button" disabled={p.disabled} onClick={done}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
 }
-function MedForm({p,m,done}:{p:Props;m?:Row;done:()=>void}){
- const [name,setName]=useState(m?.name||''),[dosage,setDosage]=useState(m?.dosage||''),[instructions,setInstructions]=useState(m?.instructions||''),[source,setSource]=useState(m?.source||''),[frequency,setFrequency]=useState(m?.frequencyType||'FIXED_TIMES'),[fixed,setFixed]=useState<string>((m?.fixedTimes||[]).join(', ')),[hours,setHours]=useState(m?.intervalHours||m?.minIntervalHours||1),[start,setStart]=useState(dateInput(m?.startAt)),[end,setEnd]=useState(dateInput(m?.endAt)),[prescription,setPrescription]=useState(m?.linkedPrescriptionDocId||'');
- const prescriptions=usePage(p,'/groups/'+p.group.id+'/documents?category=PRESCRIPTION');
- async function save(e:React.FormEvent){e.preventDefault();const times=fixed.split(',').map(x=>x.trim()).filter(Boolean);if(frequency==='FIXED_TIMES'&&(!times.length||times.length>24||new Set(times).size!==times.length||times.some(x=>!/^([01]\d|2[0-3]):[0-5]\d$/.test(x)))){p.onError('Enter unique HH:mm times separated by commas.');return}const b={name,dosage,instructions,source,linkedPrescriptionDocId:prescription||null,startAt:instant(start),endAt:end?instant(end):null,frequencyType:frequency,...(frequency==='FIXED_TIMES'?{fixedTimes:times}:frequency==='INTERVAL_HOURS'?{intervalHours:Number(hours)}:{minIntervalHours:Number(hours)})};if(await run(p,m?'/medications/'+m.id:'/groups/'+p.group.id+'/medications',m?'PATCH':'POST',b,m?.version))done()}
- return <form className="group-form care-form" onSubmit={save}><p className="muted">Copy only fictional clinician-provided details. This app does not prescribe or calculate treatment.</p><label>Regimen name<input required maxLength={200} value={name} onChange={e=>setName(e.target.value)}/></label><label>Recorded dose text<input required maxLength={200} value={dosage} onChange={e=>setDosage(e.target.value)}/></label><label>Recorded instructions<textarea required maxLength={2000} value={instructions} onChange={e=>setInstructions(e.target.value)}/></label><label>Recorded source / clinician<input required maxLength={500} value={source} onChange={e=>setSource(e.target.value)}/></label><label>Start (device timezone)<input type="datetime-local" required value={start} onChange={e=>setStart(e.target.value)}/></label><label>End, optional and exclusive<input type="datetime-local" value={end} onChange={e=>setEnd(e.target.value)}/></label><label>Linked prescription<select value={prescription} onChange={e=>setPrescription(e.target.value)}><option value="">None</option>{[...new Map([...(prescription?[{id:prescription,title:'Existing linked prescription'}]:[]),...prescriptions.items].map(d=>[d.id,d])).values()].map(d=><option key={d.id} value={d.id}>{d.title}</option>)}</select></label><PageMore data={prescriptions} disabled={p.disabled}/><label>Schedule type<select value={frequency} onChange={e=>setFrequency(e.target.value)}><option value="FIXED_TIMES">Fixed local times</option><option value="INTERVAL_HOURS">Recorded interval</option><option value="PRN">As needed (PRN)</option></select></label>{frequency==='FIXED_TIMES'?<label>Recorded times in {p.group.timezone} (HH:mm, comma separated)<input required value={fixed} onChange={e=>setFixed(e.target.value)}/></label>:<label>{frequency==='PRN'?'Recorded minimum interval for warning (hours)':'Recorded interval (hours)'}<input type="number" min={1} max={168} required value={hours} onChange={e=>setHours(Number(e.target.value))}/></label>}<div className="actions"><button className="primary" disabled={p.disabled}>{m?'Save revision':'Record regimen'}</button><button type="button" disabled={p.disabled} onClick={done}>Cancel</button></div></form>
+function TaskCard({ p, t }: { p: Props; t: Row }) {
+  const [mode, setMode] = useState(''),
+    [assignee, setAssignee] = useState(t.assigneeId || ''),
+    [note, setNote] = useState(''),
+    [summary, setSummary] = useState(t.outcome?.summaryNote || ''),
+    [docReason, setDocReason] = useState(t.outcome?.noDocumentReason || ''),
+    [checkReason, setCheckReason] = useState(t.outcome?.incompleteChecklistReason || ''),
+    [reason, setReason] = useState(''),
+    [notes, setNotes] = useState<Row[] | null>(null),
+    [notesCursor, setNotesCursor] = useState<string | null>(null),
+    [evidence, setEvidence] = useState<string>((t.outcome?.uploadedDocIds || []).join('\n')),
+    [uploading, setUploading] = useState(false);
+  const path = '/tasks/' + t.id,
+    own = t.assigneeId === p.me && p.group.role !== 'CARE_RECIPIENT',
+    writable = own && active(t) && t.assignmentStatus === 'ACCEPTED',
+    incomplete = t.checklist.some((i: Row) => !i.isDone);
+  async function action(suffix: string, method: string, b: Row) {
+    if (await run(p, path + suffix, method, b, t.version)) {
+      setMode('');
+      setNote('');
+      setReason('');
+    }
+  }
+  async function loadNotes(more = false) {
+    try {
+      const r = await p.request(
+        path +
+          '/notes?limit=30' +
+          (more && notesCursor ? '&cursor=' + encodeURIComponent(notesCursor) : ''),
+      );
+      setNotes((xs) => (more ? [...(xs || []), ...r.items] : r.items));
+      setNotesCursor(r.nextCursor);
+    } catch (e) {
+      setNotes(null);
+      p.onError(e instanceof Error ? title(e.message) : 'Unable to load notes');
+    }
+  }
+  return (
+    <article className="card handover-card">
+      <div className="section-head">
+        <h2>{t.title}</h2>
+        <span className="status">{title(t.executionStatus)}</span>
+      </div>
+      <p>
+        {title(t.type)} · {p.fmt(t.scheduledAt)} · {title(t.assignmentStatus)}
+      </p>
+      {t.isOverdue && <p className="error">Overdue · not completed</p>}
+      {t.description && <p>{t.description}</p>}
+      <p className="muted">
+        Assigned to: {p.members.find((m) => m.userId === t.assigneeId)?.name || 'Unassigned'}
+      </p>
+      {t.location && (
+        <p>
+          {[t.location.facilityName, t.location.doctorName, t.location.address]
+            .filter(Boolean)
+            .join(' · ')}
+          {t.location.mapUrl && /^https:\/\//i.test(t.location.mapUrl) && (
+            <>
+              {' '}
+              ·{' '}
+              <a href={t.location.mapUrl} target="_blank" rel="noreferrer">
+                Map
+              </a>
+            </>
+          )}
+        </p>
+      )}
+      {t.checklist.length > 0 && (
+        <div>
+          <h3>Checklist</h3>
+          {t.checklist.map((i: Row) => (
+            <label className="check" key={i.id}>
+              <input
+                type="checkbox"
+                checked={i.isDone}
+                disabled={p.disabled || !writable}
+                onChange={(e) =>
+                  action('/checklist/' + i.id, 'PATCH', {
+                    assignmentVersion: t.assignmentVersion,
+                    isDone: e.target.checked,
+                    clientOccurredAt: new Date().toISOString(),
+                  })
+                }
+              />
+              {i.label}
+            </label>
+          ))}
+        </div>
+      )}
+      {t.outcome && (
+        <div className="record-outcome">
+          <h3>Outcome · revision {t.outcome.revision}</h3>
+          <p>{t.outcome.summaryNote}</p>
+          {t.outcome.noDocumentReason && <p>Evidence reason: {t.outcome.noDocumentReason}</p>}
+          {t.outcome.incompleteChecklistReason && (
+            <p>Incomplete checklist: {t.outcome.incompleteChecklistReason}</p>
+          )}
+        </div>
+      )}
+      <div className="actions">
+        {manager(p) && active(t) && (
+          <>
+            <button disabled={p.disabled} onClick={() => setMode('edit')}>
+              Edit
+            </button>
+            <button disabled={p.disabled} onClick={() => setMode('assign')}>
+              {t.assigneeId ? 'Reassign' : 'Assign'}
+            </button>
+          </>
+        )}
+        {own && active(t) && t.assignmentStatus === 'PENDING_ACCEPTANCE' && (
+          <>
+            <button
+              className="primary"
+              disabled={p.disabled}
+              onClick={() =>
+                action('/respond', 'POST', {
+                  assignmentVersion: t.assignmentVersion,
+                  action: 'ACCEPT',
+                })
+              }
+            >
+              Accept
+            </button>
+            <button disabled={p.disabled} onClick={() => setMode('decline')}>
+              Decline
+            </button>
+          </>
+        )}
+        {writable && (
+          <>
+            <button disabled={p.disabled} onClick={() => setMode('note')}>
+              Add note
+            </button>
+            <button className="primary" disabled={p.disabled} onClick={() => setMode('complete')}>
+              Complete
+            </button>
+          </>
+        )}
+        {active(t) &&
+          (p.group.role === 'PRIMARY_ADMIN' ||
+            (p.group.role === 'FAMILY_MEMBER' && t.createdBy === p.me)) && (
+            <button
+              className="danger-outline"
+              disabled={p.disabled}
+              onClick={() => setMode('cancel')}
+            >
+              Cancel task
+            </button>
+          )}
+        {p.group.role === 'PRIMARY_ADMIN' && t.executionStatus === 'COMPLETED' && (
+          <button disabled={p.disabled} onClick={() => setMode('correct')}>
+            Correct outcome
+          </button>
+        )}
+        <button disabled={p.disabled} onClick={() => (notes ? setNotes(null) : loadNotes())}>
+          {' '}
+          {notes ? 'Hide notes' : 'View notes'}
+        </button>
+      </div>
+      {[...(t.prerequisiteDocIds || []), ...(t.outcome?.uploadedDocIds || [])].length > 0 && (
+        <div className="actions">
+          {[
+            ...new Set<string>([
+              ...(t.prerequisiteDocIds || []),
+              ...(t.outcome?.uploadedDocIds || []),
+            ]),
+          ].map((id) => (
+            <button
+              key={id}
+              disabled={p.disabled}
+              onClick={async () => {
+                try {
+                  const d = await p.request('/documents/' + id);
+                  await downloadDocument(p.request, d);
+                } catch (e) {
+                  p.onError(e instanceof Error ? title(e.message) : 'Download failed');
+                }
+              }}
+            >
+              Download linked document
+            </button>
+          ))}
+        </div>
+      )}
+      {writable && mode === 'complete' && (
+        <>
+          <button disabled={p.disabled} onClick={() => setUploading(!uploading)}>
+            {uploading ? 'Close evidence upload' : 'Upload completion evidence'}
+          </button>
+          {uploading && (
+            <VaultUpload
+              {...p}
+              task={t}
+              onCommitted={(d) => {
+                setEvidence((x) =>
+                  [...new Set([...x.split(/\s+/).filter(Boolean), d.id])].join('\n'),
+                );
+                setUploading(false);
+              }}
+            />
+          )}
+        </>
+      )}
+      {mode === 'edit' && <TaskForm p={p} task={t} done={() => setMode('')} />}
+      {mode === 'assign' && (
+        <form
+          className="group-form care-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void action('/assign', 'PATCH', { assigneeId: assignee });
+          }}
+        >
+          <label>
+            Assignee
+            <select required value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+              <option value="">Select a member</option>
+              {p.members
+                .filter((m) => m.role !== 'CARE_RECIPIENT')
+                .map((m) => (
+                  <option key={m.userId} value={m.userId}>
+                    {m.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <button className="primary" disabled={p.disabled}>
+            Confirm assignment
+          </button>
+        </form>
+      )}
+      {['decline', 'cancel', 'note'].includes(mode) && (
+        <form
+          className="group-form care-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void action(
+              mode === 'decline' ? '/respond' : mode === 'cancel' ? '/cancel' : '/notes',
+              'POST',
+              mode === 'decline'
+                ? { assignmentVersion: t.assignmentVersion, action: 'DECLINE', declineReason: note }
+                : mode === 'cancel'
+                  ? { reason: note }
+                  : {
+                      assignmentVersion: t.assignmentVersion,
+                      text: note,
+                      clientOccurredAt: new Date().toISOString(),
+                    },
+            );
+          }}
+        >
+          <label>
+            {mode === 'note' ? 'Note' : 'Reason'}
+            <textarea
+              required
+              maxLength={mode === 'note' ? 2000 : 500}
+              rows={3}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </label>
+          <button className="primary" disabled={p.disabled}>
+            Confirm {mode}
+          </button>
+        </form>
+      )}
+      {['complete', 'correct'].includes(mode) && (
+        <form
+          className="group-form care-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void action('/' + mode, 'POST', {
+              assignmentVersion: t.assignmentVersion,
+              summaryNote: summary,
+              uploadedDocIds: evidence.split(/\s+/).filter(Boolean),
+              ...(docReason.trim() && !evidence.trim() ? { noDocumentReason: docReason } : {}),
+              ...(incomplete ? { incompleteChecklistReason: checkReason } : {}),
+              ...(mode === 'correct' ? { reason } : {}),
+            });
+          }}
+        >
+          <label>
+            Outcome summary
+            <textarea
+              required
+              minLength={8}
+              maxLength={2000}
+              rows={4}
+              value={summary}
+              onChange={(e) => setSummary(e.target.value)}
+            />
+          </label>
+          <label>
+            Evidence document receipt IDs (one per line)
+            <textarea rows={2} value={evidence} onChange={(e) => setEvidence(e.target.value)} />
+          </label>
+          {t.requiresDocumentUpload && !evidence.trim() && (
+            <label>
+              Reason no document was provided
+              <textarea
+                required
+                minLength={10}
+                maxLength={500}
+                value={docReason}
+                onChange={(e) => setDocReason(e.target.value)}
+              />
+            </label>
+          )}
+          {incomplete && (
+            <label>
+              Reason for incomplete checklist
+              <textarea
+                required
+                minLength={10}
+                maxLength={500}
+                value={checkReason}
+                onChange={(e) => setCheckReason(e.target.value)}
+              />
+            </label>
+          )}
+          {mode === 'correct' && (
+            <label>
+              Correction reason
+              <input
+                required
+                maxLength={500}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </label>
+          )}
+          <button className="primary" disabled={p.disabled}>
+            Confirm {mode === 'complete' ? 'completion' : 'correction'}
+          </button>
+        </form>
+      )}
+      {mode && mode !== 'edit' && (
+        <button type="button" disabled={p.disabled} onClick={() => setMode('')}>
+          Close form
+        </button>
+      )}
+      {notes && (
+        <section className="care-form">
+          <h3>Task notes</h3>
+          {notes.length ? (
+            notes.map((n) => (
+              <div key={n.id}>
+                <p>{n.text}</p>
+                <small>
+                  {p.members.find((m) => m.userId === n.authorId)?.name || 'Member'} ·{' '}
+                  {p.fmt(n.occurredAt)}
+                </small>
+              </div>
+            ))
+          ) : (
+            <p>No notes.</p>
+          )}
+          {notesCursor && (
+            <button disabled={p.disabled} onClick={() => loadNotes(true)}>
+              Load more notes
+            </button>
+          )}
+        </section>
+      )}
+    </article>
+  );
 }
-function Regimen({p,m}:{p:Props;m:Row}){
- const [edit,setEdit]=useState(false);
- async function stop(){const reason=window.prompt('Reason for stopping the recorded regimen (1–500 characters).');if(reason?.trim())await run(p,'/medications/'+m.id+'/stop','PATCH',{reason:reason.trim()},m.version)}
- async function prn(){if(!window.confirm('Record only a dose that has already occurred. This is not permission to administer another dose.'))return;const warningAcknowledged=window.confirm('A recorded minimum interval may apply. Acknowledge that this is only a record, not a safety determination?');if(!warningAcknowledged)return;await run(p,'/medications/'+m.id+'/prn-logs','POST',{actedAt:new Date().toISOString(),warningAcknowledged},m.version)}
- return <article className="card"><h3>{m.name}</h3><p>{m.dosage} · {title(m.frequencyType)} · {m.isActive?'Active':'Stopped'}</p><p>{m.instructions}</p><p>{m.frequencyType==='FIXED_TIMES'?m.fixedTimes.join(', ')+' · '+m.timezone:m.frequencyType==='INTERVAL_HOURS'?'Recorded interval: '+m.intervalHours+'h':'Recorded warning interval: '+m.minIntervalHours+'h'}</p><small>Source: {m.source} · Revision {m.scheduleVersion}</small>{m.linkedPrescriptionDocId&&<div><button disabled={p.disabled} onClick={async()=>{try{const d=await p.request('/documents/'+m.linkedPrescriptionDocId);await downloadDocument(p.request,d)}catch(e){p.onError(e instanceof Error?title(e.message):'Download failed')}}}>Download prescription</button></div>}<div className="actions">{manager(p)&&m.isActive&&<><button disabled={p.disabled} onClick={()=>setEdit(!edit)}>Edit regimen</button><button className="danger-outline" disabled={p.disabled} onClick={stop}>Stop regimen</button></>}{m.isActive&&m.frequencyType==='PRN'&&<button disabled={p.disabled} onClick={prn}>Record PRN already taken</button>}</div>{edit&&m.isActive&&<MedForm p={p} m={m} done={()=>setEdit(false)}/>}</article>
+export function Handovers(p: Props) {
+  const [create, setCreate] = useState(false),
+    [status, setStatus] = useState('');
+  const list = usePage(
+    p,
+    '/groups/' + p.group.id + '/tasks' + (status ? '?executionStatus=' + status : ''),
+  );
+  return (
+    <div className="stack">
+      <article className="card">
+        <div className="section-head">
+          <h2>Care handovers</h2>
+          {manager(p) && (
+            <button className="primary" disabled={p.disabled} onClick={() => setCreate(!create)}>
+              {create ? 'Close' : 'New handover'}
+            </button>
+          )}
+        </div>
+        {create && <TaskForm p={p} done={() => setCreate(false)} />}
+        <label className="filter-label">
+          Execution status
+          <select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">All</option>
+            {['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].map((v) => (
+              <option key={v} value={v}>
+                {title(v)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </article>
+      {list.items.map((t) => (
+        <TaskCard key={t.id + ':' + t.assignmentVersion} p={p} t={t} />
+      ))}
+      {!list.items.length && (
+        <article className="card">
+          {list.loading ? 'Loading handovers…' : 'No authorized handovers match this filter.'}
+        </article>
+      )}
+      <PageMore data={list} disabled={p.disabled} />
+    </div>
+  );
 }
-function DoseCard({p,d}:{p:Props;d:Row}){
- const [correct,setCorrect]=useState(false),[status,setStatus]=useState(d.status),[reason,setReason]=useState(''),[skip,setSkip]=useState(d.skipReason||''),[acted,setActed]=useState(dateInput(d.actedAt));
- const path='/medication-logs/'+d.id,unresolved=['SCHEDULED','MISSED'].includes(d.status),claim=d.claim&&new Date(d.claim.expiresAt)>new Date();
- async function ack(next:string){if(!window.confirm('Record only an action that already happened. This does not confirm whether another person administered a dose.'))return;const b:Row={status:next,actedAt:new Date().toISOString()};if(next==='SKIPPED'){const x=window.prompt('Reason for skipped dose');if(!x?.trim())return;b.skipReason=x.trim()}if(d.status==='MISSED'){const x=window.prompt('Reason for late recording');if(!x?.trim())return;b.lateReason=x.trim()}if(claim&&d.claim.userId!==p.me){if(!window.confirm('Another member has a recorded claim. Confirm this is an action that already occurred.'))return;b.claimConflictAcknowledged=true}await run(p,path+'/ack','POST',b,d.version)}
- return <article className="card"><h3>{d.medicationName}</h3><p>{d.dosage} · {p.fmt(d.scheduledAt||d.actedAt)}</p><p className="status">{title(d.status)}</p>{claim&&<p>Claimed by {p.members.find(m=>m.userId===d.claim.userId)?.name||'Member'} until {p.fmt(d.claim.expiresAt)}</p>}{d.status==='MISSED'&&<p className="muted">Unconfirmed at deadline; not proof of omission.</p>}{d.actedAt&&<p>Reported time: {p.fmt(d.actedAt)}</p>}{d.skipReason&&<p>Reason: {d.skipReason}</p>}{unresolved&&<div className="actions"><button disabled={p.disabled||!!claim} onClick={()=>run(p,path+'/claim','POST',undefined,d.version)}>Claim</button>{claim&&d.claim.userId===p.me&&<button disabled={p.disabled} onClick={()=>run(p,path+'/release','POST',undefined,d.version)}>Release</button>}<button className="primary" disabled={p.disabled} onClick={()=>ack('TAKEN')}>Taken</button><button disabled={p.disabled} onClick={()=>ack('SKIPPED')}>Skipped</button></div>}{manager(p)&&['TAKEN','SKIPPED'].includes(d.status)&&<button disabled={p.disabled} onClick={()=>setCorrect(!correct)}>Correct record</button>}{correct&&<form className="group-form care-form" onSubmit={async e=>{e.preventDefault();if(await run(p,path+'/correct','POST',{status,actedAt:instant(acted),reason,...(status==='SKIPPED'?{skipReason:skip}:{})},d.version))setCorrect(false)}}><label>Corrected status<select value={status} onChange={e=>setStatus(e.target.value)}><option>TAKEN</option><option>SKIPPED</option></select></label><label>Actual reported time<input type="datetime-local" required value={acted} onChange={e=>setActed(e.target.value)}/></label>{status==='SKIPPED'&&<label>Skip reason<input required maxLength={500} value={skip} onChange={e=>setSkip(e.target.value)}/></label>}<label>Correction reason<input required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label><button className="primary" disabled={p.disabled}>Save correction</button></form>}</article>
+function MedForm({ p, m, done }: { p: Props; m?: Row; done: () => void }) {
+  const [name, setName] = useState(m?.name || ''),
+    [dosage, setDosage] = useState(m?.dosage || ''),
+    [instructions, setInstructions] = useState(m?.instructions || ''),
+    [source, setSource] = useState(m?.source || ''),
+    [frequency, setFrequency] = useState(m?.frequencyType || 'FIXED_TIMES'),
+    [fixed, setFixed] = useState<string>((m?.fixedTimes || []).join(', ')),
+    [hours, setHours] = useState(m?.intervalHours || m?.minIntervalHours || 1),
+    [start, setStart] = useState(dateInput(m?.startAt)),
+    [end, setEnd] = useState(dateInput(m?.endAt)),
+    [prescription, setPrescription] = useState(m?.linkedPrescriptionDocId || '');
+  const prescriptions = usePage(p, '/groups/' + p.group.id + '/documents?category=PRESCRIPTION');
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const times = fixed
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean);
+    if (
+      frequency === 'FIXED_TIMES' &&
+      (!times.length ||
+        times.length > 24 ||
+        new Set(times).size !== times.length ||
+        times.some((x) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(x)))
+    ) {
+      p.onError('Enter unique HH:mm times separated by commas.');
+      return;
+    }
+    const b = {
+      name,
+      dosage,
+      instructions,
+      source,
+      linkedPrescriptionDocId: prescription || null,
+      startAt: instant(start),
+      endAt: end ? instant(end) : null,
+      frequencyType: frequency,
+      ...(frequency === 'FIXED_TIMES'
+        ? { fixedTimes: times }
+        : frequency === 'INTERVAL_HOURS'
+          ? { intervalHours: Number(hours) }
+          : { minIntervalHours: Number(hours) }),
+    };
+    if (
+      await run(
+        p,
+        m ? '/medications/' + m.id : '/groups/' + p.group.id + '/medications',
+        m ? 'PATCH' : 'POST',
+        b,
+        m?.version,
+      )
+    )
+      done();
+  }
+  return (
+    <form className="group-form care-form" onSubmit={save}>
+      <p className="muted">
+        Copy only fictional clinician-provided details. This app does not prescribe or calculate
+        treatment.
+      </p>
+      <label>
+        Regimen name
+        <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label>
+        Recorded dose text
+        <input
+          required
+          maxLength={200}
+          value={dosage}
+          onChange={(e) => setDosage(e.target.value)}
+        />
+      </label>
+      <label>
+        Recorded instructions
+        <textarea
+          required
+          maxLength={2000}
+          value={instructions}
+          onChange={(e) => setInstructions(e.target.value)}
+        />
+      </label>
+      <label>
+        Recorded source / clinician
+        <input
+          required
+          maxLength={500}
+          value={source}
+          onChange={(e) => setSource(e.target.value)}
+        />
+      </label>
+      <label>
+        Start (device timezone)
+        <input
+          type="datetime-local"
+          required
+          value={start}
+          onChange={(e) => setStart(e.target.value)}
+        />
+      </label>
+      <label>
+        End, optional and exclusive
+        <input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
+      </label>
+      <label>
+        Linked prescription
+        <select value={prescription} onChange={(e) => setPrescription(e.target.value)}>
+          <option value="">None</option>
+          {[
+            ...new Map(
+              [
+                ...(prescription
+                  ? [{ id: prescription, title: 'Existing linked prescription' }]
+                  : []),
+                ...prescriptions.items,
+              ].map((d) => [d.id, d]),
+            ).values(),
+          ].map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.title}
+            </option>
+          ))}
+        </select>
+      </label>
+      <PageMore data={prescriptions} disabled={p.disabled} />
+      <label>
+        Schedule type
+        <select value={frequency} onChange={(e) => setFrequency(e.target.value)}>
+          <option value="FIXED_TIMES">Fixed local times</option>
+          <option value="INTERVAL_HOURS">Recorded interval</option>
+          <option value="PRN">As needed (PRN)</option>
+        </select>
+      </label>
+      {frequency === 'FIXED_TIMES' ? (
+        <label>
+          Recorded times in {p.group.timezone} (HH:mm, comma separated)
+          <input required value={fixed} onChange={(e) => setFixed(e.target.value)} />
+        </label>
+      ) : (
+        <label>
+          {frequency === 'PRN'
+            ? 'Recorded minimum interval for warning (hours)'
+            : 'Recorded interval (hours)'}
+          <input
+            type="number"
+            min={1}
+            max={168}
+            required
+            value={hours}
+            onChange={(e) => setHours(Number(e.target.value))}
+          />
+        </label>
+      )}
+      <div className="actions">
+        <button className="primary" disabled={p.disabled}>
+          {m ? 'Save revision' : 'Record regimen'}
+        </button>
+        <button type="button" disabled={p.disabled} onClick={done}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
 }
-function groupDay(zone:string){return new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
-export function Medications(p:Props){
- const [create,setCreate]=useState(false),[date,setDate]=useState(()=>groupDay(p.group.timezone)),[all,setAll]=useState(false);
- const base='/groups/'+p.group.id,logs=usePage(p,base+'/medication-logs?date='+date),meds=usePage(p,base+'/medications'+(all?'':'?isActive=true'));
- return <div className="columns"><section><h2>Dose tracker</h2><p>MISSED means unconfirmed, not proven omitted. Claims are coordination only.</p><label className="filter-label">Date · {p.group.timezone}<input type="date" required value={date} onChange={e=>{if(e.target.value)setDate(e.target.value)}}/></label>{logs.items.slice().sort((a,b)=>+new Date(a.scheduledAt||a.actedAt)-+new Date(b.scheduledAt||b.actedAt)).map(d=><DoseCard key={d.id+':'+d.version} p={p} d={d}/>)}{!logs.items.length&&<article className="card">{logs.loading?'Loading…':'No recorded doses for this date.'}</article>}<PageMore data={logs} disabled={p.disabled}/></section><section><div className="section-head"><h2>Recorded regimens</h2>{manager(p)&&<button className="primary" disabled={p.disabled} onClick={()=>setCreate(!create)}>New regimen</button>}</div>{create&&<article className="card"><MedForm p={p} done={()=>setCreate(false)}/></article>}<label className="inline-check"><input type="checkbox" checked={all} onChange={e=>setAll(e.target.checked)}/>Include stopped regimens</label>{meds.items.map(m=><Regimen key={m.id+':'+m.version} p={p} m={m}/>)}{!meds.items.length&&<p>{meds.loading?'Loading…':'No regimens.'}</p>}<PageMore data={meds} disabled={p.disabled}/></section></div>
+function Regimen({ p, m }: { p: Props; m: Row }) {
+  const [edit, setEdit] = useState(false);
+  async function stop() {
+    const reason = window.prompt('Reason for stopping the recorded regimen (1–500 characters).');
+    if (reason?.trim())
+      await run(p, '/medications/' + m.id + '/stop', 'PATCH', { reason: reason.trim() }, m.version);
+  }
+  async function prn() {
+    if (
+      !window.confirm(
+        'Record only a dose that has already occurred. This is not permission to administer another dose.',
+      )
+    )
+      return;
+    const warningAcknowledged = window.confirm(
+      'A recorded minimum interval may apply. Acknowledge that this is only a record, not a safety determination?',
+    );
+    if (!warningAcknowledged) return;
+    await run(
+      p,
+      '/medications/' + m.id + '/prn-logs',
+      'POST',
+      { actedAt: new Date().toISOString(), warningAcknowledged },
+      m.version,
+    );
+  }
+  return (
+    <article className="card">
+      <h3>{m.name}</h3>
+      <p>
+        {m.dosage} · {title(m.frequencyType)} · {m.isActive ? 'Active' : 'Stopped'}
+      </p>
+      <p>{m.instructions}</p>
+      <p>
+        {m.frequencyType === 'FIXED_TIMES'
+          ? m.fixedTimes.join(', ') + ' · ' + m.timezone
+          : m.frequencyType === 'INTERVAL_HOURS'
+            ? 'Recorded interval: ' + m.intervalHours + 'h'
+            : 'Recorded warning interval: ' + m.minIntervalHours + 'h'}
+      </p>
+      <small>
+        Source: {m.source} · Revision {m.scheduleVersion}
+      </small>
+      {m.linkedPrescriptionDocId && (
+        <div>
+          <button
+            disabled={p.disabled}
+            onClick={async () => {
+              try {
+                const d = await p.request('/documents/' + m.linkedPrescriptionDocId);
+                await downloadDocument(p.request, d);
+              } catch (e) {
+                p.onError(e instanceof Error ? title(e.message) : 'Download failed');
+              }
+            }}
+          >
+            Download prescription
+          </button>
+        </div>
+      )}
+      <div className="actions">
+        {manager(p) && m.isActive && (
+          <>
+            <button disabled={p.disabled} onClick={() => setEdit(!edit)}>
+              Edit regimen
+            </button>
+            <button className="danger-outline" disabled={p.disabled} onClick={stop}>
+              Stop regimen
+            </button>
+          </>
+        )}
+        {m.isActive && m.frequencyType === 'PRN' && (
+          <button disabled={p.disabled} onClick={prn}>
+            Record PRN already taken
+          </button>
+        )}
+      </div>
+      {edit && m.isActive && <MedForm p={p} m={m} done={() => setEdit(false)} />}
+    </article>
+  );
 }
-const eventLabels:Record<string,string>={GROUP_CREATED:'Care circle created',MEMBER_JOINED:'Member joined',MEMBER_REMOVED:'Member removed',TASK_COMPLETED:'Handover completed',TASK_CORRECTED:'Handover outcome corrected',DOCUMENT_UPLOADED:'Document uploaded',MEDICATION_STARTED:'Regimen recorded',MEDICATION_UPDATED:'Regimen updated',MEDICATION_STOPPED:'Regimen stopped',EMERGENCY_NOTE:'Emergency coordination note'};
-function TimelineIcon({type}:{type:string}){
- const path=type.startsWith('MEDICATION_')?'M5 19a6 6 0 0 1 0-8l6-6a6 6 0 0 1 8 8l-6 6a6 6 0 0 1-8 0z M8 8l8 8':type.startsWith('TASK_')?'M6 3h12v18H6z M9 12l2 2 4-4':type.startsWith('MEMBER_')?'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 8h5':type==='EMERGENCY_NOTE'?'M4 4h16v13H9l-5 4z M8 8h8 M8 12h5':'M12 8v5l3 2 M3 12a9 9 0 1 0 3-7 M3 3v6h6';
- return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={path}/></svg>
+function DoseCard({ p, d }: { p: Props; d: Row }) {
+  const [correct, setCorrect] = useState(false),
+    [status, setStatus] = useState(d.status),
+    [reason, setReason] = useState(''),
+    [skip, setSkip] = useState(d.skipReason || ''),
+    [acted, setActed] = useState(dateInput(d.actedAt));
+  const path = '/medication-logs/' + d.id,
+    unresolved = ['SCHEDULED', 'MISSED'].includes(d.status),
+    claim = d.claim && new Date(d.claim.expiresAt) > new Date();
+  async function ack(next: string) {
+    if (
+      !window.confirm(
+        'Record only an action that already happened. This does not confirm whether another person administered a dose.',
+      )
+    )
+      return;
+    const b: Row = { status: next, actedAt: new Date().toISOString() };
+    if (next === 'SKIPPED') {
+      const x = window.prompt('Reason for skipped dose');
+      if (!x?.trim()) return;
+      b.skipReason = x.trim();
+    }
+    if (d.status === 'MISSED') {
+      const x = window.prompt('Reason for late recording');
+      if (!x?.trim()) return;
+      b.lateReason = x.trim();
+    }
+    if (claim && d.claim.userId !== p.me) {
+      if (
+        !window.confirm(
+          'Another member has a recorded claim. Confirm this is an action that already occurred.',
+        )
+      )
+        return;
+      b.claimConflictAcknowledged = true;
+    }
+    await run(p, path + '/ack', 'POST', b, d.version);
+  }
+  return (
+    <article className="card">
+      <h3>{d.medicationName}</h3>
+      <p>
+        {d.dosage} · {p.fmt(d.scheduledAt || d.actedAt)}
+      </p>
+      <p className="status">{title(d.status)}</p>
+      {claim && (
+        <p>
+          Claimed by {p.members.find((m) => m.userId === d.claim.userId)?.name || 'Member'} until{' '}
+          {p.fmt(d.claim.expiresAt)}
+        </p>
+      )}
+      {d.status === 'MISSED' && (
+        <p className="muted">Unconfirmed at deadline; not proof of omission.</p>
+      )}
+      {d.actedAt && <p>Reported time: {p.fmt(d.actedAt)}</p>}
+      {d.skipReason && <p>Reason: {d.skipReason}</p>}
+      {unresolved && (
+        <div className="actions">
+          <button
+            disabled={p.disabled || !!claim}
+            onClick={() => run(p, path + '/claim', 'POST', undefined, d.version)}
+          >
+            Claim
+          </button>
+          {claim && d.claim.userId === p.me && (
+            <button
+              disabled={p.disabled}
+              onClick={() => run(p, path + '/release', 'POST', undefined, d.version)}
+            >
+              Release
+            </button>
+          )}
+          <button className="primary" disabled={p.disabled} onClick={() => ack('TAKEN')}>
+            Taken
+          </button>
+          <button disabled={p.disabled} onClick={() => ack('SKIPPED')}>
+            Skipped
+          </button>
+        </div>
+      )}
+      {manager(p) && ['TAKEN', 'SKIPPED'].includes(d.status) && (
+        <button disabled={p.disabled} onClick={() => setCorrect(!correct)}>
+          Correct record
+        </button>
+      )}
+      {correct && (
+        <form
+          className="group-form care-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (
+              await run(
+                p,
+                path + '/correct',
+                'POST',
+                {
+                  status,
+                  actedAt: instant(acted),
+                  reason,
+                  ...(status === 'SKIPPED' ? { skipReason: skip } : {}),
+                },
+                d.version,
+              )
+            )
+              setCorrect(false);
+          }}
+        >
+          <label>
+            Corrected status
+            <select value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option>TAKEN</option>
+              <option>SKIPPED</option>
+            </select>
+          </label>
+          <label>
+            Actual reported time
+            <input
+              type="datetime-local"
+              required
+              value={acted}
+              onChange={(e) => setActed(e.target.value)}
+            />
+          </label>
+          {status === 'SKIPPED' && (
+            <label>
+              Skip reason
+              <input
+                required
+                maxLength={500}
+                value={skip}
+                onChange={(e) => setSkip(e.target.value)}
+              />
+            </label>
+          )}
+          <label>
+            Correction reason
+            <input
+              required
+              maxLength={500}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </label>
+          <button className="primary" disabled={p.disabled}>
+            Save correction
+          </button>
+        </form>
+      )}
+    </article>
+  );
 }
-function TimelineCard({p,r}:{p:Props;r:Row}){
- const kind=r.entryType.startsWith('MEDICATION_')?'medication':r.entryType.startsWith('TASK_')?'task':r.entryType==='EMERGENCY_NOTE'?'emergency':'group';
- const actor=r.actorName||p.members.find(m=>m.userId===r.actorId)?.name||(r.actorId?'Member':'Not recorded');
- return <li className={'timeline-event timeline-'+kind}><div className="timeline-marker"><TimelineIcon type={r.entryType}/></div><article className="timeline-card"><div className="timeline-card-top"><div><span className="timeline-category">{eventLabels[r.entryType]||title(r.entryType)}</span><h3>{r.sourceTitle||r.title}</h3></div><time dateTime={r.occurredAt}>{p.fmt(r.occurredAt)}</time></div><p className="timeline-actor">Recorded by <strong>{actor}</strong></p>{r.summary&&<div className="timeline-summary"><small>{kind==='task'?'Outcome summary':kind==='medication'?'Recorded instructions':'Note'}</small><p>{r.summary}</p></div>}{Array.isArray(r.details)&&r.details.length>0&&<dl className="timeline-details">{r.details.map((d:Row,i:number)=><div key={i}><dt>{d.label}</dt><dd>{d.kind==='DATETIME'?p.fmt(d.value):d.value}</dd></div>)}</dl>}{r.detailBasis==='PARTIAL'&&<p className="timeline-unavailable">Some original event details were not recorded.</p>}</article></li>
+function groupDay(zone: string) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 }
-function AuditTrail(p:Props){
- const list=usePage(p,'/groups/'+p.group.id+'/audit-logs');
- return <section className="card timeline-panel"><div className="section-head"><div><h2>Audit trail</h2><p className="muted">Authorized activity and change history.</p></div></div>{list.items.map(r=><div className="audit-line" key={r.id}><div><strong>{title(r.action)}</strong><p>{r.actorType==='SYSTEM'?'System':r.actorName||p.members.find(m=>m.userId===r.actorId)?.name||'Member'} · {p.fmt(r.occurredAt)}</p><small>{title(r.entityType)}{r.metadata?.changedFields?.length?' · '+r.metadata.changedFields.join(', '):''}</small></div><details><summary>Details</summary><p>Request: {r.requestId}</p>{r.metadata?.oldVersion!==undefined&&<p>Previous version: {r.metadata.oldVersion}</p>}{r.metadata?.newVersion!==undefined&&<p>New version: {r.metadata.newVersion}</p>}</details></div>)}{!list.items.length&&<div className="timeline-empty">{list.loading?'Loading audit trail…':'No authorized audit entries in this page.'}</div>}<PageMore data={list} disabled={p.disabled}/></section>
+export function Medications(p: Props) {
+  const [create, setCreate] = useState(false),
+    [date, setDate] = useState(() => groupDay(p.group.timezone)),
+    [all, setAll] = useState(false);
+  const base = '/groups/' + p.group.id,
+    logs = usePage(p, base + '/medication-logs?date=' + date),
+    meds = usePage(p, base + '/medications' + (all ? '' : '?isActive=true'));
+  return (
+    <div className="columns">
+      <section>
+        <h2>Dose tracker</h2>
+        <p>MISSED means unconfirmed, not proven omitted. Claims are coordination only.</p>
+        <label className="filter-label">
+          Date · {p.group.timezone}
+          <input
+            type="date"
+            required
+            value={date}
+            onChange={(e) => {
+              if (e.target.value) setDate(e.target.value);
+            }}
+          />
+        </label>
+        {logs.items
+          .slice()
+          .sort(
+            (a, b) => +new Date(a.scheduledAt || a.actedAt) - +new Date(b.scheduledAt || b.actedAt),
+          )
+          .map((d) => (
+            <DoseCard key={d.id + ':' + d.version} p={p} d={d} />
+          ))}
+        {!logs.items.length && (
+          <article className="card">
+            {logs.loading ? 'Loading…' : 'No recorded doses for this date.'}
+          </article>
+        )}
+        <PageMore data={logs} disabled={p.disabled} />
+      </section>
+      <section>
+        <div className="section-head">
+          <h2>Recorded regimens</h2>
+          {manager(p) && (
+            <button className="primary" disabled={p.disabled} onClick={() => setCreate(!create)}>
+              New regimen
+            </button>
+          )}
+        </div>
+        {create && (
+          <article className="card">
+            <MedForm p={p} done={() => setCreate(false)} />
+          </article>
+        )}
+        <label className="inline-check">
+          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
+          Include stopped regimens
+        </label>
+        {meds.items.map((m) => (
+          <Regimen key={m.id + ':' + m.version} p={p} m={m} />
+        ))}
+        {!meds.items.length && <p>{meds.loading ? 'Loading…' : 'No regimens.'}</p>}
+        <PageMore data={meds} disabled={p.disabled} />
+      </section>
+    </div>
+  );
 }
-export function History(p:Props){
- const [note,setNote]=useState(''),[filter,setFilter]=useState(''),[adding,setAdding]=useState(false);
- const list=usePage(p,'/groups/'+p.group.id+'/timeline'+(filter?'?entryType='+encodeURIComponent(filter):''));
- return <div className="stack history-view"><section className="card timeline-panel"><div className="section-head"><div><h2>Care timeline</h2><p className="muted">Review care history and activity for {p.group.recipient?.name||'this recipient'}.</p></div>{manager(p)&&<button className="primary" disabled={p.disabled} onClick={()=>setAdding(!adding)}>{adding?'Close note':'Add emergency note'}</button>}</div><label className="filter-label">Activity type<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="">All activity</option>{Object.entries(eventLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>{adding&&manager(p)&&<form className="group-form care-form" onSubmit={async e=>{e.preventDefault();if(await run(p,'/groups/'+p.group.id+'/emergency-notes','POST',{text:note})){setNote('');setAdding(false)}}}><label>Emergency coordination note<textarea required maxLength={2000} value={note} onChange={e=>setNote(e.target.value)}/></label><p className="muted">Fictional coordination records only. Does not dispatch emergency services.</p><button className="primary" disabled={p.disabled}>Save note</button></form>}{list.items.length>0&&<ol className="timeline-list">{list.items.map(r=><TimelineCard p={p} r={r} key={r.id}/>)}</ol>}{!list.items.length&&<div className="timeline-empty">{list.loading?'Loading care timeline…':'No authorized timeline entries in this page.'}</div>}<PageMore data={list} disabled={p.disabled}/></section>{manager(p)&&<AuditTrail {...p}/>}</div>
+const eventLabels: Record<string, string> = {
+  GROUP_CREATED: 'Care circle created',
+  MEMBER_JOINED: 'Member joined',
+  MEMBER_REMOVED: 'Member removed',
+  TASK_COMPLETED: 'Handover completed',
+  TASK_CORRECTED: 'Handover outcome corrected',
+  DOCUMENT_UPLOADED: 'Document uploaded',
+  MEDICATION_STARTED: 'Regimen recorded',
+  MEDICATION_UPDATED: 'Regimen updated',
+  MEDICATION_STOPPED: 'Regimen stopped',
+  EMERGENCY_NOTE: 'Emergency coordination note',
+};
+function TimelineIcon({ type }: { type: string }) {
+  const path = type.startsWith('MEDICATION_')
+    ? 'M5 19a6 6 0 0 1 0-8l6-6a6 6 0 0 1 8 8l-6 6a6 6 0 0 1-8 0z M8 8l8 8'
+    : type.startsWith('TASK_')
+      ? 'M6 3h12v18H6z M9 12l2 2 4-4'
+      : type.startsWith('MEMBER_')
+        ? 'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 8h5'
+        : type === 'EMERGENCY_NOTE'
+          ? 'M4 4h16v13H9l-5 4z M8 8h8 M8 12h5'
+          : 'M12 8v5l3 2 M3 12a9 9 0 1 0 3-7 M3 3v6h6';
+  return (
+    <svg
+      aria-hidden="true"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={path} />
+    </svg>
+  );
+}
+function TimelineCard({ p, r }: { p: Props; r: Row }) {
+  const kind = r.entryType.startsWith('MEDICATION_')
+    ? 'medication'
+    : r.entryType.startsWith('TASK_')
+      ? 'task'
+      : r.entryType === 'EMERGENCY_NOTE'
+        ? 'emergency'
+        : 'group';
+  const actor =
+    r.actorName ||
+    p.members.find((m) => m.userId === r.actorId)?.name ||
+    (r.actorId ? 'Member' : 'Not recorded');
+  return (
+    <li className={'timeline-event timeline-' + kind}>
+      <div className="timeline-marker">
+        <TimelineIcon type={r.entryType} />
+      </div>
+      <article className="timeline-card">
+        <div className="timeline-card-top">
+          <div>
+            <span className="timeline-category">
+              {eventLabels[r.entryType] || title(r.entryType)}
+            </span>
+            <h3>{r.sourceTitle || r.title}</h3>
+          </div>
+          <time dateTime={r.occurredAt}>{p.fmt(r.occurredAt)}</time>
+        </div>
+        <p className="timeline-actor">
+          Recorded by <strong>{actor}</strong>
+        </p>
+        {r.summary && (
+          <div className="timeline-summary">
+            <small>
+              {kind === 'task'
+                ? 'Outcome summary'
+                : kind === 'medication'
+                  ? 'Recorded instructions'
+                  : 'Note'}
+            </small>
+            <p>{r.summary}</p>
+          </div>
+        )}
+        {Array.isArray(r.details) && r.details.length > 0 && (
+          <dl className="timeline-details">
+            {r.details.map((d: Row, i: number) => (
+              <div key={i}>
+                <dt>{d.label}</dt>
+                <dd>{d.kind === 'DATETIME' ? p.fmt(d.value) : d.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {r.detailBasis === 'PARTIAL' && (
+          <p className="timeline-unavailable">Some original event details were not recorded.</p>
+        )}
+      </article>
+    </li>
+  );
+}
+function AuditTrail(p: Props) {
+  const list = usePage(p, '/groups/' + p.group.id + '/audit-logs');
+  return (
+    <section className="card timeline-panel">
+      <div className="section-head">
+        <div>
+          <h2>Audit trail</h2>
+          <p className="muted">Authorized activity and change history.</p>
+        </div>
+      </div>
+      {list.items.map((r) => (
+        <div className="audit-line" key={r.id}>
+          <div>
+            <strong>{title(r.action)}</strong>
+            <p>
+              {r.actorType === 'SYSTEM'
+                ? 'System'
+                : r.actorName ||
+                  p.members.find((m) => m.userId === r.actorId)?.name ||
+                  'Member'}{' '}
+              · {p.fmt(r.occurredAt)}
+            </p>
+            <small>
+              {title(r.entityType)}
+              {r.metadata?.changedFields?.length ? ' · ' + r.metadata.changedFields.join(', ') : ''}
+            </small>
+          </div>
+          <details>
+            <summary>Details</summary>
+            <p>Request: {r.requestId}</p>
+            {r.metadata?.oldVersion !== undefined && (
+              <p>Previous version: {r.metadata.oldVersion}</p>
+            )}
+            {r.metadata?.newVersion !== undefined && <p>New version: {r.metadata.newVersion}</p>}
+          </details>
+        </div>
+      ))}
+      {!list.items.length && (
+        <div className="timeline-empty">
+          {list.loading ? 'Loading audit trail…' : 'No authorized audit entries in this page.'}
+        </div>
+      )}
+      <PageMore data={list} disabled={p.disabled} />
+    </section>
+  );
+}
+export function History(p: Props) {
+  const [note, setNote] = useState(''),
+    [filter, setFilter] = useState(''),
+    [adding, setAdding] = useState(false);
+  const list = usePage(
+    p,
+    '/groups/' +
+      p.group.id +
+      '/timeline' +
+      (filter ? '?entryType=' + encodeURIComponent(filter) : ''),
+  );
+  return (
+    <div className="stack history-view">
+      <section className="card timeline-panel">
+        <div className="section-head">
+          <div>
+            <h2>Care timeline</h2>
+            <p className="muted">
+              Review care history and activity for {p.group.recipient?.name || 'this recipient'}.
+            </p>
+          </div>
+          {manager(p) && (
+            <button className="primary" disabled={p.disabled} onClick={() => setAdding(!adding)}>
+              {adding ? 'Close note' : 'Add emergency note'}
+            </button>
+          )}
+        </div>
+        <label className="filter-label">
+          Activity type
+          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+            <option value="">All activity</option>
+            {Object.entries(eventLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {adding && manager(p) && (
+          <form
+            className="group-form care-form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (
+                await run(p, '/groups/' + p.group.id + '/emergency-notes', 'POST', { text: note })
+              ) {
+                setNote('');
+                setAdding(false);
+              }
+            }}
+          >
+            <label>
+              Emergency coordination note
+              <textarea
+                required
+                maxLength={2000}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </label>
+            <p className="muted">
+              Fictional coordination records only. Does not dispatch emergency services.
+            </p>
+            <button className="primary" disabled={p.disabled}>
+              Save note
+            </button>
+          </form>
+        )}
+        {list.items.length > 0 && (
+          <ol className="timeline-list">
+            {list.items.map((r) => (
+              <TimelineCard p={p} r={r} key={r.id} />
+            ))}
+          </ol>
+        )}
+        {!list.items.length && (
+          <div className="timeline-empty">
+            {list.loading
+              ? 'Loading care timeline…'
+              : 'No authorized timeline entries in this page.'}
+          </div>
+        )}
+        <PageMore data={list} disabled={p.disabled} />
+      </section>
+      {manager(p) && <AuditTrail {...p} />}
+    </div>
+  );
 }
 
-export function Inbox(p:Props&{groups:Row[]}){
- const list=usePage(p,'/notifications');
- return <div className="stack"><article className="card"><h2>Notification inbox</h2><p className="muted">In-app events for your authorized care circles. External push and email reminders are not enabled.</p></article>{list.items.map(n=><article className="card" key={n.id}><div className="section-head"><h3>{n.type==='DOSE_MISSED_ALERT'?'Dose unconfirmed at deadline':title(n.type)}</h3><span className="status">{title(n.state)}</span></div><p>{p.groups.find(g=>g.id===n.groupId)?.name||'Authorized care circle'} · {p.fmt(n.createdAt)}</p>{n.state==='UNREAD'&&<button disabled={p.disabled} onClick={async()=>{if(await run(p,'/notifications/'+n.id+'/read','POST',undefined,n.version))await list.load()}}>Mark as read</button>}</article>)}{!list.items.length&&<article className="card">{list.loading?'Loading inbox…':'No visible notifications in this page.'}</article>}<PageMore data={list} disabled={p.disabled}/></div>
+export function Inbox(p: Props & { groups: Row[] }) {
+  const list = usePage(p, '/notifications');
+  return (
+    <div className="stack">
+      <article className="card">
+        <h2>Notification inbox</h2>
+        <p className="muted">
+          In-app events for your authorized care circles. External push and email reminders are not
+          enabled.
+        </p>
+      </article>
+      {list.items.map((n) => (
+        <article className="card" key={n.id}>
+          <div className="section-head">
+            <h3>
+              {n.type === 'DOSE_MISSED_ALERT' ? 'Dose unconfirmed at deadline' : title(n.type)}
+            </h3>
+            <span className="status">{title(n.state)}</span>
+          </div>
+          <p>
+            {p.groups.find((g) => g.id === n.groupId)?.name || 'Authorized care circle'} ·{' '}
+            {p.fmt(n.createdAt)}
+          </p>
+          {n.state === 'UNREAD' && (
+            <button
+              disabled={p.disabled}
+              onClick={async () => {
+                if (await run(p, '/notifications/' + n.id + '/read', 'POST', undefined, n.version))
+                  await list.load();
+              }}
+            >
+              Mark as read
+            </button>
+          )}
+        </article>
+      ))}
+      {!list.items.length && (
+        <article className="card">
+          {list.loading ? 'Loading inbox…' : 'No visible notifications in this page.'}
+        </article>
+      )}
+      <PageMore data={list} disabled={p.disabled} />
+    </div>
+  );
 }

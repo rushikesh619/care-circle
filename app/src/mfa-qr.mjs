@@ -4,10 +4,13 @@ import QRCode from 'qrcode';
 // to retrieve. Only a local, synchronous QR encoding operation is performed.
 export function enrollmentQr(uri, expectedSecret) {
   const parsed = new URL(uri);
-  if (parsed.protocol !== 'otpauth:' || parsed.hostname !== 'totp' ||
-      !/^[A-Z2-7]{32}$/.test(expectedSecret) ||
-      parsed.searchParams.getAll('secret').length !== 1 ||
-      parsed.searchParams.get('secret') !== expectedSecret) {
+  if (
+    parsed.protocol !== 'otpauth:' ||
+    parsed.hostname !== 'totp' ||
+    !/^[A-Z2-7]{32}$/.test(expectedSecret) ||
+    parsed.searchParams.getAll('secret').length !== 1 ||
+    parsed.searchParams.get('secret') !== expectedSecret
+  ) {
     throw new Error('Invalid authenticator enrollment');
   }
   const qr = QRCode.create(uri, { errorCorrectionLevel: 'M' });
