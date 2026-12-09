@@ -24,7 +24,9 @@ try {
   const bundle = await get('/api-docs/swagger-ui-bundle.js');
   assert.equal(bundle.status, 200, 'Install development tooling');
   await bundle.body?.cancel();
-  console.log('API smoke checks passed: liveness, unauthorized request, contract and Swagger assets.');
+  console.log(
+    'API smoke checks passed: liveness, unauthorized request, contract and Swagger assets.',
+  );
 } catch (error) {
   console.error('API smoke check failed:', error instanceof Error ? error.message : 'Unknown error');
   process.exitCode = 1;

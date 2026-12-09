@@ -57,7 +57,7 @@ jobs:
         run: npm run build
   browser:
     name: Synthetic browser regression
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
       run:
@@ -80,6 +80,7 @@ jobs:
             npm ci --prefix tooling --no-audit --no-fund
           else
             npm run setup:dev
+            node -e "for (const line of require('node:fs').readFileSync('tooling/package-lock.json','utf8').split('\n')) console.log('TOOLING_LOCK:'+line)"
           fi
       - name: Install Chromium
         run: npm --prefix tooling run browsers:ci

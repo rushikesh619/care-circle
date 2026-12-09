@@ -23,7 +23,7 @@ test('signed-out layout does not mount the care workspace', async ({ page }) => 
   await expect(page.getByRole('navigation', { name: 'Care workspace' })).toHaveCount(0);
   await expect(page.getByText('Synthetic staging • No real patient data')).toBeVisible();
   const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > window.innerWidth + 1,
+    () => globalThis.document.documentElement.scrollWidth > globalThis.innerWidth + 1,
   );
   expect(overflow).toBe(false);
 });

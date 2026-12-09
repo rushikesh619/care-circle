@@ -1,15 +1,7 @@
 {
-  "watch": [
-    "server",
-    "../contracts/openapi.json",
-    ".env"
-  ],
+  "watch": ["server", "../contracts/openapi.json", ".env"],
   "ext": "mts,mjs,json,env",
-  "ignore": [
-    "dist/**",
-    "tests/**",
-    "tooling/**"
-  ],
+  "ignore": ["dist/**", "tests/**", "tooling/**"],
   "delay": 500,
   "signal": "SIGTERM",
   "exec": "node --env-file=.env server/index.mjs",

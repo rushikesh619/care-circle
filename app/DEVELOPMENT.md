@@ -23,20 +23,20 @@ Keep the existing local `.env` with a synthetic Atlas database. The default API 
 
 ## Development commands
 
-| Command                    | Purpose                                          |
-| -------------------------- | ------------------------------------------------ |
-| `npm run dev:all`          | Vite, Nodemon API and Nodemon reconciliation      |
-| `npm run dev:qa`           | All services plus automatic Node unit test watch  |
-| `npm run dev`              | Existing Vite-only command                        |
-| `npm run dev:api`          | API auto-restart, with local Swagger enabled      |
-| `npm run dev:worker`       | Reconciliation worker auto-restart                |
-| `npm run test:watch`       | Re-run unit tests on source changes               |
-| `npm run test:coverage`    | Node experimental coverage report                |
-| `npm run test:e2e`         | Headless desktop and mobile Chromium smoke tests  |
-| `npm run test:e2e:ui`      | Interactive Playwright UI and watch controls      |
-| `npm run qa:api`           | Read-only live API and Swagger smoke checks       |
-| `npm run validate`         | Existing strict contracts/lint/types/tests/build |
-| `npm run qa`               | Strict validation followed by browser tests       |
+| Command                 | Purpose                                          |
+| ----------------------- | ------------------------------------------------ |
+| `npm run dev:all`       | Vite, Nodemon API and Nodemon reconciliation     |
+| `npm run dev:qa`        | All services plus automatic Node unit test watch |
+| `npm run dev`           | Existing Vite-only command                       |
+| `npm run dev:api`       | API auto-restart, with local Swagger enabled     |
+| `npm run dev:worker`    | Reconciliation worker auto-restart               |
+| `npm run test:watch`    | Re-run unit tests on source changes              |
+| `npm run test:coverage` | Node experimental coverage report                |
+| `npm run test:e2e`      | Headless desktop and mobile Chromium smoke tests |
+| `npm run test:e2e:ui`   | Interactive Playwright UI and watch controls     |
+| `npm run qa:api`        | Read-only live API and Swagger smoke checks      |
+| `npm run validate`      | Existing strict contracts/lint/types/tests/build |
+| `npm run qa`            | Strict validation followed by browser tests      |
 
 Run only one combined development command at a time. Use Ctrl+C to stop the process group.
 The worker changes synthetic records as part of existing reconciliation; the browser suite does not
