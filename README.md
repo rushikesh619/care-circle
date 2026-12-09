@@ -15,7 +15,7 @@ This is the replacement documentation set for CareCircle. It combines the origin
 | [05 UI/UX design & interaction](docs/05_UI_Design_System.md) | Responsive screens, visual tokens, component and interaction states |
 | [06 QA, traceability & verification](docs/06_QA_Traceability_Verification.md) | 78 audit findings, test gates, executed evidence, known gaps and approval decisions |
 
-Machine-readable contracts: [OpenAPI 3.1](contracts/openapi.json), [AsyncAPI 3.0](contracts/asyncapi.json). The REST `info.version` is 2.3.0 after the timeline enrichment; AsyncAPI remains 2.0.0. The product baseline remains v2.2 and `/api/v2` and event schemaVersion 2 are unchanged. Recorded test outputs are in `qa/`.
+Machine-readable contracts: [OpenAPI 3.1](contracts/openapi.json), [AsyncAPI 3.0](contracts/asyncapi.json). The REST `info.version` is 2.4.0 after the vault increment; AsyncAPI remains 2.0.0. The product baseline remains v2.2 and `/api/v2` and event schemaVersion 2 are unchanged. Recorded test outputs are in `qa/`.
 
 ## Source-of-truth rules
 
@@ -68,7 +68,7 @@ Local domain tests can also run without npm dependencies: `node --test prototype
 
 ## Folder ownership and maintenance
 
-- `docs/` and `contracts/`: sole active specification baseline. Update related documents together; REST specification revision 2.3.0; AsyncAPI 2.0.0.
+- `docs/` and `contracts/`: sole active specification baseline. Update related documents together; REST specification revision 2.4.0; AsyncAPI 2.0.0.
 - `prototype/`: latest runnable demonstration and editable source. Not a production security boundary.
 - `qa/`: prior verification evidence plus packaging checks and fresh local domain test output. See document 06 for the active QA plan.
 - `assets/`: existing screenshots and unapproved logo concepts; no final logo selected or incorporated.
@@ -102,3 +102,6 @@ Implemented candidate task lifecycle, medication regimen and dose history, sourc
 Added authorized in-app notification inbox and read-state updates. Delivery to external devices remains pending.
 
 Timeline enrichment and height-responsive sidebar navigation: REST specification 2.3.0 adds optional event detail/actor fields without changing the API base. Historical data remains intact.
+
+### Vault increment
+Optional private S3/ClamAV document pipeline and Vault UI, source-authorized document timeline/count, task evidence and prescription links. Setup: [app/VAULT_SETUP.md](app/VAULT_SETUP.md). Existing Atlas-only staging still runs. Real storage/scanner integration tests remain open. No production acceptance claim.

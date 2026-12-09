@@ -29,7 +29,7 @@ export function mountVault(api,db,auth,scope){
  // Keep immutable candidate version in request-local state, never in user parameters.
  api.post('/upload-sessions/:uploadId/validate',async(req,res,next)=>{
   enabled();const a=await auth(req),uid=oid(req.params.uploadId);
-  ensure(/^"[1-9][0-9]*"$/.test(req.get('If-Match')||'')&&/^[0-9a-f-]{36}$/i.test(req.get('Idempotency-Key')||''),400,'INVALID_REQUEST');
+  ensure(/^"[1-9][0-9]*"$/.test(req.get('If-Match')||'')&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.get('Idempotency-Key')||''),400,'INVALID_REQUEST');
   const u=await readUpload(a,uid,async(u,x)=>{await bound(x,u);return u});
   if(u.state==='PENDING'||u.state==='UPLOADED'){ensure(u.version===Number(req.get('If-Match').slice(1,-1)),409,'VERSION_CONFLICT');req.vaultCandidate=await validateObject(u)}
   next();
@@ -64,6 +64,6 @@ export function mountVault(api,db,auth,scope){
  const manage=(x,d)=>ensure(archiveManager(x.member.role,x.a.userId,d)&&!d.purgedAt&&!d.purgingAt&&d.scanState==='CLEAN',404,'RESOURCE_NOT_FOUND');
  const base={collection:'medical_documents',param:'docId',schema:'Document',project:doc,authorize:manage};
  route({...base,path:'/documents/:docId/sharing',contract:'/documents/{docId}/sharing',method:'patch',operation:'SHARE_DOCUMENT',apply:async(x,d,b)=>{ensure(!d.isArchived,409,'INVALID_TRANSITION');const n=await change(x,'medical_documents',d,{sharedWithCaregivers:b.sharedWithCaregivers});await event(x,'DOCUMENT_VISIBILITY_CHANGED','DOCUMENT',n);return n}});
- route({...base,path:'/documents/:docId',method:'delete',operation:'ARCHIVE_DOCUMENT',body:false,apply:async(x,d)=>{ensure(!d.isArchived,409,'INVALID_TRANSITION');const now=new Date(),n=await change(x,'medical_documents',d,{isArchived:true,archivedAt:now,purgeAfter:new Date(+now+30*86400000)});await event(x,'DOCUMENT_ARCHIVED','DOCUMENT',n);return n}});
- route({...base,path:'/documents/:docId/restore',operation:'RESTORE_DOCUMENT',body:false,apply:async(x,d)=>{ensure(d.isArchived&&+d.purgeAfter>Date.now(),410,'DOCUMENT_PURGED');ensure(await exists(d),410,'DOCUMENT_PURGED');const n=await change(x,'medical_documents',d,{isArchived:false},{archivedAt:'',purgeAfter:''});await event(x,'DOCUMENT_RESTORED','DOCUMENT',n);return n}});
+ route({...base,path:'/documents/:docId',method:'delete',operation:'ARCHIVE_DOCUMENT',body:false,apply:async(x,d)=>{ensure(!d.isArchived,409,'INVALID_TRANSITION');const now=new Date(),n=await change(x,'medical_documents',d,{isArchived:true,archivedAt:now,archivedBy:x.a.userId,purgeAfter:new Date(+now+30*86400000)});await event(x,'DOCUMENT_ARCHIVED','DOCUMENT',n);return n}});
+ route({...base,path:'/documents/:docId/restore',operation:'RESTORE_DOCUMENT',body:false,apply:async(x,d)=>{ensure(d.isArchived&&+d.purgeAfter>Date.now(),410,'DOCUMENT_PURGED');ensure(await exists(d),410,'DOCUMENT_PURGED');const n=await change(x,'medical_documents',d,{isArchived:false},{archivedAt:'',archivedBy:'',purgeAfter:''});await event(x,'DOCUMENT_RESTORED','DOCUMENT',n);return n}});
 }

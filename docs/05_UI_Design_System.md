@@ -79,3 +79,6 @@ Added Notifications workspace item with own authorized records, group label, dat
 
 ### Timeline and short-height navigation correction
 Use the prototype's separate Care timeline and Audit trail panels (manager-only audit). Extend activity rows to connected, category-marked cards with event title, source title, time, actor, summary and structured historical details; label partial historical records. Activity type filter, pagination and optional emergency-note form. Desktop sticky sidebar has a height-bounded independently scrolling nav with brand/footer retained, and extreme-height whole-sidebar overflow fallback. Wrapped mobile nav scrolls when needed. Verify keyboard focus, narrow heights and no regression in guest/onboarding layouts.
+
+### Vault workflow UI
+Search/category/archive filters, upload title/category/date/summary/provenance, optional linked handover and caregiver sharing, explicit synthetic attestation, progress/retry. Authorized download rather than unsafe inline preview. Role-aware sharing/archive/restore, uploaded-by labels, restore deadline and current-assignment evidence receipt; prerequisite/prescription selectors in task/regimen forms. Overview accessible-document count and timeline events. Visual/accessibility regression pending.
