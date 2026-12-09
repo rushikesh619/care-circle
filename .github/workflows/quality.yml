@@ -1,0 +1,71 @@
+name: CareCircle quality
+
+on:
+  push:
+    branches: [main, production-foundation]
+    paths:
+      - 'app/**'
+      - 'prototype/**'
+      - 'contracts/**'
+      - '.github/workflows/quality.yml'
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'prototype/**'
+      - 'contracts/**'
+      - '.github/workflows/quality.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: carecircle-quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Lint, format, types, tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    env:
+      HUSKY: '0'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        id: install
+        shell: bash
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            echo "::warning::No committed lockfile yet; review and commit the generated lockfile."
+            npm install --no-audit --no-fund
+          fi
+      - name: Syntax check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run check:syntax
+      - name: ESLint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run lint
+      - name: Prettier
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run format:check
+      - name: TypeScript
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run typecheck
+      - name: Unit tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm test
+      - name: Build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
