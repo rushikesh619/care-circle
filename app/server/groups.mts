@@ -1,7 +1,18 @@
 import mongoose from 'mongoose';
 import type { Router, Request } from 'express';
 import type { Filter } from 'mongodb';
-import type { Auth, Authenticated, Id, Session, SessionCheck, Scope, SessionRow, GroupRow, MemberRow, UserRow } from './http-types.mts';
+import type {
+  Auth,
+  Authenticated,
+  Id,
+  Session,
+  SessionCheck,
+  Scope,
+  SessionRow,
+  GroupRow,
+  MemberRow,
+  UserRow,
+} from './http-types.mts';
 import { sameId, idText, isRecord } from './domain-types.mts';
 import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 import { DateTime } from 'luxon';
@@ -29,23 +40,100 @@ const key = (): string => {
   return value;
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-type InviteRow = {_id: Id; groupId: Id; tokenHash: string; role: string; relationLabel: string; maxUses: number; usedCount: number; status: string; expiresAt: Date; purgeAfter: Date; invitedBy: Id; version: number; createdAt: Date; updatedAt: Date; intendedIdentifierHash?: string; tokenEncrypted?: string | null};
-type RedemptionRow = {_id: Id; inviteId: Id; groupId: Id; userId: Id; status: string; version: number; createdAt: Date; updatedAt: Date; decidedAt?: Date; decidedBy?: Id};
-type TaskRow = {_id: Id; groupId: Id; assigneeId: Id | null; assignmentStatus: string; executionStatus: string; assignmentVersion: number; version: number; createdBy?: Id; assignedAt?: Date; updatedAt?: Date; updatedBy?: Id};
-type IdempotencyRow = {userId: Id; groupId: Id | null; operation: string; key: string; requestHash: string; responseRef: Id; responseVersion?: number; statusCode: number; expiresAt: Date};
+type InviteRow = {
+  _id: Id;
+  groupId: Id;
+  tokenHash: string;
+  role: string;
+  relationLabel: string;
+  maxUses: number;
+  usedCount: number;
+  status: string;
+  expiresAt: Date;
+  purgeAfter: Date;
+  invitedBy: Id;
+  version: number;
+  createdAt: Date;
+  updatedAt: Date;
+  intendedIdentifierHash?: string;
+  tokenEncrypted?: string | null;
+};
+type RedemptionRow = {
+  _id: Id;
+  inviteId: Id;
+  groupId: Id;
+  userId: Id;
+  status: string;
+  version: number;
+  createdAt: Date;
+  updatedAt: Date;
+  decidedAt?: Date;
+  decidedBy?: Id;
+};
+type TaskRow = {
+  _id: Id;
+  groupId: Id;
+  assigneeId: Id | null;
+  assignmentStatus: string;
+  executionStatus: string;
+  assignmentVersion: number;
+  version: number;
+  createdBy?: Id;
+  assignedAt?: Date;
+  updatedAt?: Date;
+  updatedBy?: Id;
+};
+type IdempotencyRow = {
+  userId: Id;
+  groupId: Id | null;
+  operation: string;
+  key: string;
+  requestHash: string;
+  responseRef: Id;
+  responseVersion?: number;
+  statusCode: number;
+  expiresAt: Date;
+};
 type Collections = {
-  users: UserRow; care_groups: GroupRow; group_memberships: MemberRow; group_invites: InviteRow; invite_redemptions: RedemptionRow;
-  tasks: TaskRow; auth_attempts: {_id: string; count: number; expiresAt: Date};
-  idempotency_records: IdempotencyRow; consent_records: {_id: Id; groupId: Id; withdrawnAt?: Date | null};
-  audit_logs: Record<string, unknown>; outbox_events: Record<string, unknown>; timeline_entries: Record<string, unknown>;
-  task_assignment_history: Record<string, unknown>; job_execution_records: Record<string, unknown>; notifications: Record<string, unknown>;
+  users: UserRow;
+  care_groups: GroupRow;
+  group_memberships: MemberRow;
+  group_invites: InviteRow;
+  invite_redemptions: RedemptionRow;
+  tasks: TaskRow;
+  auth_attempts: { _id: string; count: number; expiresAt: Date };
+  idempotency_records: IdempotencyRow;
+  consent_records: { _id: Id; groupId: Id; withdrawnAt?: Date | null };
+  audit_logs: Record<string, unknown>;
+  outbox_events: Record<string, unknown>;
+  timeline_entries: Record<string, unknown>;
+  task_assignment_history: Record<string, unknown>;
+  job_execution_records: Record<string, unknown>;
+  notifications: Record<string, unknown>;
 };
 type Scoped = Awaited<ReturnType<Scope>>;
-type MutationResult = {ref?: Id; version?: number; body?: unknown};
+type MutationResult = { ref?: Id; version?: number; body?: unknown };
 type GroupMutation = {
-  route: string; method?: 'post' | 'patch' | 'put' | 'delete'; contract?: string; operation: string; status?: number; adminOnly?: boolean; body?: boolean;
-  replay?: (prior: IdempotencyRow, scope: Scoped, actor: Authenticated, session: Session, request: Request) => unknown;
-  apply: (scope: Scoped, actor: Authenticated, session: Session, request: Request) => Promise<MutationResult>;
+  route: string;
+  method?: 'post' | 'patch' | 'put' | 'delete';
+  contract?: string;
+  operation: string;
+  status?: number;
+  adminOnly?: boolean;
+  body?: boolean;
+  replay?: (
+    prior: IdempotencyRow,
+    scope: Scoped,
+    actor: Authenticated,
+    session: Session,
+    request: Request,
+  ) => unknown;
+  apply: (
+    scope: Scoped,
+    actor: Authenticated,
+    session: Session,
+    request: Request,
+  ) => Promise<MutationResult>;
 };
 function record(value: unknown): Record<string, unknown> {
   ensure(isRecord(value), 400, 'INVALID_REQUEST');
@@ -68,12 +156,26 @@ function contactInput(value: unknown): Parameters<typeof contactsInput>[0] {
   const list: unknown[] = value;
   return list.map((item) => {
     const r = record(item);
-    return {...r, name: text(r.name), category: text(r.category), phone: text(r.phone), priority: number(r.priority),
-      ...(r.id === undefined ? {} : {id: text(r.id)}),
-      ...(r.verifiedAt === undefined ? {} : {verifiedAt: r.verifiedAt === null ? null : text(r.verifiedAt)})};
+    return {
+      ...r,
+      name: text(r.name),
+      category: text(r.category),
+      phone: text(r.phone),
+      priority: number(r.priority),
+      ...(r.id === undefined ? {} : { id: text(r.id) }),
+      ...(r.verifiedAt === undefined
+        ? {}
+        : { verifiedAt: r.verifiedAt === null ? null : text(r.verifiedAt) }),
+    };
   });
 }
-export function mountGroups(api: Router, db: Database, auth: Auth, sessionCheck: SessionCheck, scope: Scope) {
+export function mountGroups(
+  api: Router,
+  db: Database,
+  auth: Auth,
+  sessionCheck: SessionCheck,
+  scope: Scope,
+) {
   const c = <K extends keyof Collections>(n: K) => db.collection<Collections[K]>(n),
     opt = (s: Session) => ({ session: s });
   const groupDto = (g: GroupRow, m: MemberRow) => dto('Group', { ...g, role: m.role });
@@ -100,7 +202,11 @@ export function mountGroups(api: Router, db: Database, auth: Auth, sessionCheck:
     ensure(u, 404, 'RESOURCE_NOT_FOUND');
     return dto('Member', { ...m, name: u.name });
   };
-  const get = async <K extends keyof Collections>(n: K, filter: Filter<Collections[K]>, s: Session) => {
+  const get = async <K extends keyof Collections>(
+    n: K,
+    filter: Filter<Collections[K]>,
+    s: Session,
+  ) => {
     const r = await c(n).findOne(filter, opt(s));
     ensure(r, 404, 'RESOURCE_NOT_FOUND');
     return r;
@@ -110,7 +216,7 @@ export function mountGroups(api: Router, db: Database, auth: Auth, sessionCheck:
     ensure(m && /^"[1-9][0-9]{0,9}"$/.test(m), 400, 'INVALID_REQUEST');
     return Number(m.slice(1, -1));
   }
-  function expected(req: Request, row: {version: number}) {
+  function expected(req: Request, row: { version: number }) {
     ensure(row.version === version(req), 409, 'VERSION_CONFLICT');
   }
   function idem(req: Request) {
@@ -144,7 +250,17 @@ export function mountGroups(api: Router, db: Database, auth: Auth, sessionCheck:
     if (write) ensure(recent(await sessionCheck(a, s)), 403, 'MFA_REQUIRED');
     return z;
   }
-  async function event(s: Session, a: Authenticated, req: Request, g: Id, type: string, aggregate: string, resource: Id, version: number, metadata: Record<string, unknown> = {}) {
+  async function event(
+    s: Session,
+    a: Authenticated,
+    req: Request,
+    g: Id,
+    type: string,
+    aggregate: string,
+    resource: Id,
+    version: number,
+    metadata: Record<string, unknown> = {},
+  ) {
     const now = new Date();
     await c('audit_logs').insertOne(
       {
@@ -181,18 +297,51 @@ export function mountGroups(api: Router, db: Database, auth: Auth, sessionCheck:
       opt(s),
     );
   }
-  function changed(n: 'care_groups', row: GroupRow, patch: Record<string, unknown>, s: Session): Promise<GroupRow>;
-  function changed(n: 'group_memberships', row: MemberRow, patch: Record<string, unknown>, s: Session): Promise<MemberRow>;
-  function changed(n: 'group_invites', row: InviteRow, patch: Record<string, unknown>, s: Session): Promise<InviteRow>;
-  function changed(n: 'invite_redemptions', row: RedemptionRow, patch: Record<string, unknown>, s: Session): Promise<RedemptionRow>;
-  async function changed(n: 'care_groups' | 'group_memberships' | 'group_invites' | 'invite_redemptions', row: {_id: Id; version: number}, patch: Record<string, unknown>, s: Session) {
-    const filter = {_id: row._id, version: row.version};
-    const update = {$set: {...patch, updatedAt: new Date()}, $inc: {version: 1}};
-    const options = {...opt(s), returnDocument: 'after' as const, includeResultMetadata: false as const};
-    const next = n === 'care_groups' ? await c('care_groups').findOneAndUpdate(filter, update, options)
-      : n === 'group_memberships' ? await c('group_memberships').findOneAndUpdate(filter, update, options)
-      : n === 'group_invites' ? await c('group_invites').findOneAndUpdate(filter, update, options)
-      : await c('invite_redemptions').findOneAndUpdate(filter, update, options);
+  function changed(
+    n: 'care_groups',
+    row: GroupRow,
+    patch: Record<string, unknown>,
+    s: Session,
+  ): Promise<GroupRow>;
+  function changed(
+    n: 'group_memberships',
+    row: MemberRow,
+    patch: Record<string, unknown>,
+    s: Session,
+  ): Promise<MemberRow>;
+  function changed(
+    n: 'group_invites',
+    row: InviteRow,
+    patch: Record<string, unknown>,
+    s: Session,
+  ): Promise<InviteRow>;
+  function changed(
+    n: 'invite_redemptions',
+    row: RedemptionRow,
+    patch: Record<string, unknown>,
+    s: Session,
+  ): Promise<RedemptionRow>;
+  async function changed(
+    n: 'care_groups' | 'group_memberships' | 'group_invites' | 'invite_redemptions',
+    row: { _id: Id; version: number },
+    patch: Record<string, unknown>,
+    s: Session,
+  ) {
+    const filter = { _id: row._id, version: row.version };
+    const update = { $set: { ...patch, updatedAt: new Date() }, $inc: { version: 1 } };
+    const options = {
+      ...opt(s),
+      returnDocument: 'after' as const,
+      includeResultMetadata: false as const,
+    };
+    const next =
+      n === 'care_groups'
+        ? await c('care_groups').findOneAndUpdate(filter, update, options)
+        : n === 'group_memberships'
+          ? await c('group_memberships').findOneAndUpdate(filter, update, options)
+          : n === 'group_invites'
+            ? await c('group_invites').findOneAndUpdate(filter, update, options)
+            : await c('invite_redemptions').findOneAndUpdate(filter, update, options);
     ensure(next, 409, 'VERSION_CONFLICT');
     return next;
   }
@@ -311,7 +460,14 @@ export function mountGroups(api: Router, db: Database, auth: Auth, sessionCheck:
           await notify(s, g, who, t._id, next);
     }
   }
-  async function recordMember(s: Session, a: Authenticated, req: Request, g: GroupRow, m: MemberRow, type: string) {
+  async function recordMember(
+    s: Session,
+    a: Authenticated,
+    req: Request,
+    g: GroupRow,
+    m: MemberRow,
+    type: string,
+  ) {
     const next = await bumpGroup(g, s);
     await event(s, a, req, g._id, type, 'MEMBERSHIP', m._id, m.version, {
       membershipVersion: next.membershipVersion,
@@ -336,7 +492,14 @@ export function mountGroups(api: Router, db: Database, auth: Auth, sessionCheck:
       );
     return next;
   }
-  async function addMember(s: Session, a: Authenticated, req: Request, g: GroupRow, invite: InviteRow, user: Id) {
+  async function addMember(
+    s: Session,
+    a: Authenticated,
+    req: Request,
+    g: GroupRow,
+    invite: InviteRow,
+    user: Id,
+  ) {
     // Account fence coordinates membership eligibility with group creation and other grants.
     const u = await c('users').findOne(
       { _id: user, synthetic: true, emailVerifiedAt: { $type: 'date' }, disabledAt: null },
@@ -468,32 +631,61 @@ export function mountGroups(api: Router, db: Database, auth: Auth, sessionCheck:
   }
   for (const path of ['invites', 'redemptions'] as const) {
     api.get('/groups/:groupId/' + path, async (req, res) => {
-      const a = await auth(req), g = oid(req.params.groupId);
+      const a = await auth(req),
+        g = oid(req.params.groupId);
       const n = path === 'invites' ? 'group_invites' : 'invite_redemptions';
       const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
       ensure(Number.isInteger(limit) && limit >= 1 && limit <= 100, 400, 'INVALID_REQUEST');
-      res.json(await tx(async (s) => {
-        await adminScope(a, g, s);
-        const filter: {_id?: {$lt: Id}; groupId: Id} = {groupId: g};
-        if (req.query.cursor) filter._id = {$lt: decodeCursor(req.query.cursor, g, a, n)};
-        if (path === 'invites') {
-          const rows = await c('group_invites').find(filter, opt(s)).sort({_id: -1}).limit(limit + 1).toArray();
+      res.json(
+        await tx(async (s) => {
+          await adminScope(a, g, s);
+          const filter: { _id?: { $lt: Id }; groupId: Id } = { groupId: g };
+          if (req.query.cursor) filter._id = { $lt: decodeCursor(req.query.cursor, g, a, n) };
+          if (path === 'invites') {
+            const rows = await c('group_invites')
+              .find(filter, opt(s))
+              .sort({ _id: -1 })
+              .limit(limit + 1)
+              .toArray();
+            const page = rows.slice(0, limit);
+            return output('InvitePage', {
+              items: page.map((i) => inviteDto(i, a)),
+              nextCursor:
+                rows.length > limit ? signedCursor(g, a, n, page[page.length - 1]._id) : null,
+            });
+          }
+          const rows = await c('invite_redemptions')
+            .find(filter, opt(s))
+            .sort({ _id: -1 })
+            .limit(limit + 1)
+            .toArray();
           const page = rows.slice(0, limit);
-          return output('InvitePage', {items: page.map((i) => inviteDto(i, a)), nextCursor: rows.length > limit ? signedCursor(g, a, n, page[page.length - 1]._id) : null});
-        }
-        const rows = await c('invite_redemptions').find(filter, opt(s)).sort({_id: -1}).limit(limit + 1).toArray();
-        const page = rows.slice(0, limit);
-        const ids = page.filter((r) => r.status === 'PENDING_APPROVAL').map((r) => r.userId);
-        const users = await c('users').find({_id: {$in: ids}, synthetic: true, emailVerifiedAt: {$type: 'date'}, disabledAt: null}, {...opt(s), projection: {name: 1, emailNormalized: 1}}).toArray();
-        const byId = new Map(users.map((u) => [idText(u._id), u]));
-        const items = page.map((r) => {
-          const projected = dto('Redemption', r);
-          ensure(isRecord(projected), 503, 'DEPENDENCY_UNAVAILABLE');
-          const u = r.status === 'PENDING_APPROVAL' ? byId.get(idText(r.userId)) : null;
-          return {...projected, name: u?.name ?? null, email: u?.emailNormalized ?? null};
-        });
-        return output('AdminRedemptionPage', {items, nextCursor: rows.length > limit ? signedCursor(g, a, n, page[page.length - 1]._id) : null});
-      }));
+          const ids = page.filter((r) => r.status === 'PENDING_APPROVAL').map((r) => r.userId);
+          const users = await c('users')
+            .find(
+              {
+                _id: { $in: ids },
+                synthetic: true,
+                emailVerifiedAt: { $type: 'date' },
+                disabledAt: null,
+              },
+              { ...opt(s), projection: { name: 1, emailNormalized: 1 } },
+            )
+            .toArray();
+          const byId = new Map(users.map((u) => [idText(u._id), u]));
+          const items = page.map((r) => {
+            const projected = dto('Redemption', r);
+            ensure(isRecord(projected), 503, 'DEPENDENCY_UNAVAILABLE');
+            const u = r.status === 'PENDING_APPROVAL' ? byId.get(idText(r.userId)) : null;
+            return { ...projected, name: u?.name ?? null, email: u?.emailNormalized ?? null };
+          });
+          return output('AdminRedemptionPage', {
+            items,
+            nextCursor:
+              rows.length > limit ? signedCursor(g, a, n, page[page.length - 1]._id) : null,
+          });
+        }),
+      );
     });
   }
   api.get('/groups/:groupId/emergency-contacts', async (req, res) => {
@@ -549,7 +741,9 @@ export function mountGroups(api: Router, db: Database, auth: Auth, sessionCheck:
       if (b.preferredHospital !== undefined) patch.preferredHospital = b.preferredHospital;
       if (b.insurance !== undefined) {
         ensure(
-          !b.insurance || !record(b.insurance).tpaPhone || /^\+120255501\d{2}$/.test(text(record(b.insurance).tpaPhone)),
+          !b.insurance ||
+            !record(b.insurance).tpaPhone ||
+            /^\+120255501\d{2}$/.test(text(record(b.insurance).tpaPhone)),
           422,
           'SYNTHETIC_PHONE_REQUIRED',
         );
@@ -580,7 +774,13 @@ export function mountGroups(api: Router, db: Database, auth: Auth, sessionCheck:
           ensure(!x.id || existing.has(x.id.toLowerCase()), 422, 'VALIDATION_FAILED');
           const before = x.id ? existing.get(x.id.toLowerCase()) : null;
           const next = { ...x, id: x.id ? oid(x.id) : id(), name: x.name.trim() };
-          return { ...next, ...retainContactConfirmation(before ? {...before, id: idText(before.id)} : undefined, {...next, id: idText(next.id)}) };
+          return {
+            ...next,
+            ...retainContactConfirmation(
+              before ? { ...before, id: idText(before.id) } : undefined,
+              { ...next, id: idText(next.id) },
+            ),
+          };
         })
         .sort((a, b) => a.priority - b.priority);
       const g = await changed('care_groups', z.group, { emergencyContacts: contacts }, s);
@@ -832,7 +1032,8 @@ export function mountGroups(api: Router, db: Database, auth: Auth, sessionCheck:
       ensure(u, 401, 'INVALID_CREDENTIALS');
       if (i.maxUses === 1)
         ensure(
-          typeof u.emailNormalized === 'string' && i.intendedIdentifierHash === keyedHash(key(), u.emailNormalized),
+          typeof u.emailNormalized === 'string' &&
+            i.intendedIdentifierHash === keyedHash(key(), u.emailNormalized),
           404,
           'INVITE_NOT_FOUND',
         );
