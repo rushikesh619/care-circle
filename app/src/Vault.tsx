@@ -1,16 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { CareCommand } from './CareModules';
-type Row = Record<string, any>;
-type Request = (path: string, o?: RequestInit) => Promise<any>;
+import type { Group, Task, Member, Document, Upload } from './api-types';
+import { human, readResponse, type ApiRequest, type RequestBody } from './api-response';
+import { useLatestCallback } from './use-latest-callback';
 type UploadProps = {
-  group: Row;
-  tasks?: Row[];
-  task?: Row;
+  group: Group;
+  tasks?: Task[];
+  task?: Task;
   me: string;
-  request: Request;
+  request: ApiRequest;
   disabled: boolean;
   onError: (s: string) => void;
-  onCommitted: (d: Row) => void;
+  onCommitted: (d: Document) => void;
   setTransferBusy?: (b: boolean) => void;
 };
 const cats = [
@@ -22,7 +23,7 @@ const cats = [
   'OTHER',
 ];
 const mime = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
-const label = (v: unknown) => String(v ?? 'Unknown').replaceAll('_', ' ');
+const label = human;
 const err = (e: unknown) =>
   e instanceof Error ? label(e.message) : 'Unable to complete document operation';
 const hash = async (f: File) =>
@@ -36,7 +37,7 @@ const today = (zone: string) =>
     month: '2-digit',
     day: '2-digit',
   }).format(new Date());
-export async function downloadDocument(request: Request, d: Row) {
+export async function downloadDocument(request: ApiRequest, d: Document) {
   const blob = await request('/documents/' + d.id + '/content', {
     signal: AbortSignal.timeout(120000),
   });
@@ -77,16 +78,17 @@ export function VaultUpload(p: UploadProps) {
       begin: string;
       validate: string;
       commit: string;
-      session?: Row;
+      session?: Upload;
       started?: boolean;
-      meta?: Row;
-      commitBody?: Row;
+      meta?: RequestBody;
+      commitBody?: RequestBody;
     } | null>(null),
     mounted = useRef(true);
+  const readStatus = useLatestCallback(() => readResponse(p.request, 'VaultStatus', '/groups/' + p.group.id + '/vault-status'));
   useEffect(() => {
     mounted.current = true;
     let live = true;
-    p.request('/groups/' + p.group.id + '/vault-status')
+    readStatus()
       .then((r) => {
         if (live) setConfigured(r.enabled);
       })
@@ -97,7 +99,7 @@ export function VaultUpload(p: UploadProps) {
       live = false;
       mounted.current = false;
     };
-  }, [p.group.id]);
+  }, [p.group.id, readStatus]);
   const tasks = (p.task ? [p.task] : p.tasks || []).filter(
     (t) =>
       t.assigneeId === p.me &&
@@ -147,11 +149,11 @@ export function VaultUpload(p: UploadProps) {
         };
       if (cmd.session) {
         setStage('Checking upload status…');
-        cmd.session = await p.request('/upload-sessions/' + cmd.session.id);
+        cmd.session = await readResponse(p.request, 'Upload', '/upload-sessions/' + cmd.session.id);
       }
       if (!cmd.session || (cmd.session.state === 'PENDING' && !cmd.started)) {
         setStage('Preparing secure upload…');
-        cmd.session = await p.request('/groups/' + p.group.id + '/documents/presign-upload', {
+        cmd.session = await readResponse(p.request, 'Upload', '/groups/' + p.group.id + '/documents/presign-upload', {
           method: 'POST',
           headers: { 'Idempotency-Key': cmd.begin },
           body: JSON.stringify(cmd.meta),
@@ -159,12 +161,13 @@ export function VaultUpload(p: UploadProps) {
       }
       if (!cmd.session) throw Error('Upload session not confirmed');
       if (cmd.session.state === 'PENDING' && !cmd.started) {
+        if (!cmd.session.uploadUrl || !cmd.session.formFields) throw Error('Upload policy not confirmed');
         const u = new URL(cmd.session.uploadUrl);
         if (u.protocol !== 'https:' || !u.hostname.endsWith('.amazonaws.com'))
           throw Error('Untrusted storage endpoint');
         const form = new FormData();
-        for (const [k, v] of Object.entries(cmd.session.formFields || {}))
-          form.append(k, String(v));
+        for (const [k, v] of Object.entries(cmd.session.formFields))
+          form.append(k, v);
         form.append('file', file);
         setStage('Uploading file…');
         const r = await fetch(u, {
@@ -179,7 +182,7 @@ export function VaultUpload(p: UploadProps) {
       }
       if (['PENDING', 'UPLOADED'].includes(cmd.session.state)) {
         setStage('Validating and scanning file…');
-        cmd.session = await p.request('/upload-sessions/' + cmd.session.id + '/validate', {
+        cmd.session = await readResponse(p.request, 'Upload', '/upload-sessions/' + cmd.session.id + '/validate', {
           method: 'POST',
           headers: { 'Idempotency-Key': cmd.validate, 'If-Match': '"' + cmd.session.version + '"' },
           signal: AbortSignal.timeout(180000),
@@ -191,7 +194,7 @@ export function VaultUpload(p: UploadProps) {
       if (!['VALIDATED', 'COMMITTED'].includes(cmd.session.state))
         throw Error('Upload validation not confirmed');
       setStage('Saving document…');
-      const d = await p.request('/groups/' + p.group.id + '/documents', {
+      const d = await readResponse(p.request, 'Document', '/groups/' + p.group.id + '/documents', {
         method: 'POST',
         headers: { 'Idempotency-Key': cmd.commit },
         body: JSON.stringify({ ...cmd.commitBody, uploadId: cmd.session.id }),
@@ -334,20 +337,20 @@ export function VaultUpload(p: UploadProps) {
   );
 }
 type VaultProps = {
-  group: Row;
-  tasks: Row[];
-  members: Row[];
+  group: Group;
+  tasks: Task[];
+  members: Member[];
   me: string;
   stamp: string;
   disabled: boolean;
-  request: Request;
+  request: ApiRequest;
   submit: (c: CareCommand) => Promise<boolean>;
   onError: (s: string) => void;
   fmt: (v: unknown) => string;
   setTransferBusy?: (b: boolean) => void;
 };
 export function Vault(p: VaultProps) {
-  const [items, setItems] = useState<Row[]>([]),
+  const [items, setItems] = useState<Document[]>([]),
     [cursor, setCursor] = useState<string | null>(null),
     [archived, setArchived] = useState(false),
     [category, setCategory] = useState(''),
@@ -355,7 +358,7 @@ export function Vault(p: VaultProps) {
     [search, setSearch] = useState(''),
     [loading, setLoading] = useState(true),
     [adding, setAdding] = useState(false),
-    [receipt, setReceipt] = useState<Row | null>(null),
+    [receipt, setReceipt] = useState<Document | null>(null),
     [transfer, setTransfer] = useState(false);
   const seq = useRef(0),
     base = '/groups/' + p.group.id + '/documents',
@@ -371,7 +374,7 @@ export function Vault(p: VaultProps) {
         ...(search ? { q: search } : {}),
         ...(more && cursor ? { cursor } : {}),
       });
-      const r = await p.request(base + '?' + q);
+      const r = await readResponse(p.request, 'DocumentPage', base + '?' + q.toString());
       if (n !== seq.current) return;
       setItems((old) => (more ? [...old, ...r.items] : r.items));
       setCursor(r.nextCursor);
@@ -384,15 +387,17 @@ export function Vault(p: VaultProps) {
       if (n === seq.current) setLoading(false);
     }
   }
+  const loadLatest = useLatestCallback(load);
   useEffect(() => {
+    const sequence = seq;
     setItems([]);
     setCursor(null);
-    void load();
+    void loadLatest();
     return () => {
-      seq.current++;
+      sequence.current++;
     };
-  }, [p.group.id, archived, category, search, p.stamp]);
-  async function action(d: Row, suffix: string, method: string, body?: Row) {
+  }, [p.group.id, archived, category, search, p.stamp, loadLatest]);
+  async function action(d: Document, suffix: string, method: string, body?: RequestBody) {
     if (
       await p.submit({
         path: '/documents/' + d.id + suffix,

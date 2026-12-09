@@ -8,18 +8,9 @@ import { Identity, Onboarding, MfaSetup } from './Identity';
 import { RedeemInvite, TeamManagement, GroupProfile } from './Groups';
 import { Toasts, StepUp, type Toast } from './Feedback';
 import { sessionIdentity, selectGroup, isRevokedGroup, isSessionError } from './session-rules.mjs';
-type Row = Record<string, any>;
-type Snapshot = {
-  snapshotId: string;
-  serverTime: string;
-  group: Row;
-  members: Row[];
-  tasks: Row[];
-  medications: Row[];
-  doseLogs: Row[];
-  documentCount?: number;
-  truncated: boolean;
-};
+import type { Group, Snapshot } from './api-types';
+import { human, isRecord, parseResponse, tokenClaims } from './api-response';
+import { useLatestCallback } from './use-latest-callback';
 const tabs = [
   'Overview',
   'Handovers',
@@ -38,7 +29,7 @@ class ApiError extends Error {
     super(code);
   }
 }
-async function api(token: string, path: string, options: RequestInit = {}) {
+async function api(token: string, path: string, options: RequestInit = {}): Promise<unknown> {
   const res = await fetch('/api/v2' + path, {
     ...options,
     headers: {
@@ -52,15 +43,17 @@ async function api(token: string, path: string, options: RequestInit = {}) {
     signal: options.signal ?? AbortSignal.timeout(15000),
   });
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new ApiError(res.status, body.error?.code || 'REQUEST_FAILED');
+    const body: unknown = await res.json().catch(() => ({}));
+    const code = isRecord(body) && isRecord(body.error) && typeof body.error.code === 'string' ? body.error.code : 'REQUEST_FAILED';
+    throw new ApiError(res.status, code);
   }
   if (res.status === 204) return null;
   if (path.endsWith('/content') && path.startsWith('/documents/')) return res.blob();
   const raw = await res.text();
-  return raw ? JSON.parse(raw) : null;
+  const value: unknown = raw ? JSON.parse(raw) : null;
+  return value;
 }
-const name = (x: unknown) => String(x ?? 'Unknown').replaceAll('_', ' ');
+const name = human;
 function App() {
   const [token, setToken] = useState(''),
     [account, setAccount] = useState<User | null>(null),
@@ -69,7 +62,7 @@ function App() {
     [joining, setJoining] = useState(false),
     [security, setSecurity] = useState(false),
     [firstChoice, setFirstChoice] = useState<'create' | 'join' | null>(null),
-    [groups, setGroups] = useState<Row[]>([]),
+    [groups, setGroups] = useState<Group[]>([]),
     [gid, setGid] = useState(''),
     [snap, setSnap] = useState<Snapshot | null>(null),
     [tab, setTab] = useState('Overview'),
@@ -225,7 +218,7 @@ function App() {
   async function request(path: string, o: RequestInit = {}, interactive = true) {
     const identity = sessionIdentity(current.current.token),
       originalGroup = current.current.gid;
-    let result;
+    let result: unknown;
     try {
       result = await authenticated(path, o);
     } catch (e) {
@@ -279,9 +272,9 @@ function App() {
                       : path.endsWith('/decision')
                         ? 'Join request updated.'
                         : path === '/invites/accept'
-                          ? result?.status === 'APPROVED'
+                          ? (isRecord(result) && result.status) === 'APPROVED'
                             ? 'Invitation accepted.'
-                            : result?.status === 'PENDING_APPROVAL'
+                            : (isRecord(result) && result.status) === 'PENDING_APPROVAL'
                               ? 'Join request submitted.'
                               : 'Join request reviewed.'
                           : path === '/groups'
@@ -300,7 +293,7 @@ function App() {
       seq = ++generation.current;
     if (!g || !identity) return;
     try {
-      const next = await request('/groups/' + g + '/snapshot', {}, interactive);
+      const next = parseResponse('Snapshot', await request('/groups/' + g + '/snapshot', {}, interactive));
       if (
         seq === generation.current &&
         sessionIdentity(current.current.token) === identity &&
@@ -336,9 +329,9 @@ function App() {
       seq = ++generation.current;
     if (!identity) return;
     try {
-      const list = await request('/groups', {}, interactive);
+      const list = parseResponse('GroupPage', await request('/groups', {}, interactive));
       if (seq !== generation.current || sessionIdentity(current.current.token) !== identity) return;
-      const items = list.items.filter((x: Row) => x.id !== excluded);
+      const items = list.items.filter((x) => x.id !== excluded);
       const old = current.current.gid,
         g = selectGroup(items, old);
       setGroups(items);
@@ -382,13 +375,19 @@ function App() {
     setFirstChoice(null);
     await reloadGroups();
   }
+  const restoreSession = useLatestCallback(async () => {
+    const a = await authRefresh();
+    return a;
+  });
+  const openLatestSession = useLatestCallback(openSession);
   useEffect(() => {
     let active = true;
-    (async () => {
+    void (async () => {
       try {
-        const a = await authRefresh();
-        if (active) await openSession(a.accessToken, a.user);
+        const a = await restoreSession();
+        if (active) await openLatestSession(a.accessToken, a.user);
       } catch {
+        // No active refresh session: show the sign-in screen.
       } finally {
         if (active) setRestoring(false);
       }
@@ -396,7 +395,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [restoreSession, openLatestSession]);
   async function signOut(all = false) {
     if (lock.current || pending) return;
     lock.current = true;
@@ -432,17 +431,22 @@ function App() {
     setSecurity(false);
     setTab(t);
   }
+  const reloadLatest = useLatestCallback(reloadGroups);
+  const snapshotLatest = useLatestCallback(loadSnapshot);
+  const errorLatest = useLatestCallback(setError);
+  const clearLatest = useLatestCallback(clear);
+  const renewLatest = useLatestCallback(renewSession);
   useEffect(() => {
     function offline() {
       setOnline(false);
       generation.current++;
       setSnap(null);
-      setError('Offline access is not enabled. Reconnect before recording actions.');
+      errorLatest('Offline access is not enabled. Reconnect before recording actions.');
     }
     function reconnect() {
       setOnline(true);
       const c = current.current;
-      if (c.token) void reloadGroups('', false);
+      if (c.token) void reloadLatest('', false);
     }
     window.addEventListener('offline', offline);
     window.addEventListener('online', reconnect);
@@ -450,13 +454,13 @@ function App() {
       window.removeEventListener('offline', offline);
       window.removeEventListener('online', reconnect);
     };
-  }, []);
+  }, [reloadLatest, errorLatest]);
   useEffect(() => {
     if (!token || !online) return;
     const tick = () => {
       if (!lock.current && !busy && !stepFlight.current && !pending) {
         const c = current.current;
-        if (c.token && c.gid) void loadSnapshot(c.gid, true, false);
+        if (c.token && c.gid) void snapshotLatest(c.gid, true, false);
         else if (c.token) void reloadGroups('', false);
       }
     };
@@ -466,13 +470,13 @@ function App() {
       clearInterval(timer);
       window.removeEventListener('focus', tick);
     };
-  }, [token, gid, online, busy, pending]);
+  }, [token, gid, online, busy, pending, snapshotLatest, reloadLatest]);
   useEffect(() => {
     if (!token) return;
     let active = true;
     let retry: number | undefined;
     try {
-      const p = JSON.parse(atob(token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')));
+      const p = tokenClaims(token);
       const renew = async () => {
         if (!active || sessionIdentity(current.current.token) !== sessionIdentity(token)) return;
         if (lock.current || busy || stepFlight.current) {
@@ -480,16 +484,16 @@ function App() {
           return;
         }
         if (fixtureMode.current) {
-          clear();
-          setError('Fixture session expired. Sign in again.');
+          clearLatest();
+          errorLatest('Fixture session expired. Sign in again.');
           return;
         }
         try {
-          await renewSession(current.current.token);
+          await renewLatest(current.current.token);
         } catch (e) {
           if (active && !isSessionError(e)) {
             setSnap(null);
-            setError('Unable to refresh your session. Reconnect and retry.');
+            errorLatest('Unable to refresh your session. Reconnect and retry.');
             retry = window.setTimeout(renew, 10000);
           }
         }
@@ -504,9 +508,9 @@ function App() {
         clearTimeout(retry);
       };
     } catch {
-      clear();
+      clearLatest();
     }
-  }, [token, account, busy]);
+  }, [token, account, busy, clearLatest, renewLatest, errorLatest]);
   async function send(command: CareCommand): Promise<boolean> {
     if (lock.current || !online || command.group !== gid) return false;
     lock.current = true;
@@ -550,7 +554,7 @@ function App() {
   const role = snap?.group.role,
     me = (() => {
       try {
-        return JSON.parse(atob(token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/'))).sub;
+        return tokenClaims(token).sub;
       } catch {
         return '';
       }
@@ -896,7 +900,7 @@ function App() {
                     </div>
                     <h3>Emergency contacts</h3>
                     {snap.group.emergencyContacts.length ? (
-                      snap.group.emergencyContacts.map((c: Row) => (
+                      snap.group.emergencyContacts.map((c) => (
                         <p key={c.id}>
                           {c.name} · {c.phone} ·{' '}
                           {c.verifiedAt ? 'Test confirmed ' + fmt(c.verifiedAt) : 'Unverified'}

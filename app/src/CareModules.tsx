@@ -1,33 +1,35 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { VaultUpload, downloadDocument } from './Vault';
-type Row = Record<string, any>;
+import type { Group, Member, Task, TaskNote, Medication, Dose, Timeline } from './api-types';
+import { human, pageReader, readResponse, type ApiRequest, type RequestBody, type Page } from './api-response';
+import { useLatestCallback } from './use-latest-callback';
 export type CareCommand = {
   path: string;
   method: string;
-  body?: Row;
+  body?: RequestBody;
   version?: number;
   key: string;
   group: string;
 };
 type Props = {
-  group: Row;
-  members: Row[];
+  group: Group;
+  members: Member[];
   me: string;
   stamp: string;
   disabled: boolean;
-  request: (p: string, o?: RequestInit) => Promise<any>;
+  request: ApiRequest;
   submit: (c: CareCommand) => Promise<boolean>;
   onError: (s: string) => void;
   fmt: (v: unknown) => string;
   setTransferBusy?: (b: boolean) => void;
 };
-const title = (x: unknown) => String(x ?? 'Unknown').replaceAll('_', ' ');
+const title = human;
 const manager = (p: Props) => ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(p.group.role);
-const active = (t: Row) => !['COMPLETED', 'CANCELLED'].includes(t.executionStatus);
-const run = (p: Props, path: string, method: string, body?: Row, version?: number) =>
+const active = (t: Task) => !['COMPLETED', 'CANCELLED'].includes(t.executionStatus);
+const run = (p: Props, path: string, method: string, body?: RequestBody, version?: number) =>
   p.submit({ path, method, body, version, key: crypto.randomUUID(), group: p.group.id });
-function usePage(p: Props, path: string) {
-  const [items, setItems] = useState<Row[]>([]),
+function usePage<T>(p: Props, path: string, parse: (raw: unknown) => Page<T>) {
+  const [items, setItems] = useState<T[]>([]),
     [cursor, setCursor] = useState<string | null>(null),
     [loading, setLoading] = useState(true);
   const seq = useRef(0),
@@ -36,12 +38,12 @@ function usePage(p: Props, path: string) {
     const n = ++seq.current;
     setLoading(true);
     try {
-      const x = await p.request(
+      const x = parse(await p.request(
         path +
           (path.includes('?') ? '&' : '?') +
           'limit=30' +
           (more && cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
-      );
+      ));
       if (n !== seq.current) return;
       setItems((old) => (more ? [...old, ...x.items] : x.items));
       setCursor(x.nextCursor);
@@ -55,20 +57,22 @@ function usePage(p: Props, path: string) {
       if (n === seq.current) setLoading(false);
     }
   }
+  const loadLatest = useLatestCallback(load);
   useEffect(() => {
+    const sequence = seq;
     if (lastPath.current !== path) {
       setItems([]);
       setCursor(null);
       lastPath.current = path;
     }
-    void load();
+    void loadLatest();
     return () => {
-      seq.current++;
+      sequence.current++;
     };
-  }, [path, p.stamp]);
+  }, [path, p.stamp, loadLatest]);
   return { items, cursor, loading, load };
 }
-function PageMore({ data, disabled }: { data: ReturnType<typeof usePage>; disabled: boolean }) {
+function PageMore({ data, disabled }: { data: { cursor: string | null; loading: boolean; load: (more?: boolean) => Promise<void> }; disabled: boolean }) {
   return (
     <div className="actions">
       {data.cursor && (
@@ -88,8 +92,8 @@ function dateInput(v: unknown) {
   return new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 const instant = (v: string) => new Date(v).toISOString();
-function TaskForm({ p, task, done }: { p: Props; task?: Row; done: () => void }) {
-  const [kind, setKind] = useState(task?.type || 'APPOINTMENT'),
+function TaskForm({ p, task, done }: { p: Props; task?: Task; done: () => void }) {
+  const [kind, setKind] = useState<string>(task?.type || 'APPOINTMENT'),
     [name, setName] = useState(task?.title || ''),
     [desc, setDesc] = useState(task?.description || ''),
     [when, setWhen] = useState(dateInput(task?.scheduledAt)),
@@ -101,7 +105,7 @@ function TaskForm({ p, task, done }: { p: Props; task?: Row; done: () => void })
     [check, setCheck] = useState(''),
     [docs, setDocs] = useState(task?.requiresDocumentUpload === true),
     [prereq, setPrereq] = useState<string[]>(task?.prerequisiteDocIds || []);
-  const documentList = usePage(p, '/groups/' + p.group.id + '/documents');
+  const documentList = usePage(p, '/groups/' + p.group.id + '/documents', pageReader('DocumentPage'));
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (p.disabled) return;
@@ -113,7 +117,7 @@ function TaskForm({ p, task, done }: { p: Props; task?: Row; done: () => void })
       p.onError('Checklist allows 100 items, 200 characters each.');
       return;
     }
-    const b: Row = {
+    const b: RequestBody = {
       type: kind,
       title: name,
       scheduledAt: instant(when),
@@ -254,7 +258,7 @@ function TaskForm({ p, task, done }: { p: Props; task?: Row; done: () => void })
     </form>
   );
 }
-function TaskCard({ p, t }: { p: Props; t: Row }) {
+function TaskCard({ p, t }: { p: Props; t: Task }) {
   const [mode, setMode] = useState(''),
     [assignee, setAssignee] = useState(t.assigneeId || ''),
     [note, setNote] = useState(''),
@@ -262,15 +266,15 @@ function TaskCard({ p, t }: { p: Props; t: Row }) {
     [docReason, setDocReason] = useState(t.outcome?.noDocumentReason || ''),
     [checkReason, setCheckReason] = useState(t.outcome?.incompleteChecklistReason || ''),
     [reason, setReason] = useState(''),
-    [notes, setNotes] = useState<Row[] | null>(null),
+    [notes, setNotes] = useState<TaskNote[] | null>(null),
     [notesCursor, setNotesCursor] = useState<string | null>(null),
     [evidence, setEvidence] = useState<string>((t.outcome?.uploadedDocIds || []).join('\n')),
     [uploading, setUploading] = useState(false);
   const path = '/tasks/' + t.id,
     own = t.assigneeId === p.me && p.group.role !== 'CARE_RECIPIENT',
     writable = own && active(t) && t.assignmentStatus === 'ACCEPTED',
-    incomplete = t.checklist.some((i: Row) => !i.isDone);
-  async function action(suffix: string, method: string, b: Row) {
+    incomplete = t.checklist.some((i) => !i.isDone);
+  async function action(suffix: string, method: string, b: RequestBody) {
     if (await run(p, path + suffix, method, b, t.version)) {
       setMode('');
       setNote('');
@@ -279,7 +283,7 @@ function TaskCard({ p, t }: { p: Props; t: Row }) {
   }
   async function loadNotes(more = false) {
     try {
-      const r = await p.request(
+      const r = await readResponse(p.request, 'TaskNotePage',
         path +
           '/notes?limit=30' +
           (more && notesCursor ? '&cursor=' + encodeURIComponent(notesCursor) : ''),
@@ -324,7 +328,7 @@ function TaskCard({ p, t }: { p: Props; t: Row }) {
       {t.checklist.length > 0 && (
         <div>
           <h3>Checklist</h3>
-          {t.checklist.map((i: Row) => (
+          {t.checklist.map((i) => (
             <label className="check" key={i.id}>
               <input
                 type="checkbox"
@@ -427,7 +431,7 @@ function TaskCard({ p, t }: { p: Props; t: Row }) {
               disabled={p.disabled}
               onClick={async () => {
                 try {
-                  const d = await p.request('/documents/' + id);
+                  const d = await readResponse(p.request, 'Document', '/documents/' + id);
                   await downloadDocument(p.request, d);
                 } catch (e) {
                   p.onError(e instanceof Error ? title(e.message) : 'Download failed');
@@ -626,7 +630,7 @@ export function Handovers(p: Props) {
     [status, setStatus] = useState('');
   const list = usePage(
     p,
-    '/groups/' + p.group.id + '/tasks' + (status ? '?executionStatus=' + status : ''),
+    '/groups/' + p.group.id + '/tasks' + (status ? '?executionStatus=' + status : ''), pageReader('TaskPage'),
   );
   return (
     <div className="stack">
@@ -664,18 +668,18 @@ export function Handovers(p: Props) {
     </div>
   );
 }
-function MedForm({ p, m, done }: { p: Props; m?: Row; done: () => void }) {
+function MedForm({ p, m, done }: { p: Props; m?: Medication; done: () => void }) {
   const [name, setName] = useState(m?.name || ''),
     [dosage, setDosage] = useState(m?.dosage || ''),
     [instructions, setInstructions] = useState(m?.instructions || ''),
     [source, setSource] = useState(m?.source || ''),
-    [frequency, setFrequency] = useState(m?.frequencyType || 'FIXED_TIMES'),
-    [fixed, setFixed] = useState<string>((m?.fixedTimes || []).join(', ')),
-    [hours, setHours] = useState(m?.intervalHours || m?.minIntervalHours || 1),
+    [frequency, setFrequency] = useState<string>(m?.frequencyType || 'FIXED_TIMES'),
+    [fixed, setFixed] = useState<string>((m?.frequencyType === 'FIXED_TIMES' ? m.fixedTimes : []).join(', ')),
+    [hours, setHours] = useState(m?.frequencyType === 'INTERVAL_HOURS' ? m.intervalHours : m?.frequencyType === 'PRN' ? m.minIntervalHours : 1),
     [start, setStart] = useState(dateInput(m?.startAt)),
     [end, setEnd] = useState(dateInput(m?.endAt)),
     [prescription, setPrescription] = useState(m?.linkedPrescriptionDocId || '');
-  const prescriptions = usePage(p, '/groups/' + p.group.id + '/documents?category=PRESCRIPTION');
+  const prescriptions = usePage(p, '/groups/' + p.group.id + '/documents?category=PRESCRIPTION', pageReader('DocumentPage'));
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const times = fixed
@@ -828,7 +832,7 @@ function MedForm({ p, m, done }: { p: Props; m?: Row; done: () => void }) {
     </form>
   );
 }
-function Regimen({ p, m }: { p: Props; m: Row }) {
+function Regimen({ p, m }: { p: Props; m: Medication }) {
   const [edit, setEdit] = useState(false);
   async function stop() {
     const reason = window.prompt('Reason for stopping the recorded regimen (1–500 characters).');
@@ -877,7 +881,7 @@ function Regimen({ p, m }: { p: Props; m: Row }) {
             disabled={p.disabled}
             onClick={async () => {
               try {
-                const d = await p.request('/documents/' + m.linkedPrescriptionDocId);
+                const d = await readResponse(p.request, 'Document', '/documents/' + m.linkedPrescriptionDocId);
                 await downloadDocument(p.request, d);
               } catch (e) {
                 p.onError(e instanceof Error ? title(e.message) : 'Download failed');
@@ -909,15 +913,15 @@ function Regimen({ p, m }: { p: Props; m: Row }) {
     </article>
   );
 }
-function DoseCard({ p, d }: { p: Props; d: Row }) {
+function DoseCard({ p, d }: { p: Props; d: Dose }) {
   const [correct, setCorrect] = useState(false),
-    [status, setStatus] = useState(d.status),
+    [status, setStatus] = useState<string>(d.status),
     [reason, setReason] = useState(''),
     [skip, setSkip] = useState(d.skipReason || ''),
     [acted, setActed] = useState(dateInput(d.actedAt));
   const path = '/medication-logs/' + d.id,
     unresolved = ['SCHEDULED', 'MISSED'].includes(d.status),
-    claim = d.claim && new Date(d.claim.expiresAt) > new Date();
+    claim = d.claim && new Date(d.claim.expiresAt) > new Date() ? d.claim : null;
   async function ack(next: string) {
     if (
       !window.confirm(
@@ -925,7 +929,7 @@ function DoseCard({ p, d }: { p: Props; d: Row }) {
       )
     )
       return;
-    const b: Row = { status: next, actedAt: new Date().toISOString() };
+    const b: RequestBody = { status: next, actedAt: new Date().toISOString() };
     if (next === 'SKIPPED') {
       const x = window.prompt('Reason for skipped dose');
       if (!x?.trim()) return;
@@ -936,7 +940,7 @@ function DoseCard({ p, d }: { p: Props; d: Row }) {
       if (!x?.trim()) return;
       b.lateReason = x.trim();
     }
-    if (claim && d.claim.userId !== p.me) {
+    if (claim && claim.userId !== p.me) {
       if (
         !window.confirm(
           'Another member has a recorded claim. Confirm this is an action that already occurred.',
@@ -956,8 +960,8 @@ function DoseCard({ p, d }: { p: Props; d: Row }) {
       <p className="status">{title(d.status)}</p>
       {claim && (
         <p>
-          Claimed by {p.members.find((m) => m.userId === d.claim.userId)?.name || 'Member'} until{' '}
-          {p.fmt(d.claim.expiresAt)}
+          Claimed by {p.members.find((m) => m.userId === claim.userId)?.name || 'Member'} until{' '}
+          {p.fmt(claim.expiresAt)}
         </p>
       )}
       {d.status === 'MISSED' && (
@@ -973,7 +977,7 @@ function DoseCard({ p, d }: { p: Props; d: Row }) {
           >
             Claim
           </button>
-          {claim && d.claim.userId === p.me && (
+          {claim && claim.userId === p.me && (
             <button
               disabled={p.disabled}
               onClick={() => run(p, path + '/release', 'POST', undefined, d.version)}
@@ -1073,8 +1077,8 @@ export function Medications(p: Props) {
     [date, setDate] = useState(() => groupDay(p.group.timezone)),
     [all, setAll] = useState(false);
   const base = '/groups/' + p.group.id,
-    logs = usePage(p, base + '/medication-logs?date=' + date),
-    meds = usePage(p, base + '/medications' + (all ? '' : '?isActive=true'));
+    logs = usePage(p, base + '/medication-logs?date=' + date, pageReader('DosePage')),
+    meds = usePage(p, base + '/medications' + (all ? '' : '?isActive=true'), pageReader('MedicationPage'));
   return (
     <div className="columns">
       <section>
@@ -1171,7 +1175,7 @@ function TimelineIcon({ type }: { type: string }) {
     </svg>
   );
 }
-function TimelineCard({ p, r }: { p: Props; r: Row }) {
+function TimelineCard({ p, r }: { p: Props; r: Timeline }) {
   const kind = r.entryType.startsWith('MEDICATION_')
     ? 'medication'
     : r.entryType.startsWith('TASK_')
@@ -1213,7 +1217,7 @@ function TimelineCard({ p, r }: { p: Props; r: Row }) {
             <p>{r.summary}</p>
           </div>
         )}
-        {Array.isArray(r.details) && r.details.length > 0 && (
+        {r.details && r.details.length > 0 && (
           <dl className="timeline-details">
             {r.details.map((d: Row, i: number) => (
               <div key={i}>
@@ -1231,7 +1235,7 @@ function TimelineCard({ p, r }: { p: Props; r: Row }) {
   );
 }
 function AuditTrail(p: Props) {
-  const list = usePage(p, '/groups/' + p.group.id + '/audit-logs');
+  const list = usePage(p, '/groups/' + p.group.id + '/audit-logs', pageReader('AuditPage'));
   return (
     <section className="card timeline-panel">
       <div className="section-head">
@@ -1285,7 +1289,7 @@ export function History(p: Props) {
     '/groups/' +
       p.group.id +
       '/timeline' +
-      (filter ? '?entryType=' + encodeURIComponent(filter) : ''),
+      (filter ? '?entryType=' + encodeURIComponent(filter) : ''), pageReader('TimelinePage'),
   );
   return (
     <div className="stack history-view">
@@ -1365,8 +1369,8 @@ export function History(p: Props) {
   );
 }
 
-export function Inbox(p: Props & { groups: Row[] }) {
-  const list = usePage(p, '/notifications');
+export function Inbox(p: Props & { groups: Group[] }) {
+  const list = usePage(p, '/notifications', pageReader('NotificationPage'));
   return (
     <div className="stack">
       <article className="card">

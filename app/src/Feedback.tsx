@@ -4,7 +4,7 @@ function ToastItem({ item, dismiss }: { item: Toast; dismiss: (id: string) => vo
   useEffect(() => {
     const timer = window.setTimeout(() => dismiss(item.id), item.kind === 'error' ? 12000 : 6500);
     return () => window.clearTimeout(timer);
-  }, [item.id, dismiss]);
+  }, [item.id, item.kind, dismiss]);
   return (
     <div className={'toast toast-' + item.kind} role={item.kind === 'error' ? 'alert' : 'status'}>
       <span className="toast-symbol" aria-hidden="true">

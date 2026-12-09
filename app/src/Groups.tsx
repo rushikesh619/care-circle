@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-type Row = Record<string, any>;
-type Request = (path: string, options?: RequestInit) => Promise<any>;
+import type { Group, Member, Invite, AdminRedemption, Contact } from './api-types';
+import { parseResponse, isResponse, readResponse, type ApiRequest, type RequestBody } from './api-response';
+import { useLatestCallback } from './use-latest-callback';
+type ContactDraft = Omit<Contact, 'category'> & { category: string };
 type Props = {
-  request: Request;
+  request: ApiRequest;
   busy: boolean;
   setBusy: (v: boolean) => void;
   onError: (s: string) => void;
@@ -25,11 +27,11 @@ const description = (e: unknown) =>
           ? 'Authenticator confirmation is required.'
           : e.message.replaceAll('_', ' ')
     : 'Request failed';
-type Command = { path: string; method: string; body?: Row; version?: number; key: string };
+type Command = { path: string; method: string; body?: RequestBody; version?: number; key: string };
 function useCommand(p: Props) {
   const [uncertain, setUncertain] = useState<Command | null>(null),
     lock = useRef(false);
-  async function run(path: string, method: string, body?: Row, version?: number) {
+  async function run(path: string, method: string, body?: RequestBody, version?: number) {
     if (lock.current || p.busy) return;
     const cmd = uncertain ?? { path, method, body, version, key: crypto.randomUUID() };
     if (uncertain && (path !== cmd.path || method !== cmd.method)) {
@@ -76,11 +78,12 @@ export function RedeemInvite(p: Props) {
   async function redeem() {
     const r = await run('/invites/accept', 'POST', { token: token.trim() });
     if (!r) return;
+    const redemption = parseResponse('Redemption', r.result);
     setToken('');
     setNotice(
-      r.result.status === 'APPROVED'
+      redemption.status === 'APPROVED'
         ? 'Invitation accepted. Your care circle is available.'
-        : r.result.status === 'PENDING_APPROVAL'
+        : redemption.status === 'PENDING_APPROVAL'
           ? 'Request sent. Wait for an administrator to approve, then refresh your care circles.'
           : 'This request was rejected.',
     );
@@ -123,10 +126,10 @@ export function RedeemInvite(p: Props) {
     </article>
   );
 }
-export function TeamManagement(p: Props & { group: Row; members: Row[]; me: string }) {
+export function TeamManagement(p: Props & { group: Group; members: Member[]; me: string }) {
   const admin = p.group.role === 'PRIMARY_ADMIN',
     base = '/groups/' + p.group.id;
-  const [invites, setInvites] = useState<Row[]>([]),
+  const [invites, setInvites] = useState<Invite[]>([]),
     [requests, setRequests] = useState<Row[]>([]),
     [nextInvites, setNextInvites] = useState<string | null>(null),
     [nextRequests, setNextRequests] = useState<string | null>(null);
@@ -148,7 +151,7 @@ export function TeamManagement(p: Props & { group: Row; members: Row[]; me: stri
     setLoading(true);
     try {
       if (!kind || kind === 'invites') {
-        const r = await p.request(
+        const r = await readResponse(p.request, 'InvitePage',
           base +
             '/invites?limit=20' +
             (kind && nextInvites ? '&cursor=' + encodeURIComponent(nextInvites) : ''),
@@ -157,7 +160,7 @@ export function TeamManagement(p: Props & { group: Row; members: Row[]; me: stri
         setInvites((prev) => (kind ? [...prev, ...r.items] : r.items));
         setNextInvites(r.nextCursor);
         setRevealed((prev) => {
-          const known = r.items.find((i: Row) => i.id === prev?.id);
+          const known = r.items.find((i) => i.id === prev?.id);
           return known &&
             (known.status !== 'PENDING' || known.version !== prev?.version || !known.canRevealCode)
             ? null
@@ -165,7 +168,7 @@ export function TeamManagement(p: Props & { group: Row; members: Row[]; me: stri
         });
       }
       if (!kind || kind === 'redemptions') {
-        const r = await p.request(
+        const r = await readResponse(p.request, 'AdminRedemptionPage',
           base +
             '/redemptions?limit=20' +
             (kind && nextRequests ? '&cursor=' + encodeURIComponent(nextRequests) : ''),
@@ -180,22 +183,25 @@ export function TeamManagement(p: Props & { group: Row; members: Row[]; me: stri
       if (live.current && stamp === seq.current) setLoading(false);
     }
   }
+  const loadLatest = useLatestCallback(load);
   useEffect(() => {
+    const sequence = seq;
     live.current = true;
-    void load();
+    void loadLatest();
     return () => {
       live.current = false;
-      seq.current++;
+      sequence.current++;
     };
-  }, [p.group.id, admin]);
-  async function action(path: string, method: string, body?: Row, version?: number) {
+  }, [p.group.id, admin, loadLatest]);
+  async function action(path: string, method: string, body?: RequestBody, version?: number) {
     const r = await run(path, method, body, version);
     if (!r || !live.current) return;
-    if (r.result?.token) {
+    const revealedResult = isResponse('InviteCreated', r.result) ? r.result : null;
+    if (revealedResult) {
       setRevealed({
-        id: r.result.invite.id,
-        version: r.result.invite.version,
-        code: r.result.token,
+        id: revealedResult.invite.id,
+        version: revealedResult.invite.version,
+        code: revealedResult.token,
       });
       setMessage('Invitation code available in its row. Share privately.');
     } else {
@@ -207,8 +213,8 @@ export function TeamManagement(p: Props & { group: Row; members: Row[]; me: stri
       setRememberId('');
       setRememberCode('');
     }
-    if (path.endsWith('/reveal') && r.result?.invite) {
-      setInvites((xs) => xs.map((i) => (i.id === r.result.invite.id ? r.result.invite : i)));
+    if (path.endsWith('/reveal') && revealedResult) {
+      setInvites((xs) => xs.map((i) => (i.id === revealedResult.invite.id ? revealedResult.invite : i)));
       return;
     }
     await p.onChanged();
@@ -586,13 +592,13 @@ function MemberActions({
   onRemove,
   onPromote,
 }: {
-  member: Row;
+  member: Member;
   disabled: boolean;
-  onSave: (b: Row) => void;
+  onSave: (b: RequestBody) => void;
   onRemove: () => void;
   onPromote: () => void;
 }) {
-  const [role, setRole] = useState(member.role),
+  const [role, setRole] = useState<string>(member.role),
     [relation, setRelation] = useState(member.relationLabel);
   return (
     <form
@@ -638,7 +644,7 @@ function MemberActions({
     </form>
   );
 }
-export function GroupProfile(p: Props & { group: Row }) {
+export function GroupProfile(p: Props & { group: Group }) {
   const g = p.group,
     base = '/groups/' + g.id;
   const [allergyMode, setAllergyMode] = useState(
@@ -655,15 +661,15 @@ export function GroupProfile(p: Props & { group: Row }) {
     [conditions, setConditions] = useState((g.recipient.chronicConditions || []).join('\n'));
   const [name, setName] = useState(g.name),
     [recipient, setRecipient] = useState(g.recipient.name),
-    [blood, setBlood] = useState(g.recipient.bloodGroup || 'UNKNOWN'),
+    [blood, setBlood] = useState<string>(g.recipient.bloodGroup || 'UNKNOWN'),
     [hospital, setHospital] = useState(g.preferredHospital || ''),
-    [contacts, setContacts] = useState<Row[]>(g.emergencyContacts || []),
+    [contacts, setContacts] = useState<ContactDraft[]>(g.emergencyContacts || []),
     [notice, setNotice] = useState('');
   const { run, uncertain } = useCommand(p);
-  async function save(path: string, method: string, body: Row | undefined, version: number) {
+  async function save(path: string, method: string, body: RequestBody | undefined, version: number) {
     const r = await run(path, method, body, version);
     if (r) {
-      if (r.result?.emergencyContacts) setContacts(r.result.emergencyContacts);
+      setContacts(parseResponse('Group', r.result).emergencyContacts);
       setNotice('Saved successfully.');
       await p.onChanged();
     }
@@ -791,7 +797,7 @@ export function GroupProfile(p: Props & { group: Row }) {
             base + '/emergency-contacts',
             'PUT',
             {
-              contacts: contacts.map(({ verifiedAt, verifiedBy, ...c }, i) => ({
+              contacts: contacts.map(({ verifiedAt: _verifiedAt, ...c }, i) => ({
                 ...c,
                 priority: i + 1,
               })),
@@ -836,8 +842,8 @@ export function GroupProfile(p: Props & { group: Row }) {
             {!contactsDirty &&
               c.id &&
               g.emergencyContacts.some(
-                (x: Row) =>
-                  x.id === c.id && ['name', 'category', 'phone'].every((k) => x[k] === c[k]),
+                (x) =>
+                  x.id === c.id && x.name === c.name && x.category === c.category && x.phone === c.phone,
               ) && (
                 <button
                   type="button"
