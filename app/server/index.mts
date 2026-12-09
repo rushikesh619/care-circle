@@ -604,7 +604,13 @@ type MutationOptions<T extends VersionedResource> = {
   schema: 'Task' | 'Dose';
   parse: (row: VersionedResource) => T;
   authorize: (row: T, member: MemberRow, actor: Authenticated) => void;
-  apply: (row: T, req: Request, actor: Authenticated, session: Session, now: Date) => Body | Promise<Body>;
+  apply: (
+    row: T,
+    req: Request,
+    actor: Authenticated,
+    session: Session,
+    now: Date,
+  ) => Body | Promise<Body>;
 };
 function mutation<T extends VersionedResource>({
   path,

@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Completed the remaining nine API route/service migrations; all 24 original server implementations now use strict erasable TypeScript with `.mjs` compatibility entry points. Added Express typing and two route-mount/HTTP rejection smoke tests. Verified 60/60 tests, lint, strict types, formatting, contract checks and build in CI run 48314558070.
 - Replaced untyped frontend records with generated API types and structural validation; resolved all reported ESLint violations; migrated 15 of 24 server implementations to strict TypeScript, with nine API route/service modules remaining. Added contract generation/drift checks and four response/projection tests. Node 22.18.0+ required.
 - Established ES2024 lint/format/typecheck standards, pre-commit hooks, syntax checks and typed authentication response boundaries; formatted active application, committed npm-generated lockfile, corrected initial TypeScript errors and verified 54 unit tests and Vite build; frontend strict lint cleanup subsequently resolved.
 - Added optional private versioned S3 vault, ClamAV checks, metadata/download/search/sharing/archive/restore, handover evidence and prescription links, document timeline/count and opt-in retention cleanup. REST revision 2.4.0.

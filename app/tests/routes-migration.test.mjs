@@ -85,6 +85,8 @@ test('registration rejects invalid origins and malformed bodies before persisten
     assert.equal(malformed.status, 400);
     assert.equal((await malformed.json()).code, 'INVALID_REQUEST');
   } finally {
-    await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    await new Promise((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
   }
 });
