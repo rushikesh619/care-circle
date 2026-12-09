@@ -10,15 +10,38 @@ import { careService, manager, id, clean, type GroupResource } from './care-serv
 import { eventDetails } from './timeline-details.mts';
 import { canReadDocument } from './vault-rules.mts';
 type Details = NonNullable<Parameters<typeof eventDetails>[1]>;
-type Revision = {_id: Id; groupId: Id; taskId?: Id; medicationId?: Id; revision?: number; scheduleVersion?: number; occurredAt?: Date; effectiveAt?: Date; outcome?: Details['outcome']; snapshot?: Details['medication']; reason?: string};
-type HistoryTask = {_id: Id; groupId: Id} & TaskAccess & NonNullable<Details['task']>;
-type HistoryDocument = {_id: Id; groupId: Id; title: string; summary?: string; category: string; documentDate: string; mimeType: string} & DocumentAccess;
+type Revision = {
+  _id: Id;
+  groupId: Id;
+  taskId?: Id;
+  medicationId?: Id;
+  revision?: number;
+  scheduleVersion?: number;
+  occurredAt?: Date;
+  effectiveAt?: Date;
+  outcome?: Details['outcome'];
+  snapshot?: Details['medication'];
+  reason?: string;
+};
+type HistoryTask = { _id: Id; groupId: Id } & TaskAccess & NonNullable<Details['task']>;
+type HistoryDocument = {
+  _id: Id;
+  groupId: Id;
+  title: string;
+  summary?: string;
+  category: string;
+  documentDate: string;
+  mimeType: string;
+} & DocumentAccess;
 function optionalId(value: unknown): Id | undefined {
   return value instanceof mongoose.Types.ObjectId ? value : undefined;
 }
 function dateFilter(req: Request): Filter<GroupResource> {
-  const range: {$gte?: Date; $lt?: Date} = {};
-  for (const [q, op] of [['from', '$gte'], ['to', '$lt']] as const) {
+  const range: { $gte?: Date; $lt?: Date } = {};
+  for (const [q, op] of [
+    ['from', '$gte'],
+    ['to', '$lt'],
+  ] as const) {
     const value = req.query[q];
     if (value) {
       ensure(typeof value === 'string', 400, 'INVALID_REQUEST');
@@ -27,7 +50,7 @@ function dateFilter(req: Request): Filter<GroupResource> {
       range[op] = d;
     }
   }
-  return Object.keys(range).length ? {occurredAt: range} : {};
+  return Object.keys(range).length ? { occurredAt: range } : {};
 }
 export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope) {
   const { c, opt, read, page, route, event } = careService(api, db, auth, scope);
@@ -48,7 +71,11 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
       'EMERGENCY_NOTE',
     ];
     if (req.query.entryType) {
-      ensure(typeof req.query.entryType === 'string' && types.includes(req.query.entryType), 400, 'INVALID_REQUEST');
+      ensure(
+        typeof req.query.entryType === 'string' && types.includes(req.query.entryType),
+        400,
+        'INVALID_REQUEST',
+      );
       filter.entryType = req.query.entryType;
     }
     const names = new Map<string, string | undefined>();
@@ -56,7 +83,10 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
       if (!userId) return undefined;
       const key = idText(userId);
       if (names.has(key)) return names.get(key);
-      const membership = await c<MemberRow>('group_memberships').findOne({ groupId: g, userId }, opt(s));
+      const membership = await c<MemberRow>('group_memberships').findOne(
+        { groupId: g, userId },
+        opt(s),
+      );
       const user = membership
         ? await c<UserRow>('users').findOne(
             { _id: userId, synthetic: true, disabledAt: null },
@@ -67,9 +97,18 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
       names.set(key, name);
       return name;
     }
-    async function historical(collection: 'task_outcome_revisions' | 'medication_revisions', query: Filter<Revision>, r: {sourceRevision?: unknown; occurredAt: Date}, revisionField: 'revision' | 'scheduleVersion', timeField: 'occurredAt' | 'effectiveAt') {
+    async function historical(
+      collection: 'task_outcome_revisions' | 'medication_revisions',
+      query: Filter<Revision>,
+      r: { sourceRevision?: unknown; occurredAt: Date },
+      revisionField: 'revision' | 'scheduleVersion',
+      timeField: 'occurredAt' | 'effectiveAt',
+    ) {
       if (Number.isInteger(r.sourceRevision))
-        return c<Revision>(collection).findOne({ ...query, [revisionField]: r.sourceRevision }, opt(s));
+        return c<Revision>(collection).findOne(
+          { ...query, [revisionField]: r.sourceRevision },
+          opt(s),
+        );
       // Legacy entries lack a revision pointer. Match the latest revision at or before the event.
       // A tie is ambiguous, so omit details rather than show a later revision.
       const rows = await c<Revision>(collection)
@@ -78,8 +117,13 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
         .limit(2)
         .toArray();
       if (!rows.length) return null;
-      const first = rows[0][timeField], second = rows[1]?.[timeField];
-      if (!(first instanceof Date) || (rows.length === 2 && second instanceof Date && +first === +second)) return null;
+      const first = rows[0][timeField],
+        second = rows[1]?.[timeField];
+      if (
+        !(first instanceof Date) ||
+        (rows.length === 2 && second instanceof Date && +first === +second)
+      )
+        return null;
       return rows[0];
     }
     return page(
@@ -89,11 +133,28 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
       filter,
       'occurredAt',
       async (row) => {
-        if (typeof row.entryType !== 'string' || !types.includes(row.entryType) || typeof row.sourceType !== 'string' || !(row.referenceId instanceof mongoose.Types.ObjectId) || !(row.occurredAt instanceof Date)) return null;
-        const r = {...row, entryType: row.entryType, sourceType: row.sourceType, referenceId: row.referenceId, occurredAt: row.occurredAt, summary: typeof row.summary === 'string' ? row.summary : undefined};
+        if (
+          typeof row.entryType !== 'string' ||
+          !types.includes(row.entryType) ||
+          typeof row.sourceType !== 'string' ||
+          !(row.referenceId instanceof mongoose.Types.ObjectId) ||
+          !(row.occurredAt instanceof Date)
+        )
+          return null;
+        const r = {
+          ...row,
+          entryType: row.entryType,
+          sourceType: row.sourceType,
+          referenceId: row.referenceId,
+          occurredAt: row.occurredAt,
+          summary: typeof row.summary === 'string' ? row.summary : undefined,
+        };
         let context: Details = {};
         if (r.sourceType === 'TASK') {
-          const t = await c<HistoryTask>('tasks').findOne({ _id: r.referenceId, groupId: g }, opt(s));
+          const t = await c<HistoryTask>('tasks').findOne(
+            { _id: r.referenceId, groupId: g },
+            opt(s),
+          );
           if (!t || !taskReadable(member.role, a.userId, t)) return null;
           const rev = await historical(
             'task_outcome_revisions',
@@ -103,14 +164,21 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
             'occurredAt',
           );
           const compatible =
-            rev && typeof rev.revision === 'number' && (r.entryType === 'TASK_COMPLETED' ? rev.revision === 1 : rev.revision > 1);
+            rev &&
+            typeof rev.revision === 'number' &&
+            (r.entryType === 'TASK_COMPLETED' ? rev.revision === 1 : rev.revision > 1);
           context = {
             task: t,
             outcome: compatible ? rev.outcome : undefined,
             revisionReason: compatible ? rev.reason : undefined,
           };
         } else if (r.sourceType === 'MEDICATION') {
-          if (!(await c<{_id: Id; groupId: Id}>('medications').findOne({ _id: r.referenceId, groupId: g }, opt(s))))
+          if (
+            !(await c<{ _id: Id; groupId: Id }>('medications').findOne(
+              { _id: r.referenceId, groupId: g },
+              opt(s),
+            ))
+          )
             return null;
           const rev = await historical(
             'medication_revisions',
@@ -120,7 +188,8 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
             'effectiveAt',
           );
           const compatible =
-            rev?.snapshot && typeof rev.scheduleVersion === 'number' &&
+            rev?.snapshot &&
+            typeof rev.scheduleVersion === 'number' &&
             (r.entryType === 'MEDICATION_STARTED'
               ? rev.scheduleVersion === 1 && rev.snapshot.isActive === true
               : r.entryType === 'MEDICATION_STOPPED'
@@ -131,7 +200,10 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
             revisionReason: compatible ? rev.reason : undefined,
           };
         } else if (r.sourceType === 'EMERGENCY_NOTE') {
-          const n = await c<{_id: Id; groupId: Id; text: string}>('emergency_notes').findOne({ _id: r.referenceId, groupId: g }, opt(s));
+          const n = await c<{ _id: Id; groupId: Id; text: string }>('emergency_notes').findOne(
+            { _id: r.referenceId, groupId: g },
+            opt(s),
+          );
           if (!n) return null;
           r.summary = n.text;
         } else if (r.sourceType === 'MEMBERSHIP') {
@@ -140,7 +212,21 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
             opt(s),
           );
           if (!m) return null;
-          context = { memberName: await groupNameFor(m.userId), memberSnapshot: isRecord(row.memberSnapshot) ? {role: typeof row.memberSnapshot.role === 'string' ? row.memberSnapshot.role : undefined, relationLabel: typeof row.memberSnapshot.relationLabel === 'string' ? row.memberSnapshot.relationLabel : undefined} : undefined };
+          context = {
+            memberName: await groupNameFor(m.userId),
+            memberSnapshot: isRecord(row.memberSnapshot)
+              ? {
+                  role:
+                    typeof row.memberSnapshot.role === 'string'
+                      ? row.memberSnapshot.role
+                      : undefined,
+                  relationLabel:
+                    typeof row.memberSnapshot.relationLabel === 'string'
+                      ? row.memberSnapshot.relationLabel
+                      : undefined,
+                }
+              : undefined,
+          };
         } else if (r.sourceType === 'DOCUMENT') {
           const d = await c<HistoryDocument>('medical_documents').findOne(
             { _id: r.referenceId, groupId: g },
@@ -161,7 +247,9 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
           });
         } else if (r.sourceType === 'GROUP') {
           if (idText(r.referenceId) !== idText(g)) return null;
-          context = { groupName: typeof row.groupNameAtEvent === 'string' ? row.groupNameAtEvent : undefined };
+          context = {
+            groupName: typeof row.groupNameAtEvent === 'string' ? row.groupNameAtEvent : undefined,
+          };
         } else return null; // Document metadata remains fail-closed until vault authorization exists.
         const detail = eventDetails(r, context);
         return dto('Timeline', {
