@@ -63,7 +63,9 @@ test('handover inbox presents reminder and escalation labels with priority', asy
     timestamp = '2026-12-09T12:00:00Z';
   const token =
     'test.' +
-    Buffer.from(JSON.stringify({ sub: userId, sid: userId })).toString('base64url') +
+    Buffer.from(
+      JSON.stringify({ sub: userId, sid: userId, exp: Math.floor(Date.now() / 1000) + 900 }),
+    ).toString('base64url') +
     '.test';
   const group = {
     id: groupId,
@@ -132,6 +134,6 @@ test('handover inbox presents reminder and escalation labels with priority', asy
   ]) {
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   }
-  await expect(page.getByText('High priority · Unread', { exact: true })).toHaveCount(2);
+  await expect(page.getByText('High priority · UNREAD', { exact: true })).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Mark as read' })).toHaveCount(4);
 });
