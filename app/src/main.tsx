@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
+import {parseAuthSession,type AuthSession,type User} from './auth-types';
 import './styles.css';
 import {Vault} from './Vault';
 import {Handovers,Medications,History,Inbox,type CareCommand} from './CareModules';
@@ -16,12 +17,12 @@ async function api(token:string,path:string,options:RequestInit={}){
  if(!res.ok){const body=await res.json().catch(()=>({}));throw new ApiError(res.status,body.error?.code||'REQUEST_FAILED')}
  if(res.status===204)return null;if(path.endsWith('/content')&&path.startsWith('/documents/'))return res.blob();const raw=await res.text();return raw?JSON.parse(raw):null;
 }
-const name=(x:any)=>String(x??'Unknown').replaceAll('_',' ');
+const name=(x:unknown)=>String(x??'Unknown').replaceAll('_',' ');
 function App(){
- const [token,setToken]=useState(''),[account,setAccount]=useState<Row|null>(null),[restoring,setRestoring]=useState(true),[onboard,setOnboard]=useState(false),[joining,setJoining]=useState(false),[security,setSecurity]=useState(false),[firstChoice,setFirstChoice]=useState<'create'|'join'|null>(null),[groups,setGroups]=useState<Row[]>([]),[gid,setGid]=useState(''),[snap,setSnap]=useState<Snapshot|null>(null),[tab,setTab]=useState('Overview'),[toasts,setToasts]=useState<Toast[]>([]),[stepUpOpen,setStepUpOpen]=useState(false),[busy,setBusy]=useState(false),[online,setOnline]=useState(navigator.onLine);
+ const [token,setToken]=useState(''),[account,setAccount]=useState<User|null>(null),[restoring,setRestoring]=useState(true),[onboard,setOnboard]=useState(false),[joining,setJoining]=useState(false),[security,setSecurity]=useState(false),[firstChoice,setFirstChoice]=useState<'create'|'join'|null>(null),[groups,setGroups]=useState<Row[]>([]),[gid,setGid]=useState(''),[snap,setSnap]=useState<Snapshot|null>(null),[tab,setTab]=useState('Overview'),[toasts,setToasts]=useState<Toast[]>([]),[stepUpOpen,setStepUpOpen]=useState(false),[busy,setBusy]=useState(false),[online,setOnline]=useState(navigator.onLine);
  const [pending,setPending]=useState<CareCommand|null>(null);
- const generation=useRef(0),lock=useRef(false),current=useRef({token:'',gid:''}),refreshFlight=useRef<Promise<any>|null>(null),stepFlight=useRef<{promise:Promise<void>;resolve:()=>void;reject:(e:Error)=>void}|null>(null),fixtureMode=useRef(false);
- const fmt=(v:any)=>v?new Date(v).toLocaleString('en-IN',{timeZone:snap?.group.timezone||'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}):'Unknown';
+ const generation=useRef(0),lock=useRef(false),current=useRef({token:'',gid:''}),refreshFlight=useRef<Promise<AuthSession>|null>(null),stepFlight=useRef<{promise:Promise<void>;resolve:()=>void;reject:(e:Error)=>void}|null>(null),fixtureMode=useRef(false);
+ const fmt=(v:unknown)=>typeof v==='string'||typeof v==='number'||v instanceof Date?new Date(v).toLocaleString('en-IN',{timeZone:snap?.group.timezone||'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}):'Unknown';
  const dismiss=useCallback((id:string)=>setToasts(x=>x.filter(t=>t.id!==id)),[]);
  function toast(kind:Toast['kind'],message:string){if(!message)return;setToasts(x=>[...x.filter(t=>t.message!==message),{id:crypto.randomUUID(),kind,message}].slice(-4))}
  const setError=(s:string)=>{if(s)toast('error',s)};
@@ -29,7 +30,7 @@ function App(){
  function clear(){generation.current++;cancelStepUp();current.current={token:'',gid:''};fixtureMode.current=false;setToken('');setGroups([]);setGid('');setSnap(null);setPending(null);setAccount(null);setOnboard(false);setJoining(false);setSecurity(false);setFirstChoice(null)}
  function authRefresh(){
   if(refreshFlight.current)return refreshFlight.current;
-  const run=async()=>{try{return await api('','/auth/refresh',{method:'POST'})}catch(e){if(e instanceof ApiError&&e.code==='REFRESH_IN_PROGRESS'){await new Promise(r=>setTimeout(r,1000));return api('','/auth/refresh',{method:'POST'})}throw e}};
+  const run=async()=>{try{return parseAuthSession(await api('','/auth/refresh',{method:'POST'}))}catch(e){if(e instanceof ApiError&&e.code==='REFRESH_IN_PROGRESS'){await new Promise(r=>setTimeout(r,1000));return parseAuthSession(await api('','/auth/refresh',{method:'POST'}))}throw e}};
   const flight=navigator.locks?navigator.locks.request('carecircle-auth-refresh',run):run();
   refreshFlight.current=flight;void flight.finally(()=>{if(refreshFlight.current===flight)refreshFlight.current=null}).catch(()=>{});return flight;
  }
@@ -40,7 +41,7 @@ function App(){
    const a=await authRefresh();
    if(sessionIdentity(current.current.token)!==identity)throw new Error('Session changed. Please sign in again.');
    if(sessionIdentity(a.accessToken)!==identity){clear();toast('error','Session changed in another browser tab. Sign in again.');throw new ApiError(401,'SESSION_REVOKED')}
-   current.current={...current.current,token:a.accessToken};setToken(a.accessToken);setAccount(a.user);return a.accessToken as string;
+   current.current={...current.current,token:a.accessToken};setToken(a.accessToken);setAccount(a.user);return a.accessToken;
   }catch(e){if(isSessionError(e)&&sessionIdentity(current.current.token)===identity){clear();toast('error','Your session has expired. Please sign in again.')}throw e}
  }
  async function authenticated(path:string,options:RequestInit={}){
@@ -105,7 +106,7 @@ function App(){
    else{setOnboard(true);setJoining(false);setSnap(null)}
   }catch(e){if(seq===generation.current&&sessionIdentity(current.current.token)===identity)setError(e instanceof Error?e.message.replaceAll('_',' '):'Unable to reload care circles')}
  }
- async function openSession(t:string,user:Row|null){
+ async function openSession(t:string,user:User|null){
   // Fixture input is not trusted until the backend accepts it.
   if(!user)await api(t,'/groups');
   generation.current++;fixtureMode.current=!user;current.current={token:t,gid:''};setToken(t);setAccount(user);setGroups([]);setGid('');setSnap(null);setOnboard(false);setJoining(false);setSecurity(false);setFirstChoice(null);
@@ -131,7 +132,7 @@ function App(){
  const groupProps={request,busy:disabled,setBusy,onError:setError,onChanged:()=>reloadGroups()};
  async function publicRequest(path:string,o:RequestInit={}){const r=await api('',path,o);if(path==='/auth/register')toast('success','Registration submitted. Verify your test account.');else if(path==='/auth/verify')toast('success','Account verified.');else if(path==='/auth/login')toast('success','Signed in successfully.');return r}
  const mfaConfirmed=()=>setAccount(a=>a?{...a,mfaEnabled:true}:a);
- const groupCreated=async (g:Row)=>{const identity=sessionIdentity(current.current.token);await reloadGroups();if(identity&&sessionIdentity(current.current.token)===identity){generation.current++;setSnap(null);setGid(g.id);current.current={...current.current,gid:g.id};setOnboard(false);setJoining(false);setFirstChoice(null);setTab('Overview');await loadSnapshot(g.id,true,true)}};
+ const groupCreated=async (g:{id:string})=>{const identity=sessionIdentity(current.current.token);await reloadGroups();if(identity&&sessionIdentity(current.current.token)===identity){generation.current++;setSnap(null);setGid(g.id);current.current={...current.current,gid:g.id};setOnboard(false);setJoining(false);setFirstChoice(null);setTab('Overview');await loadSnapshot(g.id,true,true)}};
  // Public authentication screens are a separate render branch: no workspace navigation or recipient data is mounted.
  if(restoring||!token)return <div className="auth-shell"><header className="auth-header"><div className="brand"><img className="brand-logo" src="/carecircle-logo.png" alt=""/><div><strong>CareCircle</strong><small>CARE COORDINATION</small></div></div></header><main className="auth-main"><div className="notice">Synthetic staging • No real patient data</div>{restoring?<article className="card login" role="status" aria-live="polite">Checking session…</article>:<Identity request={publicRequest} onAuthenticated={a=>openSession(a.accessToken,a.user)} busy={busy} setBusy={setBusy} onError={setError} onFixture={t=>openSession(t,null)}/>}<footer>CareCircle · Synthetic staging foundation · Not for clinical use</footer></main><Toasts items={toasts} dismiss={dismiss}/>{token&&stepUpOpen&&<StepUp verify={verifyStepUp} cancel={cancelStepUp}/>}</div>;
  // A verified account with no authorized circle stays in guided onboarding, not the workspace shell.

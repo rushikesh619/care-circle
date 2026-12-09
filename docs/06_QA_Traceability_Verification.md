@@ -226,3 +226,6 @@ Three dependency-free timeline presentation tests passed (3 passed, 0 failed) on
 
 ### Vault regression increment
 Five vault rule tests passed in an isolated Node 22.16.0 environment using copied relevant rule/helper/test source: caregiver visibility, archive ownership, assignment binding, size/hash/signature and current-assignment evidence. Full project build, AWS SDK install, live S3/ClamAV/Atlas and browser tests NOT RUN (container cannot resolve GitHub). Verify signed policy expiry/tampering, malicious file and scanner outage, exact version, upload retry/duplicates/cross-group, assignment change mid-upload, private evidence and list/content/timeline isolation, archive/restore/purge/legal hold, cleanup retry, task/regimen links and revocation. No production audit closure; parsing/preview and infrastructure acceptance open.
+
+### Engineering quality gate
+Added ES2024 ESLint flat config, type-aware TypeScript/React Hooks/accessibility checks, Prettier, staged hook and strict validation commands. Added runtime shape validation of auth/session/MFA and group-create success responses based on existing REST contract. No new production audit closure. Legacy lint/format findings and dependency/build validation remain unverified because local GitHub/npm DNS access is unavailable; do not treat configured gates as passing tests.

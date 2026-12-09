@@ -2,8 +2,8 @@ import React,{useEffect,useRef,useState} from 'react';
 import {VaultUpload,downloadDocument} from './Vault';
 type Row=Record<string,any>;
 export type CareCommand={path:string;method:string;body?:Row;version?:number;key:string;group:string};
-type Props={group:Row;members:Row[];me:string;stamp:string;disabled:boolean;request:(p:string,o?:RequestInit)=>Promise<any>;submit:(c:CareCommand)=>Promise<boolean>;onError:(s:string)=>void;fmt:(v:any)=>string;setTransferBusy?:(b:boolean)=>void};
-const title=(x:any)=>String(x??'Unknown').replaceAll('_',' ');
+type Props={group:Row;members:Row[];me:string;stamp:string;disabled:boolean;request:(p:string,o?:RequestInit)=>Promise<any>;submit:(c:CareCommand)=>Promise<boolean>;onError:(s:string)=>void;fmt:(v:unknown)=>string;setTransferBusy?:(b:boolean)=>void};
+const title=(x:unknown)=>String(x??'Unknown').replaceAll('_',' ');
 const manager=(p:Props)=>['PRIMARY_ADMIN','FAMILY_MEMBER'].includes(p.group.role);
 const active=(t:Row)=>!['COMPLETED','CANCELLED'].includes(t.executionStatus);
 const run=(p:Props,path:string,method:string,body?:Row,version?:number)=>p.submit({path,method,body,version,key:crypto.randomUUID(),group:p.group.id});
@@ -19,7 +19,7 @@ function usePage(p:Props,path:string){
  return {items,cursor,loading,load};
 }
 function PageMore({data,disabled}:{data:ReturnType<typeof usePage>;disabled:boolean}){return <div className="actions">{data.cursor&&<button type="button" disabled={disabled||data.loading} onClick={()=>data.load(true)}>Load more</button>}<button type="button" disabled={disabled||data.loading} onClick={()=>data.load()}>{data.loading?'Loading…':'Refresh'}</button></div>}
-function dateInput(v:any){if(!v)return '';const d=new Date(v);return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
+function dateInput(v:unknown){if(!(typeof v==='string'||typeof v==='number'||v instanceof Date)||!v)return '';const d=new Date(v);return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
 const instant=(v:string)=>new Date(v).toISOString();
 function TaskForm({p,task,done}:{p:Props;task?:Row;done:()=>void}){
  const [kind,setKind]=useState(task?.type||'APPOINTMENT'),[name,setName]=useState(task?.title||''),[desc,setDesc]=useState(task?.description||''),[when,setWhen]=useState(dateInput(task?.scheduledAt)),[facility,setFacility]=useState(task?.location?.facilityName||''),[doctor,setDoctor]=useState(task?.location?.doctorName||''),[address,setAddress]=useState(task?.location?.address||''),[map,setMap]=useState(task?.location?.mapUrl||''),[who,setWho]=useState(''),[check,setCheck]=useState(''),[docs,setDocs]=useState(task?.requiresDocumentUpload===true),[prereq,setPrereq]=useState<string[]>(task?.prerequisiteDocIds||[]);

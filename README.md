@@ -105,3 +105,6 @@ Timeline enrichment and height-responsive sidebar navigation: REST specification
 
 ### Vault increment
 Optional private S3/ClamAV document pipeline and Vault UI, source-authorized document timeline/count, task evidence and prescription links. Setup: [app/VAULT_SETUP.md](app/VAULT_SETUP.md). Existing Atlas-only staging still runs. Real storage/scanner integration tests remain open. No production acceptance claim.
+
+### Engineering standards
+See [CODING_STANDARDS.md](CODING_STANDARDS.md) for ES2024, ESLint/TypeScript, Prettier, staged checks and CI. Strict validation is required; initial legacy cleanup and full build verification remain pending.

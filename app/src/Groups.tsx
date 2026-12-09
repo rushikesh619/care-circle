@@ -69,7 +69,7 @@ export function GroupProfile(p:Props&{group:Row}){
  const [name,setName]=useState(g.name),[recipient,setRecipient]=useState(g.recipient.name),[blood,setBlood]=useState(g.recipient.bloodGroup||'UNKNOWN'),[hospital,setHospital]=useState(g.preferredHospital||''),[contacts,setContacts]=useState<Row[]>(g.emergencyContacts||[]),[notice,setNotice]=useState('');
  const {run,uncertain}=useCommand(p);
  async function save(path:string,method:string,body:Row|undefined,version:number){const r=await run(path,method,body,version);if(r){if(r.result?.emergencyContacts)setContacts(r.result.emergencyContacts);setNotice('Saved successfully.');await p.onChanged()}}
- function update(i:number,k:string,v:any){setContacts(x=>x.map((c,j)=>j===i?{...c,[k]:v}:c))}
+ function update(i:number,k:'name'|'category'|'phone',v:string){setContacts(x=>x.map((c,j)=>j===i?{...c,[k]:v}:c))}
  const disabled=p.busy||!!uncertain;
  const list=(mode:string,value:string)=>mode==='unknown'?null:mode==='none'?[]:value.split('\n').map(x=>x.trim()).filter(Boolean);
  const healthValid=(mode:string,value:string)=>mode!=='list'||(list(mode,value)!.length>0&&list(mode,value)!.length<=50&&list(mode,value)!.every(x=>x.length<=200));

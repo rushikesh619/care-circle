@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Established ES2024 lint/format/typecheck standards, pre-commit hooks, syntax checks and typed authentication response boundaries; legacy cleanup and full validation pending.
 - Added optional private versioned S3 vault, ClamAV checks, metadata/download/search/sharing/archive/restore, handover evidence and prescription links, document timeline/count and opt-in retention cleanup. REST revision 2.4.0.
 - Restored prototype timeline/audit panels, added source-authorized historical details and activity filter, and made sidebar navigation independently scrollable for short viewports. REST revision 2.3.0.
 - Added own notification inbox for authorized task and missed-dose events with scoped mark-as-read; aligned new outbox event names with AsyncAPI.
