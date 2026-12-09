@@ -98,3 +98,8 @@ Optional private versioned S3 + loopback ClamAV, see [VAULT_SETUP.md](VAULT_SETU
 ## Engineering quality checks
 
 The active app uses ES2024, ESLint flat config, strict TypeScript, Prettier, React Hooks/accessibility rules and Husky/lint-staged. See [CODING_STANDARDS.md](../CODING_STANDARDS.md). Use `npm ci` with the committed lockfile, then `npm run check:syntax`, `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`; `npm run validate` runs the strict checks in order. GitHub Actions verified the contract types, zero ESLint errors, strict frontend and server TypeScript, Prettier, 60 tests and Vite build. Use Node 22.18.0 or newer for native erasable server TypeScript. Existing `.mjs` commands still work. All 24 original server implementation modules are migrated to strict TypeScript; `.mjs` compatibility entry points remain. See the quality workflow for current results. No new database configuration or migration is required. Live Atlas/S3/ClamAV and browser regression tests remain pending.
+
+## Developer tooling and QA
+
+See [DEVELOPMENT.md](DEVELOPMENT.md) for Swagger, Nodemon, concurrent development processes,
+unit-test watch, coverage, Playwright browser checks and the live read-only API smoke check.

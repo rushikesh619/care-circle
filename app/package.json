@@ -23,7 +23,19 @@
     "validate": "npm run check:contracts && npm run check:syntax && npm run lint && npm run format:check && npm run typecheck && npm test && npm run build",
     "prepare": "node scripts/install-hooks.mjs",
     "generate:api": "node scripts/generate-api-types.mjs",
-    "check:contracts": "node scripts/generate-api-types.mjs --check"
+    "check:contracts": "node scripts/generate-api-types.mjs --check",
+    "setup:dev": "npm --prefix tooling install --no-audit --no-fund",
+    "dev:api": "npm --prefix tooling run api",
+    "dev:worker": "npm --prefix tooling run worker",
+    "dev:all": "npm --prefix tooling run dev",
+    "dev:qa": "npm --prefix tooling run dev:qa",
+    "test:watch": "node --watch --test tests/*.test.mjs ../prototype/domain.test.mjs",
+    "test:coverage": "node --experimental-test-coverage --test tests/*.test.mjs ../prototype/domain.test.mjs",
+    "test:e2e:install": "npm --prefix tooling run browsers",
+    "test:e2e": "npm --prefix tooling run e2e",
+    "test:e2e:ui": "npm --prefix tooling run e2e:ui",
+    "qa:api": "node --env-file=.env scripts/smoke-api.mjs",
+    "qa": "npm run validate && npm run test:e2e"
   },
   "dependencies": {
     "express": "5.1.0",

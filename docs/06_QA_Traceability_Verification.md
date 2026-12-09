@@ -240,3 +240,7 @@ GitHub Actions run 48297403837 passed all migration checks (56 tests), and run 4
 ### Completed backend TypeScript migration
 
 All nine outstanding route/service implementations are now strict `.mts` modules, bringing migration coverage to 24/24 original server implementations. Existing `.mjs` entry points forward to the TypeScript implementations. GitHub Actions run 48314558070 passed lockfile installation, ESLint, strict frontend/backend compilation, formatting and contract drift checks, 60/60 tests and Vite build. Two added smoke tests check route mounting and HTTP rejection of invalid registration requests. These tests do not establish live persistence, storage/scanner, browser, Windows hook or production acceptance evidence. No acceptance case is closed solely by this migration.
+
+## Development QA automation increment
+
+The application includes Node watch/coverage, local Swagger contract checks, a read-only live API smoke command and a Playwright suite using intercepted synthetic API responses at desktop and mobile viewports. The GitHub quality workflow includes a separate browser job with failure artifacts. See ../app/DEVELOPMENT.md. Mocked browser results do not close live identity, Atlas, S3/ClamAV, offline, authorization concurrency or production acceptance gates. The existing 78-finding traceability matrix remains authoritative.

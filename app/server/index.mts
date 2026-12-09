@@ -35,6 +35,7 @@ import { mountMedications } from './medications.mts';
 import { mountHistory } from './history.mts';
 import { mountNotifications } from './notifications.mts';
 import { mountVault } from './vault.mts';
+import { mountSwagger } from './swagger.mts';
 import mongoose from 'mongoose';
 type Body = Record<string, unknown>;
 type IdempotencyRow = {
@@ -152,6 +153,7 @@ app.use((req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 });
+mountSwagger(app);
 app.use(express.json({ limit: '32kb', strict: true }));
 app.get('/health/live', (_req, res) => res.json({ status: 'ok', stage: 'synthetic-atlas' }));
 async function auth(req: Request): Promise<Authenticated> {

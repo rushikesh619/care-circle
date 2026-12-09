@@ -1,0 +1,25 @@
+{
+  "name": "carecircle-development-tooling",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "api": "cd .. && nodemon --config tooling/nodemon.api.json",
+    "worker": "cd .. && nodemon --config tooling/nodemon.worker.json",
+    "dev": "cd .. && concurrently --kill-others-on-fail --names web,api,worker \"npm run dev -- --strictPort\" \"npm run dev:api\" \"npm run dev:worker\"",
+    "dev:qa": "cd .. && concurrently --kill-others-on-fail --names web,api,worker,unit \"npm run dev -- --strictPort\" \"npm run dev:api\" \"npm run dev:worker\" \"npm run test:watch\"",
+    "browsers": "playwright install chromium",
+    "browsers:ci": "playwright install --with-deps chromium",
+    "e2e": "playwright test",
+    "e2e:ui": "playwright test --ui"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1",
+    "concurrently": "9.2.1",
+    "nodemon": "3.1.10",
+    "swagger-ui-dist": "5.31.2"
+  }
+}

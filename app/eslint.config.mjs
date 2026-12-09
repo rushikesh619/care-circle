@@ -10,7 +10,15 @@ const typedFiles = ['src/**/*.{ts,tsx,mts}', 'server/**/*.mts', 'vite.config.ts'
 
 export default tseslint.config(
   {
-    ignores: ['node_modules/**', 'dist/**', 'coverage/**', '.husky/_/**', '.env*'],
+    ignores: [
+      '**/node_modules/**',
+      'dist/**',
+      'coverage/**',
+      'tooling/playwright-report/**',
+      'tooling/test-results/**',
+      '.husky/_/**',
+      '.env*',
+    ],
   },
   {
     files: ['**/*.{js,mjs,cjs,ts,tsx,mts}'],

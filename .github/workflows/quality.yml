@@ -55,3 +55,43 @@ jobs:
       - name: Build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run build
+  browser:
+    name: Synthetic browser regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    env:
+      HUSKY: '0'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install application dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install development tooling
+        run: |
+          if [ -f tooling/package-lock.json ]; then
+            npm ci --prefix tooling --no-audit --no-fund
+          else
+            npm run setup:dev
+          fi
+      - name: Install Chromium
+        run: npm --prefix tooling run browsers:ci
+      - name: Browser regression
+        run: npm run test:e2e
+      - name: Upload browser report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: carecircle-browser-qa
+          path: |
+            app/tooling/playwright-report/
+            app/tooling/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
