@@ -2,18 +2,54 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Router } from 'express';
 import type { Filter } from 'mongodb';
 import mongoose from 'mongoose';
-import type { Auth, Authenticated, SessionCheck, Scope, Id, MemberRow, RequestContext } from './http-types.mts';
+import type {
+  Auth,
+  Authenticated,
+  SessionCheck,
+  Scope,
+  Id,
+  MemberRow,
+  RequestContext,
+} from './http-types.mts';
 import { idText, isRecord, type TaskAccess } from './domain-types.mts';
 import { oid, tx, type Database } from './db.mts';
 import { Fault, ensure, taskReadable } from './rules.mts';
 import { dto, output } from './contracts.mts';
 import { careService, manager, same, type VersionedResource } from './care-service.mts';
-type NotificationRow = VersionedResource & { userId: Id; sourceId: Id; type: string; state: string; createdAt: Date };
+type NotificationRow = VersionedResource & {
+  userId: Id;
+  sourceId: Id;
+  type: string;
+  state: string;
+  createdAt: Date;
+};
 function notificationRow(value: VersionedResource | null): NotificationRow {
-  ensure(value && value.userId instanceof mongoose.Types.ObjectId && value.sourceId instanceof mongoose.Types.ObjectId && typeof value.type === 'string' && typeof value.state === 'string' && value.createdAt instanceof Date, 503, 'DEPENDENCY_UNAVAILABLE');
-  return { ...value, userId: value.userId, sourceId: value.sourceId, type: value.type, state: value.state, createdAt: value.createdAt };
+  ensure(
+    value &&
+      value.userId instanceof mongoose.Types.ObjectId &&
+      value.sourceId instanceof mongoose.Types.ObjectId &&
+      typeof value.type === 'string' &&
+      typeof value.state === 'string' &&
+      value.createdAt instanceof Date,
+    503,
+    'DEPENDENCY_UNAVAILABLE',
+  );
+  return {
+    ...value,
+    userId: value.userId,
+    sourceId: value.sourceId,
+    type: value.type,
+    state: value.state,
+    createdAt: value.createdAt,
+  };
 }
-export function mountNotifications(api: Router, db: Database, auth: Auth, scope: Scope, sessionCheck: SessionCheck) {
+export function mountNotifications(
+  api: Router,
+  db: Database,
+  auth: Auth,
+  scope: Scope,
+  sessionCheck: SessionCheck,
+) {
   const { c, opt, route, change, event } = careService(api, db, auth, scope);
   const configuredKey = process.env.JWT_SECRET;
   ensure(configuredKey, 503, 'DEPENDENCY_UNAVAILABLE');
@@ -21,13 +57,19 @@ export function mountNotifications(api: Router, db: Database, auth: Auth, scope:
   async function visible(n: NotificationRow, x: Pick<RequestContext, 'a' | 'member' | 's'>) {
     if (!same(n.userId, x.a.userId)) return false;
     if (n.type.startsWith('TASK_')) {
-      const t = await c<TaskAccess & {_id: Id; groupId: Id}>('tasks').findOne({ _id: n.sourceId, groupId: n.groupId }, opt(x.s));
+      const t = await c<TaskAccess & { _id: Id; groupId: Id }>('tasks').findOne(
+        { _id: n.sourceId, groupId: n.groupId },
+        opt(x.s),
+      );
       return !!t && taskReadable(x.member.role, x.a.userId, t);
     }
     if (n.type === 'DOSE_MISSED_ALERT') {
       return (
         manager(x.member) &&
-        !!(await c<{_id: Id; groupId: Id}>('medication_logs').findOne({ _id: n.sourceId, groupId: n.groupId }, opt(x.s)))
+        !!(await c<{ _id: Id; groupId: Id }>('medication_logs').findOne(
+          { _id: n.sourceId, groupId: n.groupId },
+          opt(x.s),
+        ))
       );
     }
     return false;
@@ -36,9 +78,7 @@ export function mountNotifications(api: Router, db: Database, auth: Auth, scope:
     const data = Buffer.from(
       JSON.stringify({ u: idText(a.userId), at: r.createdAt.toISOString(), id: idText(r._id) }),
     ).toString('base64url');
-    return (
-      data + '.' + createHmac('sha256', key).update(data).digest('base64url')
-    );
+    return data + '.' + createHmac('sha256', key).update(data).digest('base64url');
   }
   function decode(a: Authenticated, raw: unknown) {
     try {
@@ -54,7 +94,11 @@ export function mountNotifications(api: Router, db: Database, auth: Auth, scope:
         'INVALID_CURSOR',
       );
       const x: unknown = JSON.parse(Buffer.from(p, 'base64url').toString());
-      ensure(isRecord(x) && x.u === idText(a.userId) && typeof x.at === 'string', 400, 'INVALID_CURSOR');
+      ensure(
+        isRecord(x) && x.u === idText(a.userId) && typeof x.at === 'string',
+        400,
+        'INVALID_CURSOR',
+      );
       const at = new Date(x.at);
       ensure(Number.isFinite(+at), 400, 'INVALID_CURSOR');
       return { at, id: oid(x.id) };
@@ -104,7 +148,8 @@ export function mountNotifications(api: Router, db: Database, auth: Auth, scope:
         }
         return output('NotificationPage', {
           items,
-          nextCursor: rows.length > limit && slice.length ? encode(a, slice[slice.length - 1]) : null,
+          nextCursor:
+            rows.length > limit && slice.length ? encode(a, slice[slice.length - 1]) : null,
         });
       }),
     );
@@ -117,7 +162,8 @@ export function mountNotifications(api: Router, db: Database, auth: Auth, scope:
     schema: 'Notification',
     body: false,
     project: (r) => dto('Notification', r),
-    authorize: async (x, n) => ensure(await visible(notificationRow(n), x), 404, 'RESOURCE_NOT_FOUND'),
+    authorize: async (x, n) =>
+      ensure(await visible(notificationRow(n), x), 404, 'RESOURCE_NOT_FOUND'),
     apply: async (x, row) => {
       const n = notificationRow(row);
       if (n.state !== 'UNREAD') return n;

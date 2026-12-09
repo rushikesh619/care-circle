@@ -9,8 +9,9 @@ import { Fault, ensure, canonical } from './rules.mts';
 import { input, output } from './contracts.mts';
 export const id = () => new mongoose.Types.ObjectId();
 export const same = sameId;
-export const manager = (m: {role: string}) => ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(m.role);
-export const terminal = (t: {executionStatus: string}) => ['COMPLETED', 'CANCELLED'].includes(t.executionStatus);
+export const manager = (m: { role: string }) => ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(m.role);
+export const terminal = (t: { executionStatus: string }) =>
+  ['COMPLETED', 'CANCELLED'].includes(t.executionStatus);
 export const clean = (x: unknown, min = 1, max = 2000) => {
   ensure(
     typeof x === 'string' && x.trim().length >= min && x.trim().length <= max,
@@ -22,8 +23,20 @@ export const clean = (x: unknown, min = 1, max = 2000) => {
 export type GroupResource = { _id: Id; groupId: Id } & Record<string, unknown>;
 export type VersionedResource = GroupResource & { version: number };
 type ResourceRef = { _id: Id; version: number };
-type TimelineRef = { _id: Id; outcome?: {revision: number}; scheduleVersion?: number };
-type IdempotencyRow = {_id?: Id; userId: Id; groupId: Id; operation: string; key: string; requestHash: string; responseRef: Id; responseCollection?: string; responseVersion: number; statusCode: number; expiresAt: Date};
+type TimelineRef = { _id: Id; outcome?: { revision: number }; scheduleVersion?: number };
+type IdempotencyRow = {
+  _id?: Id;
+  userId: Id;
+  groupId: Id;
+  operation: string;
+  key: string;
+  requestHash: string;
+  responseRef: Id;
+  responseCollection?: string;
+  responseVersion: number;
+  statusCode: number;
+  expiresAt: Date;
+};
 type RouteOptions = {
   path: string;
   method?: 'post' | 'patch' | 'put' | 'delete';
@@ -35,7 +48,11 @@ type RouteOptions = {
   body?: boolean;
   authorize: (ctx: RequestContext, row: VersionedResource | null) => unknown;
   replayAuthorize?: (ctx: RequestContext, row: VersionedResource | null) => unknown;
-  apply: (ctx: RequestContext, row: VersionedResource | null, body: unknown) => VersionedResource | Promise<VersionedResource>;
+  apply: (
+    ctx: RequestContext,
+    row: VersionedResource | null,
+    body: unknown,
+  ) => VersionedResource | Promise<VersionedResource>;
   project: (row: VersionedResource, ctx: RequestContext) => unknown;
   status?: number;
 };
@@ -46,7 +63,13 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
   ensure(configuredKey, 503, 'DEPENDENCY_UNAVAILABLE');
   const key = configuredKey;
 
-  async function event(ctx: RequestContext, type: string, aggregate: string, r: ResourceRef, meta: Record<string, unknown> = {}) {
+  async function event(
+    ctx: RequestContext,
+    type: string,
+    aggregate: string,
+    r: ResourceRef,
+    meta: Record<string, unknown> = {},
+  ) {
     const { s, a, req, g } = ctx,
       now = new Date();
     await c('audit_logs').insertOne(
@@ -84,7 +107,13 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
       opt(s),
     );
   }
-  async function timeline(ctx: RequestContext, type: string, source: string, r: TimelineRef, title: string) {
+  async function timeline(
+    ctx: RequestContext,
+    type: string,
+    source: string,
+    r: TimelineRef,
+    title: string,
+  ) {
     await c('timeline_entries').insertOne(
       {
         groupId: ctx.g,
@@ -104,7 +133,13 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
       opt(ctx.s),
     );
   }
-  async function notify(ctx: RequestContext, u: Id | null | undefined, type: string, r: {_id: Id}, stamp: number | string) {
+  async function notify(
+    ctx: RequestContext,
+    u: Id | null | undefined,
+    type: string,
+    r: { _id: Id },
+    stamp: number | string,
+  ) {
     if (
       !u ||
       !(await c('group_memberships').findOne(
@@ -133,7 +168,13 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
       { ...opt(ctx.s), upsert: true },
     );
   }
-  async function change(ctx: RequestContext, collection: string, row: VersionedResource, patch: Record<string, unknown>, unset: Record<string, '' | true | 1> = {}) {
+  async function change(
+    ctx: RequestContext,
+    collection: string,
+    row: VersionedResource,
+    patch: Record<string, unknown>,
+    unset: Record<string, '' | true | 1> = {},
+  ) {
     const next = await c<{ _id: Id; groupId: Id; version: number }>(collection).findOneAndUpdate(
       { _id: row._id, groupId: ctx.g, version: row.version },
       {
@@ -204,7 +245,8 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
           return project(replay, ctx);
         }
         await authorize(ctx, r);
-        if (param) ensure(r && match && r.version === Number(match.slice(1, -1)), 409, 'VERSION_CONFLICT');
+        if (param)
+          ensure(r && match && r.version === Number(match.slice(1, -1)), 409, 'VERSION_CONFLICT');
         const x = await apply(ctx, r, payload ?? {});
         await c<IdempotencyRow>('idempotency_records').insertOne(
           {
@@ -223,19 +265,20 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
       res.status(status).json(result);
     });
   }
-  function read(path: string, fn: (req: Request, actor: Authenticated, session: Session) => Promise<unknown>) {
+  function read(
+    path: string,
+    fn: (req: Request, actor: Authenticated, session: Session) => Promise<unknown>,
+  ) {
     api.get(path, async (req, res) => {
       const a = await auth(req);
       res.json(await tx((s) => fn(req, a, s)));
     });
   }
-  function cursorEncode(binding: string, last: {at: string; id: string}) {
+  function cursorEncode(binding: string, last: { at: string; id: string }) {
     const data = Buffer.from(JSON.stringify({ binding, last })).toString('base64url');
-    return (
-      data + '.' + createHmac('sha256', key).update(data).digest('base64url')
-    );
+    return data + '.' + createHmac('sha256', key).update(data).digest('base64url');
   }
-  function cursorDecode(raw: unknown, binding: string): {at: string; id: string} {
+  function cursorDecode(raw: unknown, binding: string): { at: string; id: string } {
     try {
       ensure(typeof raw === 'string' && raw.length <= 2000, 400, 'INVALID_CURSOR');
       const [p, sig, extra] = raw.split('.'),
@@ -249,13 +292,29 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
         'INVALID_CURSOR',
       );
       const x: unknown = JSON.parse(Buffer.from(p, 'base64url').toString());
-      ensure(isRecord(x) && x.binding === binding && isRecord(x.last) && typeof x.last.at === 'string' && typeof x.last.id === 'string', 400, 'INVALID_CURSOR');
-      return {at: x.last.at, id: x.last.id};
+      ensure(
+        isRecord(x) &&
+          x.binding === binding &&
+          isRecord(x.last) &&
+          typeof x.last.at === 'string' &&
+          typeof x.last.id === 'string',
+        400,
+        'INVALID_CURSOR',
+      );
+      return { at: x.last.at, id: x.last.id };
     } catch {
       throw new Fault(400, 'INVALID_CURSOR');
     }
   }
-  async function page(req: Request, ctx: RequestContext, collection: string, filter: Filter<GroupResource>, field: string, project: (row: GroupResource, ctx: RequestContext) => unknown, schema: string) {
+  async function page(
+    req: Request,
+    ctx: RequestContext,
+    collection: string,
+    filter: Filter<GroupResource>,
+    field: string,
+    project: (row: GroupResource, ctx: RequestContext) => unknown,
+    schema: string,
+  ) {
     const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
     ensure(Number.isInteger(limit) && limit >= 1 && limit <= 100, 400, 'INVALID_REQUEST');
     const binding = JSON.stringify(
@@ -295,9 +354,9 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
     if (rows.length > limit) {
       const at = last?.[field];
       ensure(last && at instanceof Date, 503, 'DEPENDENCY_UNAVAILABLE');
-      nextCursor = cursorEncode(binding, {at: at.toISOString(), id: idText(last._id)});
+      nextCursor = cursorEncode(binding, { at: at.toISOString(), id: idText(last._id) });
     }
-    return output(schema, {items, nextCursor});
+    return output(schema, { items, nextCursor });
   }
   return { c, opt, event, timeline, notify, change, route, read, page };
 }
