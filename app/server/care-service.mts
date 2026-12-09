@@ -42,7 +42,8 @@ type RouteOptions = {
 export function careService(api: Router, db: Database, auth: Auth, scope: Scope) {
   const c = <T extends Document>(n: string) => db.collection<T>(n),
     opt = (s: Session) => ({ session: s });
-  const key = process.env.JWT_SECRET ?? '';
+  const key = process.env.JWT_SECRET;
+  ensure(key, 503, 'DEPENDENCY_UNAVAILABLE');
 
   async function event(ctx: RequestContext, type: string, aggregate: string, r: ResourceRef, meta: Record<string, unknown> = {}) {
     const { s, a, req, g } = ctx,
@@ -132,7 +133,7 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
     );
   }
   async function change(ctx: RequestContext, collection: string, row: VersionedResource, patch: Record<string, unknown>, unset: Record<string, string> = {}) {
-    const next = await c<VersionedResource>(collection).findOneAndUpdate(
+    const next = await c<{ _id: Id; groupId: Id; version: number }>(collection).findOneAndUpdate(
       { _id: row._id, groupId: ctx.g, version: row.version },
       {
         $set: { ...patch, updatedAt: new Date(), updatedBy: ctx.a.userId },

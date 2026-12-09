@@ -55,7 +55,12 @@ export type GroupRow = {
   synthetic: boolean;
   version: number;
 };
-export type Scope = (actor: Authenticated, groupId: Id, session: Session, write?: boolean) => Promise<{ group: GroupRow; member: MemberRow }>;
+export type Scope = (
+  actor: Authenticated,
+  groupId: Id,
+  session: Session,
+  write?: boolean,
+) => Promise<{ group: GroupRow; member: MemberRow }>;
 export type RequestContext = {
   a: Authenticated;
   g: Id;

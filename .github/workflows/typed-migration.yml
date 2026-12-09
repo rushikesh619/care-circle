@@ -1,4 +1,4 @@
-name: Typed migration verification and formatting export
+name: Typed migration verification and formatting export (service fixes)
 
 on:
   push:

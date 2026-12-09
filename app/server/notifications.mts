@@ -15,6 +15,8 @@ function notificationRow(value: VersionedResource | null): NotificationRow {
 }
 export function mountNotifications(api: Router, db: Database, auth: Auth, scope: Scope, sessionCheck: SessionCheck) {
   const { c, opt, route, change, event } = careService(api, db, auth, scope);
+  const key = process.env.JWT_SECRET;
+  ensure(key, 503, 'DEPENDENCY_UNAVAILABLE');
   async function visible(n: NotificationRow, x: Pick<RequestContext, 'a' | 'member' | 's'>) {
     if (!same(n.userId, x.a.userId)) return false;
     if (n.type.startsWith('TASK_')) {
@@ -34,14 +36,14 @@ export function mountNotifications(api: Router, db: Database, auth: Auth, scope:
       JSON.stringify({ u: idText(a.userId), at: r.createdAt.toISOString(), id: idText(r._id) }),
     ).toString('base64url');
     return (
-      data + '.' + createHmac('sha256', process.env.JWT_SECRET ?? '').update(data).digest('base64url')
+      data + '.' + createHmac('sha256', key).update(data).digest('base64url')
     );
   }
   function decode(a: Authenticated, raw: unknown) {
     try {
       ensure(typeof raw === 'string' && raw.length <= 2000, 400, 'INVALID_CURSOR');
       const [p, sig, extra] = raw.split('.'),
-        mac = createHmac('sha256', process.env.JWT_SECRET ?? '').update(p).digest('base64url');
+        mac = createHmac('sha256', key).update(p).digest('base64url');
       ensure(
         !extra &&
           sig &&
@@ -50,9 +52,10 @@ export function mountNotifications(api: Router, db: Database, auth: Auth, scope:
         400,
         'INVALID_CURSOR',
       );
-      const x = JSON.parse(Buffer.from(p, 'base64url').toString()),
-        at = new Date(x.at);
-      ensure(x.u === String(a.userId) && Number.isFinite(+at), 400, 'INVALID_CURSOR');
+      const x: unknown = JSON.parse(Buffer.from(p, 'base64url').toString());
+      ensure(isRecord(x) && x.u === idText(a.userId) && typeof x.at === 'string', 400, 'INVALID_CURSOR');
+      const at = new Date(x.at);
+      ensure(Number.isFinite(+at), 400, 'INVALID_CURSOR');
       return { at, id: oid(x.id) };
     } catch {
       throw new Fault(400, 'INVALID_CURSOR');
