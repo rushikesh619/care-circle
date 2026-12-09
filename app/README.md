@@ -4,7 +4,7 @@ This is an incremental implementation, **not production ready**. It uses MongoDB
 
 ## Run locally with MongoDB Atlas
 
-Requires Node 22+, npm and a MongoDB Atlas replica-set cluster. No local MongoDB server or mongosh replica-set setup is required.
+Requires Node 22.18.0+, npm and a MongoDB Atlas replica-set cluster. No local MongoDB server or mongosh replica-set setup is required.
 
 1. At https://cloud.mongodb.com create a separate development project and replica-set cluster. An M0 Free cluster may be used for synthetic development; confirm transaction and index compatibility before relying on it.
 2. Under Database Access, create a dedicated database user with readWrite only on carecircle_synthetic, restricted to the development cluster where possible. Do not use the Atlas account password or a production database user.
@@ -97,4 +97,4 @@ Optional private versioned S3 + loopback ClamAV, see [VAULT_SETUP.md](VAULT_SETU
 
 ## Engineering quality checks
 
-The active app uses ES2024, ESLint flat config, strict TypeScript, Prettier, React Hooks/accessibility rules and Husky/lint-staged. See [CODING_STANDARDS.md](../CODING_STANDARDS.md). Use `npm ci` with the committed lockfile, then `npm run check:syntax`, `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`; `npm run validate` runs the strict checks in order. GitHub Actions confirmed locked dependency installation, strict TypeScript, 54 unit tests and a Vite build. The formatting verification run passed Prettier and all 54 tests. Remaining strict frontend lint errors require a typed API/domain migration; no rule suppression is used. See the quality workflow for current results. Existing data and env are unchanged.
+The active app uses ES2024, ESLint flat config, strict TypeScript, Prettier, React Hooks/accessibility rules and Husky/lint-staged. See [CODING_STANDARDS.md](../CODING_STANDARDS.md). Use `npm ci` with the committed lockfile, then `npm run check:syntax`, `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`; `npm run validate` runs the strict checks in order. GitHub Actions verified the contract types, zero ESLint errors, strict frontend and migrated server TypeScript, Prettier, 58 unit tests and Vite build. Use Node 22.18.0 or newer for native erasable server TypeScript. Existing `.mjs` commands still work. Fifteen of 24 server implementation modules are migrated; nine route/service modules remain JavaScript. See the quality workflow for current results. No new database configuration or migration is required. Live Atlas/S3/ClamAV and browser regression tests remain pending.

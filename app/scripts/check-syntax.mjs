@@ -1,4 +1,5 @@
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -23,8 +24,21 @@ const files = [
 ];
 let failures = 0;
 for (const path of files) {
-  const result = spawnSync(process.execPath, ['--check', path], { stdio: 'inherit' });
-  if (result.status !== 0) failures += 1;
+  try {
+    const result = path.endsWith('.mts')
+      ? spawnSync(process.execPath, ['--input-type=module', '--check'], {
+          input: stripTypeScriptTypes(readFileSync(path, 'utf8'), { mode: 'strip' }),
+          stdio: ['pipe', 'inherit', 'inherit'],
+        })
+      : spawnSync(process.execPath, ['--check', path], { stdio: 'inherit' });
+    if (result.status !== 0) {
+      console.error('Syntax check failed: ' + path);
+      failures += 1;
+    }
+  } catch {
+    console.error('Syntax check failed: ' + path);
+    failures += 1;
+  }
 }
 console.log(`Syntax checked: ${files.length} files; ${failures} failures.`);
 process.exitCode = failures ? 1 : 0;
