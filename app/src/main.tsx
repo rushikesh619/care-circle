@@ -63,7 +63,7 @@ function App(){
   const step=stepFlight.current;stepFlight.current=null;setStepUpOpen(false);step?.resolve();toast('success','Authenticator confirmed.');
  }
  async function request(path:string,o:RequestInit={},interactive=true){
-  const identity=sessionIdentity(current.current.token);
+  const identity=sessionIdentity(current.current.token),originalGroup=current.current.gid;
   let result;
   try{result=await authenticated(path,o)}catch(e){
    if(!(interactive&&e instanceof ApiError&&e.status===403&&e.code==='MFA_REQUIRED'&&(path.startsWith('/groups')||path.startsWith('/documents/')||path.startsWith('/upload-sessions/'))))throw e;
@@ -71,6 +71,7 @@ function App(){
    if(sessionIdentity(current.current.token)!==identity)throw new ApiError(401,'SESSION_REVOKED');
    result=await authenticated(path,o);
   }
+  if(path.startsWith('/documents/')&&path.endsWith('/content')&&(sessionIdentity(current.current.token)!==identity||current.current.gid!==originalGroup))throw new ApiError(403,'DOCUMENT_CONTEXT_CHANGED');
   if(o.method&&o.method!=='GET'&&!path.startsWith('/auth/refresh')&&!path.endsWith('/mfa/enroll')&&!path.endsWith('/presign-upload')&&!path.endsWith('/validate')){
    const msg=path.endsWith('/documents')?'Document saved successfully.':path.endsWith('/sharing')?'Document sharing updated.':path.endsWith('/restore')?'Document restored.':path.endsWith('/invites')?'Invitation created.':path.endsWith('/rotate')?'New invitation code generated.':path.endsWith('/reveal')?'Invitation code retrieved.':path.endsWith('/remember')?'Existing invitation code saved.':path.endsWith('/confirm')&&path.includes('/emergency-contacts/')?'Test contact confirmed.':path.endsWith('/decision')?'Join request updated.':path==='/invites/accept'?(result?.status==='APPROVED'?'Invitation accepted.':result?.status==='PENDING_APPROVAL'?'Join request submitted.':'Join request reviewed.'):path==='/groups'?'Care circle created.':path.endsWith('/mfa/confirm')?'Authenticator confirmed.':o.method==='DELETE'?'Removed successfully.':'Changes saved successfully.';
    toast('success',msg);
@@ -144,7 +145,7 @@ function App(){
  {tab==='Sync'&&<article className="card">{pending?<><h2>Unconfirmed request</h2><p>Retry uses the original idempotency key and original data. It is not a new action.</p><button className="primary" disabled={busy||!online} onClick={()=>send(pending)}>Retry same request</button></>:<p>No unconfirmed request in this session.</p>}<p>Durable offline storage is not implemented; do not close the tab with an unconfirmed action.</p></article>}
  {tab==='Notifications'&&<Inbox key={gid+':'+role} group={snap.group} groups={groups} members={snap.members} me={me} stamp={snap.serverTime} disabled={disabled} request={request} submit={send} onError={setError} fmt={fmt}/>}
  {tab==='Timeline'&&<History key={gid+':'+role} group={snap.group} members={snap.members} me={me} stamp={snap.serverTime} disabled={disabled} request={request} submit={send} onError={setError} fmt={fmt}/>}
- {tab==='Vault'&&<Vault key={gid+':'+role} group={snap.group} members={snap.members} tasks={snap.tasks} me={me} stamp={snap.serverTime} disabled={disabled} request={request} submit={send} onError={setError} fmt={fmt}/>}
+ {tab==='Vault'&&<Vault key={gid+':'+role} group={snap.group} members={snap.members} tasks={snap.tasks} me={me} stamp={snap.serverTime} disabled={disabled} request={request} submit={send} onError={setError} fmt={fmt} setTransferBusy={setBusy}/>}
  </>}<footer>CareCircle · Synthetic staging foundation · Not for clinical use</footer></section></main><Toasts items={toasts} dismiss={dismiss}/>{stepUpOpen&&<StepUp verify={verifyStepUp} cancel={cancelStepUp}/>}</div>
 }
 createRoot(document.getElementById('root')!).render(<App/>);

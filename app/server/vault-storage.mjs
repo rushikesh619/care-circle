@@ -1,4 +1,4 @@
-import {S3Client,GetBucketVersioningCommand,GetPublicAccessBlockCommand,GetObjectCommand,PutObjectCommand,HeadObjectCommand} from '@aws-sdk/client-s3';
+import {S3Client,GetBucketVersioningCommand,GetPublicAccessBlockCommand,GetObjectCommand,PutObjectCommand,HeadObjectCommand,DeleteObjectCommand,ListObjectVersionsCommand} from '@aws-sdk/client-s3';
 import {createPresignedPost} from '@aws-sdk/s3-presigned-post';
 import {createConnection} from 'node:net';
 import {ensure,Fault} from './rules.mjs';
@@ -49,7 +49,7 @@ export async function validateObject(u){
  const c=await storage();let raw;
  try{raw=await readExact(c,u.stagingKey,null,u.sizeBytes)}catch(e){if(e?.name==='NoSuchKey')throw new Fault(409,'UPLOAD_NOT_RECEIVED');throw e}
  inspectBytes(raw.bytes,u);await scan(raw.bytes);
- // Unique immutable version; concurrent/retried validation may leave an orphan, but never replaces a committed version.
+ // Deterministic per-upload key, create-only writes; retries reuse a matching exact version.
  const key='validated/'+String(u._id);
  let r;try{r=await c.send(new PutObjectCommand({Bucket,Key:key,Body:raw.bytes,ContentLength:u.sizeBytes,ContentType:u.mimeType,ChecksumSHA256:Buffer.from(u.checksum,'hex').toString('base64'),ServerSideEncryption:'AES256',IfNoneMatch:'*'}),opts())}catch(e){if(e?.$metadata?.httpStatusCode!==412)throw e;const existing=await readExact(c,key,null,u.sizeBytes);inspectBytes(existing.bytes,u);r={VersionId:existing.version}}
  ensure(r.VersionId&&r.VersionId!=='null',503,'VAULT_BUCKET_UNSAFE');
@@ -57,3 +57,18 @@ export async function validateObject(u){
 }
 export async function content(d){const c=await storage();const r=await readExact(c,d.objectKey,d.objectVersion,d.sizeBytes);inspectBytes(r.bytes,d);return r.bytes}
 export async function exists(d){const c=await storage();try{const r=await c.send(new HeadObjectCommand({Bucket,Key:d.objectKey,VersionId:d.objectVersion}),opts());return r.VersionId===d.objectVersion&&r.ContentLength===d.sizeBytes}catch(e){if(e?.$metadata?.httpStatusCode===404)return false;throw e}}
+
+export async function removeVersion(key,version){
+ ensure(typeof key==='string'&&/^(staging|validated)\/[A-Za-z0-9-]+$/.test(key)&&version&&version!=='null',503,'VAULT_OBJECT_REFERENCE_INVALID');
+ const c=await storage();await c.send(new DeleteObjectCommand({Bucket,Key:key,VersionId:version}),opts());
+}
+export async function removeUploadVersions(key){
+ ensure(typeof key==='string'&&/^(staging|validated)\/[A-Za-z0-9-]+$/.test(key),503,'VAULT_OBJECT_REFERENCE_INVALID');
+ const c=await storage();let KeyMarker,VersionIdMarker;
+ do{
+  const page=await c.send(new ListObjectVersionsCommand({Bucket,Prefix:key,KeyMarker,VersionIdMarker,MaxKeys:100}),opts());
+  for(const row of [...(page.Versions||[]),...(page.DeleteMarkers||[])])if(row.Key===key)await removeVersion(key,row.VersionId);
+  if(!page.IsTruncated)break;KeyMarker=page.NextKeyMarker;VersionIdMarker=page.NextVersionIdMarker;
+  ensure(KeyMarker,503,'VAULT_CLEANUP_INCOMPLETE');
+ }while(true);
+}

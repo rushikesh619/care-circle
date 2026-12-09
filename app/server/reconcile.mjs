@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import {randomUUID} from 'node:crypto';
 import {connect,tx} from './db.mjs';
 import {generateSlots} from './schedules.mjs';
+import {cleanupVault} from './vault-cleanup.mjs';
 const db=await connect(),c=n=>db.collection(n);
 let stopping=false;
 for(const sig of ['SIGINT','SIGTERM'])process.on(sig,()=>{stopping=true});
@@ -46,7 +47,7 @@ async function pass(){
 }
 try{
  console.log('CareCircle synthetic reconciliation process started. No external notifications are sent.');
- do{try{await pass();console.log('Reconciliation pass complete.')}catch{console.error('Reconciliation pass failed; inspect Atlas connectivity and configuration. No record content logged.');if(!process.argv.includes('--watch'))process.exitCode=1}
+ do{try{await pass();await cleanupVault(db);console.log('Reconciliation pass complete.')}catch{console.error('Reconciliation pass failed; inspect Atlas connectivity and configuration. No record content logged.');if(!process.argv.includes('--watch'))process.exitCode=1}
  if(!process.argv.includes('--watch')||stopping)break;await new Promise(r=>setTimeout(r,60000));
  }while(!stopping);
 }finally{await mongoose.disconnect()}

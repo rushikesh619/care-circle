@@ -58,6 +58,8 @@ export async function connect(){
     ['upload_sessions',{stagingKey:1},{unique:true}],
     ['medical_documents',{groupId:1,isArchived:1,createdAt:-1,_id:-1},{}],
     ['upload_sessions',{groupId:1,uploadedBy:1,state:1,expiresAt:1},{}],
+    ['upload_sessions',{expiresAt:1,cleanupAt:1},{}],
+    ['upload_sessions',{purgeAfter:1},{expireAfterSeconds:0}],
     ['medical_documents',{isArchived:1,purgeAfter:1},{}],
     ['outbox_events',{eventId:1},{unique:true}],
     ['outbox_events',{state:1,nextAttemptAt:1},{}],
