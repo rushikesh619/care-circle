@@ -15,7 +15,12 @@ import { idText, isRecord, type TaskAccess } from './domain-types.mts';
 import { oid, tx, type Database } from './db.mts';
 import { Fault, ensure, taskReadable } from './rules.mts';
 import { alertVisible, isHandoverAlert, type AlertTask } from './handover-alerts.mts';
-import { currentReminder, reminderRoles, type ReminderDose, type ReminderRegimen } from './dose-reminders.mts';
+import {
+  currentReminder,
+  reminderRoles,
+  type ReminderDose,
+  type ReminderRegimen,
+} from './dose-reminders.mts';
 import { dto, output } from './contracts.mts';
 import { careService, manager, same, type VersionedResource } from './care-service.mts';
 type NotificationRow = VersionedResource & {

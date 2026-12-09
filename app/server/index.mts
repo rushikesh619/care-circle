@@ -34,6 +34,7 @@ import { mountHandovers } from './handovers.mts';
 import { mountMedications } from './medications.mts';
 import { mountHistory } from './history.mts';
 import { mountNotifications } from './notifications.mts';
+import { mountPrivacy } from './privacy.mts';
 import { mountVault } from './vault.mts';
 import { mountSwagger } from './swagger.mts';
 import mongoose from 'mongoose';
@@ -463,6 +464,7 @@ mountHandovers(api, db, auth, scope, taskDto);
 mountMedications(api, db, auth, scope);
 mountHistory(api, db, auth, scope);
 mountNotifications(api, db, auth, scope, sessionCheck);
+mountPrivacy(api, db, auth, scope, sessionCheck);
 mountVault(api, db, auth, scope);
 const read =
   (fn: (req: Request, a: Authenticated, s: Session) => Promise<unknown>): RequestHandler =>

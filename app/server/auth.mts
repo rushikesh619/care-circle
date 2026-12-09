@@ -297,7 +297,12 @@ export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: S
       const opt = { session: s },
         now = new Date();
       const u = await c('users').findOne(
-        { emailNormalized: email, synthetic: true, disabledAt: null, emailVerifiedAt: { $type: 'date' } },
+        {
+          emailNormalized: email,
+          synthetic: true,
+          disabledAt: null,
+          emailVerifiedAt: { $type: 'date' },
+        },
         opt,
       );
       if (!u) return false;

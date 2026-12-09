@@ -24,9 +24,9 @@ export function Identity({
   onError: (s: string) => void;
   onFixture: (token: string) => Promise<void>;
 }) {
-  const [mode, setMode] = useState<'login' | 'register' | 'verify' | 'fixture' | 'reset-request' | 'reset-confirm'>(
-    'login',
-  ),
+  const [mode, setMode] = useState<
+      'login' | 'register' | 'verify' | 'fixture' | 'reset-request' | 'reset-confirm'
+    >('login'),
     [identifier, setIdentifier] = useState(''),
     [name, setName] = useState(''),
     [password, setPassword] = useState(''),

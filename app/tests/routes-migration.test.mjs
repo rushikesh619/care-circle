@@ -7,6 +7,7 @@ import { mountHandovers } from '../server/handovers.mjs';
 import { mountMedications } from '../server/medications.mjs';
 import { mountHistory } from '../server/history.mjs';
 import { mountNotifications } from '../server/notifications.mjs';
+import { mountPrivacy } from '../server/privacy.mts';
 import { mountVault } from '../server/vault.mjs';
 import { Fault } from '../server/rules.mjs';
 
@@ -34,6 +35,7 @@ test('all migrated route modules mount with the existing public paths', () => {
     mountMedications(api, db, forbidden, forbidden);
     mountHistory(api, db, forbidden, forbidden);
     mountNotifications(api, db, forbidden, forbidden, forbidden);
+    mountPrivacy(api, db, forbidden, forbidden, forbidden);
     mountVault(api, db, forbidden, forbidden);
     const paths = new Set(api.stack.map((layer) => layer.route?.path).filter(Boolean));
     for (const path of [
@@ -49,6 +51,8 @@ test('all migrated route modules mount with the existing public paths', () => {
       '/groups/:groupId/timeline',
       '/groups/:groupId/audit-logs',
       '/notifications',
+      '/privacy-requests',
+      '/privacy-requests/:requestId',
       '/documents/:docId/content',
     ]) {
       assert.ok(paths.has(path), 'Missing route: ' + path);

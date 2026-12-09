@@ -65,6 +65,12 @@ export async function connect(): Promise<Database> {
       ['group_invites', { purgeAfter: 1 }, { expireAfterSeconds: 0 }],
       ['invite_redemptions', { inviteId: 1, userId: 1 }, { unique: true }],
       ['invite_redemptions', { groupId: 1, status: 1 }, {}],
+      [
+        'privacy_requests',
+        { userId: 1, requestKey: 1 },
+        { unique: true, partialFilterExpression: { requestKey: { $type: 'string' } } },
+      ],
+      ['privacy_requests', { userId: 1, requestedAt: -1, _id: -1 }, {}],
       ['notifications', { userId: 1, dedupeKey: 1 }, { unique: true }],
       ['handover_alert_receipts', { jobKey: 1 }, { unique: true }],
       ['tasks', { executionStatus: 1, scheduledAt: 1 }, {}],

@@ -5,6 +5,7 @@ import { parseAuthSession, type AuthSession, type User } from './auth-types';
 import './styles.css';
 import { Vault } from './Vault';
 import { Handovers, Medications, History, Inbox, type CareCommand } from './CareModules';
+import { Privacy } from './Privacy';
 import { Identity, Onboarding, MfaSetup } from './Identity';
 import { RedeemInvite, TeamManagement, GroupProfile } from './Groups';
 import { Toasts, StepUp, type Toast } from './Feedback';
@@ -707,6 +708,9 @@ function App() {
               )}
             </>
           )}
+          {account && !firstChoice && (
+            <Privacy key={me} request={request} groups={groups} disabled={disabled} onError={setError} />
+          )}
           <footer>CareCircle · Synthetic staging foundation · Not for clinical use</footer>
         </main>
         <Toasts items={toasts} dismiss={dismiss} />
@@ -821,7 +825,8 @@ function App() {
             Synthetic staging • No real patient data • No emergency dispatch or clinical advice
           </div>
           {security && account ? (
-            <article className="card">
+            <div className="stack">
+              <article className="card">
               <h1>Account security</h1>
               {account.mfaEnabled ? (
                 <p className="mfa-ready">✓ Authenticator configured</p>
@@ -834,7 +839,9 @@ function App() {
                   onConfirmed={mfaConfirmed}
                 />
               )}
-            </article>
+              </article>
+              <Privacy key={me} request={request} groups={groups} disabled={disabled} onError={setError} />
+            </div>
           ) : joining && account ? (
             <RedeemInvite {...groupProps} />
           ) : onboard && account ? (

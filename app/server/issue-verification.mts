@@ -49,7 +49,9 @@ try {
       {
         userId: u._id,
         purpose,
-        secretHash: reset ? resetCodeHash(jwtSecret, email, code) : keyedHash(jwtSecret, email + ':' + code),
+        secretHash: reset
+          ? resetCodeHash(jwtSecret, email, code)
+          : keyedHash(jwtSecret, email + ':' + code),
         expiresAt: new Date(+now + 600000),
         purgeAfter: new Date(+now + 86400000),
         consumedAt: null,
@@ -57,7 +59,12 @@ try {
       { session },
     );
   });
-  console.log('Synthetic ' + (reset ? 'password reset' : 'verification') + ' code (10 minutes; never share): ' + code);
+  console.log(
+    'Synthetic ' +
+      (reset ? 'password reset' : 'verification') +
+      ' code (10 minutes; never share): ' +
+      code,
+  );
 } finally {
   await mongoose.disconnect();
 }

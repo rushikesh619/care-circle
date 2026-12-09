@@ -139,9 +139,7 @@ test('handover inbox presents reminder and escalation labels with priority', asy
 });
 
 test('synthetic password reset returns to sign in without opening a session', async ({ page }) => {
-  await page.route('**/api/v2/auth/password-reset/**', (route) =>
-    route.fulfill({ status: 204 }),
-  );
+  await page.route('**/api/v2/auth/password-reset/**', (route) => route.fulfill({ status: 204 }));
   await page.getByRole('button', { name: 'Forgot test password?' }).click();
   await expect(page.getByRole('heading', { name: 'Reset test password' })).toBeVisible();
   await page.getByLabel('Test email').fill('qa@example.test');
