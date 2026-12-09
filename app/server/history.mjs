@@ -45,7 +45,7 @@ export function mountHistory(api,db,auth,scope){
     const m=await c('group_memberships').findOne({_id:r.referenceId,groupId:g},opt(s));if(!m)return null;
     context={memberName:await groupNameFor(m.userId),memberSnapshot:r.memberSnapshot};
    }else if(r.sourceType==='DOCUMENT'){
-    const d=await c('documents').findOne({_id:r.referenceId,groupId:g},opt(s));if(!d||!canReadDocument(member.role,a.userId,d))return null;
+    const d=await c('medical_documents').findOne({_id:r.referenceId,groupId:g},opt(s));if(!d||!canReadDocument(member.role,a.userId,d))return null;
     return dto('Timeline',{...r,sourceTitle:d.title,summary:d.summary,detailBasis:'EVENT',details:[{label:'Category',value:d.category.replaceAll('_',' ')},{label:'Document date',value:d.documentDate},{label:'File type',value:d.mimeType}],actorName:await groupNameFor(r.actorId)});
    }else if(r.sourceType==='GROUP'){
     if(String(r.referenceId)!==String(g))return null;context={groupName:r.groupNameAtEvent};

@@ -15579,6 +15579,10 @@
             },
             "maxItems": 100,
             "description": "Authorized read-only roster for the active group; names, role and relationship only plus identifiers/version. Cache with snapshot freshness and purge on revocation."
+          },
+          "documentCount": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [

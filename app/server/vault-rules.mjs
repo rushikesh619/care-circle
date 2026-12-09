@@ -22,3 +22,5 @@ export function inspectBytes(bytes,expected){
  type==='image/webp'?bytes.length>=20&&ascii(0,4)==='RIFF'&&ascii(8,12)==='WEBP'&&bytes.readUInt32LE(4)+8===bytes.length:false;
  ensure(valid,415,'FILE_SIGNATURE_MISMATCH');
 }
+
+export function validEvidence(d,t,u){return !!d&&same(d.groupId,t.groupId)&&same(d.linkedTaskId,t._id)&&same(d.uploadedBy,u)&&d.assignmentVersion===t.assignmentVersion&&d.scanState==='CLEAN'&&!d.isArchived&&!d.purgedAt&&!d.purgingAt&&!!d.objectVersion}

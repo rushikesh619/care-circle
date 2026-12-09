@@ -50,8 +50,8 @@ export async function validateObject(u){
  try{raw=await readExact(c,u.stagingKey,null,u.sizeBytes)}catch(e){if(e?.name==='NoSuchKey')throw new Fault(409,'UPLOAD_NOT_RECEIVED');throw e}
  inspectBytes(raw.bytes,u);await scan(raw.bytes);
  // Unique immutable version; concurrent/retried validation may leave an orphan, but never replaces a committed version.
- const key='validated/'+String(u._id)+'/'+crypto.randomUUID();
- const r=await c.send(new PutObjectCommand({Bucket,Key:key,Body:raw.bytes,ContentLength:u.sizeBytes,ContentType:u.mimeType,ChecksumSHA256:Buffer.from(u.checksum,'hex').toString('base64'),ServerSideEncryption:'AES256',IfNoneMatch:'*'}),opts());
+ const key='validated/'+String(u._id);
+ let r;try{r=await c.send(new PutObjectCommand({Bucket,Key:key,Body:raw.bytes,ContentLength:u.sizeBytes,ContentType:u.mimeType,ChecksumSHA256:Buffer.from(u.checksum,'hex').toString('base64'),ServerSideEncryption:'AES256',IfNoneMatch:'*'}),opts())}catch(e){if(e?.$metadata?.httpStatusCode!==412)throw e;const existing=await readExact(c,key,null,u.sizeBytes);inspectBytes(existing.bytes,u);r={VersionId:existing.version}}
  ensure(r.VersionId&&r.VersionId!=='null',503,'VAULT_BUCKET_UNSAFE');
  return {objectKey:key,objectVersion:r.VersionId,stagingVersion:raw.version,scanState:'CLEAN'};
 }

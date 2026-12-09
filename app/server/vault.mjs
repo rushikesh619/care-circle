@@ -4,7 +4,7 @@ import {ensure} from './rules.mjs';
 import {dto,input,output} from './contracts.mjs';
 import {careService,id,same,clean} from './care-service.mjs';
 import {canReadDocument,archiveManager,canBindTask,categories} from './vault-rules.mjs';
-import {vaultEnabled,storage,presign,validateObject,content,exists} from './vault-storage.mjs';
+import {vaultEnabled,presign,validateObject,content,exists} from './vault-storage.mjs';
 export function mountVault(api,db,auth,scope){
  const {c,opt,read,route,page,event,timeline,change}=careService(api,db,auth,scope);
  const doc=r=>dto('Document',r),upload=r=>dto('Upload',r);
@@ -37,13 +37,13 @@ export function mountVault(api,db,auth,scope){
  route({path:'/upload-sessions/:uploadId/validate',operation:'VALIDATE_UPLOAD',collection:'upload_sessions',param:'uploadId',schema:'Upload',body:false,status:202,authorize:bound,project:upload,apply:async(x,u)=>{
   ensure(['PENDING','UPLOADED'].includes(u.state)&&x.req.vaultCandidate,409,'INVALID_TRANSITION');return change(x,'upload_sessions',u,{...x.req.vaultCandidate,state:'VALIDATED',validatedAt:new Date()})
  }});
- route({path:'/groups/:groupId/documents',contract:'/groups/{groupId}/documents',operation:'COMMIT_DOCUMENT',collection:'documents',schema:'Document',status:201,authorize:enabled,project:(d,x)=>{ensure(canReadDocument(x.member.role,x.a.userId,d)||same(d.uploadedBy,x.a.userId)&&x.req.method==='POST'&&!d.isArchived,404,'RESOURCE_NOT_FOUND');return doc(d)},apply:async(x,_,b)=>{
+ route({path:'/groups/:groupId/documents',contract:'/groups/{groupId}/documents',operation:'COMMIT_DOCUMENT',collection:'medical_documents',schema:'Document',status:201,authorize:enabled,project:async(d,x)=>{if(!canReadDocument(x.member.role,x.a.userId,d)){ensure(same(d.uploadedBy,x.a.userId)&&x.req.method==='POST'&&!d.isArchived&&d.linkedTaskId,404,'RESOURCE_NOT_FOUND');const t=await c('tasks').findOne({_id:d.linkedTaskId,groupId:x.g},opt(x.s));ensure(canBindTask(x.member.role,x.a.userId,t,d.assignmentVersion),404,'RESOURCE_NOT_FOUND')}return doc(d)},apply:async(x,_,b)=>{
   const u=await c('upload_sessions').findOne({_id:oid(b.uploadId),groupId:x.g},opt(x.s));ensure(u,404,'RESOURCE_NOT_FOUND');await bound(x,u);
   ensure(u.state==='VALIDATED'&&u.scanState==='CLEAN'&&u.objectVersion,409,'UPLOAD_NOT_VALIDATED');
   ensure(!b.sharedWithCaregivers||['PRIMARY_ADMIN','FAMILY_MEMBER'].includes(x.member.role),403,'INSUFFICIENT_GROUP_ROLE');
   ensure(!!b.summary===!!b.summaryProvenance,422,'VALIDATION_FAILED');
-  const now=new Date(),d={_id:id(),groupId:x.g,uploadId:u._id,version:1,title:clean(b.title,1,200),category:b.category,documentDate:b.documentDate,mimeType:u.mimeType,sizeBytes:u.sizeBytes,checksum:u.checksum,objectKey:u.objectKey,objectVersion:u.objectVersion,scanState:'CLEAN',uploadedBy:x.a.userId,isArchived:false,sharedWithCaregivers:b.sharedWithCaregivers===true,createdAt:now,updatedAt:now,...(b.summary?{summary:clean(b.summary),summaryProvenance:b.summaryProvenance}:{}),...(u.linkedTaskId?{linkedTaskId:u.linkedTaskId,assignmentVersion:u.assignmentVersion}:{})};
-  await c('documents').insertOne(d,opt(x.s));await change(x,'upload_sessions',u,{state:'COMMITTED',committedDocId:d._id});await timeline(x,'DOCUMENT_UPLOADED','DOCUMENT',d,'Document uploaded');await event(x,'DOCUMENT_UPLOADED','DOCUMENT',d);return d
+  const now=new Date(),d={_id:id(),groupId:x.g,uploadId:u._id,version:1,title:clean(b.title,1,200),category:b.category,documentDate:b.documentDate,mimeType:u.mimeType,sizeBytes:u.sizeBytes,checksum:u.checksum,objectKey:u.objectKey,objectVersion:u.objectVersion,scanState:'CLEAN',uploadedBy:x.a.userId,isArchived:false,legalHold:false,sharedWithCaregivers:b.sharedWithCaregivers===true,createdAt:now,updatedAt:now,...(b.summary?{summary:clean(b.summary),summaryProvenance:b.summaryProvenance}:{}),...(u.linkedTaskId?{linkedTaskId:u.linkedTaskId,assignmentVersion:u.assignmentVersion}:{})};
+  await c('medical_documents').insertOne(d,opt(x.s));await change(x,'upload_sessions',u,{state:'COMMITTED',committedDocId:d._id});await timeline(x,'DOCUMENT_UPLOADED','DOCUMENT',d,'Document uploaded');await event(x,'DOCUMENT_UPLOADED','DOCUMENT',d);return d
  }});
  read('/groups/:groupId/documents',async(req,a,s)=>{
   const g=oid(req.params.groupId),z=await scope(a,g,s),filter={scanState:'CLEAN',purgedAt:null,purgingAt:null};ensure(req.query.archived===undefined||['true','false'].includes(req.query.archived),400,'INVALID_REQUEST');const archived=req.query.archived==='true';filter.isArchived=archived;
@@ -51,9 +51,9 @@ export function mountVault(api,db,auth,scope){
   else if(z.member.role==='CAREGIVER')filter.sharedWithCaregivers=true;
   if(req.query.category){ensure(categories.includes(req.query.category),400,'INVALID_REQUEST');filter.category=req.query.category}
   if(req.query.q){ensure(typeof req.query.q==='string'&&req.query.q.length<=100,400,'INVALID_REQUEST');filter.title={$regex:req.query.q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),$options:'i'}}
-  return page(req,{a,g,s,...z,req},'documents',filter,'createdAt',r=>canReadDocument(z.member.role,a.userId,r,archived)?doc(r):null,'DocumentPage')
+  return page(req,{a,g,s,...z,req},'medical_documents',filter,'createdAt',r=>canReadDocument(z.member.role,a.userId,r,archived)?doc(r):null,'DocumentPage')
  });
- async function scopedDoc(req,a,s,archived=false){const d=await c('documents').findOne({_id:oid(req.params.docId)},opt(s));ensure(d,404,'RESOURCE_NOT_FOUND');const z=await scope(a,d.groupId,s);ensure(canReadDocument(z.member.role,a.userId,d,archived),404,'RESOURCE_NOT_FOUND');return {d,x:{a,g:d.groupId,s,...z,req}}}
+ async function scopedDoc(req,a,s,archived=false){const d=await c('medical_documents').findOne({_id:oid(req.params.docId)},opt(s));ensure(d,404,'RESOURCE_NOT_FOUND');const z=await scope(a,d.groupId,s);ensure(canReadDocument(z.member.role,a.userId,d,archived),404,'RESOURCE_NOT_FOUND');return {d,x:{a,g:d.groupId,s,...z,req}}}
  read('/documents/:docId',async(req,a,s)=>doc((await scopedDoc(req,a,s,true)).d));
  api.get('/documents/:docId/content',async(req,res)=>{
   const a=await auth(req);const initial=await tx(async s=>(await scopedDoc(req,a,s)).d);const bytes=await content(initial);
@@ -62,8 +62,8 @@ export function mountVault(api,db,auth,scope){
   res.set('Content-Type',initial.mimeType);res.set('Content-Disposition','attachment; filename="carecircle-document.'+({'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[initial.mimeType])+'"');res.set('X-Content-Type-Options','nosniff');res.set('Cache-Control','no-store');res.send(bytes)
  });
  const manage=(x,d)=>ensure(archiveManager(x.member.role,x.a.userId,d)&&!d.purgedAt&&!d.purgingAt&&d.scanState==='CLEAN',404,'RESOURCE_NOT_FOUND');
- const base={collection:'documents',param:'docId',schema:'Document',project:doc,authorize:manage};
- route({...base,path:'/documents/:docId/sharing',contract:'/documents/{docId}/sharing',method:'patch',operation:'SHARE_DOCUMENT',apply:async(x,d,b)=>{ensure(!d.isArchived,409,'INVALID_TRANSITION');const n=await change(x,'documents',d,{sharedWithCaregivers:b.sharedWithCaregivers});await event(x,'DOCUMENT_SHARING_CHANGED','DOCUMENT',n);return n}});
- route({...base,path:'/documents/:docId',method:'delete',operation:'ARCHIVE_DOCUMENT',body:false,apply:async(x,d)=>{ensure(!d.isArchived,409,'INVALID_TRANSITION');const now=new Date(),n=await change(x,'documents',d,{isArchived:true,archivedAt:now,purgeAfter:new Date(+now+30*86400000)});await event(x,'DOCUMENT_ARCHIVED','DOCUMENT',n);return n}});
- route({...base,path:'/documents/:docId/restore',operation:'RESTORE_DOCUMENT',body:false,apply:async(x,d)=>{ensure(d.isArchived&&+d.purgeAfter>Date.now(),410,'DOCUMENT_PURGED');ensure(await exists(d),410,'DOCUMENT_PURGED');const n=await change(x,'documents',d,{isArchived:false},{archivedAt:'',purgeAfter:''});await event(x,'DOCUMENT_RESTORED','DOCUMENT',n);return n}});
+ const base={collection:'medical_documents',param:'docId',schema:'Document',project:doc,authorize:manage};
+ route({...base,path:'/documents/:docId/sharing',contract:'/documents/{docId}/sharing',method:'patch',operation:'SHARE_DOCUMENT',apply:async(x,d,b)=>{ensure(!d.isArchived,409,'INVALID_TRANSITION');const n=await change(x,'medical_documents',d,{sharedWithCaregivers:b.sharedWithCaregivers});await event(x,'DOCUMENT_VISIBILITY_CHANGED','DOCUMENT',n);return n}});
+ route({...base,path:'/documents/:docId',method:'delete',operation:'ARCHIVE_DOCUMENT',body:false,apply:async(x,d)=>{ensure(!d.isArchived,409,'INVALID_TRANSITION');const now=new Date(),n=await change(x,'medical_documents',d,{isArchived:true,archivedAt:now,purgeAfter:new Date(+now+30*86400000)});await event(x,'DOCUMENT_ARCHIVED','DOCUMENT',n);return n}});
+ route({...base,path:'/documents/:docId/restore',operation:'RESTORE_DOCUMENT',body:false,apply:async(x,d)=>{ensure(d.isArchived&&+d.purgeAfter>Date.now(),410,'DOCUMENT_PURGED');ensure(await exists(d),410,'DOCUMENT_PURGED');const n=await change(x,'medical_documents',d,{isArchived:false},{archivedAt:'',purgeAfter:''});await event(x,'DOCUMENT_RESTORED','DOCUMENT',n);return n}});
 }

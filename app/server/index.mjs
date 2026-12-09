@@ -14,6 +14,7 @@ import {mountMedications} from './medications.mjs';
 import {mountHistory} from './history.mjs';
 import {mountNotifications} from './notifications.mjs';
 import {mountVault} from './vault.mjs';
+import {canReadDocument} from './vault-rules.mjs';
 import mongoose from 'mongoose';
 const db=await connect(), app=express(), api=express.Router();
 const c=n=>db.collection(n), key=new TextEncoder().encode(process.env.JWT_SECRET);
@@ -91,7 +92,7 @@ async function roster(g,s){
 }
 async function taskDto(t,role,s){
   const ids=[...(t.prerequisiteDocIds||[]),...(t.outcome?.uploadedDocIds||[])];
-  const filter={_id:{$in:ids},groupId:t.groupId,isArchived:false,...(role==='CAREGIVER'?{sharedWithCaregivers:true}:{})};
+  const filter={_id:{$in:ids},groupId:t.groupId,isArchived:false,scanState:'CLEAN',purgedAt:null,purgingAt:null,...(role==='CAREGIVER'?{sharedWithCaregivers:true}:{})};
   const allowed=new Set((await c('medical_documents').find(filter,{session:s,projection:{_id:1}}).toArray()).map(x=>String(x._id)));
   const visible=x=>x.filter(i=>allowed.has(String(i)));
   return dto('Task',{...t,isOverdue:!['COMPLETED','CANCELLED'].includes(t.executionStatus)&&Date.now()>=+t.scheduledAt+7200000,prerequisiteDocIds:visible(t.prerequisiteDocIds||[]),...(t.outcome?{outcome:{...t.outcome,uploadedDocIds:visible(t.outcome.uploadedDocIds||[])}}:{})});
@@ -121,7 +122,10 @@ api.get('/groups/:groupId/snapshot',read(async(req,a,s)=>{
   const meds=await c('medications').find({groupId:g,isActive:true},{session:s}).limit(501).toArray();
   const doses=await c('medication_logs').find({groupId:g,$or:[{scheduledAt:{$gte:day.toJSDate(),$lt:end.toJSDate()}},{doseType:'PRN',actedAt:{$gte:day.toJSDate(),$lt:end.toJSDate()}}]},{session:s}).sort({scheduledAt:1,_id:1}).limit(1001).toArray();
   const projected=[];for(const t of tasks.slice(0,500))projected.push(await taskDto(t,member.role,s));
-  return output('Snapshot',{snapshotId:randomUUID(),serverTime:new Date().toISOString(),group:groupDto(group,member),members:await roster(g,s),tasks:projected,medications:meds.slice(0,500).map(m=>dto('Medication',{...m,linkedPrescriptionDocId:null})),doseLogs:doses.slice(0,1000).map(d=>dto('Dose',d)),truncated:tasks.length>500||meds.length>500||doses.length>1000});
+  const visibleDocs={groupId:g,isArchived:false,scanState:'CLEAN',purgedAt:null,purgingAt:null,...(member.role==='CAREGIVER'?{sharedWithCaregivers:true}:{})};
+  const documentCount=await c('medical_documents').countDocuments(visibleDocs,{session:s});
+  const medProjected=[];for(const m of meds.slice(0,500)){const d=m.linkedPrescriptionDocId?await c('medical_documents').findOne({_id:m.linkedPrescriptionDocId,...visibleDocs},{session:s}):null;medProjected.push(dto('Medication',{...m,linkedPrescriptionDocId:d?d._id:null}))}
+  return output('Snapshot',{documentCount,snapshotId:randomUUID(),serverTime:new Date().toISOString(),group:groupDto(group,member),members:await roster(g,s),tasks:projected,medications:medProjected,doseLogs:doses.slice(0,1000).map(d=>dto('Dose',d)),truncated:tasks.length>500||meds.length>500||doses.length>1000});
 }));
 api.get('/tasks/:taskId',read(async(req,a,s)=>{
   const t=await c('tasks').findOne({_id:oid(req.params.taskId)},{session:s});ensure(t,404,'RESOURCE_NOT_FOUND');
