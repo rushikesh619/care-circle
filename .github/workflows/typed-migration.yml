@@ -1,4 +1,4 @@
-name: Typed migration verification and formatting export (medication migration)
+name: Typed migration verification and formatting export (medication fixes)
 
 on:
   push:

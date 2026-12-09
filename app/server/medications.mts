@@ -103,7 +103,7 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
   async function fields(x: RequestContext, b: Body, zone: string) {
     const ref = b.linkedPrescriptionDocId ? oid(b.linkedPrescriptionDocId) : null;
     if (ref) {
-      const d = await c('medical_documents').findOne(
+      const d = await c<DocumentAccess & {_id: Id; groupId: Id; category: string}>('medical_documents').findOne(
         { _id: ref, groupId: x.g, category: 'PRESCRIPTION' },
         opt(x.s),
       );
@@ -254,7 +254,7 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
       const m = medicationRow(row), b = body(payload);
       const now = new Date(),
         at = instant(b.actedAt);
-      ensure(m.isActive && m.frequencyType === 'PRN', 409, 'INVALID_TRANSITION');
+      ensure(m.isActive && m.frequencyType === 'PRN' && typeof m.minIntervalHours === 'number', 409, 'INVALID_TRANSITION');
       ensure(
         +at >= +m.startAt &&
           +at >= +m.createdAt &&
@@ -346,7 +346,7 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
       reason = clean(b.reason, 1, 500);
     ensure(+at <= +now + 120000 && +at >= +d.createdAt, 422, 'VALIDATION_FAILED');
     const p: Body = { status: b.status, actedAt: at, actedBy: x.a.userId, recordedAt: now, claim: null },
-      unset = {};
+      unset: Record<string, '' | true | 1> = {};
     if (b.status === 'SKIPPED') p.skipReason = clean(b.skipReason, 1, 500);
     else unset.skipReason = '';
     if (b.lateReason) p.lateReason = clean(b.lateReason, 1, 500);
