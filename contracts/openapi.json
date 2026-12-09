@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -13122,6 +13122,46 @@
                 "required": [
                   "token"
                 ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/vault-status": {
+      "get": {
+        "operationId": "get_vault_status",
+        "summary": "Check staging vault configuration",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuration flag only; storage and scan health checked per operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "enabled"
+                  ],
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  }
+                }
               }
             }
           }

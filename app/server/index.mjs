@@ -13,6 +13,7 @@ import {mountHandovers} from './handovers.mjs';
 import {mountMedications} from './medications.mjs';
 import {mountHistory} from './history.mjs';
 import {mountNotifications} from './notifications.mjs';
+import {mountVault} from './vault.mjs';
 import mongoose from 'mongoose';
 const db=await connect(), app=express(), api=express.Router();
 const c=n=>db.collection(n), key=new TextEncoder().encode(process.env.JWT_SECRET);
@@ -99,6 +100,7 @@ mountHandovers(api,db,auth,scope,taskDto);
 mountMedications(api,db,auth,scope);
 mountHistory(api,db,auth,scope);
 mountNotifications(api,db,auth,scope,sessionCheck);
+mountVault(api,db,auth,scope);
 const read=fn=>async(req,res)=>{const a=await auth(req);const result=await tx(s=>fn(req,a,s));res.json(result)};
 api.get('/groups',read(async(req,a,s)=>{
   await sessionCheck(a,s);
