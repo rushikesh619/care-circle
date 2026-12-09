@@ -10,12 +10,14 @@ function record(value: unknown): Record<string, unknown> {
   ensure(isRecord(value), 503, 'DEPENDENCY_UNAVAILABLE');
   return value;
 }
-const spec = record(JSON.parse(fs.readFileSync(new URL('../../contracts/openapi.json', import.meta.url), 'utf8')));
+const spec = record(
+  JSON.parse(fs.readFileSync(new URL('../../contracts/openapi.json', import.meta.url), 'utf8')),
+);
 const components = record(spec.components);
 const schemas = record(components.schemas);
 const paths = record(spec.paths);
 const ajv = new Ajv2020({ strict: false, allErrors: false });
-addFormats(ajv);
+addFormats.default(ajv);
 const validators = new Map<string, ValidateFunction<unknown>>();
 function validator(key: string, schema: Record<string, unknown>): ValidateFunction<unknown> {
   const existing = validators.get(key);
@@ -31,7 +33,11 @@ export function input(path: string, method: string, body: unknown): void {
   ensure(validator(method + path, schema)(body), 400, 'INVALID_REQUEST');
 }
 export function output<T>(name: string, body: T): T {
-  ensure(validator(name, { $ref: '#/components/schemas/' + name })(body), 503, 'DEPENDENCY_UNAVAILABLE');
+  ensure(
+    validator(name, { $ref: '#/components/schemas/' + name })(body),
+    503,
+    'DEPENDENCY_UNAVAILABLE',
+  );
   return body;
 }
 function shape(schema: Record<string, unknown>, value: unknown): unknown {
@@ -45,7 +51,12 @@ function shape(schema: Record<string, unknown>, value: unknown): unknown {
     const options: unknown[] = schema.oneOf;
     const variants = options.map(record);
     const frequencyType = isRecord(value) ? value.frequencyType : undefined;
-    const chosen = variants.find((x) => isRecord(x.properties) && isRecord(x.properties.frequencyType) && x.properties.frequencyType.const === frequencyType);
+    const chosen = variants.find(
+      (x) =>
+        isRecord(x.properties) &&
+        isRecord(x.properties.frequencyType) &&
+        x.properties.frequencyType.const === frequencyType,
+    );
     return shape(record(chosen || variants[0]), value);
   }
   if (Array.isArray(schema.anyOf)) {

@@ -4,7 +4,11 @@ import mongoose from 'mongoose';
 import { SignJWT } from 'jose';
 import { ensure } from './rules.mts';
 const jwtSecret = process.env.JWT_SECRET;
-ensure(typeof jwtSecret === 'string' && Buffer.byteLength(jwtSecret) >= 32, 503, 'DEPENDENCY_UNAVAILABLE');
+ensure(
+  typeof jwtSecret === 'string' && Buffer.byteLength(jwtSecret) >= 32,
+  503,
+  'DEPENDENCY_UNAVAILABLE',
+);
 const db = await connect(),
   id = () => new mongoose.Types.ObjectId(),
   now = new Date();

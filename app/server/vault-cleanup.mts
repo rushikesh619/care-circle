@@ -4,9 +4,41 @@ import { vaultEnabled, removeVersion, removeUploadVersions } from './vault-stora
 import type mongoose from 'mongoose';
 import { idText } from './domain-types.mts';
 type Id = mongoose.Types.ObjectId;
-type ArchivedDocument = {_id: Id; groupId: Id; uploadId: Id; objectKey: string; objectVersion: string; isArchived: boolean; legalHold: boolean; purgeAfter?: Date; purgingAt?: Date | null; purgedAt?: Date | null; storageDeletedAt?: Date; version: number};
-type CleanupUpload = {_id: Id; expiresAt: Date; cleanupAt?: Date | null; state: string; stagingKey: string; version: number; purgeAfter?: Date};
-type PurgeAudit = {groupId: Id; actorType: 'SYSTEM'; actorId: null; action: 'DOCUMENT_PURGED'; entityType: 'DOCUMENT'; entityId: Id; requestId: string; metadata: {reasonCode: 'ARCHIVE_RETENTION'}; occurredAt: Date; createdAt: Date};
+type ArchivedDocument = {
+  _id: Id;
+  groupId: Id;
+  uploadId: Id;
+  objectKey: string;
+  objectVersion: string;
+  isArchived: boolean;
+  legalHold: boolean;
+  purgeAfter?: Date;
+  purgingAt?: Date | null;
+  purgedAt?: Date | null;
+  storageDeletedAt?: Date;
+  version: number;
+};
+type CleanupUpload = {
+  _id: Id;
+  expiresAt: Date;
+  cleanupAt?: Date | null;
+  state: string;
+  stagingKey: string;
+  version: number;
+  purgeAfter?: Date;
+};
+type PurgeAudit = {
+  groupId: Id;
+  actorType: 'SYSTEM';
+  actorId: null;
+  action: 'DOCUMENT_PURGED';
+  entityType: 'DOCUMENT';
+  entityId: Id;
+  requestId: string;
+  metadata: { reasonCode: 'ARCHIVE_RETENTION' };
+  occurredAt: Date;
+  createdAt: Date;
+};
 export async function cleanupVault(db: Database, now = new Date()) {
   if (!vaultEnabled() || process.env.VAULT_CLEANUP_ENABLED !== 'true') return;
   const docs = db.collection<ArchivedDocument>('medical_documents'),

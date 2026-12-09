@@ -4,7 +4,11 @@ import { connect, tx } from './db.mts';
 import { identifier, verificationCode, keyedHash } from './identity.mts';
 import { ensure } from './rules.mts';
 const jwtSecret = process.env.JWT_SECRET;
-ensure(typeof jwtSecret === 'string' && Buffer.byteLength(jwtSecret) >= 32, 503, 'DEPENDENCY_UNAVAILABLE');
+ensure(
+  typeof jwtSecret === 'string' && Buffer.byteLength(jwtSecret) >= 32,
+  503,
+  'DEPENDENCY_UNAVAILABLE',
+);
 const email = identifier(process.argv[2] || ''),
   db = await connect(),
   code = verificationCode(),
@@ -12,7 +16,13 @@ const email = identifier(process.argv[2] || ''),
 try {
   await tx(async (session) => {
     const u = await db
-      .collection<{_id: mongoose.Types.ObjectId; emailNormalized: string; synthetic: boolean; emailVerifiedAt?: Date | null; challengeFence?: number}>('users')
+      .collection<{
+        _id: mongoose.Types.ObjectId;
+        emailNormalized: string;
+        synthetic: boolean;
+        emailVerifiedAt?: Date | null;
+        challengeFence?: number;
+      }>('users')
       .findOne({ emailNormalized: email, synthetic: true, emailVerifiedAt: null }, { session });
     if (!u) throw new Error('No pending synthetic registration.');
     await db

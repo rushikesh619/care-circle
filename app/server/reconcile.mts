@@ -5,23 +5,114 @@ import { generateSlots, type StoredRegimen } from './schedules.mts';
 import { cleanupVault } from './vault-cleanup.mts';
 import { idText } from './domain-types.mts';
 type Id = mongoose.Types.ObjectId;
-type GroupRow = { _id: Id; synthetic: boolean; status: string; consentId: Id; membershipVersion: number; authFence: number };
+type GroupRow = {
+  _id: Id;
+  synthetic: boolean;
+  status: string;
+  consentId: Id;
+  membershipVersion: number;
+  authFence: number;
+};
 type ConsentRow = { _id: Id; groupId: Id; withdrawnAt?: Date | null };
-type DoseRow = { _id: Id; groupId: Id; version: number; doseType: string; status: string; scheduledAt: Date; updatedAt: Date };
-type TaskRow = { _id: Id; groupId: Id; version: number; assignmentStatus: string; executionStatus: string; assigneeId: Id | null; assignmentVersion: number; scheduleVersion: number; scheduledAt: Date; updatedAt: Date };
+type DoseRow = {
+  _id: Id;
+  groupId: Id;
+  version: number;
+  doseType: string;
+  status: string;
+  scheduledAt: Date;
+  updatedAt: Date;
+};
+type TaskRow = {
+  _id: Id;
+  groupId: Id;
+  version: number;
+  assignmentStatus: string;
+  executionStatus: string;
+  assigneeId: Id | null;
+  assignmentVersion: number;
+  scheduleVersion: number;
+  scheduledAt: Date;
+  updatedAt: Date;
+};
 type MembershipRow = { groupId: Id; userId: Id; role: string; removedAt?: Date | null };
-type SystemAudit = { groupId: Id; actorType: 'SYSTEM'; actorId: null; action: string; entityType: string; entityId: Id; requestId: string; metadata: Record<string, unknown>; occurredAt: Date; createdAt: Date };
-type Outbox = { eventId: string; groupId: Id; aggregateType: string; aggregateId: Id; aggregateVersion: number; eventType: string; actorType: 'SYSTEM'; correlationId: string; occurredAt: Date; audiencePolicy: 'SOURCE_AUTHORIZED'; state: 'PENDING'; attempts: number; nextAttemptAt: Date };
-type DoseHistory = { groupId: Id; logId: Id; previousStatus: 'SCHEDULED'; newStatus: 'MISSED'; previousVersion: number; actorType: 'SYSTEM'; recordedAt: Date; createdAt: Date };
-type DoseNotification = { userId: Id; dedupeKey: string; groupId: Id; type: 'DOSE_MISSED_ALERT'; sourceId: Id; priority: 'HIGH'; state: 'UNREAD'; deliveryState: 'PENDING'; version: number; createdAt: Date; updatedAt: Date };
-type Collections = {care_groups: GroupRow; consent_records: ConsentRow; medications: StoredRegimen & {generationThrough?: Date}; medication_logs: DoseRow; tasks: TaskRow; group_memberships: MembershipRow; audit_logs: SystemAudit; outbox_events: Outbox; dose_history: DoseHistory; notifications: DoseNotification};
-const db = await connect(), c = <K extends keyof Collections>(n: K) => db.collection<Collections[K]>(n);
+type SystemAudit = {
+  groupId: Id;
+  actorType: 'SYSTEM';
+  actorId: null;
+  action: string;
+  entityType: string;
+  entityId: Id;
+  requestId: string;
+  metadata: Record<string, unknown>;
+  occurredAt: Date;
+  createdAt: Date;
+};
+type Outbox = {
+  eventId: string;
+  groupId: Id;
+  aggregateType: string;
+  aggregateId: Id;
+  aggregateVersion: number;
+  eventType: string;
+  actorType: 'SYSTEM';
+  correlationId: string;
+  occurredAt: Date;
+  audiencePolicy: 'SOURCE_AUTHORIZED';
+  state: 'PENDING';
+  attempts: number;
+  nextAttemptAt: Date;
+};
+type DoseHistory = {
+  groupId: Id;
+  logId: Id;
+  previousStatus: 'SCHEDULED';
+  newStatus: 'MISSED';
+  previousVersion: number;
+  actorType: 'SYSTEM';
+  recordedAt: Date;
+  createdAt: Date;
+};
+type DoseNotification = {
+  userId: Id;
+  dedupeKey: string;
+  groupId: Id;
+  type: 'DOSE_MISSED_ALERT';
+  sourceId: Id;
+  priority: 'HIGH';
+  state: 'UNREAD';
+  deliveryState: 'PENDING';
+  version: number;
+  createdAt: Date;
+  updatedAt: Date;
+};
+type Collections = {
+  care_groups: GroupRow;
+  consent_records: ConsentRow;
+  medications: StoredRegimen & { generationThrough?: Date };
+  medication_logs: DoseRow;
+  tasks: TaskRow;
+  group_memberships: MembershipRow;
+  audit_logs: SystemAudit;
+  outbox_events: Outbox;
+  dose_history: DoseHistory;
+  notifications: DoseNotification;
+};
+const db = await connect(),
+  c = <K extends keyof Collections>(n: K) => db.collection<Collections[K]>(n);
 let stopping = false;
 for (const sig of ['SIGINT', 'SIGTERM'] as const)
   process.on(sig, () => {
     stopping = true;
   });
-async function systemEvent(s: mongoose.ClientSession, g: Id, type: string, aggregate: string, row: {_id: Id; version: number}, metadata: Record<string, unknown> = {}) {
+async function systemEvent(
+  s: mongoose.ClientSession,
+  g: Id,
+  type: string,
+  aggregate: string,
+  row: { _id: Id; version: number },
+  metadata: Record<string, unknown> = {},
+) {
   const now = new Date(),
     requestId = randomUUID(),
     o = { session: s };
@@ -59,7 +150,13 @@ async function systemEvent(s: mongoose.ClientSession, g: Id, type: string, aggre
     o,
   );
 }
-async function withGroup(g: Id, fn: (session: mongoose.ClientSession, options: {session: mongoose.ClientSession}) => Promise<void>) {
+async function withGroup(
+  g: Id,
+  fn: (
+    session: mongoose.ClientSession,
+    options: { session: mongoose.ClientSession },
+  ) => Promise<void>,
+) {
   await tx(async (s) => {
     const o = { session: s },
       group = await c('care_groups').findOne({ _id: g, synthetic: true, status: 'ACTIVE' }, o);
@@ -194,7 +291,7 @@ async function pass() {
         },
         o,
       );
-      if (!t) return;
+      if (!t || !t.assigneeId) return;
       if (
         !(await c('group_memberships').findOne(
           {
