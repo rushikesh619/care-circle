@@ -1,0 +1,51 @@
+name: One-time formatting export
+
+on:
+  push:
+    branches: [production-foundation]
+    paths: ['.github/workflows/format-export.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    name: Export formatted ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [server, src, support, lock]
+    env:
+      HUSKY: '0'
+      CI: 'true'
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+        working-directory: app
+      - run: npm run format
+        working-directory: app
+        if: matrix.part != 'lock'
+      - name: Export reviewed repository files
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import {execFileSync} from 'node:child_process';
+          import {readFileSync} from 'node:fs';
+          const part=process.env.PART;
+          const paths=part==='lock'?['app/package-lock.json']:execFileSync('git',['diff','--name-only','-z','--','app/'],{encoding:'utf8'}).split('\0').filter(Boolean).filter(p=>part==='server'?p.startsWith('app/server/'):part==='src'?p.startsWith('app/src/'):!p.startsWith('app/server/')&&!p.startsWith('app/src/'));
+          for(const path of paths){
+            if(!path.startsWith('app/')||/\/(?:\.env|node_modules\/|dist\/)/.test(path))throw Error('Unexpected file');
+            const content=readFileSync(path,'utf8');
+            const size=6000,total=Math.ceil(content.length/size)||1;
+            for(let i=0;i<total;i++)console.log('CARE_FORMAT:'+JSON.stringify({path,i,total,chunk:content.slice(i*size,(i+1)*size)}));
+          }
+          console.log('CARE_DONE:'+JSON.stringify({part,paths}));
+          NODE
