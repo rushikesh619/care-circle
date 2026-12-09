@@ -170,3 +170,87 @@ TSX transpilation passed; 16 domain tests passed, including cached roster projec
 
 ### Consolidation decisions and unresolved policy
 Original v1 endpoints, embedded membership, direct group broadcasts, client-clock LWW and direct presigned views are superseded by the v2 contracts. No API behavior change is introduced. Proposed policy decisions include group limits, 15 MiB interpretation of the old 15 MB limit, 30-day archive/invite retention, 7-day queue, offline lock timeout, admin MFA, consent model, availability targets and authorized archive/sharing rules. They require product/security/privacy approval. Direct denial semantics must preserve the existing API's no-existence-disclosure rule; known revoked-group replay is 403. Any mismatch between prose and machine contracts remains a release blocker. The final logo is not selected.
+
+## Production-foundation increment — release remains NO-GO
+The prototype's 78 findings remain design-addressed and historical prototype evidence is preserved; none are certified as production-closed. New staging code is linked below. The following table records candidate implementation evidence, not passing tests. All other CC cases remain required and NOT RUN in production.
+
+| CC IDs | New implementation location | Remaining evidence |
+|---|---|---|
+| CC-002, 059, 064 | `app/server/index.mjs`, `rules.mjs`, `app/tests/rules.test.mjs` | Real multi-group negative ACL and assignment tests |
+| CC-008, 040 | `app/server/rules.mjs`, dose ack transaction | Mongo barrier races, complete state and alert history |
+| CC-021, 022, 023, 065 | `app/server/index.mjs`, `db.mjs` | Transaction rollback, outbox delivery, revocation and retry races |
+| CC-013, 014, 036 | `app/server/contracts.mjs` | Full standards validators, DTO conformance, DB validators |
+| CC-027 | `app/server/db.mjs` partial unique index | Actual concurrent schedule generation |
+| CC-056, 062 | `app/src/main.tsx`, scoped group reads | Native browser integration and cross-group cache tests |
+| CC-026, 053, 074 | in-memory unconfirmed retry; offline views locked | Durable IndexedDB, multi-tab and restart replay not implemented |
+
+No new Node test, dependency install/build, replica set integration, browser test, security scan or production QA was executed during this repository editing session. Historical 16/16 results are not new evidence. New tests are authored but unexecuted. Review app/README.md, run the tests and obtain approval before extending the staging system. Retention, privacy, actual authentication, vault, notification workers, recovery, load, accessibility and all 78 production acceptance cases remain release blockers.
+
+### Atlas migration increment
+Configuration unit tests are authored in `app/tests/config.test.mjs`: fixed synthetic database, Atlas hostname, TLS and majority writes, invalid URI/unsafe option rejection and redacted errors. Live Atlas authentication, index creation, transaction/rollback/concurrency tests, backup/restore and network access restrictions remain NOT RUN. CC-021/022/027/031/039/040/054/055/065/078 production acceptance remains open. No real data migration is included.
+
+### Identity increment verification
+Owner reported previous Atlas seed/application working, not a full integration suite. Added `app/tests/identity.test.mjs` for synthetic identifiers, salted password hashes, RFC TOTP vector, replay guard and encryption. New route/browser tests and live verification are NOT RUN. CC-003, 035, 067, 068, 076, 077 and 078 remain open for production; verify duplicate registration, challenge expiry/replay, concurrent refresh/reuse, revoked sessions, MFA enrollment/login/replay, creator-only group access, group idempotency, cookie origin and absence of secrets. No new production audit closures.
+
+### MFA QR increment
+Owner reported manual MFA working. Added `app/tests/mfa-qr.test.mjs` with a public fixture that rasterizes the SVG module path, checks the four-module quiet zone and decodes it back to the exact otpauth URI, plus invalid-input checks. New tests and browser/device scan verification are NOT RUN in the editing environment because npm registry access is unavailable. Required manual regression: scan a pending enrollment, confirm the authenticator code, check the QR disappears, verify manual fallback and no external QR requests. No new production audit closure.
+
+### Group and team increment
+Candidate code `app/server/groups.mjs`, `group-rules.mjs`, `app/src/Groups.tsx` and `app/tests/group-rules.test.mjs` covers portions of CC-002/003/012/022/028/029/030/037/046/047/048/049/062/065/069/070/076. Unit test cases cover last-admin, recipient uniqueness, cap, derived expiration and synthetic contact validation. All new tests are authored, not run; live tests must prove bound recipient mismatch, expiry/revocation, concurrent single-use and approvals, role isolation, repeated same-user redemption, group/member versions, idempotent retry, last-admin race, assignment cleanup rollback, contact validation and secret-free listings. No production acceptance cases closed; no new browser or Atlas evidence.
+
+### Eight owner-reported UX issues (candidate fixes)
+1. Lost invite code: rotate and prove old token fails, usage/expiry/pending requests unchanged; replay cannot return secret.
+2. MFA freshness: show step-up modal, reject invalid/replayed code, retry original key only after confirmation; expired access refreshes once, expired/revoked refresh returns to login. Cancel leaves request unsubmitted.
+3. Join navigation: switch to Handovers/Team/Overview and verify form closes.
+4. Admin pending join request: name, verified synthetic email and account ID visible only to admin; roster and applicant responses unchanged.
+5. Consent checkbox alignment: verify at 320/390/768/1440 widths.
+6. Two-profile revocation: remove selected family member, focus member window, verify old data cleared, remaining circle selected without relogin; no remaining circle -> onboarding.
+7–8. Scroll down, trigger validation error and confirmed mutation; verify fixed dismissible accessible error/success toast, no success on failure.
+Added dependency-free session-rules unit tests for selection, session identity and error classification. Three dependency-free session-rules tests passed on Node 22.16.0 in an isolated container using copies of the committed source and test file (3 passed, 0 failed). Full dependency install, TypeScript build, live browser/Atlas and endpoint regression NOT RUN by editor. No production audit closures.
+
+### Authentication layout regression (owner report)
+Candidate fix in `app/src/main.tsx` and `styles.css`: separate public layout, no workspace navigation/recipient selector during login, registration, verification or restoration. Test at desktop and mobile widths; check failed login, invalid fixture token, successful login, valid cookie restoration, logout and expired/revoked session. Confirm no protected controls are present in guest DOM (not merely disabled) and normal signed-in navigation/toasts remain functional. Browser regression and build NOT RUN by editor; no production closure claimed.
+
+### Seven owner-reported onboarding/SOS/invite corrections
+Test initial verify -> join/create options -> MFA/create or join without MFA -> workspace, then logout/login without MFA; MFA-enrolled login still prompts and rejects invalid code. Test pending invitation creator reveal across logout/reload, same original code works, other admin denied, expired/revoked/exhausted denied, legacy hash-only behavior, one displayed code. Test allergies/conditions null vs empty vs list; saved contact attestation timestamp and reset after phone/name/category changes; unauthorized writes denied. Check logo/favicon and responsive layout. Added invite crypto and contact confirmation unit tests, authored not run; live Atlas/browser regression pending. No production audit closure.
+
+Legacy compatibility: a known valid original code can be encrypted without rotation; verify wrong code, other administrator, expiry and reuse rejection; original code must still redeem after the operation. Browser and Atlas verification pending.
+
+### Core workflow regression increment
+Authored schedule unit tests (fixed local time, UTC interval, PRN, DST gap/overlap). No executed build/unit/live Atlas evidence from editor. Verify create/edit/assign/reassign/decline/accept with exact owner and version, caregiver isolation, checklist and note history, completion reason requirements, cancellation, outcome revisions, invalid vault link, stale idempotency and membership removal. Verify regimen edit/stop and history preservation, unique future slots, claim expiry and conflict, PRN warning, correction audit, worker rolling horizon and missed status under repeated/concurrent passes. Verify source-filtered timeline/audit, emergency note, cross-group cursor rejection and Sync retry. No new production audit closures.
+
+Inbox regression pending: own vs other member notification IDs, cross-group cursor/ownership, removed membership, reassigned caregiver task, manager missed-dose visibility, mark-read idempotency and resolved-state preservation. No build/live tests executed; no production closure.
+
+### Timeline and sidebar regression (owner report)
+Three dependency-free timeline presentation tests passed (3 passed, 0 failed) on Node 22.16.0 using isolated copies of the committed helper and test source: historical outcome projection, allowlisted medication fields and legacy member detail fallback. Database revision lookup and authorization remain integration-test requirements. Verify completion then correction preserves separate original outcome; regimen edit/stop preserve earlier snapshots; actor/member identity is group-linked; cross-group and reassigned caregiver source denied; no document metadata leaks; empty/filtered/paginated timeline and manager-only audit. Verify 1440x900, 1280x500, 1024x320, 390x844 and keyboard tab reachability of Sync/Notifications with sidebar scrolling independent of main content. Browser, build and live Atlas tests not run. No production audit closure.
+
+### Vault regression increment
+Five vault rule tests passed in an isolated Node 22.16.0 environment using copied relevant rule/helper/test source: caregiver visibility, archive ownership, assignment binding, size/hash/signature and current-assignment evidence. Full project build, AWS SDK install, live S3/ClamAV/Atlas and browser tests NOT RUN (container cannot resolve GitHub). Verify signed policy expiry/tampering, malicious file and scanner outage, exact version, upload retry/duplicates/cross-group, assignment change mid-upload, private evidence and list/content/timeline isolation, archive/restore/purge/legal hold, cleanup retry, task/regimen links and revocation. No production audit closure; parsing/preview and infrastructure acceptance open.
+
+### Engineering quality gate
+Added ES2024 ESLint flat config, type-aware TypeScript/React Hooks/accessibility checks, Prettier, staged hook and strict validation commands. Added runtime shape validation of auth/session/MFA and group-create success responses based on existing REST contract. No new production audit closure. Local GitHub/npm DNS is unavailable, but GitHub Actions executed actual validation.
+
+Three focused authentication-boundary tests added in app/tests/auth-types.test.mjs. Tests check optional MFA state, malformed auth replies, enrollment and group creation IDs. All three passed locally (Node 22.16.0, TypeScript 5.8.3, copied files verified against committed blob hashes) and in CI.
+
+CI evidence: run 48290448520 at 0dc22e3 passed dependency installation, 41 JS syntax checks, strict TypeScript, 54/54 unit tests, and Vite build; ESLint 496 frontend errors, Prettier not yet clean. Run 48291353050 reformatted exact pre-format source twice with npm ci, passed Prettier and 54/54 tests, and emitted Git hashes for the five repair files; these hashes were verified before committing. The earlier transfer damaged a synthetic fixture URI and README due to log redaction, now repaired. Temporary format workflows removed from branch. Remaining ESLint failures are release blockers. No live Atlas/S3/ClamAV, browser or production audit closure.
+
+### Type-safety remediation evidence
+GitHub Actions run 48297403837 passed all migration checks (56 tests), and run 48298509174 passed the committed lockfile install, API contract drift check, ESLint with zero errors, Prettier, strict frontend and migrated backend TypeScript, 58/58 tests, and Vite build. The latter run reported one failure in Node --check for a standalone .mts file; the checker was subsequently updated to strip erasable TypeScript first. No rule suppression or bulk any/ts-nocheck added. Contract and formatting exports were hash-verified before commit. At that checkpoint, 15 of 24 server implementation modules were strict TypeScript; the nine outstanding route/service modules were `auth.mjs`, `care-service.mjs`, `groups.mjs`, `handovers.mjs`, `history.mjs`, `index.mjs`, `medications.mjs`, `notifications.mjs`, and `vault.mjs`. No live integration, Windows hooks, browser testing or production audit closure is claimed.
+
+### Completed backend TypeScript migration
+
+All nine outstanding route/service implementations are now strict `.mts` modules, bringing migration coverage to 24/24 original server implementations. Existing `.mjs` entry points forward to the TypeScript implementations. GitHub Actions run 48314558070 passed lockfile installation, ESLint, strict frontend/backend compilation, formatting and contract drift checks, 60/60 tests and Vite build. Two added smoke tests check route mounting and HTTP rejection of invalid registration requests. These tests do not establish live persistence, storage/scanner, browser, Windows hook or production acceptance evidence. No acceptance case is closed solely by this migration.
+
+## Development QA automation increment
+
+The application includes Node watch/coverage, local Swagger contract checks, a read-only live API smoke command and a Playwright suite using intercepted synthetic API responses at desktop and mobile viewports. The GitHub quality workflow includes a separate browser job with failure artifacts. See ../app/DEVELOPMENT.md. Mocked browser results do not close live identity, Atlas, S3/ClamAV, offline, authorization concurrency or production acceptance gates. The existing 78-finding traceability matrix remains authoritative.
+
+Handover alert regression unit tests cover SLA boundaries, reminder eligibility and downtime, terminal/overdue semantics, revision dedupe keys and current audience checks. Live competing worker, reassignment/revocation and transaction rollback tests remain required for CC-045 and related release gates.
+
+## Medication reminders and synthetic password recovery
+
+The local worker creates a generic inbox reminder for active scheduled doses from the scheduled instant until the 45-minute unconfirmed deadline. It checks the current regimen revision and group membership, records the reminder in the same transaction as the inbox/audit/outbox intent, and never marks the dose taken. SENT means inbox creation only in staging, not external delivery. Obsolete reminders are hidden at read time. Missed alerts retain their separate deadline and manager-only audience. The reminder audience is all current care-circle roles; no push or clinical instruction is sent.
+
+Forgot test password uses the existing password-reset API contract. Request is generic and rate-limited; no email is sent. The local operator may issue a short-lived code for a verified synthetic account with `node --env-file=.env server/issue-verification.mjs qa@example.test --reset`. Confirm consumes the purpose-bound code once, changes the password, revokes sessions and refresh tokens and retains confirmed MFA. Never share codes or real credentials. Real contact proof, MFA recovery, live transaction tests and production acceptance remain pending.
+
+Privacy request intake is available from Account security and first-circle onboarding. The existing three privacy endpoints validate the contract, require current sessions, bind reads to the requesting account, support signed cursor pagination and deduplicate creation by request key. Requests optionally reference a currently authorized circle. Intake is not fulfillment: all new requests are PENDING, and no user API automatically erases/exports data, approves withdrawal or changes access. Staff review and approved retention/withdrawal procedures remain pending.

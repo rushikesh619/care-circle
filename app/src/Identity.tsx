@@ -1,0 +1,473 @@
+import { safeHandler } from './safe-handler';
+import React, { useState } from 'react';
+import { AuthenticatorQr } from './AuthenticatorQr';
+import {
+  parseAuthSession,
+  parseMfaEnrollment,
+  parseCreatedGroup,
+  type AuthSession,
+  type MfaEnrollment,
+} from './auth-types';
+type Request = (path: string, options?: RequestInit) => Promise<unknown>;
+export function Identity({
+  request,
+  onAuthenticated,
+  busy,
+  setBusy,
+  onError,
+  onFixture,
+}: {
+  request: Request;
+  onAuthenticated: (a: AuthSession) => Promise<void>;
+  busy: boolean;
+  setBusy: (b: boolean) => void;
+  onError: (s: string) => void;
+  onFixture: (token: string) => Promise<void>;
+}) {
+  const [mode, setMode] = useState<
+      'login' | 'register' | 'verify' | 'fixture' | 'reset-request' | 'reset-confirm'
+    >('login'),
+    [identifier, setIdentifier] = useState(''),
+    [name, setName] = useState(''),
+    [password, setPassword] = useState(''),
+    [code, setCode] = useState(''),
+    [fixture, setFixture] = useState(''),
+    [notice, setNotice] = useState(''),
+    [needsMfa, setNeedsMfa] = useState(false);
+  function change(next: typeof mode) {
+    setMode(next);
+    setNeedsMfa(false);
+    setPassword('');
+    setCode('');
+    setNotice('');
+    onError('');
+  }
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    onError('');
+    try {
+      if (mode === 'fixture') {
+        await onFixture(fixture.trim());
+        setFixture('');
+        return;
+      }
+      if (mode === 'reset-request' || mode === 'reset-confirm') {
+        const confirming = mode === 'reset-confirm';
+        await request('/auth/password-reset/' + (confirming ? 'confirm' : 'request'), {
+          method: 'POST',
+          body: JSON.stringify(confirming ? { identifier, code, password } : { identifier }),
+        });
+        change(confirming ? 'login' : 'reset-confirm');
+        setNotice(
+          confirming
+            ? 'Password reset complete. Sign in again; your existing authenticator is still required if enrolled.'
+            : 'Ask the local development operator for a reset code. No email is sent.',
+        );
+        return;
+      }
+      const body =
+        mode === 'register'
+          ? { name, identifier, password }
+          : mode === 'verify'
+            ? { identifier, code }
+            : { identifier, password, ...(needsMfa ? { mfaCode: code } : {}) };
+      const result = await request('/auth/' + mode, { method: 'POST', body: JSON.stringify(body) });
+      if (mode === 'register') {
+        change('verify');
+        setNotice(
+          'Registration submitted. Ask the local development operator to issue a verification code. No email is sent.',
+        );
+      } else {
+        setPassword('');
+        setCode('');
+        await onAuthenticated(parseAuthSession(result));
+      }
+    } catch (e) {
+      if (mode === 'login' && e instanceof Error && e.message === 'MFA_REQUIRED') {
+        setNeedsMfa(true);
+        setCode('');
+        setNotice('Enter a fresh six-digit code from your authenticator app.');
+      } else onError(e instanceof Error ? e.message.replaceAll('_', ' ') : 'Request failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <article className="card login">
+      <small>PRIVATE CARE WORKSPACE</small>
+      <h1>
+        {mode === 'login'
+          ? 'Welcome back'
+          : mode === 'register'
+            ? 'Create your account'
+            : mode === 'verify'
+              ? 'Verify test account'
+              : mode === 'reset-request'
+                ? 'Reset test password'
+                : mode === 'reset-confirm'
+                  ? 'Confirm password reset'
+                  : 'Open fixture session'}
+      </h1>
+      <p className="muted">
+        Development only. Use a fictional name and an @example.test address. Never use a real
+        password or patient information.
+      </p>
+      <div className="identity-tabs">
+        {(['login', 'register', 'verify'] as const).map((m) => (
+          <button
+            type="button"
+            key={m}
+            aria-pressed={mode === m}
+            disabled={busy}
+            onClick={() => change(m)}
+          >
+            {m === 'login' ? 'Sign in' : m === 'register' ? 'Register' : 'Verify'}
+          </button>
+        ))}
+      </div>
+      {notice && <p role="status">{notice}</p>}
+      <form onSubmit={safeHandler(onError, submit)}>
+        {mode === 'fixture' ? (
+          <label>
+            Fixture token
+            <input
+              type="password"
+              autoComplete="off"
+              required
+              value={fixture}
+              onChange={(e) => setFixture(e.target.value)}
+            />
+          </label>
+        ) : (
+          <>
+            {mode === 'register' && (
+              <label>
+                Fictional display name
+                <input
+                  required
+                  maxLength={200}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+            )}
+            <label>
+              Test email
+              <input
+                type="email"
+                required
+                placeholder="alex@example.test"
+                autoComplete="username"
+                value={identifier}
+                onChange={(e) => {
+                  setIdentifier(e.target.value);
+                  setNeedsMfa(false);
+                  setCode('');
+                }}
+              />
+            </label>
+            {mode !== 'verify' && mode !== 'reset-request' && (
+              <label>
+                {mode === 'reset-confirm' ? 'New password' : 'Password'}
+                <input
+                  required
+                  type="password"
+                  minLength={12}
+                  maxLength={128}
+                  autoComplete={
+                    mode === 'register' || mode === 'reset-confirm'
+                      ? 'new-password'
+                      : 'current-password'
+                  }
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </label>
+            )}
+            {(mode === 'verify' || mode === 'reset-confirm' || (mode === 'login' && needsMfa)) && (
+              <label>
+                {mode === 'reset-confirm'
+                  ? 'Reset code'
+                  : mode === 'verify'
+                    ? 'Verification code'
+                    : 'Authenticator code'}
+                <input
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern={mode === 'login' ? '[0-9]{6}' : '[0-9]{8}'}
+                  required
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                />
+              </label>
+            )}
+          </>
+        )}
+        <button className="primary" disabled={busy}>
+          {busy
+            ? 'Please wait…'
+            : mode === 'register'
+              ? 'Create test account'
+              : mode === 'verify'
+                ? 'Verify and sign in'
+                : mode === 'reset-request'
+                  ? 'Request reset code'
+                  : mode === 'reset-confirm'
+                    ? 'Reset password'
+                    : needsMfa
+                      ? 'Confirm and sign in'
+                      : 'Sign in'}
+        </button>
+      </form>
+      {mode === 'login' && (
+        <p>
+          <button type="button" disabled={busy} onClick={() => change('reset-request')}>
+            Forgot test password?
+          </button>
+        </p>
+      )}
+      <p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => change(mode === 'fixture' ? 'login' : 'fixture')}
+        >
+          {mode === 'fixture' ? 'Back to sign in' : 'Use existing test fixture token'}
+        </button>
+      </p>
+    </article>
+  );
+}
+export function MfaSetup({
+  request,
+  busy,
+  setBusy,
+  onError,
+  onConfirmed,
+}: {
+  request: Request;
+  busy: boolean;
+  setBusy: (b: boolean) => void;
+  onError: (s: string) => void;
+  onConfirmed: () => void;
+}) {
+  const [enrollment, setEnrollment] = useState<MfaEnrollment | null>(null),
+    [code, setCode] = useState('');
+  async function run(fn: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      onError(e instanceof Error ? e.message.replaceAll('_', ' ') : 'Request failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="mfa-setup">
+      <h3>Set up your authenticator</h3>
+      <p className="muted">
+        Required for primary administrators. Family members, caregivers and recipients can sign in
+        without enrolling MFA.
+      </p>
+      {!enrollment ? (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={safeHandler(onError, () =>
+            run(async () => {
+              setEnrollment(
+                parseMfaEnrollment(await request('/auth/mfa/enroll', { method: 'POST' })),
+              );
+              setCode('');
+            }),
+          )}
+        >
+          Set up authenticator
+        </button>
+      ) : (
+        <form
+          className="group-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(async () => {
+              await request('/auth/mfa/confirm', {
+                method: 'POST',
+                body: JSON.stringify({ enrollmentId: enrollment.enrollmentId, code }),
+              });
+              setEnrollment(null);
+              setCode('');
+              onConfirmed();
+            });
+          }}
+        >
+          <AuthenticatorQr
+            key={enrollment.enrollmentId}
+            uri={enrollment.otpauthUri}
+            secret={enrollment.secret}
+          />
+          <details className="mfa-manual">
+            <summary>Can’t scan? Enter the setup key manually</summary>
+            <p>
+              <code className="setup-key">{enrollment.secret}</code>
+            </p>
+            <p className="muted">Time-based key · 6 digits · 30 seconds</p>
+          </details>
+          <label>
+            6-digit authenticator code
+            <input
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              autoComplete="one-time-code"
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+          </label>
+          <div className="actions">
+            <button className="primary" disabled={busy}>
+              Confirm authenticator
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setEnrollment(null);
+                setCode('');
+              }}
+            >
+              Cancel setup
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+export function Onboarding({
+  request,
+  onGroup,
+  busy,
+  setBusy,
+  onError,
+  mfaEnabled,
+  onMfaConfirmed,
+}: {
+  request: Request;
+  onGroup: (g: { id: string }) => Promise<void>;
+  busy: boolean;
+  setBusy: (b: boolean) => void;
+  onError: (s: string) => void;
+  mfaEnabled: boolean;
+  onMfaConfirmed: () => void;
+}) {
+  const [group, setGroup] = useState(''),
+    [recipient, setRecipient] = useState(''),
+    [consent, setConsent] = useState(false),
+    [command, setCommand] = useState<{ key: string; body: string } | null>(null);
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || !consent || !mfaEnabled) return;
+    const cmd = command || {
+      key: crypto.randomUUID(),
+      body: JSON.stringify({
+        name: group,
+        timezone: 'Asia/Kolkata',
+        recipient: { name: recipient },
+        consent: {
+          authorityType: 'SELF',
+          noticeVersion: 'synthetic-v1',
+          scope: 'SYNTHETIC_TEST_ONLY',
+        },
+      }),
+    };
+    setCommand(cmd);
+    setBusy(true);
+    try {
+      const g = await request('/groups', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': cmd.key },
+        body: cmd.body,
+      });
+      const created = parseCreatedGroup(g);
+      setCommand(null);
+      await onGroup(created);
+    } catch (e) {
+      if (
+        e &&
+        typeof e === 'object' &&
+        'status' in e &&
+        [400, 401, 403, 409, 422].includes(Number(e.status))
+      )
+        setCommand(null);
+      onError(e instanceof Error ? e.message.replaceAll('_', ' ') : 'Request failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <article className="card login onboarding-card">
+      <small>CREATE YOUR WORKSPACE</small>
+      <h1>Create a care circle</h1>
+      {!mfaEnabled ? (
+        <>
+          <p>
+            As the creator, you will be the primary administrator. Complete authenticator setup to
+            continue.
+          </p>
+          <MfaSetup
+            request={request}
+            busy={busy}
+            setBusy={setBusy}
+            onError={onError}
+            onConfirmed={onMfaConfirmed}
+          />
+        </>
+      ) : (
+        <>
+          <p className="mfa-ready">✓ Authenticator configured</p>
+          <form onSubmit={safeHandler(onError, create)}>
+            <label>
+              Fictional circle name
+              <input
+                required
+                maxLength={200}
+                disabled={busy || !!command}
+                value={group}
+                onChange={(e) => setGroup(e.target.value)}
+              />
+            </label>
+            <label>
+              Fictional recipient name
+              <input
+                required
+                maxLength={200}
+                disabled={busy || !!command}
+                value={recipient}
+                onChange={(e) => setRecipient(e.target.value)}
+              />
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                required
+                checked={consent}
+                disabled={busy || !!command}
+                onChange={(e) => setConsent(e.target.checked)}
+              />
+              <span>I confirm this is synthetic test data, not actual patient information.</span>
+            </label>
+            <button className="primary" disabled={busy || !consent}>
+              {command ? 'Retry same creation request' : 'Create care circle'}
+            </button>
+          </form>
+        </>
+      )}
+      <p className="muted">Real patient consent workflows are not enabled yet.</p>
+    </article>
+  );
+}

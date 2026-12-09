@@ -118,3 +118,33 @@ See QA plan and 78-finding remediation matrix. Must prove authorization through 
 | AC-10 | Two workers generate same scheduled dose | One active slot; no duplicate reminders |
 
 See [06 QA and traceability](06_QA_Traceability_Verification.md) for all 78 original audit findings and additional tests.
+
+## Identity/onboarding staging increment
+Fictional @example.test accounts register, complete an operator-issued test challenge, sign in, enroll a TOTP authenticator, and create a synthetic care group with explicit test-only notice and recent MFA. Group creation writes creator-only membership and unknown medical fields. Real verified email/phone, invitation redemption, clinical consent, recovery and full profile editing remain required and not enabled. Normative production behavior above is unchanged.
+
+### Group and team staging increment
+Candidate implementation adds group profile/contact updates, bound single-use invitations, multi-use approval, role/relationship changes, admin promotion and leave/removal with last-admin and one-recipient guards. Staging permits fictional test identities and reserved phone numbers only; self-downgrade through PATCH is disallowed (another admin may downgrade; leave remains available). Admin promotion requires the target to have enrolled MFA. Full contact verification, consent review and owner approval of production policies remain required. Normative production requirements are unchanged.
+
+### User-reported group UX corrections
+Pending invitation secrets remain one-time; admin may rotate a lost code without changing expiry, usage or existing approval requests. Pending applicants' names and verified synthetic email are disclosed only to the approving group admin, not roster or applicant response. Sensitive actions prompt current-session MFA rather than require logout. Expired/revoked login is distinct from MFA freshness. Revoked active group recovers to an authorized remaining circle or empty onboarding. Floating success/error feedback and join navigation/checkbox corrected. Production tests pending.
+
+### Owner-approved invitation recovery and onboarding update
+Replaces earlier hash-only/one-time display product rule for new and rotated invites: retain an encrypted copy plus redemption hash; only original creator with active primary-admin membership and recent MFA may reveal or replace active code. Other admins can revoke. Legacy hash-only records cannot be reconstructed. No change to shared code on reveal. First-circle onboarding has no workspace nav; invitees without MFA may sign in with password while admin creation/promotion requires MFA. SOS editor preserves unknown vs none known vs listed allergies and conditions. Test contact confirmation is member attestation, not verified ownership.
+
+### Core care workflow staging increment
+Candidate implementation adds task create/edit/assign/respond/notes/complete/cancel/correct and scoped historical lists; checklist content is set on create, existing item toggle retained. Evidence links remain blocked until verified vault storage exists, explicit no-document reason permitted. Medication create/edit/stop with revisions, fixed/interval/PRN slots, claim/release, correction and date-filtered history; UI records existing fictional clinician instructions only. Timeline source-filtering, A/F audit and coordination notes. Local worker starts accepted tasks, extends 48h horizon and marks unconfirmed doses MISSED; no SLA/reminder push delivery. Timezone change for an existing regimen is rejected pending explicit reviewed migration. Production acceptance pending.
+
+In-app inbox now displays authorized task/missed-dose events, with read state. SLA escalation, scheduled reminder delivery, push devices and real-time invalidations remain pending.
+
+### Vault staging implementation increment
+Candidate pipeline: bound upload, allowed MIME/size, checksum/signature and ClamAV checks, immutable exact S3 version and metadata commit. All active members upload; caregiver only with own current accepted task and private sharing. Current group/document authorization applies to list/download/sharing/archival; archive hides bytes/source links, restore before 30d if version exists. Task prerequisite and current-assignment outcome evidence, prescription links and document timeline connected. Download-only until safe isolated preview/hardened parsing. Retention worker opt-in for synthetic bucket; production policy and integration tests open.
+
+## Handover alert increment (synthetic staging)
+
+The reconciliation worker now creates in-app SLA, 24-hour and two-hour handover reminders, and overdue alerts. SLA goes to current admins and the eligible creator; reminders go to the accepted assignee; overdue goes to admins, eligible creator and current assignee. Receipts, notifications, audit and outbox intent are committed under the same group transaction fence. The SLA and reminder keys include assignment and schedule revisions; overdue uses schedule revision only. Obsolete or terminal alerts are omitted from the inbox. New acceptance/rescheduling records the reminder eligibility time; legacy accepted records without this field do not backfill reminders. After downtime only the most recent eligible pre-task reminder is issued. No external push, real-time delivery or guaranteed notification timing. The worker must be running. No new environment settings or destructive migration. Live Atlas transaction and worker integration acceptance remain pending.
+
+## Medication reminders and synthetic password recovery
+
+The local worker creates a generic inbox reminder for active scheduled doses from the scheduled instant until the 45-minute unconfirmed deadline. It checks the current regimen revision and group membership, records the reminder in the same transaction as the inbox/audit/outbox intent, and never marks the dose taken. SENT means inbox creation only in staging, not external delivery. Obsolete reminders are hidden at read time. Missed alerts retain their separate deadline and manager-only audience. The reminder audience is all current care-circle roles; no push or clinical instruction is sent.
+
+Forgot test password uses the existing password-reset API contract. Request is generic and rate-limited; no email is sent. The local operator may issue a short-lived code for a verified synthetic account with `node --env-file=.env server/issue-verification.mjs qa@example.test --reset`. Confirm consumes the purpose-bound code once, changes the password, revokes sessions and refresh tokens and retains confirmed MFA. Never share codes or real credentials. Real contact proof, MFA recovery, live transaction tests and production acceptance remain pending.

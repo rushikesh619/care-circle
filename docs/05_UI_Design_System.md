@@ -50,3 +50,35 @@ The teal/navy palette and system typography are proposed, not an approved final 
 
 ## Verification and fidelity
 Recorded v2.2 browser checks covered seven screens at 1440, 768, 390 and 320 px and the offline roster/pending-dose flows. Test-only mocked queue storage was used. See [06 QA](06_QA_Traceability_Verification.md). The existing UI is a local prototype; true asynchronous loading, authentication, native storage and backend integrations are not demonstrated by its visual design.
+
+## Implementation increment (unverified)
+The `app/src` React workspace uses the existing teal/navy tokens, responsive sidebar, SOS layout, tracker-first medication columns and roster. Both emblem assets and all three v2.2 screenshots were inspected; the final emblem remains unapproved and is not adopted. The staging UI disables unsupported screens/operations and does not use the prototype Engine or simulated identity switching. Full visual fidelity, accessible interaction, offline UX and seven-screen completion are pending browser verification.
+
+### Identity UI increment
+Added responsive login, register, test verification, manual authenticator enrollment and fictional group creation with consent checkbox. Existing fixture token entry is separate. Session restoration and refresh use server responses; no local token storage. Actual delivery, invitation redemption, recovery, error/accessibility and browser regression tests remain pending.
+
+### Authenticator enrollment QR
+Show a high-contrast black/white QR with a four-module quiet zone during pending enrollment, with scanning instructions and an expandable manual-key fallback. Render from the existing otpauth URI locally as SVG; remove it when enrollment completes or the screen unmounts. Already-confirmed MFA remains unchanged. Mobile scanning and accessibility checks are pending.
+
+### Group and team UI increment
+Overview includes expandable group profile/emergency contact forms; Team includes member editing, promotion/removal/leave, invite creation, one-time copy/hide, invite history and approval requests. A separate Join care circle form is available before group creation and in the signed-in header. Account ID is the only applicant identifier in the current redemption DTO. Unsupported verified-contact and offline actions are not simulated. Browser/mobile/accessibility regression remains pending.
+
+### Group UX feedback corrections
+Sidebar closes join/create view when moving to another module with a selected group. Empty membership returns to onboarding. Confirmation modal requests MFA in place and retains form context. Floating viewport-fixed success, error and info toasts include dismiss controls and screen-reader status/alert semantics. Sensitive codes remain in current component memory; replacement is offered in the invitation row. Align consent checkbox using intrinsic fixed dimensions and top-aligned text. Device/browser accessibility and two-account regression pending.
+
+### Public authentication layout
+Unauthenticated and session-restoration views render only branding, the staging notice, authentication forms or loading status, and feedback. The workspace sidebar, recipient selector and signed-in controls are not mounted. After successful authentication, show the authenticated workspace or onboarding; on logout or invalidation, return to the public layout. Keep the layout responsive and retain accessible toast feedback. This is a UI boundary, not a substitute for server-side authorization.
+
+### First-circle onboarding and SOS corrections
+No sidebar/recipient selector until an authorized circle is selected; guide join/create and MFA only for creation, allow account security later. Login asks for TOTP only when required by server. Overview health fields include allergies and conditions with explicit unknown/none/list status. Contact confirmation badge says Test confirmed and timestamp. Team reveals code only in corresponding invitation row, creator only. Use existing transparent emblem in public/workspace branding and favicon (staging selection; final brand approval pending).
+
+### Core workflow UI
+Handovers list with execution filter, create/edit/assign/respond, checklist, notes and reasoned completion/cancellation/correction controls; caregiver access limited by server. Medications daily tracker and separate regimen editor, source, recorded schedule text, claims and corrections. Timeline with source-filtered entries, emergency coordination note and manager audit toggle. Reuse global toasts and Sync retry; sidebar Sync accessible while an uncertain write exists. Dates entered in device timezone; fixed-time slots use group timezone. Visual and accessibility verification pending.
+
+Added Notifications workspace item with own authorized records, group label, date, state and mark-as-read. No simulated push delivery.
+
+### Timeline and short-height navigation correction
+Use the prototype's separate Care timeline and Audit trail panels (manager-only audit). Extend activity rows to connected, category-marked cards with event title, source title, time, actor, summary and structured historical details; label partial historical records. Activity type filter, pagination and optional emergency-note form. Desktop sticky sidebar has a height-bounded independently scrolling nav with brand/footer retained, and extreme-height whole-sidebar overflow fallback. Wrapped mobile nav scrolls when needed. Verify keyboard focus, narrow heights and no regression in guest/onboarding layouts.
+
+### Vault workflow UI
+Search/category/archive filters, upload title/category/date/summary/provenance, optional linked handover and caregiver sharing, explicit synthetic attestation, progress/retry. Authorized download rather than unsafe inline preview. Role-aware sharing/archive/restore, uploaded-by labels, restore deadline and current-assignment evidence receipt; prerequisite/prescription selectors in task/regimen forms. Overview accessible-document count and timeline events. Visual/accessibility regression pending.

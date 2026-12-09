@@ -1,0 +1,154 @@
+import { expect, test } from '@playwright/test';
+
+function error(route, status, code) {
+  return route.fulfill({
+    status,
+    json: { error: { code, message: code, details: {}, requestId: 'synthetic-qa' } },
+  });
+}
+
+test.beforeEach(async ({ page }) => {
+  // Fail closed: all API calls are intercepted. Never use the live Atlas-backed API.
+  await page.route('**/api/v2/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v2/auth/refresh') return error(route, 401, 'SESSION_REVOKED');
+    return error(route, 503, 'DEPENDENCY_UNAVAILABLE');
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+});
+
+test('signed-out layout does not mount the care workspace', async ({ page }) => {
+  await expect(page.getByLabel('Test email')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Care workspace' })).toHaveCount(0);
+  await expect(page.getByText('Synthetic staging • No real patient data')).toBeVisible();
+  const overflow = await page.evaluate(
+    () => globalThis.document.documentElement.scrollWidth > globalThis.innerWidth + 1,
+  );
+  expect(overflow).toBe(false);
+});
+
+test('registration and verification tabs expose their expected fields', async ({ page }) => {
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
+  await expect(page.getByLabel('Fictional display name')).toBeVisible();
+  await page.getByRole('button', { name: 'Verify', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Verify test account' })).toBeVisible();
+  await expect(page.getByLabel('Verification code')).toBeVisible();
+  await expect(page.getByLabel('Password')).toHaveCount(0);
+});
+
+test('MFA challenge is shown only after login requests it', async ({ page }) => {
+  await page.route('**/api/v2/auth/login', (route) => error(route, 401, 'MFA_REQUIRED'));
+  await expect(page.getByLabel('Authenticator code')).toHaveCount(0);
+  await page.getByLabel('Test email').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByLabel('Authenticator code')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirm and sign in' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Care workspace' })).toHaveCount(0);
+});
+
+test('fixture entry can return to sign in without opening workspace', async ({ page }) => {
+  await page.getByRole('button', { name: 'Use existing test fixture token' }).click();
+  await expect(page.getByRole('heading', { name: 'Open fixture session' })).toBeVisible();
+  await expect(page.getByLabel('Fixture token')).toBeVisible();
+  await page.getByRole('button', { name: 'Back to sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+});
+
+test('handover inbox presents reminder and escalation labels with priority', async ({ page }) => {
+  const userId = '000000000000000000000001',
+    groupId = '000000000000000000000002',
+    timestamp = '2026-12-09T12:00:00Z';
+  const token =
+    'test.' +
+    Buffer.from(
+      JSON.stringify({ sub: userId, sid: userId, exp: Math.floor(Date.now() / 1000) + 900 }),
+    ).toString('base64url') +
+    '.test';
+  const group = {
+    id: groupId,
+    version: 1,
+    membershipVersion: 1,
+    name: 'Synthetic QA circle',
+    timezone: 'Asia/Kolkata',
+    recipient: { name: 'Fictional recipient' },
+    emergencyContacts: [],
+    role: 'PRIMARY_ADMIN',
+    updatedAt: timestamp,
+  };
+  const notifications = [
+    ['TASK_SLA_ESCALATED', 'HIGH'],
+    ['TASK_REMINDER_24H', 'NORMAL'],
+    ['TASK_REMINDER_2H', 'NORMAL'],
+    ['TASK_OVERDUE', 'HIGH'],
+  ].map(([type, priority], i) => ({
+    id: String(i + 3).padStart(24, '0'),
+    groupId,
+    version: 1,
+    type,
+    priority,
+    state: 'UNREAD',
+    createdAt: timestamp,
+  }));
+  await page.route('**/api/v2/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v2/auth/login')
+      return route.fulfill({
+        json: {
+          accessToken: token,
+          expiresIn: 900,
+          user: { id: userId, name: 'QA user', timezone: 'Asia/Kolkata', mfaEnabled: true },
+        },
+      });
+    if (path === '/api/v2/groups')
+      return route.fulfill({ json: { items: [group], nextCursor: null } });
+    if (path === '/api/v2/groups/' + groupId + '/snapshot')
+      return route.fulfill({
+        json: {
+          snapshotId: '11111111-1111-4111-8111-111111111111',
+          serverTime: timestamp,
+          group,
+          tasks: [],
+          medications: [],
+          doseLogs: [],
+          truncated: false,
+          members: [],
+        },
+      });
+    if (path === '/api/v2/notifications')
+      return route.fulfill({ json: { items: notifications, nextCursor: null } });
+    return route.fallback();
+  });
+  await page.getByLabel('Test email').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+  for (const name of [
+    'Handover awaiting acceptance',
+    'Handover reminder: 24-hour window',
+    'Handover reminder: two-hour window',
+    'Handover overdue',
+  ]) {
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  }
+  await expect(page.getByText('High priority · UNREAD', { exact: true })).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Mark as read' })).toHaveCount(4);
+});
+
+test('synthetic password reset returns to sign in without opening a session', async ({ page }) => {
+  await page.route('**/api/v2/auth/password-reset/**', (route) => route.fulfill({ status: 204 }));
+  await page.getByRole('button', { name: 'Forgot test password?' }).click();
+  await expect(page.getByRole('heading', { name: 'Reset test password' })).toBeVisible();
+  await page.getByLabel('Test email').fill('qa@example.test');
+  await page.getByRole('button', { name: 'Request reset code' }).click();
+  await expect(page.getByRole('heading', { name: 'Confirm password reset' })).toBeVisible();
+  await page.getByLabel('Reset code').fill('12345678');
+  await page.getByLabel('New password').fill('fictional-new-password');
+  await page.getByRole('button', { name: 'Reset password', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await expect(page.getByText(/Password reset complete/)).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Care workspace' })).toHaveCount(0);
+});

@@ -1,5 +1,28 @@
 # CareCircle changelog
 
+## Unreleased — synthetic staging foundation
+- Added authenticated privacy-request intake, own-request history, signed pagination, idempotent creation and account/onboarding UI. Staff review and fulfillment remain pending.
+- Added schedule-version-checked in-app dose reminders and operator-assisted synthetic password reset with session revocation and preserved MFA; added regression checks. Real delivery and identity proof remain pending.
+- Added revision-scoped handover SLA, reminder and overdue inbox alerts with transactional dedupe receipts, authorization checks, readable labels and rule tests. External delivery remains pending.
+- Added opt-in local Swagger UI from the canonical OpenAPI contract, Nodemon API/worker restart, concurrently development commands, Node test watch/coverage, read-only API smoke checks and isolated Playwright desktop/mobile browser tests. Tooling is isolated from runtime dependencies; full live integration and release gates remain pending.
+- Completed the remaining nine API route/service migrations; all 24 original server implementations now use strict erasable TypeScript with `.mjs` compatibility entry points. Added Express typing and two route-mount/HTTP rejection smoke tests. Verified 60/60 tests, lint, strict types, formatting, contract checks and build in CI run 48314558070.
+- Replaced untyped frontend records with generated API types and structural validation; resolved all reported ESLint violations; migrated 15 of 24 server implementations to strict TypeScript, with nine API route/service modules remaining. Added contract generation/drift checks and four response/projection tests. Node 22.18.0+ required.
+- Established ES2024 lint/format/typecheck standards, pre-commit hooks, syntax checks and typed authentication response boundaries; formatted active application, committed npm-generated lockfile, corrected initial TypeScript errors and verified 54 unit tests and Vite build; frontend strict lint cleanup subsequently resolved.
+- Added optional private versioned S3 vault, ClamAV checks, metadata/download/search/sharing/archive/restore, handover evidence and prescription links, document timeline/count and opt-in retention cleanup. REST revision 2.4.0.
+- Restored prototype timeline/audit panels, added source-authorized historical details and activity filter, and made sidebar navigation independently scrollable for short viewports. REST revision 2.3.0.
+- Added own notification inbox for authorized task and missed-dose events with scoped mark-as-read; aligned new outbox event names with AsyncAPI.
+- Added handover lifecycle, regimen management and rolling schedule generation, dose claim/release/correction/PRN, timeline/audit and emergency notes, local Atlas reconciliation process and corresponding UI. No external push, vault or durable offline support yet.
+- Guided first-circle onboarding, conditional MFA sign-in, SOS allergies/conditions and synthetic contact confirmation, creator-only encrypted invite code retrieval with one row display, existing transparent logo and favicon. REST revision 2.2.0.
+- Separated public authentication and session-restoration screens from the signed-in workspace; validate fixture tokens before opening workspace.
+- Fixed eight reported group UX issues: replace lost invite secret, MFA step-up/session retry, join navigation, admin applicant identity, consent checkbox alignment, revoked group selection, floating error and success feedback. REST specification revision 2.1.0; existing v2 URLs retained.
+- Added synthetic group profile/contact editing, hashed invitations, bound redemption and multi-use approval, membership role changes/removal/leave/admin promotion, assignment cleanup and Team/Overview UI.
+- Added local, scannable authenticator enrollment QR with manual-key fallback and QR decoding regression tests; existing MFA backend unchanged.
+- Added synthetic account registration, operator-issued verification, password sign-in, authenticator MFA, refresh rotation, logout/logout-all and initial group creation with linked UI and tests.
+- Selected MongoDB Atlas as the managed database; replaced local replica-set setup with TLS SRV configuration, synthetic database guardrails and configuration tests.
+- Added isolated Express/MongoDB staging API and React workspace for scoped reads, dose acknowledgments and checklist changes.
+- Added transaction fence, version/idempotency checks, audit/outbox intent and rule tests; runtime verification pending.
+- No production release, final branding, contract version change or audit closure claimed.
+
 ## v2.2.0 — Consolidated project baseline (2026-12-08)
 - Unified six active specifications; retained REST and event contracts.
 - Responsive seven-screen redesign with consistent navigation, emergency SOS, dose cards, team and sync states.

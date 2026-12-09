@@ -1,0 +1,106 @@
+import {
+  type BinaryLike,
+  randomBytes,
+  randomInt,
+  createHash,
+  createHmac,
+  timingSafeEqual,
+  scrypt,
+  createCipheriv,
+  createDecipheriv,
+} from 'node:crypto';
+import { ensure } from './rules.mts';
+const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const derive = (
+  password: string,
+  salt: Buffer,
+  length: number,
+  options: { N: number; r: number; p: number; maxmem: number },
+) =>
+  new Promise<Buffer>((resolve, reject) => {
+    scrypt(password, salt, length, options, (error, key) => {
+      if (error) reject(error);
+      else resolve(key);
+    });
+  });
+export const secret = () => randomBytes(32).toString('base64url');
+export const hash = (x: BinaryLike) => createHash('sha256').update(x).digest('hex');
+export const keyedHash = (key: BinaryLike, x: BinaryLike) =>
+  createHmac('sha256', key).update(x).digest('hex');
+export function identifier(raw: string) {
+  const x = raw.trim().toLowerCase();
+  ensure(
+    /^[a-z0-9][a-z0-9._+-]{0,63}@example\.test$/.test(x),
+    422,
+    'SYNTHETIC_IDENTIFIER_REQUIRED',
+  );
+  return x;
+}
+export async function passwordHash(p: string) {
+  ensure(
+    typeof p === 'string' && p.length >= 12 && p.length <= 128 && Buffer.byteLength(p) <= 512,
+    422,
+    'VALIDATION_FAILED',
+  );
+  const salt = randomBytes(16),
+    key = await derive(p, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 });
+  return 'scrypt$' + salt.toString('hex') + '$' + key.toString('hex');
+}
+export async function passwordMatches(p: string, encoded: unknown) {
+  const valid =
+    typeof encoded === 'string' && /^scrypt\$[a-f0-9]{32}\$[a-f0-9]{128}$/.test(encoded);
+  const parts = valid ? encoded.split('$') : ['scrypt', '0'.repeat(32), '0'.repeat(128)];
+  const key = await derive(p, Buffer.from(parts[1], 'hex'), 64, {
+    N: 32768,
+    r: 8,
+    p: 3,
+    maxmem: 64 * 1024 * 1024,
+  });
+  return timingSafeEqual(key, Buffer.from(parts[2], 'hex')) && valid;
+}
+export const resetCodeHash = (key: BinaryLike, email: string, code: string) =>
+  keyedHash(key, 'synthetic-password-reset:' + email + ':' + code);
+export const verificationCode = () => String(randomInt(0, 100000000)).padStart(8, '0');
+export function base32(bytes: Uint8Array) {
+  let bits = 0,
+    value = 0,
+    out = '';
+  for (const b of bytes) {
+    value = (value << 8) | b;
+    bits += 8;
+    while (bits >= 5) {
+      out += alphabet[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits) out += alphabet[(value << (5 - bits)) & 31];
+  return out;
+}
+export function totp(secretBytes: Uint8Array, step: number) {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(step));
+  const mac = createHmac('sha1', secretBytes).update(counter).digest(),
+    offset = mac[mac.length - 1] & 15;
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1000000).padStart(6, '0');
+}
+export function matchTotp(bytes: Uint8Array, code: unknown, now = Date.now(), last = -1) {
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return null;
+  const step = Math.floor(now / 30000);
+  for (const n of [step, step - 1, step + 1])
+    if (n > last && timingSafeEqual(Buffer.from(totp(bytes, n)), Buffer.from(code))) return n;
+  return null;
+}
+const encryptionKey = (key: BinaryLike) =>
+  createHmac('sha256', key).update('carecircle-synthetic-mfa-v1').digest();
+export function seal(bytes: Uint8Array, key: BinaryLike) {
+  const iv = randomBytes(12),
+    cipher = createCipheriv('aes-256-gcm', encryptionKey(key), iv);
+  const encrypted = Buffer.concat([cipher.update(bytes), cipher.final()]);
+  return [iv, cipher.getAuthTag(), encrypted].map((x) => x.toString('base64url')).join('.');
+}
+export function unseal(value: string, key: BinaryLike) {
+  const [iv, tag, data] = value.split('.').map((x) => Buffer.from(x, 'base64url'));
+  const dec = createDecipheriv('aes-256-gcm', encryptionKey(key), iv);
+  dec.setAuthTag(tag);
+  return Buffer.concat([dec.update(data), dec.final()]);
+}

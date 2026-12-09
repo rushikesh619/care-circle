@@ -1,0 +1,436 @@
+// Derived from contracts/openapi.json (REST 2.4.0). Regenerate when response schemas change.
+export type ApiErrorBody = {
+  error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
+};
+export type User = { id: string; name: string; timezone: string; mfaEnabled?: boolean };
+export type Auth = { accessToken: string; user: User; expiresIn: 900 };
+export type Member = {
+  userId: string;
+  name: string;
+  role: 'PRIMARY_ADMIN' | 'FAMILY_MEMBER' | 'CARE_RECIPIENT' | 'CAREGIVER';
+  relationLabel: string;
+  version: number;
+};
+export type Recipient = {
+  name: string;
+  dob?: string | null;
+  gender?: 'MALE' | 'FEMALE' | 'OTHER' | 'UNKNOWN';
+  bloodGroup?: 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-' | 'UNKNOWN';
+  allergies?: Array<string> | null;
+  chronicConditions?: Array<string> | null;
+  verifiedAt?: string | null;
+};
+export type Contact = {
+  id?: string;
+  name: string;
+  category: 'DOCTOR' | 'HOSPITAL' | 'AMBULANCE' | 'FAMILY' | 'INSURANCE';
+  phone: string;
+  notes?: string;
+  priority: number;
+  verifiedAt?: string | null;
+};
+export type Insurance = { provider?: string; policyNumber?: string; tpaPhone?: string };
+export type GroupInput = {
+  name: string;
+  timezone: string;
+  recipient: Recipient;
+  emergencyContacts?: Array<Contact>;
+  preferredHospital?: string | null;
+  insurance?: Insurance | null;
+  consent: {
+    authorityType: 'SELF' | 'AUTHORIZED_REPRESENTATIVE' | 'OTHER_REVIEWED';
+    noticeVersion: string;
+    scope: string;
+    authorityRef?: string;
+  };
+};
+export type Group = {
+  id: string;
+  version: number;
+  membershipVersion: number;
+  name: string;
+  timezone: string;
+  recipient: Recipient;
+  emergencyContacts: Array<Contact>;
+  preferredHospital?: string | null;
+  insurance?: Insurance | null;
+  role: 'PRIMARY_ADMIN' | 'FAMILY_MEMBER' | 'CARE_RECIPIENT' | 'CAREGIVER';
+  updatedAt: string;
+};
+export type Invite = {
+  id: string;
+  groupId: string;
+  version: number;
+  role: 'FAMILY_MEMBER' | 'CARE_RECIPIENT' | 'CAREGIVER';
+  relationLabel: string;
+  maxUses: number;
+  usedCount: number;
+  status: 'PENDING' | 'ACCEPTED' | 'EXPIRED' | 'REVOKED';
+  expiresAt: string;
+  canRevealCode?: boolean;
+  canRotateCode?: boolean;
+};
+export type InviteCreated = { invite: Invite; token: string };
+export type Redemption = {
+  id: string;
+  groupId: string;
+  version: number;
+  userId: string;
+  status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
+};
+export type Checklist = {
+  id: string;
+  label: string;
+  isDone: boolean;
+  modifiedAt: string;
+  modifiedBy?: string | null;
+  doneAt?: string | null;
+  doneBy?: string | null;
+};
+export type Location = {
+  facilityName: string;
+  address?: string;
+  doctorName?: string;
+  mapUrl?: string;
+};
+export type TaskInput = {
+  type: 'APPOINTMENT' | 'ERRAND' | 'LAB_TEST';
+  title: string;
+  description?: string;
+  scheduledAt: string;
+  location?: Location;
+  assigneeId?: string | null;
+  requiresDocumentUpload: boolean;
+  prerequisiteDocIds?: Array<string>;
+  checklist?: Array<{ label: string }>;
+};
+export type Outcome = {
+  summaryNote: string;
+  uploadedDocIds: Array<string>;
+  noDocumentReason?: string | null;
+  incompleteChecklistReason?: string | null;
+  completedBy: string;
+  completedAt: string;
+  revision: number;
+};
+export type Task = {
+  id: string;
+  groupId: string;
+  version: number;
+  assignmentVersion: number;
+  scheduleVersion: number;
+  createdBy: string;
+  type: 'APPOINTMENT' | 'ERRAND' | 'LAB_TEST';
+  title: string;
+  description?: string;
+  scheduledAt: string;
+  location?: Location;
+  assigneeId: string | null;
+  assignmentStatus: 'UNASSIGNED' | 'PENDING_ACCEPTANCE' | 'ACCEPTED';
+  executionStatus: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  isOverdue: boolean;
+  requiresDocumentUpload: boolean;
+  prerequisiteDocIds: Array<string>;
+  checklist: Array<Checklist>;
+  outcome?: Outcome;
+  updatedAt: string;
+};
+export type TaskNote = {
+  id: string;
+  taskId: string;
+  authorId: string;
+  text: string;
+  occurredAt: string;
+};
+export type MedicationInput =
+  | {
+      name: string;
+      dosage: string;
+      instructions: string;
+      source: string;
+      startAt: string;
+      endAt?: string | null;
+      linkedPrescriptionDocId?: string | null;
+      frequencyType: 'FIXED_TIMES';
+      fixedTimes: Array<string>;
+    }
+  | {
+      name: string;
+      dosage: string;
+      instructions: string;
+      source: string;
+      startAt: string;
+      endAt?: string | null;
+      linkedPrescriptionDocId?: string | null;
+      frequencyType: 'INTERVAL_HOURS';
+      intervalHours: number;
+    }
+  | {
+      name: string;
+      dosage: string;
+      instructions: string;
+      source: string;
+      startAt: string;
+      endAt?: string | null;
+      linkedPrescriptionDocId?: string | null;
+      frequencyType: 'PRN';
+      minIntervalHours: number;
+    };
+export type Medication =
+  | {
+      name: string;
+      dosage: string;
+      instructions: string;
+      source: string;
+      startAt: string;
+      endAt?: string | null;
+      linkedPrescriptionDocId?: string | null;
+      frequencyType: 'FIXED_TIMES';
+      fixedTimes: Array<string>;
+      id: string;
+      groupId: string;
+      version: number;
+      scheduleVersion: number;
+      timezone: string;
+      isActive: boolean;
+      updatedAt: string;
+    }
+  | {
+      name: string;
+      dosage: string;
+      instructions: string;
+      source: string;
+      startAt: string;
+      endAt?: string | null;
+      linkedPrescriptionDocId?: string | null;
+      frequencyType: 'INTERVAL_HOURS';
+      intervalHours: number;
+      id: string;
+      groupId: string;
+      version: number;
+      scheduleVersion: number;
+      timezone: string;
+      isActive: boolean;
+      updatedAt: string;
+    }
+  | {
+      name: string;
+      dosage: string;
+      instructions: string;
+      source: string;
+      startAt: string;
+      endAt?: string | null;
+      linkedPrescriptionDocId?: string | null;
+      frequencyType: 'PRN';
+      minIntervalHours: number;
+      id: string;
+      groupId: string;
+      version: number;
+      scheduleVersion: number;
+      timezone: string;
+      isActive: boolean;
+      updatedAt: string;
+    };
+export type Dose = {
+  id: string;
+  groupId: string;
+  medicationId: string;
+  version: number;
+  scheduleVersion: number;
+  doseType: 'SCHEDULED' | 'PRN';
+  scheduledAt?: string | null;
+  status: 'SCHEDULED' | 'TAKEN' | 'SKIPPED' | 'MISSED' | 'CANCELLED';
+  reminderState: 'NOT_APPLICABLE' | 'PENDING' | 'SENT' | 'FAILED';
+  medicationName: string;
+  dosage: string;
+  instructions: string;
+  actedBy?: string;
+  actedAt?: string;
+  recordedAt?: string;
+  skipReason?: string;
+  lateReason?: string;
+  claim?: { userId: string; expiresAt: string } | null;
+};
+export type Document = {
+  id: string;
+  groupId: string;
+  version: number;
+  title: string;
+  category:
+    | 'PRESCRIPTION'
+    | 'LAB_REPORT'
+    | 'DISCHARGE_SUMMARY'
+    | 'SCAN_IMAGING'
+    | 'INSURANCE'
+    | 'OTHER';
+  documentDate: string;
+  summary?: string;
+  summaryProvenance?: 'USER_ENTERED' | 'CLINICIAN_PROVIDED';
+  mimeType: 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp';
+  sizeBytes: number;
+  sharedWithCaregivers: boolean;
+  linkedTaskId?: string | null;
+  uploadedBy: string;
+  isArchived: boolean;
+  archivedAt?: string;
+  purgeAfter?: string;
+  createdAt: string;
+};
+export type Upload = {
+  id: string;
+  version: number;
+  state: 'PENDING' | 'UPLOADED' | 'VALIDATED' | 'COMMITTED' | 'FAILED' | 'EXPIRED';
+  expiresAt: string;
+  uploadUrl?: string;
+  formFields?: Record<string, string>;
+  committedDocId?: string;
+};
+export type Timeline = {
+  id: string;
+  groupId: string;
+  entryType:
+    | 'GROUP_CREATED'
+    | 'MEMBER_JOINED'
+    | 'MEMBER_REMOVED'
+    | 'TASK_COMPLETED'
+    | 'TASK_CORRECTED'
+    | 'DOCUMENT_UPLOADED'
+    | 'MEDICATION_STARTED'
+    | 'MEDICATION_UPDATED'
+    | 'MEDICATION_STOPPED'
+    | 'EMERGENCY_NOTE';
+  title: string;
+  summary?: string;
+  sourceType: 'GROUP' | 'TASK' | 'MEDICATION' | 'DOCUMENT' | 'EMERGENCY_NOTE';
+  referenceId: string;
+  actorId?: string | null;
+  occurredAt: string;
+  actorName?: string;
+  detailBasis?: 'EVENT' | 'PARTIAL';
+  sourceTitle?: string;
+  details?: Array<{ label: string; value: string; kind?: 'TEXT' | 'DATETIME' }>;
+};
+export type Audit = {
+  id: string;
+  groupId: string;
+  actorType: 'USER' | 'SYSTEM';
+  actorId?: string | null;
+  action: string;
+  entityType: string;
+  entityId?: string | null;
+  requestId: string;
+  metadata: {
+    changedFields?: Array<string>;
+    reasonCode?: string;
+    oldVersion?: number;
+    newVersion?: number;
+    oldRole?: 'PRIMARY_ADMIN' | 'FAMILY_MEMBER' | 'CARE_RECIPIENT' | 'CAREGIVER';
+    newRole?: 'PRIMARY_ADMIN' | 'FAMILY_MEMBER' | 'CARE_RECIPIENT' | 'CAREGIVER';
+  };
+  occurredAt: string;
+  actorName?: string;
+};
+export type Notification = {
+  id: string;
+  groupId: string;
+  version: number;
+  type: string;
+  priority: 'NORMAL' | 'HIGH';
+  state: 'UNREAD' | 'READ' | 'RESOLVED';
+  createdAt: string;
+};
+export type Device = {
+  id: string;
+  version: number;
+  platform: 'WEB' | 'ANDROID' | 'IOS';
+  lastSeenAt: string;
+};
+export type PrivacyRequest = {
+  id: string;
+  version: number;
+  type: 'ACCESS' | 'EXPORT' | 'RECTIFY' | 'DELETE' | 'WITHDRAW';
+  status: 'PENDING' | 'IN_REVIEW' | 'RESOLVED' | 'REJECTED';
+  requestedAt: string;
+};
+export type Snapshot = {
+  snapshotId: string;
+  serverTime: string;
+  group: Group;
+  tasks: Array<Task>;
+  medications: Array<Medication>;
+  doseLogs: Array<Dose>;
+  truncated: boolean;
+  members: Array<Member>;
+  documentCount?: number;
+};
+export type GroupPage = { items: Array<Group>; nextCursor: string | null };
+export type MemberPage = { items: Array<Member>; nextCursor: string | null };
+export type InvitePage = { items: Array<Invite>; nextCursor: string | null };
+export type RedemptionPage = { items: Array<Redemption>; nextCursor: string | null };
+export type TaskPage = { items: Array<Task>; nextCursor: string | null };
+export type TaskNotePage = { items: Array<TaskNote>; nextCursor: string | null };
+export type MedicationPage = { items: Array<Medication>; nextCursor: string | null };
+export type DosePage = { items: Array<Dose>; nextCursor: string | null };
+export type DocumentPage = { items: Array<Document>; nextCursor: string | null };
+export type TimelinePage = { items: Array<Timeline>; nextCursor: string | null };
+export type AuditPage = { items: Array<Audit>; nextCursor: string | null };
+export type NotificationPage = { items: Array<Notification>; nextCursor: string | null };
+export type PrivacyRequestPage = { items: Array<PrivacyRequest>; nextCursor: string | null };
+export type AdminRedemption = {
+  id: string;
+  groupId: string;
+  version: number;
+  userId: string;
+  status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
+  name: string | null;
+  email: string | null;
+};
+export type AdminRedemptionPage = { items: Array<AdminRedemption>; nextCursor: string | null };
+export type VaultStatus = { enabled: boolean };
+export interface ApiSchemas {
+  Error: ApiErrorBody;
+  User: User;
+  Auth: Auth;
+  Member: Member;
+  Recipient: Recipient;
+  Contact: Contact;
+  Insurance: Insurance;
+  GroupInput: GroupInput;
+  Group: Group;
+  Invite: Invite;
+  InviteCreated: InviteCreated;
+  Redemption: Redemption;
+  Checklist: Checklist;
+  Location: Location;
+  TaskInput: TaskInput;
+  Outcome: Outcome;
+  Task: Task;
+  TaskNote: TaskNote;
+  MedicationInput: MedicationInput;
+  Medication: Medication;
+  Dose: Dose;
+  Document: Document;
+  Upload: Upload;
+  Timeline: Timeline;
+  Audit: Audit;
+  Notification: Notification;
+  Device: Device;
+  PrivacyRequest: PrivacyRequest;
+  Snapshot: Snapshot;
+  GroupPage: GroupPage;
+  MemberPage: MemberPage;
+  InvitePage: InvitePage;
+  RedemptionPage: RedemptionPage;
+  TaskPage: TaskPage;
+  TaskNotePage: TaskNotePage;
+  MedicationPage: MedicationPage;
+  DosePage: DosePage;
+  DocumentPage: DocumentPage;
+  TimelinePage: TimelinePage;
+  AuditPage: AuditPage;
+  NotificationPage: NotificationPage;
+  PrivacyRequestPage: PrivacyRequestPage;
+  AdminRedemption: AdminRedemption;
+  AdminRedemptionPage: AdminRedemptionPage;
+  VaultStatus: VaultStatus;
+}
