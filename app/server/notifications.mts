@@ -15,6 +15,7 @@ import { idText, isRecord, type TaskAccess } from './domain-types.mts';
 import { oid, tx, type Database } from './db.mts';
 import { Fault, ensure, taskReadable } from './rules.mts';
 import { alertVisible, isHandoverAlert, type AlertTask } from './handover-alerts.mts';
+import { currentReminder, reminderRoles, type ReminderDose, type ReminderRegimen } from './dose-reminders.mts';
 import { dto, output } from './contracts.mts';
 import { careService, manager, same, type VersionedResource } from './care-service.mts';
 type NotificationRow = VersionedResource & {
@@ -83,6 +84,18 @@ export function mountNotifications(
         opt(x.s),
       );
       return !!t && taskReadable(x.member.role, x.a.userId, t);
+    }
+    if (n.type === 'DOSE_REMINDER') {
+      if (!reminderRoles.includes(x.member.role)) return false;
+      const dose = await c<ReminderDose & { _id: Id; groupId: Id; medicationId: Id }>(
+        'medication_logs',
+      ).findOne({ _id: n.sourceId, groupId: n.groupId }, opt(x.s));
+      if (!dose || dose.scheduleVersion !== n.scheduleVersion) return false;
+      const regimen = await c<ReminderRegimen & { _id: Id; groupId: Id }>('medications').findOne(
+        { _id: dose.medicationId, groupId: n.groupId },
+        opt(x.s),
+      );
+      return currentReminder(dose, regimen);
     }
     if (n.type === 'DOSE_MISSED_ALERT') {
       return (

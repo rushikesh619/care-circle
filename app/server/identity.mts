@@ -58,6 +58,8 @@ export async function passwordMatches(p: string, encoded: unknown) {
   });
   return timingSafeEqual(key, Buffer.from(parts[2], 'hex')) && valid;
 }
+export const resetCodeHash = (key: BinaryLike, email: string, code: string) =>
+  keyedHash(key, 'synthetic-password-reset:' + email + ':' + code);
 export const verificationCode = () => String(randomInt(0, 100000000)).padStart(8, '0');
 export function base32(bytes: Uint8Array) {
   let bits = 0,

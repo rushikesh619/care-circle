@@ -137,3 +137,20 @@ test('handover inbox presents reminder and escalation labels with priority', asy
   await expect(page.getByText('High priority · UNREAD', { exact: true })).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Mark as read' })).toHaveCount(4);
 });
+
+test('synthetic password reset returns to sign in without opening a session', async ({ page }) => {
+  await page.route('**/api/v2/auth/password-reset/**', (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await page.getByRole('button', { name: 'Forgot test password?' }).click();
+  await expect(page.getByRole('heading', { name: 'Reset test password' })).toBeVisible();
+  await page.getByLabel('Test email').fill('qa@example.test');
+  await page.getByRole('button', { name: 'Request reset code' }).click();
+  await expect(page.getByRole('heading', { name: 'Confirm password reset' })).toBeVisible();
+  await page.getByLabel('Reset code').fill('12345678');
+  await page.getByLabel('New password').fill('fictional-new-password');
+  await page.getByRole('button', { name: 'Reset password', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await expect(page.getByText(/Password reset complete/)).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Care workspace' })).toHaveCount(0);
+});

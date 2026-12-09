@@ -39,6 +39,8 @@ test('all migrated route modules mount with the existing public paths', () => {
     for (const path of [
       '/auth/register',
       '/auth/refresh',
+      '/auth/password-reset/request',
+      '/auth/password-reset/confirm',
       '/auth/mfa/confirm',
       '/groups/:groupId/invites/:inviteId/reveal',
       '/groups/:groupId/redemptions',

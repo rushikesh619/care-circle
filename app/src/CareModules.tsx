@@ -1445,6 +1445,7 @@ export function History(p: Props) {
 
 const notificationLabels: Record<string, string> = {
   DOSE_MISSED_ALERT: 'Dose unconfirmed at deadline',
+  DOSE_REMINDER: 'Scheduled dose awaiting confirmation',
   TASK_SLA_ESCALATED: 'Handover awaiting acceptance',
   TASK_REMINDER_24H: 'Handover reminder: 24-hour window',
   TASK_REMINDER_2H: 'Handover reminder: two-hour window',

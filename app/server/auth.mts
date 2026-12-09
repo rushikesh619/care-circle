@@ -14,6 +14,7 @@ import {
   secret,
   hash,
   keyedHash,
+  resetCodeHash,
   base32,
   matchTotp,
   seal,
@@ -276,6 +277,64 @@ export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: S
       return newSession(u, s, mfaAt);
     });
     await reply(res, result);
+  });
+  api.post('/auth/password-reset/request', async (req, res) => {
+    common(req, '/auth/password-reset/request');
+    const email = identifier(field(requestBody(req), 'identifier'));
+    await limitIdentifier('password-reset-request', email, 4);
+    // The local operator issues a code out of band. Never reveal account existence.
+    res.status(204).end();
+  });
+  api.post('/auth/password-reset/confirm', async (req, res) => {
+    common(req, '/auth/password-reset/confirm');
+    const body = requestBody(req),
+      email = identifier(field(body, 'identifier'));
+    await limitIdentifier('password-reset-confirm', email);
+    const code = field(body, 'code');
+    ensure(/^[0-9]{8}$/.test(code), 401, 'INVALID_CREDENTIALS');
+    const encoded = await passwordHash(field(body, 'password'));
+    const changed = await tx(async (s) => {
+      const opt = { session: s },
+        now = new Date();
+      const u = await c('users').findOne(
+        { emailNormalized: email, synthetic: true, disabledAt: null, emailVerifiedAt: { $type: 'date' } },
+        opt,
+      );
+      if (!u) return false;
+      const challenge = await c('identity_challenges').findOneAndUpdate(
+        {
+          userId: u._id,
+          purpose: 'SYNTHETIC_PASSWORD_RESET',
+          consumedAt: null,
+          expiresAt: { $gt: now },
+          secretHash: resetCodeHash(key, email, code),
+        },
+        { $set: { consumedAt: now } },
+        { ...opt, returnDocument: 'after' },
+      );
+      if (!challenge) return false;
+      const updated = await c('users').updateOne(
+        { _id: u._id, sessionEpoch: u.sessionEpoch, disabledAt: null },
+        {
+          $set: { passwordHash: encoded, updatedAt: now },
+          $inc: { version: 1, sessionEpoch: 1, authFence: 1 },
+        },
+        opt,
+      );
+      ensure(updated.matchedCount === 1, 409, 'VERSION_CONFLICT');
+      await c('sessions').updateMany({ userId: u._id }, { $set: { revokedAt: now } }, opt);
+      await c('refresh_tokens').updateMany({ userId: u._id }, { $set: { revokedAt: now } }, opt);
+      await c('identity_challenges').updateMany(
+        { userId: u._id, purpose: 'SYNTHETIC_PASSWORD_RESET', consumedAt: null },
+        { $set: { consumedAt: now } },
+        opt,
+      );
+      await c('mfa_enrollments').deleteMany({ userId: u._id }, opt);
+      return true;
+    });
+    ensure(changed, 401, 'INVALID_CREDENTIALS');
+    cookieClear(res);
+    res.status(204).end();
   });
   api.post('/auth/refresh', async (req, res) => {
     common(req);

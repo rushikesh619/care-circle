@@ -24,7 +24,9 @@ export function Identity({
   onError: (s: string) => void;
   onFixture: (token: string) => Promise<void>;
 }) {
-  const [mode, setMode] = useState<'login' | 'register' | 'verify' | 'fixture'>('login'),
+  const [mode, setMode] = useState<'login' | 'register' | 'verify' | 'fixture' | 'reset-request' | 'reset-confirm'>(
+    'login',
+  ),
     [identifier, setIdentifier] = useState(''),
     [name, setName] = useState(''),
     [password, setPassword] = useState(''),
@@ -49,6 +51,20 @@ export function Identity({
       if (mode === 'fixture') {
         await onFixture(fixture.trim());
         setFixture('');
+        return;
+      }
+      if (mode === 'reset-request' || mode === 'reset-confirm') {
+        const confirming = mode === 'reset-confirm';
+        await request('/auth/password-reset/' + (confirming ? 'confirm' : 'request'), {
+          method: 'POST',
+          body: JSON.stringify(confirming ? { identifier, code, password } : { identifier }),
+        });
+        change(confirming ? 'login' : 'reset-confirm');
+        setNotice(
+          confirming
+            ? 'Password reset complete. Sign in again; your existing authenticator is still required if enrolled.'
+            : 'Ask the local development operator for a reset code. No email is sent.',
+        );
         return;
       }
       const body =
@@ -88,7 +104,11 @@ export function Identity({
             ? 'Create your account'
             : mode === 'verify'
               ? 'Verify test account'
-              : 'Open fixture session'}
+              : mode === 'reset-request'
+                ? 'Reset test password'
+                : mode === 'reset-confirm'
+                  ? 'Confirm password reset'
+                  : 'Open fixture session'}
       </h1>
       <p className="muted">
         Development only. Use a fictional name and an @example.test address. Never use a real
@@ -148,27 +168,35 @@ export function Identity({
                 }}
               />
             </label>
-            {mode !== 'verify' && (
+            {mode !== 'verify' && mode !== 'reset-request' && (
               <label>
-                Password
+                {mode === 'reset-confirm' ? 'New password' : 'Password'}
                 <input
                   required
                   type="password"
                   minLength={12}
                   maxLength={128}
-                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                  autoComplete={
+                    mode === 'register' || mode === 'reset-confirm'
+                      ? 'new-password'
+                      : 'current-password'
+                  }
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
               </label>
             )}
-            {(mode === 'verify' || (mode === 'login' && needsMfa)) && (
+            {(mode === 'verify' || mode === 'reset-confirm' || (mode === 'login' && needsMfa)) && (
               <label>
-                {mode === 'verify' ? 'Verification code' : 'Authenticator code'}
+                {mode === 'reset-confirm'
+                  ? 'Reset code'
+                  : mode === 'verify'
+                    ? 'Verification code'
+                    : 'Authenticator code'}
                 <input
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  pattern={mode === 'verify' ? '[0-9]{8}' : '[0-9]{6}'}
+                  pattern={mode === 'login' ? '[0-9]{6}' : '[0-9]{8}'}
                   required
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
@@ -184,11 +212,22 @@ export function Identity({
               ? 'Create test account'
               : mode === 'verify'
                 ? 'Verify and sign in'
-                : needsMfa
-                  ? 'Confirm and sign in'
-                  : 'Sign in'}
+                : mode === 'reset-request'
+                  ? 'Request reset code'
+                  : mode === 'reset-confirm'
+                    ? 'Reset password'
+                    : needsMfa
+                      ? 'Confirm and sign in'
+                      : 'Sign in'}
         </button>
       </form>
+      {mode === 'login' && (
+        <p>
+          <button type="button" disabled={busy} onClick={() => change('reset-request')}>
+            Forgot test password?
+          </button>
+        </p>
+      )}
       <p>
         <button
           type="button"

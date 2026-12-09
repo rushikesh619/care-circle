@@ -80,6 +80,7 @@ export async function connect(): Promise<Database> {
       ['audit_logs', { groupId: 1, occurredAt: -1, _id: -1 }, {}],
       ['medications', { isActive: 1, generationThrough: 1 }, {}],
       ['medication_logs', { status: 1, scheduledAt: 1 }, {}],
+      ['medication_logs', { status: 1, reminderState: 1, scheduledAt: 1 }, {}],
       ['tasks', { assignmentStatus: 1, executionStatus: 1, scheduledAt: 1 }, {}],
       ['medications', { groupId: 1, isActive: 1 }, {}],
       ['medications', { groupId: 1, createdAt: -1, _id: -1 }, {}],

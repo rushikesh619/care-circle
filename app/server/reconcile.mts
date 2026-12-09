@@ -5,6 +5,7 @@ import { generateSlots, type StoredRegimen } from './schedules.mts';
 import { cleanupVault } from './vault-cleanup.mts';
 import { idText } from './domain-types.mts';
 import { handoverAlerts, alertAudience, type HandoverAlertKind } from './handover-alerts.mts';
+import { reminderDue, reminderRoles, reminderWindowMs } from './dose-reminders.mts';
 type Id = mongoose.Types.ObjectId;
 type GroupRow = {
   _id: Id;
@@ -21,6 +22,10 @@ type DoseRow = {
   version: number;
   doseType: string;
   status: string;
+  medicationId: Id;
+  scheduleVersion: number;
+  activeSlot?: boolean;
+  reminderState: string;
   scheduledAt: Date;
   updatedAt: Date;
 };
@@ -81,7 +86,7 @@ type WorkerNotification = {
   userId: Id;
   dedupeKey: string;
   groupId: Id;
-  type: 'DOSE_MISSED_ALERT' | HandoverAlertKind;
+  type: 'DOSE_MISSED_ALERT' | 'DOSE_REMINDER' | HandoverAlertKind;
   sourceId: Id;
   priority: 'NORMAL' | 'HIGH';
   state: 'UNREAD';
@@ -212,6 +217,61 @@ async function pass() {
       );
       if (m && (!m.generationThrough || +m.generationThrough < +new Date() + 42 * 3600000))
         await generateSlots(db, m, s);
+    });
+  }
+  // A reminder is an inbox record, never an instruction to administer medication.
+  for await (const candidate of c('medication_logs').find(
+    {
+      doseType: 'SCHEDULED',
+      status: 'SCHEDULED',
+      activeSlot: true,
+      reminderState: 'PENDING',
+      scheduledAt: { $gt: new Date(+now - reminderWindowMs), $lte: now },
+    },
+    { projection: { _id: 1, groupId: 1 } },
+  )) {
+    if (stopping) break;
+    await withGroup(candidate.groupId, async (s, o) => {
+      const d = await c('medication_logs').findOne(
+        { _id: candidate._id, groupId: candidate.groupId },
+        o,
+      );
+      if (!d) return;
+      const m = await c('medications').findOne({ _id: d.medicationId, groupId: d.groupId }, o);
+      if (!reminderDue(d, m, new Date())) return;
+      const next = await c('medication_logs').findOneAndUpdate(
+        { _id: d._id, version: d.version, status: 'SCHEDULED', reminderState: 'PENDING' },
+        { $set: { reminderState: 'SENT', updatedAt: new Date() }, $inc: { version: 1 } },
+        { ...o, returnDocument: 'after' },
+      );
+      if (!next) return;
+      const members = await c('group_memberships')
+        .find({ groupId: d.groupId, removedAt: null, role: { $in: reminderRoles } }, o)
+        .toArray();
+      for (const member of members) {
+        const time = new Date();
+        await c('notifications').updateOne(
+          { userId: member.userId, dedupeKey: 'DOSE_REMINDER:' + idText(d._id) },
+          {
+            $setOnInsert: {
+              groupId: d.groupId,
+              sourceId: d._id,
+              type: 'DOSE_REMINDER',
+              priority: 'NORMAL',
+              state: 'UNREAD',
+              deliveryState: 'PENDING',
+              version: 1,
+              scheduleVersion: d.scheduleVersion,
+              createdAt: time,
+              updatedAt: time,
+            },
+          },
+          { ...o, upsert: true },
+        );
+      }
+      await systemEvent(s, d.groupId, 'DOSE_REMINDER', 'DOSE', next, {
+        channel: 'IN_APP',
+      });
     });
   }
   for await (const candidate of c('medication_logs').find(

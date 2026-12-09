@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Added schedule-version-checked in-app dose reminders and operator-assisted synthetic password reset with session revocation and preserved MFA; added regression checks. Real delivery and identity proof remain pending.
 - Added revision-scoped handover SLA, reminder and overdue inbox alerts with transactional dedupe receipts, authorization checks, readable labels and rule tests. External delivery remains pending.
 - Added opt-in local Swagger UI from the canonical OpenAPI contract, Nodemon API/worker restart, concurrently development commands, Node test watch/coverage, read-only API smoke checks and isolated Playwright desktop/mobile browser tests. Tooling is isolated from runtime dependencies; full live integration and release gates remain pending.
 - Completed the remaining nine API route/service migrations; all 24 original server implementations now use strict erasable TypeScript with `.mjs` compatibility entry points. Added Express typing and two route-mount/HTTP rejection smoke tests. Verified 60/60 tests, lint, strict types, formatting, contract checks and build in CI run 48314558070.
