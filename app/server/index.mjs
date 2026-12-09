@@ -74,7 +74,7 @@ api.post('/groups',async(req,res)=>{
   await c('care_groups').insertOne(g,opt);
   await c('consent_records').insertOne({_id:cid,groupId:gid,authorityType:'SELF',noticeVersion:'synthetic-v1',scope:'SYNTHETIC_TEST_ONLY',recordedBy:a.userId,recordedAt:now},opt);
   await c('group_memberships').insertOne(member,opt);
-  await c('timeline_entries').insertOne({groupId:gid,entryType:'GROUP_CREATED',title:'Care circle created',sourceType:'GROUP',referenceId:gid,actorId:a.userId,occurredAt:now,createdAt:now},opt);
+  await c('timeline_entries').insertOne({groupId:gid,entryType:'GROUP_CREATED',title:'Care circle created',sourceType:'GROUP',referenceId:gid,groupNameAtEvent:g.name,actorId:a.userId,occurredAt:now,createdAt:now},opt);
   await c('audit_logs').insertOne({groupId:gid,actorType:'USER',actorId:a.userId,action:'GROUP_CREATED',entityType:'GROUP',entityId:gid,requestId:req.requestId,metadata:{newVersion:1},occurredAt:now,createdAt:now},opt);
   await c('outbox_events').insertOne({eventId:randomUUID(),groupId:gid,aggregateType:'GROUP',aggregateId:gid,aggregateVersion:1,eventType:'GROUP_CREATED',actorType:'USER',actorId:a.userId,correlationId:req.requestId,occurredAt:now,audiencePolicy:'SOURCE_AUTHORIZED',state:'PENDING',attempts:0,nextAttemptAt:now},opt);
   await c('idempotency_records').insertOne({...query,requestHash:h,responseRef:gid,responseVersion:1,statusCode:201,expiresAt:new Date(+now+30*86400000)},opt);

@@ -16,7 +16,7 @@ export function careService(api,db,auth,scope){
   await c('outbox_events').insertOne({eventId:randomUUID(),groupId:g,aggregateType:aggregate,aggregateId:r._id,aggregateVersion:r.version,eventType:type,actorType:'USER',actorId:a.userId,correlationId:req.requestId,occurredAt:now,audiencePolicy:'SOURCE_AUTHORIZED',state:'PENDING',attempts:0,nextAttemptAt:now},opt(s));
  }
  async function timeline(ctx,type,source,r,title){
-  await c('timeline_entries').insertOne({groupId:ctx.g,entryType:type,sourceType:source,referenceId:r._id,title,actorId:ctx.a.userId,occurredAt:new Date(),createdAt:new Date()},opt(ctx.s));
+  await c('timeline_entries').insertOne({groupId:ctx.g,entryType:type,sourceType:source,referenceId:r._id,title,...(source==='TASK'&&r.outcome?{sourceRevision:r.outcome.revision}:source==='MEDICATION'?{sourceRevision:r.scheduleVersion}:{}),actorId:ctx.a.userId,occurredAt:new Date(),createdAt:new Date()},opt(ctx.s));
  }
  async function notify(ctx,u,type,r,stamp){
   if(!u||!await c('group_memberships').findOne({groupId:ctx.g,userId:u,removedAt:null},opt(ctx.s)))return;

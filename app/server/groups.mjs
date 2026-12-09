@@ -67,7 +67,7 @@ export function mountGroups(api,db,auth,sessionCheck,scope){
   const next=await bumpGroup(g,s);
   await event(s,a,req,g._id,type,'MEMBERSHIP',m._id,m.version,{membershipVersion:next.membershipVersion});
   await event(s,a,req,g._id,'GROUP_SCOPE_CHANGED','GROUP',g._id,next.version,{membershipVersion:next.membershipVersion});
-  if(['MEMBER_JOINED','MEMBER_REMOVED'].includes(type))await c('timeline_entries').insertOne({groupId:g._id,entryType:type,title:type==='MEMBER_JOINED'?'Member joined':'Member removed',sourceType:'MEMBERSHIP',referenceId:m._id,actorId:a.userId,occurredAt:new Date(),createdAt:new Date()},opt(s));
+  if(['MEMBER_JOINED','MEMBER_REMOVED'].includes(type))await c('timeline_entries').insertOne({groupId:g._id,entryType:type,title:type==='MEMBER_JOINED'?'Member joined':'Member removed',sourceType:'MEMBERSHIP',referenceId:m._id,memberSnapshot:{role:m.role,relationLabel:m.relationLabel},actorId:a.userId,occurredAt:new Date(),createdAt:new Date()},opt(s));
   return next;
  }
  async function addMember(s,a,req,g,invite,user){

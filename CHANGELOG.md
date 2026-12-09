@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Restored prototype timeline/audit panels, added source-authorized historical details and activity filter, and made sidebar navigation independently scrollable for short viewports. REST revision 2.3.0.
 - Added own notification inbox for authorized task and missed-dose events with scoped mark-as-read; aligned new outbox event names with AsyncAPI.
 - Added handover lifecycle, regimen management and rolling schedule generation, dose claim/release/correction/PRN, timeline/audit and emergency notes, local Atlas reconciliation process and corresponding UI. No external push, vault or durable offline support yet.
 - Guided first-circle onboarding, conditional MFA sign-in, SOS allergies/conditions and synthetic contact confirmation, creator-only encrypted invite code retrieval with one row display, existing transparent logo and favicon. REST revision 2.2.0.
