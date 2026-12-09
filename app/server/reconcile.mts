@@ -295,10 +295,7 @@ async function pass() {
   )) {
     if (stopping) break;
     await withGroup(candidate.groupId, async (s, o) => {
-      const task = await c('tasks').findOne(
-        { _id: candidate._id, groupId: candidate.groupId },
-        o,
-      );
+      const task = await c('tasks').findOne({ _id: candidate._id, groupId: candidate.groupId }, o);
       if (!task) return;
       const alerts = handoverAlerts(task, new Date());
       if (!alerts.length) return;

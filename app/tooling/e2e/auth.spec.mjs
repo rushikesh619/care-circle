@@ -56,3 +56,82 @@ test('fixture entry can return to sign in without opening workspace', async ({ p
   await page.getByRole('button', { name: 'Back to sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 });
+
+test('handover inbox presents reminder and escalation labels with priority', async ({ page }) => {
+  const userId = '000000000000000000000001',
+    groupId = '000000000000000000000002',
+    timestamp = '2026-12-09T12:00:00Z';
+  const token =
+    'test.' +
+    Buffer.from(JSON.stringify({ sub: userId, sid: userId })).toString('base64url') +
+    '.test';
+  const group = {
+    id: groupId,
+    version: 1,
+    membershipVersion: 1,
+    name: 'Synthetic QA circle',
+    timezone: 'Asia/Kolkata',
+    recipient: { name: 'Fictional recipient' },
+    emergencyContacts: [],
+    role: 'PRIMARY_ADMIN',
+    updatedAt: timestamp,
+  };
+  const notifications = [
+    ['TASK_SLA_ESCALATED', 'HIGH'],
+    ['TASK_REMINDER_24H', 'NORMAL'],
+    ['TASK_REMINDER_2H', 'NORMAL'],
+    ['TASK_OVERDUE', 'HIGH'],
+  ].map(([type, priority], i) => ({
+    id: String(i + 3).padStart(24, '0'),
+    groupId,
+    version: 1,
+    type,
+    priority,
+    state: 'UNREAD',
+    createdAt: timestamp,
+  }));
+  await page.route('**/api/v2/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v2/auth/login')
+      return route.fulfill({
+        json: {
+          accessToken: token,
+          expiresIn: 900,
+          user: { id: userId, name: 'QA user', timezone: 'Asia/Kolkata', mfaEnabled: true },
+        },
+      });
+    if (path === '/api/v2/groups')
+      return route.fulfill({ json: { items: [group], nextCursor: null } });
+    if (path === '/api/v2/groups/' + groupId + '/snapshot')
+      return route.fulfill({
+        json: {
+          snapshotId: '11111111-1111-4111-8111-111111111111',
+          serverTime: timestamp,
+          group,
+          tasks: [],
+          medications: [],
+          doseLogs: [],
+          truncated: false,
+          members: [],
+        },
+      });
+    if (path === '/api/v2/notifications')
+      return route.fulfill({ json: { items: notifications, nextCursor: null } });
+    return route.fallback();
+  });
+  await page.getByLabel('Test email').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+  for (const name of [
+    'Handover awaiting acceptance',
+    'Handover reminder: 24-hour window',
+    'Handover reminder: two-hour window',
+    'Handover overdue',
+  ]) {
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  }
+  await expect(page.getByText('High priority · Unread', { exact: true })).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Mark as read' })).toHaveCount(4);
+});
