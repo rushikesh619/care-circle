@@ -7,13 +7,39 @@ import { isRecord, type DocumentAccess } from './domain-types.mts';
 import { oid, type Database } from './db.mts';
 import { ensure } from './rules.mts';
 import { dto } from './contracts.mts';
-import { careService, id, same, manager, clean, type GroupResource, type VersionedResource } from './care-service.mts';
+import {
+  careService,
+  id,
+  same,
+  manager,
+  clean,
+  type GroupResource,
+  type VersionedResource,
+} from './care-service.mts';
 import { generateSlots, type StoredRegimen, type Schedule } from './schedules.mts';
 import { canReadDocument } from './vault-rules.mts';
 type Body = Record<string, unknown>;
-type MedicationRow = VersionedResource & StoredRegimen & {startAt: Date; endAt?: Date | null; createdAt: Date; source: string; linkedPrescriptionDocId?: Id | null};
-type DoseRow = VersionedResource & {doseType: string; status: string; createdAt: Date; actedAt?: Date; actedBy?: Id; claim?: {userId: Id; expiresAt: Date} | null};
-type MedicationApply = (ctx: RequestContext, med: MedicationRow, body: Body) => Promise<VersionedResource>;
+type MedicationRow = VersionedResource &
+  StoredRegimen & {
+    startAt: Date;
+    endAt?: Date | null;
+    createdAt: Date;
+    source: string;
+    linkedPrescriptionDocId?: Id | null;
+  };
+type DoseRow = VersionedResource & {
+  doseType: string;
+  status: string;
+  createdAt: Date;
+  actedAt?: Date;
+  actedBy?: Id;
+  claim?: { userId: Id; expiresAt: Date } | null;
+};
+type MedicationApply = (
+  ctx: RequestContext,
+  med: MedicationRow,
+  body: Body,
+) => Promise<VersionedResource>;
 type DoseApply = (ctx: RequestContext, dose: DoseRow, body: Body) => Promise<VersionedResource>;
 function body(value: unknown): Body {
   ensure(isRecord(value), 400, 'INVALID_REQUEST');
@@ -36,47 +62,106 @@ function stringArray(value: unknown): string[] {
     return item;
   });
 }
-function frequency(b: Body): Pick<Extract<Schedule, {frequencyType: 'FIXED_TIMES'}>, 'frequencyType' | 'fixedTimes'> | Pick<Extract<Schedule, {frequencyType: 'INTERVAL_HOURS'}>, 'frequencyType' | 'intervalHours'> | {frequencyType: 'PRN'; minIntervalHours: number} {
-  if (b.frequencyType === 'FIXED_TIMES') return {frequencyType: 'FIXED_TIMES', fixedTimes: stringArray(b.fixedTimes).sort()};
+function frequency(
+  b: Body,
+):
+  | Pick<Extract<Schedule, { frequencyType: 'FIXED_TIMES' }>, 'frequencyType' | 'fixedTimes'>
+  | Pick<Extract<Schedule, { frequencyType: 'INTERVAL_HOURS' }>, 'frequencyType' | 'intervalHours'>
+  | { frequencyType: 'PRN'; minIntervalHours: number } {
+  if (b.frequencyType === 'FIXED_TIMES')
+    return { frequencyType: 'FIXED_TIMES', fixedTimes: stringArray(b.fixedTimes).sort() };
   if (b.frequencyType === 'INTERVAL_HOURS') {
     ensure(typeof b.intervalHours === 'number', 422, 'VALIDATION_FAILED');
-    return {frequencyType:'INTERVAL_HOURS', intervalHours:b.intervalHours};
+    return { frequencyType: 'INTERVAL_HOURS', intervalHours: b.intervalHours };
   }
-  ensure(b.frequencyType === 'PRN' && typeof b.minIntervalHours === 'number', 422, 'VALIDATION_FAILED');
-  return {frequencyType:'PRN', minIntervalHours:b.minIntervalHours};
+  ensure(
+    b.frequencyType === 'PRN' && typeof b.minIntervalHours === 'number',
+    422,
+    'VALIDATION_FAILED',
+  );
+  return { frequencyType: 'PRN', minIntervalHours: b.minIntervalHours };
 }
 function medicationRow(r: GroupResource | null): MedicationRow {
-  ensure(r && typeof r.version === 'number' && typeof r.scheduleVersion === 'number' && typeof r.name === 'string' &&
-    typeof r.dosage === 'string' && typeof r.instructions === 'string' && typeof r.source === 'string' &&
-    typeof r.timezone === 'string' && typeof r.isActive === 'boolean' && r.startAt instanceof Date && r.createdAt instanceof Date,
-    503, 'DEPENDENCY_UNAVAILABLE');
-  return {...r, ...frequency(r), version:r.version, scheduleVersion:r.scheduleVersion, name:r.name, dosage:r.dosage,
-    instructions:r.instructions, source:r.source, timezone:r.timezone, isActive:r.isActive, startAt:r.startAt,
-    endAt:r.endAt instanceof Date ? r.endAt : null, createdAt:r.createdAt,
-    linkedPrescriptionDocId:optionalId(r.linkedPrescriptionDocId) ?? null};
+  ensure(
+    r &&
+      typeof r.version === 'number' &&
+      typeof r.scheduleVersion === 'number' &&
+      typeof r.name === 'string' &&
+      typeof r.dosage === 'string' &&
+      typeof r.instructions === 'string' &&
+      typeof r.source === 'string' &&
+      typeof r.timezone === 'string' &&
+      typeof r.isActive === 'boolean' &&
+      r.startAt instanceof Date &&
+      r.createdAt instanceof Date,
+    503,
+    'DEPENDENCY_UNAVAILABLE',
+  );
+  return {
+    ...r,
+    ...frequency(r),
+    version: r.version,
+    scheduleVersion: r.scheduleVersion,
+    name: r.name,
+    dosage: r.dosage,
+    instructions: r.instructions,
+    source: r.source,
+    timezone: r.timezone,
+    isActive: r.isActive,
+    startAt: r.startAt,
+    endAt: r.endAt instanceof Date ? r.endAt : null,
+    createdAt: r.createdAt,
+    linkedPrescriptionDocId: optionalId(r.linkedPrescriptionDocId) ?? null,
+  };
 }
 function doseRow(r: GroupResource | null): DoseRow {
-  ensure(r && typeof r.version === 'number' && typeof r.doseType === 'string' && typeof r.status === 'string' && r.createdAt instanceof Date, 503, 'DEPENDENCY_UNAVAILABLE');
+  ensure(
+    r &&
+      typeof r.version === 'number' &&
+      typeof r.doseType === 'string' &&
+      typeof r.status === 'string' &&
+      r.createdAt instanceof Date,
+    503,
+    'DEPENDENCY_UNAVAILABLE',
+  );
   let claim: DoseRow['claim'] = null;
   if (r.claim) {
-    ensure(isRecord(r.claim) && r.claim.userId instanceof mongoose.Types.ObjectId && r.claim.expiresAt instanceof Date, 503, 'DEPENDENCY_UNAVAILABLE');
-    claim = {userId:r.claim.userId, expiresAt:r.claim.expiresAt};
+    ensure(
+      isRecord(r.claim) &&
+        r.claim.userId instanceof mongoose.Types.ObjectId &&
+        r.claim.expiresAt instanceof Date,
+      503,
+      'DEPENDENCY_UNAVAILABLE',
+    );
+    claim = { userId: r.claim.userId, expiresAt: r.claim.expiresAt };
   }
-  return {...r, version:r.version, doseType:r.doseType, status:r.status, createdAt:r.createdAt, claim,
-    actedAt:r.actedAt instanceof Date ? r.actedAt : undefined, actedBy:optionalId(r.actedBy)};
+  return {
+    ...r,
+    version: r.version,
+    doseType: r.doseType,
+    status: r.status,
+    createdAt: r.createdAt,
+    claim,
+    actedAt: r.actedAt instanceof Date ? r.actedAt : undefined,
+    actedBy: optionalId(r.actedBy),
+  };
 }
 export function mountMedications(api: Router, db: Database, auth: Auth, scope: Scope) {
   const { c, opt, event, timeline, change, route, read, page } = careService(api, db, auth, scope);
   const manage = (x: RequestContext) => ensure(manager(x.member), 403, 'INSUFFICIENT_GROUP_ROLE'),
     all = () => {};
-  const changeMed = async (x: RequestContext, m: MedicationRow, patch: Body, unset: Record<string, '' | true | 1> = {}) => medicationRow(await change(x, 'medications', m, patch, unset));
+  const changeMed = async (
+    x: RequestContext,
+    m: MedicationRow,
+    patch: Body,
+    unset: Record<string, '' | true | 1> = {},
+  ) => medicationRow(await change(x, 'medications', m, patch, unset));
   const med = async (row: GroupResource, x: RequestContext) => {
       const r = medicationRow(row);
       const d = r.linkedPrescriptionDocId
-        ? await c<DocumentAccess & {_id: Id; groupId: Id; category: string}>('medical_documents').findOne(
-            { _id: r.linkedPrescriptionDocId, groupId: x.g },
-            opt(x.s),
-          )
+        ? await c<DocumentAccess & { _id: Id; groupId: Id; category: string }>(
+            'medical_documents',
+          ).findOne({ _id: r.linkedPrescriptionDocId, groupId: x.g }, opt(x.s))
         : null;
       return dto('Medication', {
         ...r,
@@ -103,10 +188,9 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
   async function fields(x: RequestContext, b: Body, zone: string) {
     const ref = b.linkedPrescriptionDocId ? oid(b.linkedPrescriptionDocId) : null;
     if (ref) {
-      const d = await c<DocumentAccess & {_id: Id; groupId: Id; category: string}>('medical_documents').findOne(
-        { _id: ref, groupId: x.g, category: 'PRESCRIPTION' },
-        opt(x.s),
-      );
+      const d = await c<DocumentAccess & { _id: Id; groupId: Id; category: string }>(
+        'medical_documents',
+      ).findOne({ _id: ref, groupId: x.g, category: 'PRESCRIPTION' }, opt(x.s));
       ensure(d && canReadDocument(x.member.role, x.a.userId, d), 422, 'INVALID_DOCUMENT_REFERENCE');
     }
     const startAt = instant(b.startAt),
@@ -212,12 +296,7 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
     for (const k of ['fixedTimes', 'intervalHours', 'minIntervalHours'])
       if (!(k in p)) unset[k] = '';
     await supersede(x, m);
-    const n = await changeMed(
-      x,
-      m,
-      { ...p, scheduleVersion: m.scheduleVersion + 1 },
-      unset,
-    );
+    const n = await changeMed(x, m, { ...p, scheduleVersion: m.scheduleVersion + 1 }, unset);
     await revision(x, n, 'EDITED');
     await generateSlots(db, n, x.s);
     await timeline(x, 'MEDICATION_UPDATED', 'MEDICATION', n, 'Regimen updated');
@@ -251,10 +330,15 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
     operation: 'LOG_PRN',
     status: 201,
     apply: async (x, row, payload) => {
-      const m = medicationRow(row), b = body(payload);
+      const m = medicationRow(row),
+        b = body(payload);
       const now = new Date(),
         at = instant(b.actedAt);
-      ensure(m.isActive && m.frequencyType === 'PRN' && typeof m.minIntervalHours === 'number', 409, 'INVALID_TRANSITION');
+      ensure(
+        m.isActive && m.frequencyType === 'PRN' && typeof m.minIntervalHours === 'number',
+        409,
+        'INVALID_TRANSITION',
+      );
       ensure(
         +at >= +m.startAt &&
           +at >= +m.createdAt &&
@@ -300,7 +384,13 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
       return log;
     },
   });
-  const logAction = (suffix: string, operation: string, hasBody: boolean, authorize: (ctx: RequestContext) => unknown, apply: DoseApply) =>
+  const logAction = (
+    suffix: string,
+    operation: string,
+    hasBody: boolean,
+    authorize: (ctx: RequestContext) => unknown,
+    apply: DoseApply,
+  ) =>
     route({
       collection: 'medication_logs',
       param: 'logId',
@@ -345,7 +435,13 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
       at = instant(b.actedAt),
       reason = clean(b.reason, 1, 500);
     ensure(+at <= +now + 120000 && +at >= +d.createdAt, 422, 'VALIDATION_FAILED');
-    const p: Body = { status: b.status, actedAt: at, actedBy: x.a.userId, recordedAt: now, claim: null },
+    const p: Body = {
+        status: b.status,
+        actedAt: at,
+        actedBy: x.a.userId,
+        recordedAt: now,
+        claim: null,
+      },
       unset: Record<string, '' | true | 1> = {};
     if (b.status === 'SKIPPED') p.skipReason = clean(b.skipReason, 1, 500);
     else unset.skipReason = '';
@@ -382,7 +478,11 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
       { member } = await scope(a, g, s),
       filter: Filter<GroupResource> = {};
     if (req.query.isActive !== undefined) {
-      ensure(typeof req.query.isActive === 'string' && ['true', 'false'].includes(req.query.isActive), 400, 'INVALID_REQUEST');
+      ensure(
+        typeof req.query.isActive === 'string' && ['true', 'false'].includes(req.query.isActive),
+        400,
+        'INVALID_REQUEST',
+      );
       filter.isActive = req.query.isActive === 'true';
     }
     return page(
@@ -408,7 +508,8 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
     if (req.query.medicationId) filter.medicationId = oid(req.query.medicationId);
     if (req.query.status) {
       ensure(
-        typeof req.query.status === 'string' && ['SCHEDULED', 'TAKEN', 'SKIPPED', 'MISSED', 'CANCELLED'].includes(req.query.status),
+        typeof req.query.status === 'string' &&
+          ['SCHEDULED', 'TAKEN', 'SKIPPED', 'MISSED', 'CANCELLED'].includes(req.query.status),
         400,
         'INVALID_REQUEST',
       );
