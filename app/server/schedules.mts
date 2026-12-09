@@ -15,7 +15,7 @@ export type Schedule = ScheduleBase &
     | { frequencyType: 'INTERVAL_HOURS'; intervalHours: number }
     | { frequencyType: 'FIXED_TIMES'; fixedTimes: string[] }
   );
-type StoredRegimen = Schedule & {
+export type StoredRegimen = Schedule & {
   _id: mongoose.Types.ObjectId;
   groupId: mongoose.Types.ObjectId;
   scheduleVersion: number;
