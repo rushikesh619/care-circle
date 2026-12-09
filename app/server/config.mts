@@ -1,6 +1,9 @@
 // Server-only configuration. Do not log the connection URI or secrets.
 import type { ConnectOptions } from 'mongoose';
-export function databaseConfig(env: NodeJS.ProcessEnv = process.env): { uri: string; options: ConnectOptions } {
+export function databaseConfig(env: NodeJS.ProcessEnv = process.env): {
+  uri: string;
+  options: ConnectOptions;
+} {
   if (env.CARE_CIRCLE_STAGE !== 'synthetic-atlas')
     throw new Error('Set CARE_CIRCLE_STAGE=synthetic-atlas. Real patient data is not supported.');
   if (typeof env.JWT_SECRET !== 'string' || Buffer.byteLength(env.JWT_SECRET) < 32)

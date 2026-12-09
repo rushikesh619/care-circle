@@ -26,17 +26,10 @@
             "maxLength": 100
           }
         },
-        "required": [
-          "code",
-          "message",
-          "details",
-          "requestId"
-        ]
+        "required": ["code", "message", "details", "requestId"]
       }
     },
-    "required": [
-      "error"
-    ]
+    "required": ["error"]
   },
   "User": {
     "type": "object",
@@ -62,11 +55,7 @@
         "type": "boolean"
       }
     },
-    "required": [
-      "id",
-      "name",
-      "timezone"
-    ]
+    "required": ["id", "name", "timezone"]
   },
   "Auth": {
     "type": "object",
@@ -84,11 +73,7 @@
         "const": 900
       }
     },
-    "required": [
-      "accessToken",
-      "user",
-      "expiresIn"
-    ]
+    "required": ["accessToken", "user", "expiresIn"]
   },
   "Member": {
     "type": "object",
@@ -107,12 +92,7 @@
       },
       "role": {
         "type": "string",
-        "enum": [
-          "PRIMARY_ADMIN",
-          "FAMILY_MEMBER",
-          "CARE_RECIPIENT",
-          "CAREGIVER"
-        ]
+        "enum": ["PRIMARY_ADMIN", "FAMILY_MEMBER", "CARE_RECIPIENT", "CAREGIVER"]
       },
       "relationLabel": {
         "type": "string",
@@ -125,13 +105,7 @@
         "maximum": 2147483647
       }
     },
-    "required": [
-      "userId",
-      "name",
-      "role",
-      "relationLabel",
-      "version"
-    ]
+    "required": ["userId", "name", "role", "relationLabel", "version"]
   },
   "Recipient": {
     "type": "object",
@@ -155,26 +129,11 @@
       },
       "gender": {
         "type": "string",
-        "enum": [
-          "MALE",
-          "FEMALE",
-          "OTHER",
-          "UNKNOWN"
-        ]
+        "enum": ["MALE", "FEMALE", "OTHER", "UNKNOWN"]
       },
       "bloodGroup": {
         "type": "string",
-        "enum": [
-          "A+",
-          "A-",
-          "B+",
-          "B-",
-          "AB+",
-          "AB-",
-          "O+",
-          "O-",
-          "UNKNOWN"
-        ]
+        "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "UNKNOWN"]
       },
       "allergies": {
         "anyOf": [
@@ -220,9 +179,7 @@
         ]
       }
     },
-    "required": [
-      "name"
-    ]
+    "required": ["name"]
   },
   "Contact": {
     "type": "object",
@@ -241,13 +198,7 @@
       },
       "category": {
         "type": "string",
-        "enum": [
-          "DOCTOR",
-          "HOSPITAL",
-          "AMBULANCE",
-          "FAMILY",
-          "INSURANCE"
-        ]
+        "enum": ["DOCTOR", "HOSPITAL", "AMBULANCE", "FAMILY", "INSURANCE"]
       },
       "phone": {
         "type": "string",
@@ -276,12 +227,7 @@
         ]
       }
     },
-    "required": [
-      "name",
-      "category",
-      "phone",
-      "priority"
-    ]
+    "required": ["name", "category", "phone", "priority"]
   },
   "Insurance": {
     "type": "object",
@@ -357,11 +303,7 @@
         "properties": {
           "authorityType": {
             "type": "string",
-            "enum": [
-              "SELF",
-              "AUTHORIZED_REPRESENTATIVE",
-              "OTHER_REVIEWED"
-            ]
+            "enum": ["SELF", "AUTHORIZED_REPRESENTATIVE", "OTHER_REVIEWED"]
           },
           "noticeVersion": {
             "type": "string",
@@ -379,19 +321,10 @@
             "maxLength": 500
           }
         },
-        "required": [
-          "authorityType",
-          "noticeVersion",
-          "scope"
-        ]
+        "required": ["authorityType", "noticeVersion", "scope"]
       }
     },
-    "required": [
-      "name",
-      "timezone",
-      "recipient",
-      "consent"
-    ]
+    "required": ["name", "timezone", "recipient", "consent"]
   },
   "Group": {
     "type": "object",
@@ -457,12 +390,7 @@
       },
       "role": {
         "type": "string",
-        "enum": [
-          "PRIMARY_ADMIN",
-          "FAMILY_MEMBER",
-          "CARE_RECIPIENT",
-          "CAREGIVER"
-        ]
+        "enum": ["PRIMARY_ADMIN", "FAMILY_MEMBER", "CARE_RECIPIENT", "CAREGIVER"]
       },
       "updatedAt": {
         "type": "string",
@@ -504,11 +432,7 @@
       },
       "role": {
         "type": "string",
-        "enum": [
-          "FAMILY_MEMBER",
-          "CARE_RECIPIENT",
-          "CAREGIVER"
-        ]
+        "enum": ["FAMILY_MEMBER", "CARE_RECIPIENT", "CAREGIVER"]
       },
       "relationLabel": {
         "type": "string",
@@ -527,12 +451,7 @@
       },
       "status": {
         "type": "string",
-        "enum": [
-          "PENDING",
-          "ACCEPTED",
-          "EXPIRED",
-          "REVOKED"
-        ]
+        "enum": ["PENDING", "ACCEPTED", "EXPIRED", "REVOKED"]
       },
       "expiresAt": {
         "type": "string",
@@ -571,10 +490,7 @@
         "pattern": "^[A-Za-z0-9_-]+$"
       }
     },
-    "required": [
-      "invite",
-      "token"
-    ]
+    "required": ["invite", "token"]
   },
   "Redemption": {
     "type": "object",
@@ -605,20 +521,10 @@
       },
       "status": {
         "type": "string",
-        "enum": [
-          "PENDING_APPROVAL",
-          "APPROVED",
-          "REJECTED"
-        ]
+        "enum": ["PENDING_APPROVAL", "APPROVED", "REJECTED"]
       }
     },
-    "required": [
-      "id",
-      "groupId",
-      "version",
-      "userId",
-      "status"
-    ]
+    "required": ["id", "groupId", "version", "userId", "status"]
   },
   "Checklist": {
     "type": "object",
@@ -680,12 +586,7 @@
         ]
       }
     },
-    "required": [
-      "id",
-      "label",
-      "isDone",
-      "modifiedAt"
-    ]
+    "required": ["id", "label", "isDone", "modifiedAt"]
   },
   "Location": {
     "type": "object",
@@ -713,9 +614,7 @@
         "pattern": "^https://"
       }
     },
-    "required": [
-      "facilityName"
-    ]
+    "required": ["facilityName"]
   },
   "TaskInput": {
     "type": "object",
@@ -723,11 +622,7 @@
     "properties": {
       "type": {
         "type": "string",
-        "enum": [
-          "APPOINTMENT",
-          "ERRAND",
-          "LAB_TEST"
-        ]
+        "enum": ["APPOINTMENT", "ERRAND", "LAB_TEST"]
       },
       "title": {
         "type": "string",
@@ -784,19 +679,12 @@
               "maxLength": 200
             }
           },
-          "required": [
-            "label"
-          ]
+          "required": ["label"]
         },
         "maxItems": 100
       }
     },
-    "required": [
-      "type",
-      "title",
-      "scheduledAt",
-      "requiresDocumentUpload"
-    ]
+    "required": ["type", "title", "scheduledAt", "requiresDocumentUpload"]
   },
   "Outcome": {
     "type": "object",
@@ -857,13 +745,7 @@
         "maximum": 2147483647
       }
     },
-    "required": [
-      "summaryNote",
-      "uploadedDocIds",
-      "completedBy",
-      "completedAt",
-      "revision"
-    ]
+    "required": ["summaryNote", "uploadedDocIds", "completedBy", "completedAt", "revision"]
   },
   "Task": {
     "type": "object",
@@ -904,11 +786,7 @@
       },
       "type": {
         "type": "string",
-        "enum": [
-          "APPOINTMENT",
-          "ERRAND",
-          "LAB_TEST"
-        ]
+        "enum": ["APPOINTMENT", "ERRAND", "LAB_TEST"]
       },
       "title": {
         "type": "string",
@@ -942,20 +820,11 @@
       },
       "assignmentStatus": {
         "type": "string",
-        "enum": [
-          "UNASSIGNED",
-          "PENDING_ACCEPTANCE",
-          "ACCEPTED"
-        ]
+        "enum": ["UNASSIGNED", "PENDING_ACCEPTANCE", "ACCEPTED"]
       },
       "executionStatus": {
         "type": "string",
-        "enum": [
-          "NOT_STARTED",
-          "IN_PROGRESS",
-          "COMPLETED",
-          "CANCELLED"
-        ]
+        "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED", "CANCELLED"]
       },
       "isOverdue": {
         "type": "boolean"
@@ -1040,13 +909,7 @@
         "format": "date-time"
       }
     },
-    "required": [
-      "id",
-      "taskId",
-      "authorId",
-      "text",
-      "occurredAt"
-    ]
+    "required": ["id", "taskId", "authorId", "text", "occurredAt"]
   },
   "MedicationInput": {
     "oneOf": [
@@ -1653,10 +1516,7 @@
       },
       "doseType": {
         "type": "string",
-        "enum": [
-          "SCHEDULED",
-          "PRN"
-        ]
+        "enum": ["SCHEDULED", "PRN"]
       },
       "scheduledAt": {
         "anyOf": [
@@ -1671,22 +1531,11 @@
       },
       "status": {
         "type": "string",
-        "enum": [
-          "SCHEDULED",
-          "TAKEN",
-          "SKIPPED",
-          "MISSED",
-          "CANCELLED"
-        ]
+        "enum": ["SCHEDULED", "TAKEN", "SKIPPED", "MISSED", "CANCELLED"]
       },
       "reminderState": {
         "type": "string",
-        "enum": [
-          "NOT_APPLICABLE",
-          "PENDING",
-          "SENT",
-          "FAILED"
-        ]
+        "enum": ["NOT_APPLICABLE", "PENDING", "SENT", "FAILED"]
       },
       "medicationName": {
         "type": "string",
@@ -1744,10 +1593,7 @@
                 "format": "date-time"
               }
             },
-            "required": [
-              "userId",
-              "expiresAt"
-            ]
+            "required": ["userId", "expiresAt"]
           },
           {
             "type": "null"
@@ -1817,19 +1663,11 @@
       },
       "summaryProvenance": {
         "type": "string",
-        "enum": [
-          "USER_ENTERED",
-          "CLINICIAN_PROVIDED"
-        ]
+        "enum": ["USER_ENTERED", "CLINICIAN_PROVIDED"]
       },
       "mimeType": {
         "type": "string",
-        "enum": [
-          "application/pdf",
-          "image/jpeg",
-          "image/png",
-          "image/webp"
-        ]
+        "enum": ["application/pdf", "image/jpeg", "image/png", "image/webp"]
       },
       "sizeBytes": {
         "type": "integer",
@@ -1906,14 +1744,7 @@
       },
       "state": {
         "type": "string",
-        "enum": [
-          "PENDING",
-          "UPLOADED",
-          "VALIDATED",
-          "COMMITTED",
-          "FAILED",
-          "EXPIRED"
-        ]
+        "enum": ["PENDING", "UPLOADED", "VALIDATED", "COMMITTED", "FAILED", "EXPIRED"]
       },
       "expiresAt": {
         "type": "string",
@@ -1937,12 +1768,7 @@
         "pattern": "^[a-fA-F0-9]{24}$"
       }
     },
-    "required": [
-      "id",
-      "version",
-      "state",
-      "expiresAt"
-    ]
+    "required": ["id", "version", "state", "expiresAt"]
   },
   "Timeline": {
     "type": "object",
@@ -1987,13 +1813,7 @@
       },
       "sourceType": {
         "type": "string",
-        "enum": [
-          "GROUP",
-          "TASK",
-          "MEDICATION",
-          "DOCUMENT",
-          "EMERGENCY_NOTE"
-        ]
+        "enum": ["GROUP", "TASK", "MEDICATION", "DOCUMENT", "EMERGENCY_NOTE"]
       },
       "referenceId": {
         "type": "string",
@@ -2025,10 +1845,7 @@
       },
       "detailBasis": {
         "type": "string",
-        "enum": [
-          "EVENT",
-          "PARTIAL"
-        ]
+        "enum": ["EVENT", "PARTIAL"]
       },
       "sourceTitle": {
         "type": "string",
@@ -2041,10 +1858,7 @@
         "items": {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "label",
-            "value"
-          ],
+          "required": ["label", "value"],
           "properties": {
             "label": {
               "type": "string",
@@ -2058,24 +1872,13 @@
             },
             "kind": {
               "type": "string",
-              "enum": [
-                "TEXT",
-                "DATETIME"
-              ]
+              "enum": ["TEXT", "DATETIME"]
             }
           }
         }
       }
     },
-    "required": [
-      "id",
-      "groupId",
-      "entryType",
-      "title",
-      "sourceType",
-      "referenceId",
-      "occurredAt"
-    ]
+    "required": ["id", "groupId", "entryType", "title", "sourceType", "referenceId", "occurredAt"]
   },
   "Audit": {
     "type": "object",
@@ -2095,10 +1898,7 @@
       },
       "actorType": {
         "type": "string",
-        "enum": [
-          "USER",
-          "SYSTEM"
-        ]
+        "enum": ["USER", "SYSTEM"]
       },
       "actorId": {
         "anyOf": [
@@ -2171,21 +1971,11 @@
           },
           "oldRole": {
             "type": "string",
-            "enum": [
-              "PRIMARY_ADMIN",
-              "FAMILY_MEMBER",
-              "CARE_RECIPIENT",
-              "CAREGIVER"
-            ]
+            "enum": ["PRIMARY_ADMIN", "FAMILY_MEMBER", "CARE_RECIPIENT", "CAREGIVER"]
           },
           "newRole": {
             "type": "string",
-            "enum": [
-              "PRIMARY_ADMIN",
-              "FAMILY_MEMBER",
-              "CARE_RECIPIENT",
-              "CAREGIVER"
-            ]
+            "enum": ["PRIMARY_ADMIN", "FAMILY_MEMBER", "CARE_RECIPIENT", "CAREGIVER"]
           }
         },
         "required": []
@@ -2239,33 +2029,18 @@
       },
       "priority": {
         "type": "string",
-        "enum": [
-          "NORMAL",
-          "HIGH"
-        ]
+        "enum": ["NORMAL", "HIGH"]
       },
       "state": {
         "type": "string",
-        "enum": [
-          "UNREAD",
-          "READ",
-          "RESOLVED"
-        ]
+        "enum": ["UNREAD", "READ", "RESOLVED"]
       },
       "createdAt": {
         "type": "string",
         "format": "date-time"
       }
     },
-    "required": [
-      "id",
-      "groupId",
-      "version",
-      "type",
-      "priority",
-      "state",
-      "createdAt"
-    ]
+    "required": ["id", "groupId", "version", "type", "priority", "state", "createdAt"]
   },
   "Device": {
     "type": "object",
@@ -2284,23 +2059,14 @@
       },
       "platform": {
         "type": "string",
-        "enum": [
-          "WEB",
-          "ANDROID",
-          "IOS"
-        ]
+        "enum": ["WEB", "ANDROID", "IOS"]
       },
       "lastSeenAt": {
         "type": "string",
         "format": "date-time"
       }
     },
-    "required": [
-      "id",
-      "version",
-      "platform",
-      "lastSeenAt"
-    ]
+    "required": ["id", "version", "platform", "lastSeenAt"]
   },
   "PrivacyRequest": {
     "type": "object",
@@ -2319,35 +2085,18 @@
       },
       "type": {
         "type": "string",
-        "enum": [
-          "ACCESS",
-          "EXPORT",
-          "RECTIFY",
-          "DELETE",
-          "WITHDRAW"
-        ]
+        "enum": ["ACCESS", "EXPORT", "RECTIFY", "DELETE", "WITHDRAW"]
       },
       "status": {
         "type": "string",
-        "enum": [
-          "PENDING",
-          "IN_REVIEW",
-          "RESOLVED",
-          "REJECTED"
-        ]
+        "enum": ["PENDING", "IN_REVIEW", "RESOLVED", "REJECTED"]
       },
       "requestedAt": {
         "type": "string",
         "format": "date-time"
       }
     },
-    "required": [
-      "id",
-      "version",
-      "type",
-      "status",
-      "requestedAt"
-    ]
+    "required": ["id", "version", "type", "status", "requestedAt"]
   },
   "Snapshot": {
     "type": "object",
@@ -2436,10 +2185,7 @@
         ]
       }
     },
-    "required": [
-      "items",
-      "nextCursor"
-    ]
+    "required": ["items", "nextCursor"]
   },
   "MemberPage": {
     "type": "object",
@@ -2465,10 +2211,7 @@
         ]
       }
     },
-    "required": [
-      "items",
-      "nextCursor"
-    ]
+    "required": ["items", "nextCursor"]
   },
   "InvitePage": {
     "type": "object",
@@ -2494,10 +2237,7 @@
         ]
       }
     },
-    "required": [
-      "items",
-      "nextCursor"
-    ]
+    "required": ["items", "nextCursor"]
   },
   "RedemptionPage": {
     "type": "object",
@@ -2523,10 +2263,7 @@
         ]
       }
     },
-    "required": [
-      "items",
-      "nextCursor"
-    ]
+    "required": ["items", "nextCursor"]
   },
   "TaskPage": {
     "type": "object",
@@ -2552,10 +2289,7 @@
         ]
       }
     },
-    "required": [
-      "items",
-      "nextCursor"
-    ]
+    "required": ["items", "nextCursor"]
   },
   "TaskNotePage": {
     "type": "object",
@@ -2581,10 +2315,7 @@
         ]
       }
     },
-    "required": [
-      "items",
-      "nextCursor"
-    ]
+    "required": ["items", "nextCursor"]
   },
   "MedicationPage": {
     "type": "object",
@@ -2610,10 +2341,7 @@
         ]
       }
     },
-    "required": [
-      "items",
-      "nextCursor"
-    ]
+    "required": ["items", "nextCursor"]
   },
   "DosePage": {
     "type": "object",
@@ -2639,10 +2367,7 @@
         ]
       }
     },
-    "required": [
-      "items",
-      "nextCursor"
-    ]
+    "required": ["items", "nextCursor"]
   },
   "DocumentPage": {
     "type": "object",
@@ -2668,10 +2393,7 @@
         ]
       }
     },
-    "required": [
-      "items",
-      "nextCursor"
-    ]
+    "required": ["items", "nextCursor"]
   },
   "TimelinePage": {
     "type": "object",
@@ -2697,10 +2419,7 @@
         ]
       }
     },
-    "required": [
-      "items",
-      "nextCursor"
-    ]
+    "required": ["items", "nextCursor"]
   },
   "AuditPage": {
     "type": "object",
@@ -2726,10 +2445,7 @@
         ]
       }
     },
-    "required": [
-      "items",
-      "nextCursor"
-    ]
+    "required": ["items", "nextCursor"]
   },
   "NotificationPage": {
     "type": "object",
@@ -2755,10 +2471,7 @@
         ]
       }
     },
-    "required": [
-      "items",
-      "nextCursor"
-    ]
+    "required": ["items", "nextCursor"]
   },
   "PrivacyRequestPage": {
     "type": "object",
@@ -2784,10 +2497,7 @@
         ]
       }
     },
-    "required": [
-      "items",
-      "nextCursor"
-    ]
+    "required": ["items", "nextCursor"]
   },
   "AdminRedemption": {
     "type": "object",
@@ -2818,11 +2528,7 @@
       },
       "status": {
         "type": "string",
-        "enum": [
-          "PENDING_APPROVAL",
-          "APPROVED",
-          "REJECTED"
-        ]
+        "enum": ["PENDING_APPROVAL", "APPROVED", "REJECTED"]
       },
       "name": {
         "anyOf": [
@@ -2848,15 +2554,7 @@
         ]
       }
     },
-    "required": [
-      "id",
-      "groupId",
-      "version",
-      "userId",
-      "status",
-      "name",
-      "email"
-    ]
+    "required": ["id", "groupId", "version", "userId", "status", "name", "email"]
   },
   "AdminRedemptionPage": {
     "type": "object",
@@ -2882,17 +2580,12 @@
         ]
       }
     },
-    "required": [
-      "items",
-      "nextCursor"
-    ]
+    "required": ["items", "nextCursor"]
   },
   "VaultStatus": {
     "type": "object",
     "additionalProperties": false,
-    "required": [
-      "enabled"
-    ],
+    "required": ["enabled"],
     "properties": {
       "enabled": {
         "type": "boolean"

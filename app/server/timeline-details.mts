@@ -2,18 +2,63 @@
 const text = (v: unknown, max = 2000) =>
   typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined;
 const human = (v: unknown) => (typeof v === 'string' ? v.replaceAll('_', ' ') : undefined);
-type TimelineContext = { task?: {title?: string; type?: string; scheduledAt?: string | Date; location?: {facilityName?: string; doctorName?: string}}; outcome?: {summaryNote?: string; revision?: number; completedAt?: Date | string; noDocumentReason?: string; incompleteChecklistReason?: string}; medication?: {name: string; dosage: string; frequencyType: string; fixedTimes?: string[]; intervalHours?: number; minIntervalHours?: number; timezone?: string; source?: string; startAt?: Date | string; endAt?: Date | string | null; scheduleVersion?: number; isActive?: boolean; instructions?: string}; revisionReason?: string; groupName?: string; memberName?: string; memberSnapshot?: {role?: string; relationLabel?: string} };
+type TimelineContext = {
+  task?: {
+    title?: string;
+    type?: string;
+    scheduledAt?: string | Date;
+    location?: { facilityName?: string; doctorName?: string };
+  };
+  outcome?: {
+    summaryNote?: string;
+    revision?: number;
+    completedAt?: Date | string;
+    noDocumentReason?: string;
+    incompleteChecklistReason?: string;
+  };
+  medication?: {
+    name: string;
+    dosage: string;
+    frequencyType: string;
+    fixedTimes?: string[];
+    intervalHours?: number;
+    minIntervalHours?: number;
+    timezone?: string;
+    source?: string;
+    startAt?: Date | string;
+    endAt?: Date | string | null;
+    scheduleVersion?: number;
+    isActive?: boolean;
+    instructions?: string;
+  };
+  revisionReason?: string;
+  groupName?: string;
+  memberName?: string;
+  memberSnapshot?: { role?: string; relationLabel?: string };
+};
 export function eventDetails(
   entry: { sourceType: string; entryType?: string; summary?: string },
-  { task, outcome, medication, revisionReason, groupName, memberName, memberSnapshot }: TimelineContext = {},
+  {
+    task,
+    outcome,
+    medication,
+    revisionReason,
+    groupName,
+    memberName,
+    memberSnapshot,
+  }: TimelineContext = {},
 ) {
-  const details: {label: string; value: string; kind: 'TEXT' | 'DATETIME'}[] = [];
+  const details: { label: string; value: string; kind: 'TEXT' | 'DATETIME' }[] = [];
   let sourceTitle: string | undefined,
     summary: string | undefined,
     detailBasis: 'PARTIAL' | 'EVENT' = 'PARTIAL';
   const add = (label: string, value: unknown, kind: 'TEXT' | 'DATETIME' = 'TEXT') => {
     if (kind === 'DATETIME') {
-      if (!(typeof value === 'string' || typeof value === 'number' || value instanceof Date) || !value) return;
+      if (
+        !(typeof value === 'string' || typeof value === 'number' || value instanceof Date) ||
+        !value
+      )
+        return;
       const d = new Date(value);
       if (!Number.isFinite(+d)) return;
       value = d.toISOString();

@@ -10,7 +10,15 @@ export const categories = [
   'INSURANCE',
   'OTHER',
 ];
-import { sameId as same, type EntityId, type DocumentAccess, type EvidenceDocument, type EvidenceTask, type TaskAccess, type FileDescriptor } from './domain-types.mts';
+import {
+  sameId as same,
+  type EntityId,
+  type DocumentAccess,
+  type EvidenceDocument,
+  type EvidenceTask,
+  type TaskAccess,
+  type FileDescriptor,
+} from './domain-types.mts';
 export const archiveManager = (role: string, user: EntityId, d: DocumentAccess) =>
   role === 'PRIMARY_ADMIN' || (role === 'FAMILY_MEMBER' && same(user, d.uploadedBy));
 export function canReadDocument(role: string, user: EntityId, d: DocumentAccess, archived = false) {
@@ -21,8 +29,12 @@ export function canReadDocument(role: string, user: EntityId, d: DocumentAccess,
     (role === 'CAREGIVER' && d.sharedWithCaregivers === true)
   );
 }
-export const canBindTask = (role: string, user: EntityId, t: TaskAccess | null | undefined, version: number) =>
-  !!t && taskWritable(role, user, t) && t.assignmentVersion === version;
+export const canBindTask = (
+  role: string,
+  user: EntityId,
+  t: TaskAccess | null | undefined,
+  version: number,
+) => !!t && taskWritable(role, user, t) && t.assignmentVersion === version;
 export function inspectBytes(bytes: unknown, expected: FileDescriptor) {
   ensure(
     Buffer.isBuffer(bytes) &&
@@ -60,7 +72,11 @@ export function inspectBytes(bytes: unknown, expected: FileDescriptor) {
   ensure(valid, 415, 'FILE_SIGNATURE_MISMATCH');
 }
 
-export function validEvidence(d: EvidenceDocument | null | undefined, t: EvidenceTask, u: EntityId) {
+export function validEvidence(
+  d: EvidenceDocument | null | undefined,
+  t: EvidenceTask,
+  u: EntityId,
+) {
   return (
     !!d &&
     same(d.groupId, t.groupId) &&

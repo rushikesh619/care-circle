@@ -244,7 +244,7 @@ export function MfaSetup({
                 parseMfaEnrollment(await request('/auth/mfa/enroll', { method: 'POST' })),
               );
               setCode('');
-            })
+            }),
           )}
         >
           Set up authenticator

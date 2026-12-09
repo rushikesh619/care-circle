@@ -3,9 +3,26 @@ import type { Database } from './db.mts';
 import type { DateValue } from './domain-types.mts';
 import { DateTime } from 'luxon';
 import { ensure } from './rules.mts';
-type ScheduleBase = {startAt: DateValue; endAt?: DateValue | null; isActive: boolean; timezone: string};
-export type Schedule = ScheduleBase & ({frequencyType: 'PRN'} | {frequencyType: 'INTERVAL_HOURS'; intervalHours: number} | {frequencyType: 'FIXED_TIMES'; fixedTimes: string[]});
-type StoredRegimen = Schedule & {_id: mongoose.Types.ObjectId; groupId: mongoose.Types.ObjectId; scheduleVersion: number; name: string; dosage: string; instructions: string};
+type ScheduleBase = {
+  startAt: DateValue;
+  endAt?: DateValue | null;
+  isActive: boolean;
+  timezone: string;
+};
+export type Schedule = ScheduleBase &
+  (
+    | { frequencyType: 'PRN' }
+    | { frequencyType: 'INTERVAL_HOURS'; intervalHours: number }
+    | { frequencyType: 'FIXED_TIMES'; fixedTimes: string[] }
+  );
+type StoredRegimen = Schedule & {
+  _id: mongoose.Types.ObjectId;
+  groupId: mongoose.Types.ObjectId;
+  scheduleVersion: number;
+  name: string;
+  dosage: string;
+  instructions: string;
+};
 export function scheduleSlots(m: Schedule, from: Date, to: Date) {
   const lo = Math.max(+from, +new Date(m.startAt)),
     hi = Math.min(+to, m.endAt ? +new Date(m.endAt) : Infinity),
@@ -47,7 +64,12 @@ export function scheduleSlots(m: Schedule, from: Date, to: Date) {
   }
   return [...out].sort((a, b) => a - b).map((n) => new Date(n));
 }
-export async function generateSlots(db: Database, m: StoredRegimen, s: mongoose.ClientSession, now = new Date()) {
+export async function generateSlots(
+  db: Database,
+  m: StoredRegimen,
+  s: mongoose.ClientSession,
+  now = new Date(),
+) {
   const end = new Date(+now + 48 * 3600000);
   for (const at of scheduleSlots(m, now, end)) {
     const slotKey = at.toISOString();

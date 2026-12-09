@@ -2,7 +2,14 @@ import { safeHandler } from './safe-handler';
 import React, { useEffect, useRef, useState } from 'react';
 import { VaultUpload, downloadDocument } from './Vault';
 import type { Group, Member, Task, TaskNote, Medication, Dose, Timeline } from './api-types';
-import { human, pageReader, readResponse, type ApiRequest, type RequestBody, type Page } from './api-response';
+import {
+  human,
+  pageReader,
+  readResponse,
+  type ApiRequest,
+  type RequestBody,
+  type Page,
+} from './api-response';
 import { useLatestCallback } from './use-latest-callback';
 export type CareCommand = {
   path: string;
@@ -39,12 +46,14 @@ function usePage<T>(p: Props, path: string, parse: (raw: unknown) => Page<T>) {
     const n = ++seq.current;
     setLoading(true);
     try {
-      const x = parse(await p.request(
-        path +
-          (path.includes('?') ? '&' : '?') +
-          'limit=30' +
-          (more && cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
-      ));
+      const x = parse(
+        await p.request(
+          path +
+            (path.includes('?') ? '&' : '?') +
+            'limit=30' +
+            (more && cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
+        ),
+      );
       if (n !== seq.current) return;
       setItems((old) => (more ? [...old, ...x.items] : x.items));
       setCursor(x.nextCursor);
@@ -73,15 +82,34 @@ function usePage<T>(p: Props, path: string, parse: (raw: unknown) => Page<T>) {
   }, [path, p.stamp, loadLatest]);
   return { items, cursor, loading, load, onError: p.onError };
 }
-function PageMore({ data, disabled }: { data: { cursor: string | null; loading: boolean; load: (more?: boolean) => Promise<void>; onError: (message: string) => void }; disabled: boolean }) {
+function PageMore({
+  data,
+  disabled,
+}: {
+  data: {
+    cursor: string | null;
+    loading: boolean;
+    load: (more?: boolean) => Promise<void>;
+    onError: (message: string) => void;
+  };
+  disabled: boolean;
+}) {
   return (
     <div className="actions">
       {data.cursor && (
-        <button type="button" disabled={disabled || data.loading} onClick={safeHandler(data.onError, () => data.load(true))}>
+        <button
+          type="button"
+          disabled={disabled || data.loading}
+          onClick={safeHandler(data.onError, () => data.load(true))}
+        >
           Load more
         </button>
       )}
-      <button type="button" disabled={disabled || data.loading} onClick={safeHandler(data.onError, () => data.load())}>
+      <button
+        type="button"
+        disabled={disabled || data.loading}
+        onClick={safeHandler(data.onError, () => data.load())}
+      >
         {data.loading ? 'Loading…' : 'Refresh'}
       </button>
     </div>
@@ -106,7 +134,11 @@ function TaskForm({ p, task, done }: { p: Props; task?: Task; done: () => void }
     [check, setCheck] = useState(''),
     [docs, setDocs] = useState(task?.requiresDocumentUpload === true),
     [prereq, setPrereq] = useState<string[]>(task?.prerequisiteDocIds || []);
-  const documentList = usePage(p, '/groups/' + p.group.id + '/documents', pageReader('DocumentPage'));
+  const documentList = usePage(
+    p,
+    '/groups/' + p.group.id + '/documents',
+    pageReader('DocumentPage'),
+  );
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (p.disabled) return;
@@ -284,7 +316,9 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
   }
   async function loadNotes(more = false) {
     try {
-      const r = await readResponse(p.request, 'TaskNotePage',
+      const r = await readResponse(
+        p.request,
+        'TaskNotePage',
         path +
           '/notes?limit=30' +
           (more && notesCursor ? '&cursor=' + encodeURIComponent(notesCursor) : ''),
@@ -340,7 +374,7 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
                     assignmentVersion: t.assignmentVersion,
                     isDone: e.target.checked,
                     clientOccurredAt: new Date().toISOString(),
-                  })
+                  }),
                 )}
               />
               {i.label}
@@ -378,7 +412,7 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
                 action('/respond', 'POST', {
                   assignmentVersion: t.assignmentVersion,
                   action: 'ACCEPT',
-                })
+                }),
               )}
             >
               Accept
@@ -414,7 +448,10 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
             Correct outcome
           </button>
         )}
-        <button disabled={p.disabled} onClick={safeHandler(p.onError, () => (notes ? setNotes(null) : loadNotes()))}>
+        <button
+          disabled={p.disabled}
+          onClick={safeHandler(p.onError, () => (notes ? setNotes(null) : loadNotes()))}
+        >
           {' '}
           {notes ? 'Hide notes' : 'View notes'}
         </button>
@@ -631,7 +668,8 @@ export function Handovers(p: Props) {
     [status, setStatus] = useState('');
   const list = usePage(
     p,
-    '/groups/' + p.group.id + '/tasks' + (status ? '?executionStatus=' + status : ''), pageReader('TaskPage'),
+    '/groups/' + p.group.id + '/tasks' + (status ? '?executionStatus=' + status : ''),
+    pageReader('TaskPage'),
   );
   return (
     <div className="stack">
@@ -675,12 +713,24 @@ function MedForm({ p, m, done }: { p: Props; m?: Medication; done: () => void })
     [instructions, setInstructions] = useState(m?.instructions || ''),
     [source, setSource] = useState(m?.source || ''),
     [frequency, setFrequency] = useState<string>(m?.frequencyType || 'FIXED_TIMES'),
-    [fixed, setFixed] = useState<string>((m?.frequencyType === 'FIXED_TIMES' ? m.fixedTimes : []).join(', ')),
-    [hours, setHours] = useState(m?.frequencyType === 'INTERVAL_HOURS' ? m.intervalHours : m?.frequencyType === 'PRN' ? m.minIntervalHours : 1),
+    [fixed, setFixed] = useState<string>(
+      (m?.frequencyType === 'FIXED_TIMES' ? m.fixedTimes : []).join(', '),
+    ),
+    [hours, setHours] = useState(
+      m?.frequencyType === 'INTERVAL_HOURS'
+        ? m.intervalHours
+        : m?.frequencyType === 'PRN'
+          ? m.minIntervalHours
+          : 1,
+    ),
     [start, setStart] = useState(dateInput(m?.startAt)),
     [end, setEnd] = useState(dateInput(m?.endAt)),
     [prescription, setPrescription] = useState(m?.linkedPrescriptionDocId || '');
-  const prescriptions = usePage(p, '/groups/' + p.group.id + '/documents?category=PRESCRIPTION', pageReader('DocumentPage'));
+  const prescriptions = usePage(
+    p,
+    '/groups/' + p.group.id + '/documents?category=PRESCRIPTION',
+    pageReader('DocumentPage'),
+  );
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const times = fixed
@@ -882,7 +932,11 @@ function Regimen({ p, m }: { p: Props; m: Medication }) {
             disabled={p.disabled}
             onClick={safeHandler(p.onError, async () => {
               try {
-                const d = await readResponse(p.request, 'Document', '/documents/' + m.linkedPrescriptionDocId);
+                const d = await readResponse(
+                  p.request,
+                  'Document',
+                  '/documents/' + m.linkedPrescriptionDocId,
+                );
                 await downloadDocument(p.request, d);
               } catch (e) {
                 p.onError(e instanceof Error ? title(e.message) : 'Download failed');
@@ -899,7 +953,11 @@ function Regimen({ p, m }: { p: Props; m: Medication }) {
             <button disabled={p.disabled} onClick={() => setEdit(!edit)}>
               Edit regimen
             </button>
-            <button className="danger-outline" disabled={p.disabled} onClick={safeHandler(p.onError, stop)}>
+            <button
+              className="danger-outline"
+              disabled={p.disabled}
+              onClick={safeHandler(p.onError, stop)}
+            >
               Stop regimen
             </button>
           </>
@@ -974,19 +1032,27 @@ function DoseCard({ p, d }: { p: Props; d: Dose }) {
         <div className="actions">
           <button
             disabled={p.disabled || !!claim}
-            onClick={safeHandler(p.onError, () => run(p, path + '/claim', 'POST', undefined, d.version))}
+            onClick={safeHandler(p.onError, () =>
+              run(p, path + '/claim', 'POST', undefined, d.version),
+            )}
           >
             Claim
           </button>
           {claim && claim.userId === p.me && (
             <button
               disabled={p.disabled}
-              onClick={safeHandler(p.onError, () => run(p, path + '/release', 'POST', undefined, d.version))}
+              onClick={safeHandler(p.onError, () =>
+                run(p, path + '/release', 'POST', undefined, d.version),
+              )}
             >
               Release
             </button>
           )}
-          <button className="primary" disabled={p.disabled} onClick={safeHandler(p.onError, () => ack('TAKEN'))}>
+          <button
+            className="primary"
+            disabled={p.disabled}
+            onClick={safeHandler(p.onError, () => ack('TAKEN'))}
+          >
             Taken
           </button>
           <button disabled={p.disabled} onClick={safeHandler(p.onError, () => ack('SKIPPED'))}>
@@ -1079,7 +1145,11 @@ export function Medications(p: Props) {
     [all, setAll] = useState(false);
   const base = '/groups/' + p.group.id,
     logs = usePage(p, base + '/medication-logs?date=' + date, pageReader('DosePage')),
-    meds = usePage(p, base + '/medications' + (all ? '' : '?isActive=true'), pageReader('MedicationPage'));
+    meds = usePage(
+      p,
+      base + '/medications' + (all ? '' : '?isActive=true'),
+      pageReader('MedicationPage'),
+    );
   return (
     <div className="columns">
       <section>
@@ -1099,7 +1169,9 @@ export function Medications(p: Props) {
         {logs.items
           .slice()
           .sort(
-            (a, b) => Date.parse(a.scheduledAt || a.actedAt || '1970-01-01T00:00:00Z') - Date.parse(b.scheduledAt || b.actedAt || '1970-01-01T00:00:00Z'),
+            (a, b) =>
+              Date.parse(a.scheduledAt || a.actedAt || '1970-01-01T00:00:00Z') -
+              Date.parse(b.scheduledAt || b.actedAt || '1970-01-01T00:00:00Z'),
           )
           .map((d) => (
             <DoseCard key={d.id + ':' + d.version} p={p} d={d} />
@@ -1290,7 +1362,8 @@ export function History(p: Props) {
     '/groups/' +
       p.group.id +
       '/timeline' +
-      (filter ? '?entryType=' + encodeURIComponent(filter) : ''), pageReader('TimelinePage'),
+      (filter ? '?entryType=' + encodeURIComponent(filter) : ''),
+    pageReader('TimelinePage'),
   );
   return (
     <div className="stack history-view">

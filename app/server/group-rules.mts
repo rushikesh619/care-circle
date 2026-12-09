@@ -5,10 +5,14 @@ export const admin = 'PRIMARY_ADMIN',
   recipient = 'CARE_RECIPIENT',
   caregiver = 'CAREGIVER';
 export const eligible = (r: string) => [admin, family, caregiver].includes(r);
-export const inviteStatus = (i: {status: string; expiresAt: Date}, now = new Date()) =>
+export const inviteStatus = (i: { status: string; expiresAt: Date }, now = new Date()) =>
   i.status === 'PENDING' && +i.expiresAt <= +now ? 'EXPIRED' : i.status;
 type Membership = { userId: EntityId; role: string; removedAt?: Date | null };
-export function membershipChange(members: Membership[], current: Membership | null | undefined, nextRole: string | null) {
+export function membershipChange(
+  members: Membership[],
+  current: Membership | null | undefined,
+  nextRole: string | null,
+) {
   const active = members.filter((m) => !m.removedAt);
   const others = active.filter((m) => !sameId(m.userId, current?.userId));
   ensure(
@@ -26,7 +30,15 @@ export function membershipChange(members: Membership[], current: Membership | nu
     ensure(!others.some((m) => m.role === recipient), 409, 'DUPLICATE_MEMBER');
   if (!current || current.removedAt) ensure(active.length < 100, 422, 'GROUP_CAPACITY_REACHED');
 }
-type Contact = {id?: string; name: string; category: string; phone: string; priority: number; verifiedAt?: Date | string | null; verifiedBy?: EntityId | null};
+type Contact = {
+  id?: string;
+  name: string;
+  category: string;
+  phone: string;
+  priority: number;
+  verifiedAt?: Date | string | null;
+  verifiedBy?: EntityId | null;
+};
 export function contactsInput(contacts: Contact[]) {
   const priorities = new Set<number>(),
     ids = new Set<string>();
@@ -55,7 +67,9 @@ export function retainContactConfirmation(before: Contact | null | undefined, ne
   if (
     before &&
     before.verifiedAt &&
-    before.name === next.name && before.category === next.category && before.phone === next.phone
+    before.name === next.name &&
+    before.category === next.category &&
+    before.phone === next.phone
   )
     return { verifiedAt: before.verifiedAt, verifiedBy: before.verifiedBy ?? null };
   return { verifiedAt: null, verifiedBy: null };

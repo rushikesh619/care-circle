@@ -34,6 +34,9 @@ jobs:
       - name: Install dependencies
         id: install
         run: npm ci --no-audit --no-fund
+      - name: Contract type drift
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run check:contracts
       - name: Syntax check
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run check:syntax

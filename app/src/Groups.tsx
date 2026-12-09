@@ -1,7 +1,13 @@
 import { safeHandler } from './safe-handler';
 import React, { useEffect, useRef, useState } from 'react';
 import type { Group, Member, Invite, AdminRedemption, Contact } from './api-types';
-import { parseResponse, isResponse, readResponse, type ApiRequest, type RequestBody } from './api-response';
+import {
+  parseResponse,
+  isResponse,
+  readResponse,
+  type ApiRequest,
+  type RequestBody,
+} from './api-response';
 import { useLatestCallback } from './use-latest-callback';
 type ContactDraft = Omit<Contact, 'category'> & { category: string };
 type Props = {
@@ -52,8 +58,14 @@ function useCommand(p: Props) {
         ...(cmd.body !== undefined ? { body: JSON.stringify(cmd.body) } : {}),
       });
       if (cmd.path === '/invites/accept') parseResponse('Redemption', result);
-      if (cmd.path.endsWith('/invites') || /\/(reveal|rotate|remember)$/.test(cmd.path)) parseResponse('InviteCreated', result);
-      if (cmd.path === '/groups' || (cmd.method === 'PATCH' && /^\/groups\/[^/]+$/.test(cmd.path)) || cmd.path.includes('/emergency-contacts')) parseResponse('Group', result);
+      if (cmd.path.endsWith('/invites') || /\/(reveal|rotate|remember)$/.test(cmd.path))
+        parseResponse('InviteCreated', result);
+      if (
+        cmd.path === '/groups' ||
+        (cmd.method === 'PATCH' && /^\/groups\/[^/]+$/.test(cmd.path)) ||
+        cmd.path.includes('/emergency-contacts')
+      )
+        parseResponse('Group', result);
       setUncertain(null);
       return { result };
     } catch (e) {
@@ -124,7 +136,10 @@ export function RedeemInvite(p: Props) {
         </button>
       </form>
       {notice && <p role="status">{notice}</p>}
-      <button disabled={p.busy || !!uncertain} onClick={safeHandler(p.onError, () => p.onChanged())}>
+      <button
+        disabled={p.busy || !!uncertain}
+        onClick={safeHandler(p.onError, () => p.onChanged())}
+      >
         Refresh my care circles
       </button>
     </article>
@@ -155,7 +170,9 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
     setLoading(true);
     try {
       if (!kind || kind === 'invites') {
-        const r = await readResponse(p.request, 'InvitePage',
+        const r = await readResponse(
+          p.request,
+          'InvitePage',
           base +
             '/invites?limit=20' +
             (kind && nextInvites ? '&cursor=' + encodeURIComponent(nextInvites) : ''),
@@ -172,7 +189,9 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
         });
       }
       if (!kind || kind === 'redemptions') {
-        const r = await readResponse(p.request, 'AdminRedemptionPage',
+        const r = await readResponse(
+          p.request,
+          'AdminRedemptionPage',
           base +
             '/redemptions?limit=20' +
             (kind && nextRequests ? '&cursor=' + encodeURIComponent(nextRequests) : ''),
@@ -218,7 +237,9 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
       setRememberCode('');
     }
     if (path.endsWith('/reveal') && revealedResult) {
-      setInvites((xs) => xs.map((i) => (i.id === revealedResult.invite.id ? revealedResult.invite : i)));
+      setInvites((xs) =>
+        xs.map((i) => (i.id === revealedResult.invite.id ? revealedResult.invite : i)),
+      );
       return;
     }
     await p.onChanged();
@@ -249,7 +270,9 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                 key={m.userId + ':' + m.version}
                 member={m}
                 disabled={disabled}
-                onSave={safeHandler(p.onError, (b) => action(base + '/members/' + m.userId, 'PATCH', b, m.version))}
+                onSave={safeHandler(p.onError, (b) =>
+                  action(base + '/members/' + m.userId, 'PATCH', b, m.version),
+                )}
                 onRemove={() => {
                   if (window.confirm('Remove this member and release their open assignments?'))
                     void action(base + '/members/' + m.userId, 'DELETE', undefined, m.version);
@@ -398,7 +421,9 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                           ) : (
                             <button
                               disabled={disabled}
-                              onClick={safeHandler(p.onError, () => action(base + '/invites/' + i.id + '/reveal', 'POST'))}
+                              onClick={safeHandler(p.onError, () =>
+                                action(base + '/invites/' + i.id + '/reveal', 'POST'),
+                              )}
                             >
                               Show code
                             </button>
@@ -538,7 +563,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                             'POST',
                             { approve: true },
                             r.version,
-                          )
+                          ),
                         )}
                       >
                         Approve
@@ -551,7 +576,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                             'POST',
                             { approve: false },
                             r.version,
-                          )
+                          ),
                         )}
                       >
                         Reject
@@ -564,7 +589,10 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
               <p>{loading ? 'Loading…' : 'No requests.'}</p>
             )}
             {nextRequests && (
-              <button disabled={disabled} onClick={safeHandler(p.onError, () => load('redemptions'))}>
+              <button
+                disabled={disabled}
+                onClick={safeHandler(p.onError, () => load('redemptions'))}
+              >
                 Load more requests
               </button>
             )}
@@ -578,7 +606,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
             className="primary"
             disabled={p.busy}
             onClick={safeHandler(p.onError, () =>
-              action(uncertain.path, uncertain.method, uncertain.body, uncertain.version)
+              action(uncertain.path, uncertain.method, uncertain.body, uncertain.version),
             )}
           >
             Retry same request
@@ -652,11 +680,15 @@ export function GroupProfile(p: Props & { group: Group }) {
   const g = p.group,
     base = '/groups/' + g.id;
   const [allergyMode, setAllergyMode] = useState(
-      (g.recipient.allergies === null || g.recipient.allergies === undefined) ? 'unknown' : g.recipient.allergies.length ? 'list' : 'none',
+      g.recipient.allergies === null || g.recipient.allergies === undefined
+        ? 'unknown'
+        : g.recipient.allergies.length
+          ? 'list'
+          : 'none',
     ),
     [allergies, setAllergies] = useState((g.recipient.allergies || []).join('\n')),
     [conditionMode, setConditionMode] = useState(
-      (g.recipient.chronicConditions === null || g.recipient.chronicConditions === undefined)
+      g.recipient.chronicConditions === null || g.recipient.chronicConditions === undefined
         ? 'unknown'
         : g.recipient.chronicConditions.length
           ? 'list'
@@ -670,7 +702,12 @@ export function GroupProfile(p: Props & { group: Group }) {
     [contacts, setContacts] = useState<ContactDraft[]>(g.emergencyContacts || []),
     [notice, setNotice] = useState('');
   const { run, uncertain } = useCommand(p);
-  async function save(path: string, method: string, body: RequestBody | undefined, version: number) {
+  async function save(
+    path: string,
+    method: string,
+    body: RequestBody | undefined,
+    version: number,
+  ) {
     const r = await run(path, method, body, version);
     if (r) {
       setContacts(parseResponse('Group', r.result).emergencyContacts);
@@ -847,7 +884,10 @@ export function GroupProfile(p: Props & { group: Group }) {
               c.id &&
               g.emergencyContacts.some(
                 (x) =>
-                  x.id === c.id && x.name === c.name && x.category === c.category && x.phone === c.phone,
+                  x.id === c.id &&
+                  x.name === c.name &&
+                  x.category === c.category &&
+                  x.phone === c.phone,
               ) && (
                 <button
                   type="button"
@@ -900,7 +940,9 @@ export function GroupProfile(p: Props & { group: Group }) {
         <button
           className="primary"
           disabled={p.busy}
-          onClick={safeHandler(p.onError, () => save(uncertain.path, uncertain.method, uncertain.body, uncertain.version!))}
+          onClick={safeHandler(p.onError, () =>
+            save(uncertain.path, uncertain.method, uncertain.body, uncertain.version!),
+          )}
         >
           Retry same request
         </button>

@@ -10,9 +10,10 @@ import {
 import { hash } from './identity.mts';
 const derive = (master: BinaryLike) =>
   createHmac('sha256', master).update('carecircle-invite-encryption-v1').digest();
-type InviteBinding = {_id: EntityId; groupId: EntityId; invitedBy: EntityId};
+type InviteBinding = { _id: EntityId; groupId: EntityId; invitedBy: EntityId };
 type StoredInvite = InviteBinding & { tokenEncrypted?: string | null; tokenHash: string };
-const aad = (i: InviteBinding) => Buffer.from([idText(i._id), idText(i.groupId), idText(i.invitedBy)].join(':'));
+const aad = (i: InviteBinding) =>
+  Buffer.from([idText(i._id), idText(i.groupId), idText(i.invitedBy)].join(':'));
 export function protectInvite(token: string, i: InviteBinding, master: BinaryLike) {
   const iv = randomBytes(12),
     cipher = createCipheriv('aes-256-gcm', derive(master), iv);

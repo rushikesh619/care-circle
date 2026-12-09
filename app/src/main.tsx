@@ -45,7 +45,10 @@ async function api(token: string, path: string, options: RequestInit = {}): Prom
   });
   if (!res.ok) {
     const body: unknown = await res.json().catch(() => ({}));
-    const code = isRecord(body) && isRecord(body.error) && typeof body.error.code === 'string' ? body.error.code : 'REQUEST_FAILED';
+    const code =
+      isRecord(body) && isRecord(body.error) && typeof body.error.code === 'string'
+        ? body.error.code
+        : 'REQUEST_FAILED';
     throw new ApiError(res.status, code);
   }
   if (res.status === 204) return null;
@@ -294,7 +297,10 @@ function App() {
       seq = ++generation.current;
     if (!g || !identity) return;
     try {
-      const next = parseResponse('Snapshot', await request('/groups/' + g + '/snapshot', {}, interactive));
+      const next = parseResponse(
+        'Snapshot',
+        await request('/groups/' + g + '/snapshot', {}, interactive),
+      );
       if (
         seq === generation.current &&
         sessionIdentity(current.current.token) === identity &&
@@ -849,7 +855,10 @@ function App() {
                   ? 'Select an authorized group or refresh.'
                   : 'Reconnect to retrieve authoritative records.'}
               </p>
-              <button disabled={!online || busy} onClick={safeHandler(setError, () => (gid ? refresh() : reloadGroups()))}>
+              <button
+                disabled={!online || busy}
+                onClick={safeHandler(setError, () => (gid ? refresh() : reloadGroups()))}
+              >
                 Refresh
               </button>
             </article>
@@ -885,16 +894,22 @@ function App() {
                     <small>EMERGENCY / SOS</small>
                     <h2>{snap.group.recipient.name}</h2>
                     <div className="details">
-                      {([
-                        ['Blood group', snap.group.recipient.bloodGroup],
-                        ['Allergies', snap.group.recipient.allergies],
-                        ['Conditions', snap.group.recipient.chronicConditions],
-                        ['Preferred hospital', snap.group.preferredHospital],
-                      ] as const).map(([k, v]) => (
+                      {(
+                        [
+                          ['Blood group', snap.group.recipient.bloodGroup],
+                          ['Allergies', snap.group.recipient.allergies],
+                          ['Conditions', snap.group.recipient.chronicConditions],
+                          ['Preferred hospital', snap.group.preferredHospital],
+                        ] as const
+                      ).map(([k, v]) => (
                         <div key={k}>
                           <small>{k}</small>
                           <strong>
-                            {typeof v === 'object' && v !== null ? (v.length ? v.join(', ') : 'None known') : name(v)}
+                            {typeof v === 'object' && v !== null
+                              ? v.length
+                                ? v.join(', ')
+                                : 'None known'
+                              : name(v)}
                           </strong>
                         </div>
                       ))}

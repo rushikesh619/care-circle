@@ -7,7 +7,15 @@ export const oid = (x: unknown) => {
   return new mongoose.Types.ObjectId(x);
 };
 export type Database = NonNullable<typeof mongoose.connection.db>;
-type IndexDefinition = [string, Record<string, 1 | -1>, {unique?: boolean; partialFilterExpression?: Record<string, unknown>; expireAfterSeconds?: number}];
+type IndexDefinition = [
+  string,
+  Record<string, 1 | -1>,
+  {
+    unique?: boolean;
+    partialFilterExpression?: Record<string, unknown>;
+    expireAfterSeconds?: number;
+  },
+];
 export async function connect(): Promise<Database> {
   const config = databaseConfig();
   let db: Database;
@@ -17,7 +25,12 @@ export async function connect(): Promise<Database> {
     if (!connected) throw new Error('No database connection');
     db = connected;
     const hello: unknown = await db.admin().command({ hello: 1 });
-    if (!isRecord(hello) || !hello.setName || !hello.logicalSessionTimeoutMinutes || !hello.isWritablePrimary)
+    if (
+      !isRecord(hello) ||
+      !hello.setName ||
+      !hello.logicalSessionTimeoutMinutes ||
+      !hello.isWritablePrimary
+    )
       throw new Error('Replica set with transactions required');
   } catch {
     await mongoose.disconnect().catch(() => {});

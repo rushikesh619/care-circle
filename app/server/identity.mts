@@ -11,10 +11,22 @@ import {
 } from 'node:crypto';
 import { ensure } from './rules.mts';
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-const derive = (password: string, salt: Buffer, length: number, options: {N: number; r: number; p: number; maxmem: number}) => new Promise<Buffer>((resolve, reject) => { scrypt(password, salt, length, options, (error, key) => { if (error) reject(error); else resolve(key); }); });
+const derive = (
+  password: string,
+  salt: Buffer,
+  length: number,
+  options: { N: number; r: number; p: number; maxmem: number },
+) =>
+  new Promise<Buffer>((resolve, reject) => {
+    scrypt(password, salt, length, options, (error, key) => {
+      if (error) reject(error);
+      else resolve(key);
+    });
+  });
 export const secret = () => randomBytes(32).toString('base64url');
 export const hash = (x: BinaryLike) => createHash('sha256').update(x).digest('hex');
-export const keyedHash = (key: BinaryLike, x: BinaryLike) => createHmac('sha256', key).update(x).digest('hex');
+export const keyedHash = (key: BinaryLike, x: BinaryLike) =>
+  createHmac('sha256', key).update(x).digest('hex');
 export function identifier(raw: string) {
   const x = raw.trim().toLowerCase();
   ensure(

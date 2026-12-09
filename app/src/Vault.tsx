@@ -85,7 +85,9 @@ export function VaultUpload(p: UploadProps) {
       commitBody?: RequestBody;
     } | null>(null),
     mounted = useRef(true);
-  const readStatus = useLatestCallback(() => readResponse(p.request, 'VaultStatus', '/groups/' + p.group.id + '/vault-status'));
+  const readStatus = useLatestCallback(() =>
+    readResponse(p.request, 'VaultStatus', '/groups/' + p.group.id + '/vault-status'),
+  );
   useEffect(() => {
     mounted.current = true;
     let live = true;
@@ -154,21 +156,26 @@ export function VaultUpload(p: UploadProps) {
       }
       if (!cmd.session || (cmd.session.state === 'PENDING' && !cmd.started)) {
         setStage('Preparing secure upload…');
-        cmd.session = await readResponse(p.request, 'Upload', '/groups/' + p.group.id + '/documents/presign-upload', {
-          method: 'POST',
-          headers: { 'Idempotency-Key': cmd.begin },
-          body: JSON.stringify(cmd.meta),
-        });
+        cmd.session = await readResponse(
+          p.request,
+          'Upload',
+          '/groups/' + p.group.id + '/documents/presign-upload',
+          {
+            method: 'POST',
+            headers: { 'Idempotency-Key': cmd.begin },
+            body: JSON.stringify(cmd.meta),
+          },
+        );
       }
       if (!cmd.session) throw Error('Upload session not confirmed');
       if (cmd.session.state === 'PENDING' && !cmd.started) {
-        if (!cmd.session.uploadUrl || !cmd.session.formFields) throw Error('Upload policy not confirmed');
+        if (!cmd.session.uploadUrl || !cmd.session.formFields)
+          throw Error('Upload policy not confirmed');
         const u = new URL(cmd.session.uploadUrl);
         if (u.protocol !== 'https:' || !u.hostname.endsWith('.amazonaws.com'))
           throw Error('Untrusted storage endpoint');
         const form = new FormData();
-        for (const [k, v] of Object.entries(cmd.session.formFields))
-          form.append(k, v);
+        for (const [k, v] of Object.entries(cmd.session.formFields)) form.append(k, v);
         form.append('file', file);
         setStage('Uploading file…');
         const r = await fetch(u, {
@@ -183,11 +190,19 @@ export function VaultUpload(p: UploadProps) {
       }
       if (['PENDING', 'UPLOADED'].includes(cmd.session.state)) {
         setStage('Validating and scanning file…');
-        cmd.session = await readResponse(p.request, 'Upload', '/upload-sessions/' + cmd.session.id + '/validate', {
-          method: 'POST',
-          headers: { 'Idempotency-Key': cmd.validate, 'If-Match': '"' + cmd.session.version + '"' },
-          signal: AbortSignal.timeout(180000),
-        });
+        cmd.session = await readResponse(
+          p.request,
+          'Upload',
+          '/upload-sessions/' + cmd.session.id + '/validate',
+          {
+            method: 'POST',
+            headers: {
+              'Idempotency-Key': cmd.validate,
+              'If-Match': '"' + cmd.session.version + '"',
+            },
+            signal: AbortSignal.timeout(180000),
+          },
+        );
       }
       if (!cmd.session) throw Error('Upload validation not confirmed');
       if (cmd.session.state === 'EXPIRED' || cmd.session.state === 'FAILED')
@@ -543,7 +558,7 @@ export function Vault(p: VaultProps) {
                     onClick={safeHandler(p.onError, () =>
                       action(d, '/sharing', 'PATCH', {
                         sharedWithCaregivers: !d.sharedWithCaregivers,
-                      })
+                      }),
                     )}
                   >
                     {d.sharedWithCaregivers ? 'Stop caregiver sharing' : 'Share with caregivers'}
@@ -563,7 +578,10 @@ export function Vault(p: VaultProps) {
                 </>
               )}
               {manage && d.isArchived && (
-                <button disabled={disabled} onClick={safeHandler(p.onError, () => action(d, '/restore', 'POST'))}>
+                <button
+                  disabled={disabled}
+                  onClick={safeHandler(p.onError, () => action(d, '/restore', 'POST'))}
+                >
                   Restore
                 </button>
               )}

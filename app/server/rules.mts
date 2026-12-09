@@ -1,4 +1,10 @@
-import { sameId, isRecord, type EntityId, type TaskAccess, type DateValue } from './domain-types.mts';
+import {
+  sameId,
+  isRecord,
+  type EntityId,
+  type TaskAccess,
+  type DateValue,
+} from './domain-types.mts';
 export class Fault extends Error {
   readonly status: number;
   readonly code: string;
@@ -19,9 +25,25 @@ export const taskWritable = (role: string, user: EntityId, task: TaskAccess) =>
   sameId(task.assigneeId, user) &&
   task.assignmentStatus === 'ACCEPTED' &&
   !['COMPLETED', 'CANCELLED'].includes(task.executionStatus ?? '');
-type DoseRecord = { doseType: string; status: string; createdAt: DateValue; claim?: { userId: EntityId; expiresAt: DateValue } | null };
-type DoseAcknowledgment = { status: string; actedAt: DateValue; skipReason?: string; lateReason?: string; claimConflictAcknowledged?: boolean };
-export function dosePatch(dose: DoseRecord, body: DoseAcknowledgment, user: EntityId, now = new Date()) {
+type DoseRecord = {
+  doseType: string;
+  status: string;
+  createdAt: DateValue;
+  claim?: { userId: EntityId; expiresAt: DateValue } | null;
+};
+type DoseAcknowledgment = {
+  status: string;
+  actedAt: DateValue;
+  skipReason?: string;
+  lateReason?: string;
+  claimConflictAcknowledged?: boolean;
+};
+export function dosePatch(
+  dose: DoseRecord,
+  body: DoseAcknowledgment,
+  user: EntityId,
+  now = new Date(),
+) {
   ensure(
     dose.doseType === 'SCHEDULED' && ['SCHEDULED', 'MISSED'].includes(dose.status),
     409,
@@ -36,11 +58,7 @@ export function dosePatch(dose: DoseRecord, body: DoseAcknowledgment, user: Enti
   );
   if (body.status === 'SKIPPED') ensure(body.skipReason?.trim(), 422, 'SKIP_REASON_REQUIRED');
   if (dose.status === 'MISSED') ensure(body.lateReason?.trim(), 422, 'LATE_REASON_REQUIRED');
-  if (
-    dose.claim &&
-    !sameId(dose.claim.userId, user) &&
-    +new Date(dose.claim.expiresAt) > +now
-  )
+  if (dose.claim && !sameId(dose.claim.userId, user) && +new Date(dose.claim.expiresAt) > +now)
     ensure(body.claimConflictAcknowledged === true, 409, 'DOSE_CLAIMED');
   return {
     status: body.status,
@@ -55,7 +73,10 @@ export function dosePatch(dose: DoseRecord, body: DoseAcknowledgment, user: Enti
   };
 }
 export function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) { const values: unknown[] = value; return values.map(canonical); }
+  if (Array.isArray(value)) {
+    const values: unknown[] = value;
+    return values.map(canonical);
+  }
   if (isRecord(value))
     return Object.fromEntries(
       Object.keys(value)
