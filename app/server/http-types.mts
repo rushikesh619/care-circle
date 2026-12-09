@@ -36,6 +36,35 @@ export type UserRow = {
   version: number;
 };
 
+export type MemberRow = {
+  _id: Id;
+  groupId: Id;
+  userId: Id;
+  role: string;
+  relationLabel: string;
+  version: number;
+  removedAt?: Date | null;
+};
+export type GroupRow = {
+  _id: Id;
+  name: string;
+  timezone: string;
+  membershipVersion: number;
+  consentId: Id;
+  status: string;
+  synthetic: boolean;
+  version: number;
+};
+export type Scope = (actor: Authenticated, groupId: Id, session: Session, write?: boolean) => Promise<{ group: GroupRow; member: MemberRow }>;
+export type RequestContext = {
+  a: Authenticated;
+  g: Id;
+  s: Session;
+  group?: GroupRow;
+  member: MemberRow;
+  req: Request;
+};
+
 declare module 'express-serve-static-core' {
   interface Request {
     requestId: string;
