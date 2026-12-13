@@ -4,6 +4,8 @@ import type { CareCommand } from './CareModules';
 import type { Group, Task, Member, Document, Upload } from './api-types';
 import { human, readResponse, type ApiRequest, type RequestBody } from './api-response';
 import { useLatestCallback } from './use-latest-callback';
+import { DocumentPreview } from './DocumentPreview';
+import { previewMime } from './preview-rules.mts';
 type UploadProps = {
   group: Group;
   tasks?: Task[];
@@ -375,12 +377,14 @@ export function Vault(p: VaultProps) {
     [loading, setLoading] = useState(true),
     [adding, setAdding] = useState(false),
     [receipt, setReceipt] = useState<Document | null>(null),
+    [preview, setPreview] = useState<string | null>(null),
     [transfer, setTransfer] = useState(false);
   const seq = useRef(0),
     base = '/groups/' + p.group.id + '/documents',
     manager = ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(p.group.role);
   async function load(more = false) {
     const n = ++seq.current;
+    setPreview(null);
     setLoading(true);
     try {
       const q = new URLSearchParams({
@@ -408,6 +412,7 @@ export function Vault(p: VaultProps) {
     const sequence = seq;
     setItems([]);
     setCursor(null);
+    setPreview(null);
     void loadLatest();
     return () => {
       sequence.current++;
@@ -536,7 +541,24 @@ export function Vault(p: VaultProps) {
                 <p>{d.summary}</p>
               </div>
             )}
+            {preview === d.id && !d.isArchived && !disabled && (
+              <DocumentPreview
+                key={d.id + ':' + d.version}
+                document={d}
+                request={p.request}
+                close={() => setPreview(null)}
+              />
+            )}
             <div className="actions">
+              {!d.isArchived && previewMime(d.mimeType) && (
+                <button
+                  type="button"
+                  disabled={disabled || loading}
+                  onClick={() => setPreview(preview === d.id ? null : d.id)}
+                >
+                  {preview === d.id ? 'Hide preview' : 'Preview image'}
+                </button>
+              )}
               {!d.isArchived && (
                 <button
                   disabled={disabled}

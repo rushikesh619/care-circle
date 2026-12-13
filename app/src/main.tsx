@@ -709,7 +709,13 @@ function App() {
             </>
           )}
           {account && !firstChoice && (
-            <Privacy key={me} request={request} groups={groups} disabled={disabled} onError={setError} />
+            <Privacy
+              key={me}
+              request={request}
+              groups={groups}
+              disabled={disabled}
+              onError={setError}
+            />
           )}
           <footer>CareCircle · Synthetic staging foundation · Not for clinical use</footer>
         </main>
@@ -840,7 +846,13 @@ function App() {
                 />
               )}
               </article>
-              <Privacy key={me} request={request} groups={groups} disabled={disabled} onError={setError} />
+              <Privacy
+                key={me}
+                request={request}
+                groups={groups}
+                disabled={disabled}
+                onError={setError}
+              />
             </div>
           ) : joining && account ? (
             <RedeemInvite {...groupProps} />

@@ -49,9 +49,10 @@ export function Privacy({
     }
   });
   useEffect(() => {
+    const activeSequence = sequence;
     void loadLatest();
     return () => {
-      sequence.current++;
+      activeSequence.current++;
     };
   }, [loadLatest]);
   async function submit(e: React.FormEvent) {

@@ -40,7 +40,11 @@ export function readPrivacyCursor(key: string, userId: string, cursor: unknown) 
       'INVALID_CURSOR',
     );
     const data: unknown = JSON.parse(Buffer.from(payload, 'base64url').toString());
-    ensure(isRecord(data) && data.userId === userId && typeof data.at === 'string', 400, 'INVALID_CURSOR');
+    ensure(
+      isRecord(data) && data.userId === userId && typeof data.at === 'string',
+      400,
+      'INVALID_CURSOR',
+    );
     const at = new Date(data.at);
     ensure(Number.isFinite(+at), 400, 'INVALID_CURSOR');
     return { at, id: oid(data.id) };
