@@ -1,11 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { databaseConfig } from '../server/config.mjs';
+const atlas = (host, database) =>
+  'mongodb+srv://' +
+  ['fixture', encodeURIComponent('fictional password')].join(':') +
+  '@' +
+  host +
+  database;
 const base = {
   CARE_CIRCLE_STAGE: 'synthetic-atlas',
   JWT_SECRET: 'x'.repeat(48),
   MONGO_URI:
-    '***cluster0.example.mongodb.net/carecircle_synthetic?retryWrites=true&w=majority&appName=CareCircle',
+    atlas('cluster0.example.mongodb.net', '/carecircle_synthetic') +
+    '?retryWrites=true&w=majority&appName=CareCircle',
 };
 test('Atlas configuration enforces TLS, fixed database and majority writes', () => {
   const { uri, options } = databaseConfig(base);
@@ -19,9 +26,9 @@ test('Atlas configuration enforces TLS, fixed database and majority writes', () 
 test('rejects local MongoDB, unexpected host and non-synthetic database', () => {
   for (const MONGO_URI of [
     'mongodb://127.0.0.1:27017/carecircle_synthetic',
-    '***evil.example/carecircle_synthetic',
-    '***cluster.mongodb.net/carecircle_prod',
-    '***cluster.mongodb.net/',
+    atlas('evil.example', '/carecircle_synthetic'),
+    atlas('cluster.mongodb.net', '/carecircle_prod'),
+    atlas('cluster.mongodb.net', '/'),
     'mongodb+srv://cluster.mongodb.net/carecircle_synthetic',
   ]) {
     assert.throws(() => databaseConfig({ ...base, MONGO_URI }), /isolated carecircle_synthetic/);
