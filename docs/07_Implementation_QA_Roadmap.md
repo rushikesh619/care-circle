@@ -219,3 +219,19 @@ artifact 16691542506. These are initial sign-in/registration references, not ful
 workspace visual acceptance. Snapshot updates are disabled in normal live QA. The exact
 formatter and preflight must pass before the correction is submitted for full verification.
 No accessibility rule, assertion, security gate or performance threshold is waived.
+
+## I. Consolidated QA expansion candidate
+
+The prepared correction f5264ce passed preparation run 49151672007 and was synchronized to the
+QA candidate. This increment adds request-body schema rejection and boundary checks, real handover
+lifecycle, group edit role matrix, checklist rollback at three write stages, cross-module concurrent
+writes, Mongo bandwidth/intermittent outage testing, S3 object backup/restore, live medication and
+privacy intake journeys, and mixed read/write k6 with independent synthetic users and staggered
+refresh rotation for a continuous two-hour soak. Resource sampling and post-load persistence checks
+are included. An independent disposable three-node Mongo replica election test checks majority
+committed data before/after loss of a primary and recovery of the paused node. This tests database
+behavior only; the application's current single-node direct-connection QA topology is unchanged.
+All new scenarios await candidate CI. Visual comparisons remain limited to reviewed signed-out
+screenshots; complete role-by-operation and CC acceptance mapping, remaining functional journeys,
+packet-loss/multi-service faults, API-level failover and full infrastructure recovery remain open.
+No production acceptance or new feature development is claimed.

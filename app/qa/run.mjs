@@ -280,6 +280,9 @@ function summary() {
     'redis-integration',
     'expanded-api',
     'transaction-recovery',
+    'business-journeys',
+    'contract-boundaries',
+    'replica-failover',
   ]) {
     if (!existsSync(join(report, name + '.log'))) continue;
     const log = readFileSync(join(report, name + '.log'), 'utf8');
@@ -378,6 +381,7 @@ try {
     ])
       npmStage(name, ['run', script]);
     nodeStage('traceability', ['qa/traceability.mjs']);
+    nodeStage('contract-boundaries', ['--test', '--test-reporter=tap', '--test-reporter-destination=stdout', '--test-reporter=junit', '--test-reporter-destination=' + join(report, 'contract-boundaries-junit.xml'), 'qa/contract-boundaries.test.mjs']);
     nodeStage('unit', [
       '--test',
       '--test-reporter=tap',
@@ -435,6 +439,7 @@ try {
   });
   if (installed && buildOk && imageBuilt && existsSync(join(root, 'dist/index.html'))) {
     await testRedis({ stage, docker, nodeStage, unavailable, run, report, qaEnv });
+    nodeStage('replica-failover', ['--test','--test-reporter=tap','--test-reporter-destination=stdout','--test-reporter=junit','--test-reporter-destination='+join(report,'replica-failover-junit.xml'),'qa/replica-failover.test.mjs'], {...qaEnv, QA_MONGO_IMAGE:mongoImage}, 300000);
     let exercised = false;
     const withServices = async (serviceEnv) => {
       exercised = true;
@@ -495,7 +500,7 @@ try {
           qaEnv,
           240000,
         );
-        for (const suite of ['expanded-api', 'transaction-recovery']) {
+        for (const suite of ['expanded-api', 'transaction-recovery', 'business-journeys']) {
           nodeStage(
             suite,
             [
@@ -513,7 +518,7 @@ try {
         nodeStage(
           'k6-performance',
           ['qa/k6-run.mjs'],
-          { ...qaEnv, QA_PERFORMANCE_PROFILE: process.env.QA_PERFORMANCE_PROFILE ?? 'smoke' },
+          { ...qaEnv, QA_API_PID: String(server.pid), QA_PERFORMANCE_PROFILE: process.env.QA_PERFORMANCE_PROFILE ?? 'smoke' },
           8500000,
         );
         if (browsers)
@@ -538,6 +543,7 @@ try {
         unavailable('integration', 'Isolated environment unavailable.');
         unavailable('expanded-api', 'Isolated environment unavailable.');
         unavailable('transaction-recovery', 'Isolated environment unavailable.');
+        unavailable('business-journeys', 'Isolated environment unavailable.');
         unavailable('k6-performance', 'Isolated environment unavailable.');
         unavailable('live-browser', 'Isolated environment unavailable.');
         unavailable('dast-zap', 'Isolated environment unavailable.');

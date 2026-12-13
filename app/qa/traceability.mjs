@@ -21,6 +21,9 @@ for (const [path, methods] of Object.entries(rest.paths)) {
         cases.push({ id: 'QA-API-03 ' + op.operationId, suite: 'qa/expanded-api.test.mjs' });
       }
     }
+    if (op.requestBody?.content?.['application/json']?.schema) {
+      cases.push({id:'QA-SCHEMA '+op.operationId,suite:'qa/contract-boundaries.test.mjs'});
+    }
     operations.push({
       id: op.operationId,
       method,
@@ -35,12 +38,31 @@ const findings = [...new Set(audit.match(/\bCC-\d{3}\b/g) ?? [])].sort();
 assert.equal(operations.length, 78);
 assert.equal(findings.length, 78);
 assert.equal(new Set(operations.map((op) => op.id)).size, operations.length);
+const scopedAuditCases = {
+ 'CC-004':['QA-BIZ-01: acceptance lifecycle only'],
+ 'CC-005':['QA-BIZ-01: handover completion'],
+ 'CC-014':['qa/contract-check.mjs'],
+ 'CC-021':['QA-TX-TASK','qa/transaction-recovery.test.mjs'],
+ 'CC-028':['QA-RBAC-01','QA-RBAC-02'],
+ 'CC-036':['qa/contract-boundaries.test.mjs'],
+ 'CC-038':['QA-API-01'],
+ 'CC-040':['qa/integration.test.mjs: concurrent acknowledgements'],
+ 'CC-044':['QA-BIZ-01','QA-RBAC-01'],
+ 'CC-050':['QA-BIZ-01'],
+ 'CC-054':['QA-NET-01','QA-NET-02','qa/vault-faults.test.mjs'],
+ 'CC-055':['QA-DR-01','QA-DR-S3-01'],
+ 'CC-063':['QA-RBAC-01','QA-TX-TASK'],
+ 'CC-064':['QA-BIZ-01','QA-RBAC-01'],
+ 'CC-072':['qa/vault-http.test.mjs','qa/vault-services.test.mjs'],
+ 'CC-078':['qa/security-tools.mjs'],
+};
 const inventory = {
   operations,
   findings: findings.map((id) => ({
     id,
     acceptanceId: 'QA-' + id,
-    evidenceMapping: 'REVIEW_REQUIRED',
+    cases: scopedAuditCases[id] ?? [],
+    evidenceMapping: scopedAuditCases[id] ? 'SCOPED_MAPPING_REQUIRES_VERIFICATION' : 'REVIEW_REQUIRED',
     productionAcceptance: 'NOT_RUN',
   })),
 };

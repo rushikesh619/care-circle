@@ -41,7 +41,7 @@ export function proxyClient(endpoint, token, run) {
     async withToxic(kind, type, milliseconds, action) {
       if (
         !Object.hasOwn(names, kind) ||
-        !['latency', 'timeout'].includes(type) ||
+        !['latency', 'timeout', 'bandwidth'].includes(type) ||
         !Number.isInteger(milliseconds) ||
         milliseconds < 0 ||
         milliseconds > 5000
@@ -54,7 +54,7 @@ export function proxyClient(endpoint, token, run) {
         type,
         stream: 'downstream',
         toxicity: 1,
-        attributes: { [type]: milliseconds },
+        attributes: type === 'bandwidth' ? { rate: milliseconds } : { [type]: milliseconds },
       });
       try {
         if (result.name !== name || result.type !== type || result.stream !== 'downstream')

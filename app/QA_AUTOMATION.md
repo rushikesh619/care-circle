@@ -280,3 +280,16 @@ The four initial viewport reference PNGs are reviewed desktop/mobile sign-in and
 screenshots from artifact 16691542506. Their exact SHA-256 identities are checked during the
 isolated import. Normal live QA does not write or update references. A mismatch or a missing
 reference remains a test failure; additional screens require separate review.
+
+### Expanded consolidated QA candidate
+
+The contract-boundary suite uses the actual input validator. Simple schema-derived valid examples
+exercise required fields, bounds and types; complex conditional schemas still require explicit
+examples. Business journeys verify real handover lifecycle, group editing authorization, checklist
+transaction rollback and cross-module concurrency. New live browser tests verify persisted medication
+and privacy intake. The expanded k6 workload supersedes segmented soak: independent synthetic
+fixtures, periodic versioned checklist writes, a continuous two-hour soak with staggered real refresh
+rotation, API RSS/CPU ticks, Mongo container CPU/memory and connection-count samples. Credential
+fixture files are temporary and not report artifacts. Extended profiles require execution evidence.
+The independent replica election uses three disposable Mongo containers and majority writes; this
+is not application-level failover. S3 backup/restore exercises separate object keys, not full DR.
