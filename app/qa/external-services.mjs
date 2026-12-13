@@ -1,0 +1,77 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import { createConnection } from 'node:net';
+import { join } from 'node:path';
+
+const images = {
+  s3: 'adobe/s3mock:4.12.4',
+  clamav: 'clamav/clamav:stable',
+};
+
+function pingClamd(port) {
+  return new Promise((resolve) => {
+    const socket = createConnection({ host: '127.0.0.1', port });
+    let result = '';
+    const finish = (ok) => { socket.destroy(); resolve(ok); };
+    socket.setTimeout(2000);
+    socket.on('timeout', () => finish(false));
+    socket.on('error', () => finish(false));
+    socket.on('close', () => finish(false));
+    socket.on('connect', () => socket.write('zPING\0'));
+    socket.on('data', (data) => {
+      result += data.toString('utf8');
+      if (result.includes('\0') || result.length > 64) finish(result === 'PONG\0');
+    });
+  });
+}
+
+export async function testExternalServices({ stage, docker, nodeStage, report, qaEnv, run, unavailable }) {
+  const containers = [];
+  try {
+    const ports = {};
+    for (const [name, image] of Object.entries(images)) {
+      if (!stage(name + '-image', 'docker', ['pull', image], undefined, 300000))
+        throw new Error('External QA image unavailable: ' + name);
+      if (!stage(name + '-identity', 'docker', ['image', 'inspect', '--format', '{{json .RepoDigests}}', image]))
+        throw new Error('Image identity unavailable: ' + name);
+      const container = 'carecircle-qa-' + name + '-' + run;
+      const internal = name === 's3' ? 9090 : 3310;
+      if (!stage(name + '-start', 'docker', [
+        'run', '--detach', '--rm', '--name', container, '--label', 'carecircle.qa=' + run,
+        '--publish', '127.0.0.1::' + internal,
+        ...(name === 'clamav' ? ['--env', 'CLAMAV_NO_FRESHCLAMD=true'] : []),
+        image,
+      ], undefined, 180000)) throw new Error('Could not start ' + name);
+      containers.push(container);
+      const mapped = docker(['port', container, internal + '/tcp']);
+      const match = /^127\.0\.0\.1:([1-9][0-9]{0,4})$/.exec(mapped.stdout.trim());
+      if (mapped.status !== 0 || !match) throw new Error('Expected loopback-only port.');
+      ports[name] = Number(match[1]);
+    }
+    const endpoint = 'http://127.0.0.1:' + ports.s3;
+    let ready = false;
+    const until = Date.now() + 180000;
+    while (Date.now() < until) {
+      try {
+        const r = await fetch(endpoint + '/', { signal: AbortSignal.timeout(2000), redirect: 'error' });
+        if (r.status < 500 && await pingClamd(ports.clamav)) { ready = true; break; }
+      } catch { /* startup */ }
+      await delay(1000);
+    }
+    if (!ready) throw new Error('S3Mock or ClamAV did not become ready.');
+    nodeStage('vault-services', [
+      '--test',
+      '--test-reporter=tap',
+      '--test-reporter-destination=stdout',
+      '--test-reporter=junit',
+      '--test-reporter-destination=' + join(report, 'vault-services-junit.xml'),
+      'qa/vault-services.test.mjs',
+    ], { ...qaEnv, QA_S3_ENDPOINT: endpoint, VAULT_CLAMD_PORT: String(ports.clamav) }, 240000);
+  } catch (error) {
+    unavailable('vault-services', error instanceof Error ? error.message : 'External QA stack unavailable.');
+  } finally {
+    for (const container of containers.reverse()) {
+      if (docker(['rm', '-f', container]).status !== 0)
+        unavailable('external-cleanup-' + container, 'Could not remove the run-specific container.');
+    }
+  }
+}

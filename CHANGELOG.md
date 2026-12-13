@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Phase 2 started: isolated S3Mock/ClamAV service tests, reusable guarded object storage operations and private-bucket regression checks.
 - Hardened browser response headers and implemented evidence-specific ZAP baseline review without suppressing genuine or new security findings.
 - Fixed scanner cleanup permissions, reviewed exact fictional secret fingerprints, and hardened the disposable MongoDB QA container with OS security updates and removal of unused CLI tooling.
 - Phase 1: repair synthetic Atlas test fixtures and add free Gitleaks, Semgrep CE, Trivy and ZAP security gates with isolated scan targets and logs.

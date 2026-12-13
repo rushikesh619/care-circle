@@ -14,6 +14,7 @@ import {
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { scanSourceSecurity, scanLiveSecurity } from './security-tools.mjs';
+import { testExternalServices } from './external-services.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 process.chdir(root);
@@ -254,7 +255,7 @@ function summary() {
   const perf = performanceLog.match(/PERFORMANCE (\{[^\n]+\})/);
   const totals = rows.reduce((a, r) => ({ ...a, [r.status]: (a[r.status] ?? 0) + 1 }), {});
   const testResults = {};
-  for (const name of ['unit', 'integration', 'mocked-browser', 'live-browser']) {
+  for (const name of ['unit', 'integration', 'mocked-browser', 'live-browser', 'vault-services']) {
     if (!existsSync(join(report, name + '.log'))) continue;
     const log = readFileSync(join(report, name + '.log'), 'utf8');
     const counts = {};
@@ -406,6 +407,9 @@ try {
     unavailable,
     mongoImage: imageBuilt ? mongoImage : null,
   });
+  if (installed && imageBuilt) {
+    await testExternalServices({ stage, docker, nodeStage, report, qaEnv, run, unavailable });
+  } else unavailable('vault-services', 'Local Docker and installed application required.');
   if (installed && buildOk && imageBuilt && existsSync(join(root, 'dist/index.html'))) {
     try {
       await isolatedStack();

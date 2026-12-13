@@ -101,3 +101,19 @@ The build provenance check (run 49122438217) confirmed that the three flagged de
 are PNG chunk identifiers `acTL`, `fcTL` and `fdAT` in `preview-rules.mts` (animated PNG rejection),
 not Unix timestamps or user information. The evidence-specific ZAP review retains these observations
 in the report and rejects other timestamp evidence.
+
+## Phase 2 — local vault service integration (first increment)
+
+Full QA provisions disposable loopback-only Adobe S3Mock 4.12.4 and ClamAV stable containers,
+records their image digests, waits for readiness, runs vault-services.test.mjs and removes the
+containers. ClamAV uses bundled signatures for deterministic synthetic tests; this is not a
+freshness check for a deployed scanner. The real object storage operations are factored into
+an injected-client store; normal server calls still obtain AWS clients via the existing
+versioning/public-access guard. The isolated service tests never enable the application's vault
+or inherit AWS credentials. They verify real versioned storage, clean and EICAR scan verdicts,
+checksum/size/signature rejection, immutable reads, conditional promotion and exact-key cleanup.
+S3Mock cannot enforce AWS public-access settings or presigned POST signatures, IAM, encryption
+at rest or real AWS CORS; the actual bucket guard is independently unit-tested. These require
+separate controlled AWS acceptance. HTTP vault workflows, database failure injection, Toxiproxy
+and exhaustive API cases are later Phase 2 work. Scanner image tags are recorded, not immutable
+pins; external service images still need separate vulnerability review. No paid services.

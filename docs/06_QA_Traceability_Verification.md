@@ -273,3 +273,9 @@ Run 49121155374 passed 80 unit, 32 cross-browser, 10 integration and 2 live brow
 Gitleaks, Semgrep, Trivy and npm audits passed. Only passive ZAP warnings blocked the run.
 Restrictive browser headers and explicit 404 responses address actionable findings; a scoped
 review policy preserves evidence and rejects unknown alerts. Added header and policy regression tests.
+
+Phase 2 increment 1: isolated S3Mock and actual ClamAV integration, object storage pipeline
+regression, private-bucket guard cases, and JUnit evidence in qa:full. No real AWS credentials or
+vault enablement in QA. Emulator limitations and live AWS acceptance are explicit. HTTP vault,
+network failure injection, expanded API/domain transactions and external-image security review
+remain open; CI execution must verify the new suite.
