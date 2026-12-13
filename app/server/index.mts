@@ -13,6 +13,7 @@ import type {
 import { isRecord, idText, type TaskAccess } from './domain-types.mts';
 import type { GroupResource, VersionedResource } from './care-service.mts';
 import helmet from 'helmet';
+import { browserSecurity } from './browser-security.mts';
 import { jwtVerify } from 'jose';
 import { randomUUID, createHash } from 'node:crypto';
 import { DateTime } from 'luxon';
@@ -148,7 +149,11 @@ const db = await connect(),
 const c = <T extends Document>(n: string) => db.collection<T>(n),
   key = new TextEncoder().encode(process.env.JWT_SECRET);
 app.disable('x-powered-by');
-app.use(helmet());
+app.use(helmet(browserSecurity(process.env)));
+app.use((_req, res, next) => {
+  res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  next();
+});
 app.use((req, res, next) => {
   req.requestId = randomUUID();
   res.set('X-Request-Id', req.requestId);
@@ -839,6 +844,9 @@ app.use(
     dotfiles: 'deny',
   }),
 );
+app.use((_req, res) => {
+  res.status(404).type('text').send('Not found');
+});
 app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
   if (res.headersSent) return next(err);
   const status =

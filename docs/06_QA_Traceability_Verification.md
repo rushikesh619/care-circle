@@ -268,3 +268,8 @@ First full isolated CI evidence (run 49112222239, commit d9b796f): 80 unit tests
 Phase 1 adds Gitleaks history/tree detection, Semgrep CE targeted source policy, Trivy filesystem and QA image vulnerability scans, and ZAP passive isolated DAST. Scanner failures and findings block the full QA command. Full authenticated DAST, manual penetration assessment, production container review and later phases remain open.
 
 Phase 1 failed run 49119336566: all 80 unit tests, 32 mocked browser tests, npm audits and Semgrep passed; Gitleaks identified three confirmed fictional examples and Trivy found vulnerable components in the pinned QA image. A root-owned Trivy cache blocked further testing. The remediation isolates scanner caches, scopes exact false-positive fingerprints, builds a non-root patched QA MongoDB image and scans its actual archive before integration. Final CI evidence is required.
+
+Run 49121155374 passed 80 unit, 32 cross-browser, 10 integration and 2 live browser tests;
+Gitleaks, Semgrep, Trivy and npm audits passed. Only passive ZAP warnings blocked the run.
+Restrictive browser headers and explicit 404 responses address actionable findings; a scoped
+review policy preserves evidence and rejects unknown alerts. Added header and policy regression tests.

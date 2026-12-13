@@ -73,7 +73,7 @@ const qaEnv = {
   SWAGGER_ENABLED: 'true',
 };
 
-function stage(name, command, args, env = childEnv, timeout = 300000) {
+function stage(name, command, args, env = childEnv, timeout = 300000, review) {
   const started = Date.now();
   const log = name + '.log';
   console.log('\n=== ' + name + ' ===');
@@ -84,13 +84,23 @@ function stage(name, command, args, env = childEnv, timeout = 300000) {
     timeout,
     maxBuffer: 32 * 1024 * 1024,
   });
-  const content =
+  let content =
     (result.stdout ?? '') +
     (result.stderr ?? '') +
     (result.error ? '\nProcess error: ' + result.error.code : '');
+  let ok = result.status === 0 && !result.error;
+  if (review && !result.error) {
+    try {
+      const decision = review(result.status);
+      ok = decision.ok;
+      content += '\nSecurity gate: ' + decision.message + '\n';
+    } catch {
+      ok = false;
+      content += '\nSecurity gate: report missing or invalid.\n';
+    }
+  }
   writeFileSync(join(report, log), content);
   console.log(content.slice(-3500));
-  const ok = result.status === 0 && !result.error;
   rows.push({
     name,
     status: ok ? 'PASS' : 'FAIL',

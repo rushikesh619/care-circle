@@ -84,3 +84,15 @@ Trivy scans the actual locally built image via a Docker archive, not the unmodif
 The base digest is pinned; OS security upgrades intentionally track the package repository.
 Any remaining high/critical image findings still fail QA. The image and database are disposable;
 this is not a production MongoDB deployment image and does not change Atlas data.
+
+### ZAP baseline review policy
+
+Run 49121155374 passed all other stages and reported three actionable security-header categories
+(CSP, Permissions-Policy, COEP), plus two informational rules (no-store and SPA detection) and
+three low-confidence numeric constants in the public JavaScript bundle. The app now supplies
+restrictive CSP, COEP and Permissions-Policy headers including explicit non-API 404 responses.
+The ZAP gate preserves the full JSON/HTML report and accepts only the exact reviewed alert
+conditions in qa/zap-policy.mjs, including matching static asset evidence for the three constants.
+Unreviewed findings, missing reports and scanner execution errors fail. No blanket warning-ignore
+flag is used. Swagger remains a separate opt-in development surface; actual S3 upload CORS/CSP
+compatibility remains a later live storage acceptance test. Passive DAST is not penetration testing.

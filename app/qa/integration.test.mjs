@@ -74,6 +74,23 @@ test('API health, headers, authentication and cross-group access', async () => {
   assert.equal((await api(g + '/snapshot', f.actors.caregiver)).status, 403);
 });
 
+test('application and not-found responses enforce restrictive browser security headers', async () => {
+  for (const path of ['/', '/health/live', '/robots.txt', '/sitemap.xml']) {
+    const response = await fetch(baseUrl() + path);
+    assert.equal(response.status, path.endsWith('.txt') || path.endsWith('.xml') ? 404 : 200);
+    const csp = response.headers.get('content-security-policy');
+    assert.ok(csp?.includes("style-src 'self'"));
+    assert.ok(csp?.includes("font-src 'self'"));
+    assert.ok(csp?.includes("frame-ancestors 'none'"));
+    assert.ok(csp?.includes("base-uri 'none'"));
+    assert.ok(csp?.includes("form-action 'self'"));
+    assert.ok(!csp?.includes('unsafe-inline'));
+    assert.equal(response.headers.get('cross-origin-embedder-policy'), 'require-corp');
+    assert.ok(response.headers.get('permissions-policy')?.includes('camera=()'));
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  }
+});
+
 test('real login, refresh rotation, origin rejection and logout revocation', async () => {
   const f = await fixture(db);
   const actor = f.actors.caregiver;

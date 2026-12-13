@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { reviewZap } from './zap-policy.mjs';
 
 const images = {
   gitleaks: 'ghcr.io/gitleaks/gitleaks:v8.30.1',
@@ -291,5 +292,12 @@ export async function scanLiveSecurity({ stage, report, url, run, unavailable })
     ],
     undefined,
     420000,
+    (status) =>
+      reviewZap(
+        status,
+        JSON.parse(readFileSync(join(output, 'zap.json'), 'utf8')),
+        url,
+        (asset) => readFileSync(join('dist', 'assets', asset), 'utf8'),
+      ),
   );
 }
