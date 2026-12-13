@@ -325,3 +325,9 @@ test duration), so the assertion expecting 59 seconds failed. The corrected
 candidate separates HTTP fail-closed recovery from deterministic protocol-level
 60-second timeout testing. The real scanner implementation and deadline are
 unchanged. Both cases remain mandatory in full QA; promotion requires green CI.
+
+Phase 2 external image security candidate: add independent Trivy high/critical
+gates for the exact pinned Moto, ClamAV and Toxiproxy images before starting
+the external QA services. Preserve scan logs and fail closed on findings or
+scanner errors. CI execution and any necessary remediation remain pending.
+No production acceptance closure is claimed.

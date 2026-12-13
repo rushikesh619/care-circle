@@ -78,8 +78,6 @@ export function proxyClient(endpoint, token, run) {
 }
 
 export async function provisionProxy({ stage, docker, run, network, containers }) {
-  if (!stage('toxiproxy-image', 'docker', ['pull', proxyImage], undefined, 300000))
-    throw new Error('Toxiproxy image unavailable.');
   const name = 'carecircle-qa-proxy-' + run;
   const token = randomBytes(32).toString('hex');
   if (

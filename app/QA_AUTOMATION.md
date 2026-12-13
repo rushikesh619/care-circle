@@ -191,3 +191,14 @@ the unchanged scanner implementation's actual 60-second deadline, bounded reject
 and successful subsequent scan. It is a protocol-level test, not an HTTP deadline
 measurement. The tests restore proxy and scanner settings before subsequent suites. The proxy API must reject an unauthenticated request. These tests are
 mandatory in full QA; the targeted direct-service workflow remains unchanged.
+
+### Phase 2 external service image security gate
+
+The full QA runner pulls and records the digest of each pinned Moto, ClamAV and
+Toxiproxy image, exports the exact local image to a disposable archive, and scans
+it using Trivy for high and critical vulnerabilities. Each scan has a separate
+JSON log in the QA report. Scanner or export failure blocks the service stack;
+findings are not waived. Archive cleanup is mandatory and no Docker socket is
+mounted into Trivy. The targeted service workflow remains a functional check;
+the full QA gate is required before candidate promotion. This does not establish
+production AWS or production container security. Candidate CI evidence is pending.

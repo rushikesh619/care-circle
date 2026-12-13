@@ -2,7 +2,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
-import { mappedPort, provisionProxy } from './fault-proxy.mjs';
+import { mappedPort, provisionProxy, proxyImage } from './fault-proxy.mjs';
+import { scanExternalImage } from './security-tools.mjs';
 
 const images = {
   s3: 'motoserver/moto:5.2.5@sha256:59a1965d845249b04def37a0e2565f9cc6c44543cb89b68e90f28f344b3b0d1a',
@@ -52,10 +53,13 @@ export async function testExternalServices({
       network,
     ]);
     if (!networkCreated) throw new Error('Could not create isolated service network.');
-    const ports = {};
-    for (const [name, image] of Object.entries(images)) {
-      if (!stage(name + '-image', 'docker', ['pull', image], undefined, 300000))
-        throw new Error('External QA image unavailable: ' + name);
+    let imagesReady = true;
+    for (const [name, image] of Object.entries({ ...images, toxiproxy: proxyImage })) {
+      if (!stage(name + '-image', 'docker', ['pull', image], undefined, 300000)) {
+        unavailable('trivy-' + name + '-image', 'External QA image unavailable.');
+        imagesReady = false;
+        continue;
+      }
       if (
         !stage(name + '-identity', 'docker', [
           'image',
@@ -66,6 +70,11 @@ export async function testExternalServices({
         ])
       )
         throw new Error('Image identity unavailable: ' + name);
+      if (!scanExternalImage({ stage, unavailable, name, image })) imagesReady = false;
+    }
+    if (!imagesReady) throw new Error('External QA image security gate failed.');
+    const ports = {};
+    for (const [name, image] of Object.entries(images)) {
       const container = 'carecircle-qa-' + name + '-' + run;
       const internal = name === 's3' ? 5000 : 3310;
       if (

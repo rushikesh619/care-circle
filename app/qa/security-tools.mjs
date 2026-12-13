@@ -240,6 +240,55 @@ export async function scanSourceSecurity({ stage, root, unavailable, mongoImage 
   }
 }
 
+// Scan the exact locally pulled image without exposing the Docker socket to Trivy.
+export function scanExternalImage({ stage, unavailable, name, image }) {
+  const folder = mkdtempSync(join(tmpdir(), 'carecircle-image-'));
+  try {
+    const archive = join(folder, 'image.tar');
+    if (
+      !stage(
+        name + '-image-export',
+        'docker',
+        ['image', 'save', '--output', archive, image],
+        undefined,
+        180000,
+      )
+    ) {
+      unavailable('trivy-' + name + '-image', 'External QA image export failed.');
+      return false;
+    }
+    return stage(
+      'trivy-' + name + '-image',
+      'docker',
+      [
+        'run',
+        '--rm',
+        ...volume(archive, '/qa-image.tar', true),
+        images.trivy,
+        'image',
+        '--input',
+        '/qa-image.tar',
+        '--scanners',
+        'vuln',
+        '--severity',
+        'HIGH,CRITICAL',
+        '--exit-code',
+        '1',
+        '--format',
+        'json',
+      ],
+      undefined,
+      300000,
+    );
+  } finally {
+    try {
+      rmSync(folder, { recursive: true, force: true });
+    } catch {
+      unavailable(name + '-image-cleanup', 'Could not remove the isolated image archive.');
+    }
+  }
+}
+
 export async function scanLiveSecurity({ stage, report, url, run, unavailable }) {
   if (!/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(url ?? '') || !localDocker()) {
     unavailable('dast-zap', 'Only the disposable loopback QA server can be scanned.');
