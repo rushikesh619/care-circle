@@ -45,7 +45,7 @@ async function sourceFor(db: Database, event: Event, groupId: Id, session: Sessi
       if (await exists('medication_logs')) source = { kind: 'DOSE' };
       break;
     case 'TASK': {
-      const task = await db.collection<TaskAccess>('tasks').findOne(query, opt);
+      const task = await db.collection<TaskAccess & { createdBy?: Id }>('tasks').findOne(query, opt);
       if (task) source = { kind: 'TASK', task };
       break;
     }

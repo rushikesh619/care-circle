@@ -14,6 +14,9 @@ test('outbox refresh audiences never reveal another caregiver task or restricted
   assert.equal(maySignal(other, task, 'TASK_UPDATED'), false);
   assert.equal(maySignal(admin, task, 'TASK_REMINDER_2H'), false);
   assert.equal(maySignal(caregiver, task, 'TASK_REMINDER_2H'), true);
+  assert.equal(maySignal(caregiver, task, 'TASK_SLA_ESCALATED'), false);
+  assert.equal(maySignal(admin, task, 'TASK_SLA_ESCALATED'), true);
+  assert.equal(maySignal(caregiver, task, 'TASK_OVERDUE'), true);
   assert.equal(maySignal(caregiver, { kind: 'INVITE' }, 'INVITE_UPDATED'), false);
   assert.equal(maySignal(admin, { kind: 'INVITE' }, 'INVITE_UPDATED'), true);
 });

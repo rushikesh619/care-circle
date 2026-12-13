@@ -5,7 +5,7 @@ import { canReadDocument } from './vault-rules.mts';
 export type SignalMember = { userId: EntityId; role: string };
 export type SignalSource =
   | { kind: 'GROUP' | 'MEMBERSHIP' | 'INVITE' | 'MEDICATION' | 'DOSE' | 'EMERGENCY_NOTE' }
-  | { kind: 'TASK'; task: TaskAccess }
+  | { kind: 'TASK'; task: TaskAccess & { createdBy?: EntityId } }
   | { kind: 'DOCUMENT'; document: DocumentAccess };
 
 export function maySignal(member: SignalMember, source: SignalSource, eventType: string) {
@@ -13,12 +13,19 @@ export function maySignal(member: SignalMember, source: SignalSource, eventType:
   switch (source.kind) {
     case 'INVITE':
       return member.role === 'PRIMARY_ADMIN';
-    case 'TASK':
+    case 'TASK': {
       if (!taskReadable(member.role, member.userId, source.task)) return false;
-      if (eventType.startsWith('TASK_REMINDER_'))
-        return sameId(source.task.assigneeId, member.userId);
-      // A generic refresh is not delivery of a task notification.
+      const assigned =
+        ['PRIMARY_ADMIN', 'FAMILY_MEMBER', 'CAREGIVER'].includes(member.role) &&
+        sameId(source.task.assigneeId, member.userId);
+      const manager =
+        member.role === 'PRIMARY_ADMIN' ||
+        (member.role === 'FAMILY_MEMBER' && sameId(source.task.createdBy, member.userId));
+      if (eventType.startsWith('TASK_REMINDER_')) return assigned;
+      if (eventType === 'TASK_SLA_ESCALATED') return manager;
+      if (eventType === 'TASK_OVERDUE') return manager || assigned;
       return true;
+    }
     case 'DOCUMENT':
       return canReadDocument(member.role, member.userId, source.document, true);
     case 'DOSE':

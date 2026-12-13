@@ -485,7 +485,11 @@ function App() {
     const identity = sessionIdentity(current.current.token),
       seq = generation.current;
     try {
-      const value = await request('/groups/' + g + '/sync-status', { signal }, false);
+      const value = await request(
+        '/groups/' + g + '/sync-status',
+        { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) },
+        false,
+      );
       if (
         signal.aborted ||
         current.current.gid !== g ||
@@ -515,11 +519,14 @@ function App() {
           seen = revision;
           await reloadLatest('', false);
         }
+      } catch {
+        // The existing periodic snapshot recovers from unavailable synchronization.
       } finally {
-        if (!controller.signal.aborted) timer = window.setTimeout(tick, 5000);
+        if (!controller.signal.aborted)
+          timer = window.setTimeout(() => void tick(), 5000);
       }
     };
-    timer = window.setTimeout(tick, 5000);
+    timer = window.setTimeout(() => void tick(), 5000);
     return () => {
       controller.abort();
       clearTimeout(timer);

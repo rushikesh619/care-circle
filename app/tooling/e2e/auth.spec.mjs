@@ -245,3 +245,70 @@ test('authorized vault preview draws raster content and fails closed on access d
   await expect(page.getByText(/Preview unavailable/)).toBeVisible();
   await expect(canvas).toHaveCount(0);
 });
+
+test('changed opaque sync revision refreshes the authorized workspace', async ({ page }) => {
+  const userId = '000000000000000000000001',
+    groupId = '000000000000000000000002',
+    timestamp = '2026-12-09T12:00:00Z';
+  const token =
+    'test.' +
+    Buffer.from(
+      JSON.stringify({ sub: userId, sid: userId, exp: Math.floor(Date.now() / 1000) + 900 }),
+    ).toString('base64url') +
+    '.test';
+  const group = {
+    id: groupId,
+    version: 1,
+    membershipVersion: 1,
+    name: 'Synthetic QA circle',
+    timezone: 'Asia/Kolkata',
+    recipient: { name: 'Fictional recipient' },
+    emergencyContacts: [],
+    role: 'PRIMARY_ADMIN',
+    updatedAt: timestamp,
+  };
+  let revision = null;
+  let snapshots = 0;
+  await page.route('**/api/v2/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v2/auth/login')
+      return route.fulfill({
+        json: {
+          accessToken: token,
+          expiresIn: 900,
+          user: { id: userId, name: 'QA user', timezone: 'Asia/Kolkata', mfaEnabled: true },
+        },
+      });
+    if (path === '/api/v2/groups/' + groupId + '/sync-status')
+      return route.fulfill({ json: { revision, membershipVersion: 1 } });
+    if (path === '/api/v2/groups')
+      return route.fulfill({ json: { items: [group], nextCursor: null } });
+    if (path === '/api/v2/groups/' + groupId + '/snapshot') {
+      snapshots++;
+      return route.fulfill({
+        json: {
+          snapshotId: '11111111-1111-4111-8111-111111111111',
+          serverTime: timestamp,
+          group,
+          tasks: [],
+          medications: [],
+          doseLogs: [],
+          truncated: false,
+          members: [],
+        },
+      });
+    }
+    return route.fallback();
+  });
+  await page.getByLabel('Test email').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect.poll(() => snapshots, { timeout: 15000 }).toBeGreaterThanOrEqual(2);
+  const before = snapshots;
+  revision = '22222222-2222-4222-8222-222222222222';
+  group.recipient.name = 'Updated fictional recipient';
+  group.version++;
+  await expect.poll(() => snapshots, { timeout: 15000 }).toBeGreaterThan(before);
+  await expect(page.getByRole('heading', { name: 'Updated fictional recipient' })).toBeVisible();
+});
