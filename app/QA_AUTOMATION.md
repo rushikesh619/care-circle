@@ -157,3 +157,18 @@ applicable checks pass. A failed candidate stays off the integration branch.
 No additional paid service is needed. Server-side branch protection must be
 configured separately; local hooks and the workflow alone cannot prevent
 arbitrary direct API pushes.
+
+### Phase 2 failure injection
+
+The full QA runner starts a dedicated Docker bridge and authenticated, digest-pinned
+Toxiproxy 2.13.0. The HTTP vault suite uses its loopback S3 and scanner proxies.
+The fault suite disables each proxy and verifies fail-closed API responses, no
+uncommitted document, recovery with the original idempotency key and exact content
+retrieval. The proxy control token is generated per run, and the runner removes
+only its own containers and network. Targeted CI retains direct local service
+coverage; the full QA candidate gate is required for the proxy fault suite.
+A separate HTTP integration test temporarily applies a group-specific MongoDB
+outbox validator in the disposable database to reject the final event write.
+It verifies rollback of the document, upload state, timeline, audit, outbox and
+idempotency record, restores the original validator in a finally block, and
+retries the commit. No changes to real Atlas schemas or AWS resources.

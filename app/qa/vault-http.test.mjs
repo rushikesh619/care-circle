@@ -1,19 +1,23 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import { S3Client, DeleteObjectCommand } from '@aws-sdk/client-s3';
-import { output } from '../server/contracts.mts';
-import { qaDatabase, fixture, baseUrl } from './fixtures.mjs';
-import { qaVaultConfig } from '../server/config.mts';
+import { qaDatabase, fixture } from './fixtures.mjs';
+import {
+  config,
+  png,
+  api,
+  success,
+  prefix,
+  uploadBody,
+  begin,
+  upload,
+  validate,
+  commit,
+  share,
+} from './vault-http-fixtures.mjs';
 
-const config = qaVaultConfig();
-if (!config) throw new Error('Run the vault HTTP suite only through qa:full.');
-const png = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOs7lnAwMDAwMDAxAADAB3VAau5NBHJAAAAAElFTkSuQmCC',
-  'base64',
-);
-const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 let db;
 before(async () => {
   db = await qaDatabase();
@@ -21,71 +25,6 @@ before(async () => {
 after(async () => {
   await mongoose.disconnect();
 });
-async function api(path, actor, { method = 'GET', body, version, key = randomUUID() } = {}) {
-  const response = await fetch(baseUrl() + '/api/v2' + path, {
-    method,
-    redirect: 'error',
-    signal: AbortSignal.timeout(75000),
-    headers: {
-      Origin: baseUrl(),
-      Authorization: 'Bearer ' + actor.token,
-      ...(method !== 'GET' ? { 'Idempotency-Key': key } : {}),
-      ...(version ? { 'If-Match': '"' + version + '"' } : {}),
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  const data = response.headers.get('content-type')?.includes('application/json')
-    ? await response.json()
-    : Buffer.from(await response.arrayBuffer());
-  if (response.status >= 400) output('Error', data);
-  return { status: response.status, data, headers: response.headers };
-}
-function success(r, status, schema) {
-  assert.equal(r.status, status);
-  return output(schema, r.data);
-}
-const prefix = (f) => '/groups/' + f.group + '/documents';
-const uploadBody = (bytes = png) => ({
-  fileName: 'synthetic.png',
-  mimeType: 'image/png',
-  sizeBytes: bytes.length,
-  checksum: digest(bytes),
-});
-const begin = (f, actor, body = uploadBody(), key = randomUUID()) =>
-  api(prefix(f) + '/presign-upload', actor, { method: 'POST', body, key });
-async function upload(u, bytes = png) {
-  const url = new URL(u.uploadUrl);
-  assert.equal(url.origin, config.endpoint);
-  assert.equal(url.pathname.replace(/\/$/, ''), '/' + config.bucket);
-  const form = new FormData();
-  for (const [key, value] of Object.entries(u.formFields)) form.append(key, value);
-  form.append('file', new Blob([bytes], { type: 'image/png' }), 'synthetic.png');
-  const response = await fetch(url, {
-    method: 'POST',
-    body: form,
-    redirect: 'error',
-    signal: AbortSignal.timeout(15000),
-  });
-  assert.ok(response.ok, 'Storage POST returned ' + response.status);
-}
-const validate = (u, actor, key = randomUUID()) =>
-  api('/upload-sessions/' + u.id + '/validate', actor, { method: 'POST', version: u.version, key });
-const metadata = (u) => ({
-  uploadId: u.id,
-  title: 'Synthetic image',
-  category: 'OTHER',
-  documentDate: '2026-01-01',
-  sharedWithCaregivers: false,
-});
-const commit = (f, u, actor, key = randomUUID()) =>
-  api(prefix(f), actor, { method: 'POST', body: metadata(u), key });
-const share = (path, actor, version, value) =>
-  api(path + '/sharing', actor, {
-    method: 'PATCH',
-    version,
-    body: { sharedWithCaregivers: value },
-  });
 
 test('HTTP vault upload, scan, replay, private sharing and archive/restore', async () => {
   const f = await fixture(db);
@@ -246,4 +185,48 @@ test('competing commits persist once and missing versions cannot restore', async
   const current = await db.collection('medical_documents').findOne({ _id: rows[0]._id });
   assert.equal(current.version, archived.version);
   assert.equal(current.isArchived, true);
+});
+
+test('late outbox write failure rolls back the complete document commit and allows retry', async () => {
+  const f = await fixture(db);
+  const { admin } = f.actors;
+  const u = success(await begin(f, admin), 201, 'Upload');
+  await upload(u);
+  const validated = success(await validate(u, admin), 202, 'Upload');
+  const key = randomUUID();
+  const info = await db.listCollections({ name: 'outbox_events' }).next();
+  assert.ok(info);
+  assert.equal(db.databaseName, 'carecircle_qa_' + process.env.CARE_CIRCLE_QA_RUN);
+  const previous = info.options ?? {};
+  // A real MongoDB write rejection after document, upload, timeline and audit writes.
+  // It affects only this synthetic group and is restored before any other suite.
+  await db.command({
+    collMod: 'outbox_events',
+    validator: { groupId: { $ne: f.group } },
+    validationAction: 'error',
+    validationLevel: 'strict',
+  });
+  try {
+    const failed = await commit(f, validated, admin, key);
+    assert.equal(failed.status, 503);
+    const uploads = db.collection('upload_sessions');
+    const row = await uploads.findOne({ _id: new mongoose.Types.ObjectId(u.id) });
+    assert.equal(row.state, 'VALIDATED');
+    assert.equal(row.version, validated.version);
+    for (const collection of ['medical_documents', 'timeline_entries', 'audit_logs', 'outbox_events'])
+      assert.equal(await db.collection(collection).countDocuments({ groupId: f.group }), 0);
+    const records = db.collection('idempotency_records');
+    assert.equal(await records.countDocuments({ groupId: f.group, key }), 0);
+  } finally {
+    await db.command({
+      collMod: 'outbox_events',
+      validator: previous.validator ?? {},
+      validationAction: previous.validationAction ?? 'error',
+      validationLevel: previous.validationLevel ?? 'strict',
+    });
+  }
+  const doc = success(await commit(f, validated, admin, key), 201, 'Document');
+  assert.equal(success(await commit(f, validated, admin, key), 201, 'Document').id, doc.id);
+  assert.equal(await db.collection('medical_documents').countDocuments({ groupId: f.group }), 1);
+  assert.equal(await db.collection('outbox_events').countDocuments({ groupId: f.group }), 1);
 });

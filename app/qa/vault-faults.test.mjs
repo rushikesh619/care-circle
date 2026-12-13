@@ -1,0 +1,87 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import mongoose from 'mongoose';
+import { qaDatabase, fixture } from './fixtures.mjs';
+import { proxyClient } from './fault-proxy.mjs';
+import { png, api, success, begin, upload, validate, commit } from './vault-http-fixtures.mjs';
+
+const proxy = proxyClient(
+  process.env.QA_PROXY_ENDPOINT,
+  process.env.QA_PROXY_TOKEN,
+  process.env.CARE_CIRCLE_QA_RUN,
+);
+let db;
+before(async () => {
+  db = await qaDatabase();
+  await proxy.ready();
+});
+after(async () => {
+  try {
+    await proxy.enabled('storage', true);
+    await proxy.enabled('scanner', true);
+  } finally {
+    await mongoose.disconnect();
+  }
+});
+
+async function pending(f, u) {
+  const row = await db.collection('upload_sessions').findOne({
+    _id: new mongoose.Types.ObjectId(u.id),
+    groupId: f.group,
+  });
+  assert.equal(row.state, 'PENDING');
+  assert.equal(row.version, u.version);
+  assert.equal(await db.collection('medical_documents').countDocuments({ groupId: f.group }), 0);
+}
+
+test('storage disconnection fails closed and the same validation request can recover', async () => {
+  const f = await fixture(db);
+  const { admin } = f.actors;
+  const u = success(await begin(f, admin), 201, 'Upload');
+  await upload(u);
+  const key = randomUUID();
+  await proxy.enabled('storage', false);
+  try {
+    const result = await validate(u, admin, key);
+    assert.equal(result.status, 503);
+    assert.equal(result.data.error.code, 'DEPENDENCY_UNAVAILABLE');
+    await pending(f, u);
+    assert.equal((await commit(f, u, admin)).status, 409);
+  } finally {
+    await proxy.enabled('storage', true);
+  }
+  const validated = success(await validate(u, admin, key), 202, 'Upload');
+  const doc = success(await commit(f, validated, admin), 201, 'Document');
+  assert.deepEqual((await api('/documents/' + doc.id + '/content', admin)).data, png);
+});
+
+test('scanner disconnection fails closed without promotion and recovers on retry', async () => {
+  const f = await fixture(db);
+  const { admin } = f.actors;
+  const u = success(await begin(f, admin), 201, 'Upload');
+  await upload(u);
+  const key = randomUUID();
+  await proxy.enabled('scanner', false);
+  try {
+    const result = await validate(u, admin, key);
+    assert.equal(result.status, 503);
+    assert.equal(result.data.error.code, 'FILE_SCANNER_UNAVAILABLE');
+    await pending(f, u);
+  } finally {
+    await proxy.enabled('scanner', true);
+  }
+  const validated = success(await validate(u, admin, key), 202, 'Upload');
+  assert.equal(validated.state, 'VALIDATED');
+  const doc = success(await commit(f, validated, admin), 201, 'Document');
+  const path = '/documents/' + doc.id + '/content';
+  await proxy.enabled('storage', false);
+  try {
+    const result = await api(path, admin);
+    assert.equal(result.status, 503);
+    assert.equal(result.data.error.code, 'DEPENDENCY_UNAVAILABLE');
+  } finally {
+    await proxy.enabled('storage', true);
+  }
+  assert.deepEqual((await api(path, admin)).data, png);
+});

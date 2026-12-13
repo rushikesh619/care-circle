@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
+import { mappedPort, provisionProxy } from './fault-proxy.mjs';
 
 const images = {
   s3: 'motoserver/moto:5.2.5@sha256:59a1965d845249b04def37a0e2565f9cc6c44543cb89b68e90f28f344b3b0d1a',
@@ -40,7 +41,11 @@ export async function testExternalServices({
   withServices,
 }) {
   const containers = [];
+  const network = 'carecircle-qa-net-' + run;
+  let networkCreated = false;
   try {
+    networkCreated = stage('external-network', 'docker', ['network', 'create', '--label', 'carecircle.qa=' + run, network]);
+    if (!networkCreated) throw new Error('Could not create isolated service network.');
     const ports = {};
     for (const [name, image] of Object.entries(images)) {
       if (!stage(name + '-image', 'docker', ['pull', image], undefined, 300000))
@@ -69,6 +74,8 @@ export async function testExternalServices({
             container,
             '--label',
             'carecircle.qa=' + run,
+            '--network',
+            network,
             '--publish',
             '127.0.0.1::' + internal,
             ...(name === 'clamav' ? ['--env', 'CLAMAV_NO_FRESHCLAMD=true'] : []),
@@ -80,10 +87,7 @@ export async function testExternalServices({
       )
         throw new Error('Could not start ' + name);
       containers.push(container);
-      const mapped = docker(['port', container, internal + '/tcp']);
-      const match = /^127\.0\.0\.1:([1-9][0-9]{0,4})$/.exec(mapped.stdout.trim());
-      if (mapped.status !== 0 || !match) throw new Error('Expected loopback-only port.');
-      ports[name] = Number(match[1]);
+      ports[name] = mappedPort(docker, container, internal);
     }
     const endpoint = 'http://127.0.0.1:' + ports.s3;
     let ready = false;
@@ -122,14 +126,25 @@ export async function testExternalServices({
       serviceEnv,
       240000,
     );
-    if (storageReady) await withServices({ ...serviceEnv, QA_VAULT_HTTP: 'true' });
-    else unavailable('vault-http', 'Storage service regression failed.');
+    if (storageReady) {
+      let proxyEnv = {};
+      try {
+        proxyEnv = await provisionProxy({ stage, docker, run, network, containers });
+      } catch {
+        unavailable('vault-faults', 'Isolated fault proxy unavailable.');
+      }
+      await withServices({ ...serviceEnv, ...proxyEnv, QA_VAULT_HTTP: 'true' });
+    } else {
+      unavailable('vault-http', 'Storage service regression failed.');
+      unavailable('vault-faults', 'Storage service regression failed.');
+    }
   } catch (error) {
     unavailable(
       'vault-services',
       error instanceof Error ? error.message : 'External QA stack unavailable.',
     );
     unavailable('vault-http', 'External QA stack unavailable.');
+    unavailable('vault-faults', 'External QA stack unavailable.');
   } finally {
     for (const container of containers.reverse()) {
       const logs = docker(['logs', container]);
@@ -140,5 +155,7 @@ export async function testExternalServices({
           'Could not remove the run-specific container.',
         );
     }
+    if (networkCreated && docker(['network', 'rm', network]).status !== 0)
+      unavailable('external-network-cleanup', 'Could not remove the run-specific network.');
   }
 }

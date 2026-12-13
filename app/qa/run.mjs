@@ -262,6 +262,7 @@ function summary() {
     'live-browser',
     'vault-services',
     'vault-http',
+    'vault-faults',
   ]) {
     if (!existsSync(join(report, name + '.log'))) continue;
     const log = readFileSync(join(report, name + '.log'), 'utf8');
@@ -434,6 +435,20 @@ try {
             qaEnv,
             240000,
           );
+        if (serviceEnv.QA_PROXY_ENDPOINT)
+          nodeStage(
+            'vault-faults',
+            [
+              '--test',
+              '--test-reporter=tap',
+              '--test-reporter-destination=stdout',
+              '--test-reporter=junit',
+              '--test-reporter-destination=' + join(report, 'vault-faults-junit.xml'),
+              'qa/vault-faults.test.mjs',
+            ],
+            qaEnv,
+            240000,
+          );
         nodeStage(
           'integration',
           [
@@ -464,6 +479,7 @@ try {
       } catch (e) {
         if (serviceEnv.QA_VAULT_HTTP === 'true')
           unavailable('vault-http', 'Isolated API unavailable.');
+        if (serviceEnv.QA_PROXY_ENDPOINT) unavailable('vault-faults', 'Isolated API unavailable.');
         unavailable('isolated-stack', e instanceof Error ? e.message : 'Isolated stack failed.');
         unavailable('integration', 'Isolated environment unavailable.');
         unavailable('live-browser', 'Isolated environment unavailable.');
@@ -484,6 +500,7 @@ try {
   } else {
     unavailable('vault-services', 'Fresh application and QA MongoDB builds required.');
     unavailable('vault-http', 'Fresh application and QA MongoDB builds required.');
+    unavailable('vault-faults', 'Fresh application and QA MongoDB builds required.');
     unavailable(
       'integration-and-live-browser',
       'Fresh application and QA MongoDB builds required.',

@@ -305,3 +305,9 @@ The workflow failed formatting only. Targeted run 49126941070 also encountered a
 race in the ClamAV readiness probe (unsettled top-level await). The next revision separates the
 long assertion and settles the readiness promise on close, including fragmented PONG replies.
 Corrective CI verification remains required.
+
+Phase 2 resilience increment: authenticated Toxiproxy with run-specific storage
+and scanner proxies, HTTP dependency disconnection and recovery, and a real
+MongoDB late-write failure that verifies complete document commit rollback.
+Candidate preflight and full QA evidence required; MongoDB network partition,
+timeouts/latency toxic scenarios, browser upload and external image scans remain open.
