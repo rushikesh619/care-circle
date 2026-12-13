@@ -96,7 +96,10 @@ test('QA-BIZ-01 real handover creation, acceptance, note, checklist and completi
   const denied = await call(task + '/complete', caregiver, completion);
   assert.equal(denied.status, 422);
   assert.equal(denied.data.error.code, 'INCOMPLETE_CHECKLIST_REASON_REQUIRED');
-  assert.equal((await db.collection('tasks').findOne({ _id: new mongoose.Types.ObjectId(row.id) })).version, row.version);
+  assert.equal(
+    (await db.collection('tasks').findOne({ _id: new mongoose.Types.ObjectId(row.id) })).version,
+    row.version,
+  );
   row = ok(
     await call(task + '/checklist/' + row.checklist[0].id, caregiver, {
       method: 'PATCH',
@@ -226,9 +229,15 @@ test('QA-BIZ-02 legacy null outcome is omitted in task read and checklist respon
   const actor = f.actors.caregiver;
   const read = ok(await call('/tasks/' + f.task, actor), 200, 'Task');
   assert.equal(Object.hasOwn(read, 'outcome'), false);
-  const updated = ok(await call(checklist(f), actor, {
-    method: 'PATCH', version: 1, body: { assignmentVersion: 1, isDone: true, clientOccurredAt: new Date().toISOString() },
-  }), 200, 'Task');
+  const updated = ok(
+    await call(checklist(f), actor, {
+      method: 'PATCH',
+      version: 1,
+      body: { assignmentVersion: 1, isDone: true, clientOccurredAt: new Date().toISOString() },
+    }),
+    200,
+    'Task',
+  );
   assert.equal(updated.version, 2);
   assert.equal(updated.checklist[0].isDone, true);
   assert.equal(Object.hasOwn(updated, 'outcome'), false);

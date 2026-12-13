@@ -449,7 +449,11 @@ async function taskDto(t: GroupResource, role: string, s: Session) {
   const prerequisites = idList(t.prerequisiteDocIds);
   // An absent optional outcome may be stored as BSON null by older writers.
   // Omit it from the wire DTO; reject malformed non-null outcomes instead of hiding them.
-  ensure(t.outcome === null || t.outcome === undefined || isRecord(t.outcome), 503, 'DEPENDENCY_UNAVAILABLE');
+  ensure(
+    t.outcome === null || t.outcome === undefined || isRecord(t.outcome),
+    503,
+    'DEPENDENCY_UNAVAILABLE',
+  );
   const outcome = isRecord(t.outcome) ? t.outcome : undefined;
   const evidence = idList(outcome?.uploadedDocIds);
   const ids = [...prerequisites, ...evidence];

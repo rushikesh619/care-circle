@@ -117,7 +117,10 @@ test('QA-UI-03 real medication acknowledgement persists and survives reload', as
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
     await page.getByRole('button', { name: 'Medications', exact: true }).click();
-    const recorded = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Synthetic regimen', exact: true }) }).filter({ has: page.getByText('TAKEN', { exact: true }) });
+    const recorded = page
+      .getByRole('article')
+      .filter({ has: page.getByRole('heading', { name: 'Synthetic regimen', exact: true }) })
+      .filter({ has: page.getByText('TAKEN', { exact: true }) });
     await expect(recorded).toBeVisible();
     await expect(recorded.getByRole('button', { name: 'Taken', exact: true })).toHaveCount(0);
     await accessible(page, 'medication acknowledged');
