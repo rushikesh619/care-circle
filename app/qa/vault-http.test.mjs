@@ -195,7 +195,7 @@ test('HTTP vault checksum failure leaves upload uncommitted and no document', as
   assert.equal(await db.collection('medical_documents').countDocuments({ groupId: f.group }), 0);
 });
 
-test('competing document commits persist once and a missing exact version cannot restore', async () => {
+test('competing commits persist once and missing versions cannot restore', async () => {
   const f = await fixture(db);
   const { admin } = f.actors;
   const u = success(await begin(f, admin), 201, 'Upload');
@@ -207,10 +207,7 @@ test('competing document commits persist once and a missing exact version cannot
   const rows = await db.collection('medical_documents').find({ groupId: f.group }).toArray();
   assert.equal(rows.length, 1);
   assert.equal(String(rows[0]._id), d.id);
-  assert.equal(
-    await db.collection('outbox_events').countDocuments({ aggregateId: rows[0]._id }),
-    1,
-  );
+  assert.equal(await db.collection('outbox_events').countDocuments({ aggregateId: rows[0]._id }), 1);
   const path = '/documents/' + d.id;
   const archived = success(
     await api(path, admin, { method: 'DELETE', version: d.version }),

@@ -293,3 +293,8 @@ Full CI evidence required. Real browser upload, AWS enforcement and network-fail
 
 Added competing HTTP document commits and missing exact-version restoration cases. Targeted
 CI now starts the real API and MongoDB as well as the local storage/scanner containers.
+
+Targeted execution 49126739278 passed all six external service cases and all four actual
+HTTP vault cases, including competing commits and deleted-version restore refusal. The
+workflow failed only the formatting check; corrected in the next revision. Full regression
+and security gates must still pass on the corrected revision.
