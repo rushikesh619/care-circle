@@ -113,6 +113,7 @@ export async function connect(): Promise<Database> {
       ['medical_documents', { isArchived: 1, purgeAfter: 1 }, {}],
       ['outbox_events', { eventId: 1 }, { unique: true }],
       ['outbox_events', { state: 1, nextAttemptAt: 1 }, {}],
+      ['sync_signals', { userId: 1, groupId: 1 }, { unique: true }],
       ['task_notes', { groupId: 1, taskId: 1, createdAt: 1 }, {}],
       ['dose_history', { groupId: 1, logId: 1, recordedAt: 1 }, {}],
     ];

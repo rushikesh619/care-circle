@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Added MongoDB transactional outbox refresh publication, per-user/group opaque signals, authenticated sync-status polling and rule tests. Socket.IO, Redis/BullMQ and live delivery acceptance remain pending.
 - Added bounded, authenticated PNG/JPEG canvas preview for the vault, with format preflight and regression tests; PDF and WebP remain download-only. Corrected privacy-request lint and formatting issues.
 - Added authenticated privacy-request intake, own-request history, signed pagination, idempotent creation and account/onboarding UI. Staff review and fulfillment remain pending.
 - Added schedule-version-checked in-app dose reminders and operator-assisted synthetic password reset with session revocation and preserved MFA; added regression checks. Real delivery and identity proof remain pending.

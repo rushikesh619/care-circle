@@ -37,6 +37,7 @@ import { mountNotifications } from './notifications.mts';
 import { mountPrivacy } from './privacy.mts';
 import { mountVault } from './vault.mts';
 import { mountSwagger } from './swagger.mts';
+import type { SyncSignal } from './outbox.mts';
 import mongoose from 'mongoose';
 type Body = Record<string, unknown>;
 type IdempotencyRow = {
@@ -510,6 +511,18 @@ api.get(
     const g = oid(req.params.groupId);
     await scope(a, g, s);
     return output('MemberPage', { items: await roster(g, s), nextCursor: null });
+  }),
+);
+api.get(
+  '/groups/:groupId/sync-status',
+  read(async (req, a, s) => {
+    const g = oid(req.params.groupId);
+    const { group } = await scope(a, g, s);
+    const signal = await c<SyncSignal>('sync_signals').findOne(
+      { userId: a.userId, groupId: g },
+      { session: s },
+    );
+    return { revision: signal?.revision ?? null, membershipVersion: group.membershipVersion };
   }),
 );
 api.get(

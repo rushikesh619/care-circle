@@ -4,6 +4,7 @@ import { connect, tx } from './db.mts';
 import { generateSlots, type StoredRegimen } from './schedules.mts';
 import { cleanupVault } from './vault-cleanup.mts';
 import { idText } from './domain-types.mts';
+import { publishOutbox } from './outbox.mts';
 import { handoverAlerts, alertAudience, type HandoverAlertKind } from './handover-alerts.mts';
 import { reminderDue, reminderRoles, reminderWindowMs } from './dose-reminders.mts';
 type Id = mongoose.Types.ObjectId;
@@ -456,14 +457,32 @@ async function pass() {
     });
   }
 }
+let publisher: Promise<void> | undefined;
+function publishTick() {
+  if (stopping || publisher) return;
+  publisher = publishOutbox(db)
+    .then(({ failed }) => {
+      if (failed) console.warn('Outbox publication deferred or failed. Inspect synthetic worker status.');
+    })
+    .catch(() => console.error('Outbox publication unavailable. No record content logged.'))
+    .finally(() => {
+      publisher = undefined;
+    });
+}
+const publishing = process.argv.includes('--watch') ? setInterval(publishTick, 2000) : undefined;
 try {
   console.log(
     'CareCircle synthetic reconciliation process started. No external notifications are sent.',
   );
+  if (publishing) publishTick();
   do {
     try {
       await pass();
       await cleanupVault(db);
+      if (!publishing) {
+        const result = await publishOutbox(db);
+        if (result.failed) process.exitCode = 1;
+      }
       console.log('Reconciliation pass complete.');
     } catch {
       console.error(
@@ -475,5 +494,7 @@ try {
     await new Promise<void>((r) => setTimeout(r, 60000));
   } while (!stopping);
 } finally {
+  clearInterval(publishing);
+  await publisher;
   await mongoose.disconnect();
 }

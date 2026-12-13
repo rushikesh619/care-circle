@@ -13,6 +13,7 @@ import { sessionIdentity, selectGroup, isRevokedGroup, isSessionError } from './
 import type { Group, Snapshot } from './api-types';
 import { human, isRecord, parseResponse, tokenClaims } from './api-response';
 import { useLatestCallback } from './use-latest-callback';
+import { syncRevision } from './sync-status.mts';
 const tabs = [
   'Overview',
   'Handovers',
@@ -479,6 +480,51 @@ function App() {
       window.removeEventListener('focus', tick);
     };
   }, [token, gid, online, busy, pending, snapshotLatest, reloadLatest]);
+  const pollSync = useLatestCallback(async (g: string, signal: AbortSignal) => {
+    if (!snap || busy || pending || lock.current || stepFlight.current) return undefined;
+    const identity = sessionIdentity(current.current.token),
+      seq = generation.current;
+    try {
+      const value = await request('/groups/' + g + '/sync-status', { signal }, false);
+      if (
+        signal.aborted ||
+        current.current.gid !== g ||
+        sessionIdentity(current.current.token) !== identity ||
+        generation.current !== seq ||
+        lock.current ||
+        stepFlight.current
+      )
+        return undefined;
+      return syncRevision(value);
+    } catch (e) {
+      if (!signal.aborted && current.current.gid === g && isRevokedGroup(e))
+        await snapshotLatest(g, true, false);
+      // Older servers and temporary failures retain the existing snapshot fallback.
+      return undefined;
+    }
+  });
+  useEffect(() => {
+    if (!token || !gid || !online) return;
+    const controller = new AbortController();
+    let timer: number | undefined,
+      seen: string | undefined;
+    const tick = async () => {
+      try {
+        const revision = await pollSync(gid, controller.signal);
+        if (!controller.signal.aborted && revision !== undefined && revision !== seen) {
+          seen = revision;
+          await reloadLatest('', false);
+        }
+      } finally {
+        if (!controller.signal.aborted) timer = window.setTimeout(tick, 5000);
+      }
+    };
+    timer = window.setTimeout(tick, 5000);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [token, gid, online, pollSync, reloadLatest]);
   useEffect(() => {
     if (!token) return;
     let active = true;
