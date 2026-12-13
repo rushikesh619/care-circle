@@ -1,0 +1,125 @@
+# CareCircle implementation and QA roadmap
+
+Last reconciled: 13 December 2026. This is the operational progress tracker, not a replacement
+for the six normative specifications, API contracts or the 78-finding acceptance matrix in
+[document 06](06_QA_Traceability_Verification.md). Production release remains NO-GO.
+
+## Status rules
+
+- Pending: implementation or evidence not established.
+- Partial: an existing staging capability covers some, not all, requirements.
+- Implemented: candidate code exists; verification may still be pending.
+- Verified (scope): exact commit and relevant CI evidence passed for the stated scope only.
+- Blocked: an identified failure or dependency prevents acceptance.
+- Production accepted: requires the applicable release evidence and approvals; no such acceptance
+  is claimed here.
+
+Feature status and QA status are independent. Never close an audit finding solely because a
+workflow passes. Update this tracker, applicable specifications and evidence on each increment.
+
+## Current checkpoint
+
+| Item | Evidence / status |
+| --- | --- |
+| Verified integration baseline | [ddbbf49](https://github.com/rushikesh619/care-circle/commit/ddbbf49b10882863ad34b9164f0094abfdbc23bc), promoted to production-foundation |
+| Baseline candidate preflight | [49135973994](https://github.com/rushikesh619/care-circle/actions/runs/49135973994) passed |
+| Baseline quality | [49135974016](https://github.com/rushikesh619/care-circle/actions/runs/49135974016) passed |
+| Baseline targeted Phase 2 | [49135974026](https://github.com/rushikesh619/care-circle/actions/runs/49135974026) passed |
+| Baseline full QA | [49135974001](https://github.com/rushikesh619/care-circle/actions/runs/49135974001) passed |
+| Blocked candidate | [f719f68](https://github.com/rushikesh619/care-circle/commit/f719f68ca1294cc08175f90c3d8b1be9da457ac9), qa/preflight-phase2 |
+| Candidate preflight / quality / targeted | [49136843994](https://github.com/rushikesh619/care-circle/actions/runs/49136843994), [49136844002](https://github.com/rushikesh619/care-circle/actions/runs/49136844002), [49136843979](https://github.com/rushikesh619/care-circle/actions/runs/49136843979) passed |
+| Candidate full QA | [49136843966](https://github.com/rushikesh619/care-circle/actions/runs/49136843966) failed: external image vulnerability gates; [evidence artifact](https://github.com/rushikesh619/care-circle/actions/runs/49136843966/artifacts/16686056277) |
+| Immediate blocker | Harden or replace pinned Moto, ClamAV and Toxiproxy images; preserve actual service behavior and all high/critical security gates |
+
+Do not promote the blocked candidate. Container remediation requires a new candidate and all
+applicable green checks. The latest full QA failure is not a formatting failure.
+
+## A. Application feature roadmap
+
+| ID | Feature | Feature status | QA status | Remaining acceptance scope |
+| --- | --- | --- | --- | --- |
+| A01 | Redis | Pending | Pending | Distributed cache, authorization invalidation, rate limits, isolation and outage recovery |
+| A02 | BullMQ | Pending | Pending | Durable jobs, reminders, escalation, retries, dedupe, failed jobs and worker recovery |
+| A03 | Socket.IO | Pending; Mongo polling is staging transport | Pending | Authenticated minimal invalidations, group authorization, reconnect, multi-node delivery and revocation |
+| A04 | IndexedDB offline synchronization | Partial | Partial | Persistent queue, cache restoration, multiple tabs, conflicts, partial replay, expiry, account isolation and revocation purge |
+| A05 | PDF preview and file hardening | Partial; raster preview and vault exist | Partial; external image gate blocked | Authorized PDF preview, parser limits, malformed and malicious file rejection, real browser upload, real AWS acceptance |
+| A06 | Email and SMS verification | Partial; synthetic operator codes | Pending provider integration | Delivery, contact proof, OTP expiry/replay, abuse limits, password recovery and provider failure |
+| A07 | External push notifications | Pending; inbox exists | Pending | Device registration, delivery, privacy-safe payloads, deduplication, retry and revocation |
+| A08 | Privacy-request fulfillment | Partial; intake exists | Partial | Authorized staff workflow, export, deletion, consent withdrawal, retention, audit and approved policy |
+| A09 | Production deployment and acceptance | Pending | Pending | Infrastructure, monitoring, backup/restore, security and privacy approvals, UAT and release gates |
+
+## B. QA strategy — five phases
+
+| Phase | Scope | Status | Remaining work |
+| --- | --- | --- | --- |
+| 1 | Existing failure remediation and security | Initial scope verified | Maintain npm audits, Gitleaks, Semgrep, Trivy and passive ZAP; expand authenticated DAST and independent assessment |
+| 2 | External service integration | In progress; security blocker | MongoDB, S3 emulator, ClamAV and proxy regression; hardened images; Redis/BullMQ/Socket.IO and email/SMS/push integrations; actual provider acceptance separately |
+| 3 | Functional and UI | Partial | Positive/negative/boundary API cases, full-stack browser vault, accessibility, visual regression, offline and responsive cases |
+| 4 | Performance and resilience | Partial | Realistic load, stress, soak, concurrency, failure recovery, multi-node and disaster recovery |
+| 5 | Production release gates | Pending | UAT, production infrastructure acceptance, penetration testing, compliance, deployment and release sign-off |
+
+These phases describe the agreed working roadmap; they may overlap when a feature needs its
+corresponding tests. They do not redefine the normative requirements.
+
+## C. Testing category coverage
+
+| Category | Current evidence / status |
+| --- | --- |
+| Unit, smoke, regression | Initial automated suites verified |
+| ESLint, Prettier, TypeScript, syntax | Verified on baseline and blocked candidate |
+| Static analysis, dependency audit, secret scanning, SAST | Initial gates verified |
+| DAST | Partial; passive ZAP verified, authenticated coverage pending |
+| Container vulnerability scanning | MongoDB verified; Moto/ClamAV/Toxiproxy blocked |
+| Functional, positive, negative, boundary | Partial |
+| API contracts | Partial; generated types and schema/reference checks exist |
+| MongoDB integration | Initial real replica-set suite verified |
+| S3 and ClamAV integration | Verified on previous local-service baseline; hardened candidate blocked |
+| Redis, BullMQ, Socket.IO integration | Pending |
+| Email, SMS, external push integration | Pending |
+| Transactions, concurrency, idempotency | Partial; initial real database and HTTP cases verified |
+| Full-stack E2E | Partial; real browser vault upload pending |
+| Code coverage | Baseline floors: lines 47%, branches 85%, functions 60%; loaded modules only |
+| Cross-browser | Initial mocked cross-browser suite verified |
+| Responsive and accessibility | Partial |
+| Visual regression | Pending |
+| IndexedDB/offline synchronization | Partial |
+| Performance/load | Initial bounded sample verified; production targets pending |
+| Stress and endurance/soak | Pending |
+| Failure injection | Partial; local MongoDB, storage, scanner and timeout cases verified on baseline |
+| Disaster recovery | Pending |
+| Penetration, UAT, production acceptance | Pending |
+
+## D. Agreed execution order
+
+| Order | Work item | Exit gate |
+| --- | --- | --- |
+| 1 | External container remediation | All four candidate workflows pass; no security waivers or functional regressions |
+| 2 | Redis | Real local service integration, isolation and failure tests |
+| 3 | BullMQ | Durable job and worker retry/recovery tests |
+| 4 | Socket.IO | Authorized real-time and multi-node tests |
+| 5 | IndexedDB offline synchronization | Real browser offline/reconnect and privacy regression |
+| 6 | PDF preview and file hardening | Adversarial file tests and secure browser upload/preview |
+| 7 | Email and SMS | Local delivery/OTP/recovery tests; controlled provider acceptance separately |
+| 8 | External push | Delivery, privacy, dedupe and recovery tests |
+| 9 | Privacy fulfillment | Approved policy, authorization, retention and audit evidence |
+| 10 | Complete Phase 3 QA | Functional/UI/accessibility acceptance matrix |
+| 11 | Complete Phase 4 QA | Load, stress, soak and recovery evidence |
+| 12 | Complete Phase 5 QA | Production acceptance and explicit release approval |
+
+Redis, BullMQ and Socket.IO are a coordinated infrastructure increment. Prefer isolated local
+services without new paid subscriptions for routine QA. Emulator or mock evidence does not
+establish actual provider IAM, CORS, signing, encryption, delivery or availability behavior.
+Provider usage charges may apply during controlled acceptance.
+
+## E. Development and promotion rules
+
+Follow [engineering standards](../CODING_STANDARDS.md) and [QA automation](../app/QA_AUTOMATION.md).
+Run local preflight before commits/pushes when available; API edits bypass hooks and require
+exact-SHA candidate CI. Preserve required checks, test assertions and security thresholds.
+Use failed-job reruns only for transient failures on unchanged source. Source changes require a
+new commit. Promote via non-force fast-forward only after all applicable checks pass. Do not
+skip security scans for documentation changes without an approved dependency/branch policy.
+
+For each increment record the feature ID, affected CC IDs, exact commit, tests, workflow links,
+actual result, remaining limitations and next action. Keep production acceptance separate from
+synthetic staging verification. Do not use actual patient data in QA.

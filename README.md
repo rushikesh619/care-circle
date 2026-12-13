@@ -17,6 +17,10 @@ This is the replacement documentation set for CareCircle. It combines the origin
 
 Machine-readable contracts: [OpenAPI 3.1](contracts/openapi.json), [AsyncAPI 3.0](contracts/asyncapi.json). The REST `info.version` is 2.4.0 after the vault increment; AsyncAPI remains 2.0.0. The product baseline remains v2.2 and `/api/v2` and event schemaVersion 2 are unchanged. Recorded test outputs are in `qa/`.
 
+## Implementation and QA progress
+
+See the [consolidated implementation and QA roadmap](docs/07_Implementation_QA_Roadmap.md) for current feature status, five QA phases, CI evidence, blockers and agreed execution order. The six documents above remain normative specifications; the roadmap tracks delivery and verification separately.
+
 ## Source-of-truth rules
 
 01 defines business behavior; 02 specifies persistence; 03 and the machine contracts define transport; 04 defines security and reliability; 05 defines interaction and presentation; 06 defines verification. A conflict is a release blocker, not permission to pick whichever document is convenient. Role and ownership constraints must hold across all layers. Retain the latest v2.2 prototype as a reference UI, not a security boundary or a production backend.

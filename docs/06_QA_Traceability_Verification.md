@@ -2,6 +2,8 @@
 
 **Baseline:** CareCircle v2.2 consolidated specification, 8 December 2026. Supersedes original documentation and v2.0/v2.1/v2.2 patch notes. Proposed engineering requirements, not production implementation evidence. REST and event wire version remain v2.0.0; no protocol change is introduced by this consolidation.
 
+For current implementation priorities, separate feature/QA statuses and CI checkpoints, see the [consolidated roadmap](07_Implementation_QA_Roadmap.md). This document remains the authoritative 78-finding acceptance matrix.
+
 ## Entry and exit gates
 Review the 78-finding matrix against the proposed business rules and approve decisions before production engineering. Each CC row is a required acceptance case; use test ID QA-CC-nnn. Link automated test path, fixture, expected result, actual evidence and defect ID in CI. No Critical/High issue waived without formal risk acceptance by architecture, QA, product and privacy owners. Never test with real patient data. All production tests currently NOT RUN; local model tests recorded separately.
 
