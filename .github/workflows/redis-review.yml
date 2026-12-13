@@ -1,0 +1,58 @@
+name: Redis foundation isolated review
+on:
+  push:
+    branches: ['qa/redis-foundation-review']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: app
+    env:
+      HUSKY: '0'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '334effc90600021afce0d0240ce4b1f27ee52f56'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate lock and format candidate
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --no-audit --no-fund
+          npm run format
+          mkdir -p /tmp/redis-review
+          git diff --name-only -z HEAD | xargs -0 -r git hash-object
+          git diff --binary HEAD > /tmp/redis-review/generated.patch
+          cp package-lock.json /tmp/redis-review/package-lock.json
+      - name: Run preflight against generated candidate
+        run: npm run preflight
+      - name: Full synthetic QA with committed-source review
+        run: |
+          git config user.name 'CareCircle QA'
+          git config user.email 'qa@example.test'
+          git add -u
+          if ! git diff --cached --quiet; then git commit -m 'Generate exact Redis candidate lock and format'; fi
+          git rev-parse HEAD
+          npm run qa:full
+      - name: Export generated source
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: redis-generated-source
+          path: /tmp/redis-review/
+          if-no-files-found: error
+      - name: Export QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: redis-qa-evidence
+          path: app/qa-results/
+          if-no-files-found: ignore
