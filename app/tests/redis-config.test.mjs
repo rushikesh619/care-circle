@@ -15,11 +15,21 @@ test('Redis is opt-in and isolated to the synthetic environment', () => {
   assert.equal(redisConfig({}), null);
   assert.equal(redisConfig({ REDIS_ENABLED: 'false' }), null);
   assert.equal(redisConfig(env).namespace, 'carecircle:qa:' + env.CARE_CIRCLE_QA_RUN);
-  assert.equal(redisConfig({ ...env, CARE_CIRCLE_STAGE: 'synthetic-atlas' }).namespace, 'carecircle:synthetic');
+  assert.equal(
+    redisConfig({ ...env, CARE_CIRCLE_STAGE: 'synthetic-atlas' }).namespace,
+    'carecircle:synthetic',
+  );
+  for (const port of [1, 6379, 65535]) {
+    const url = 'redis://127.0.0.1:' + port;
+    assert.equal(redisConfig({ ...env, REDIS_URL: url }).url, url);
+  }
   for (const patch of [
     { REDIS_ENABLED: 'yes' },
     { REDIS_URL: 'redis://example.test:6379' },
     { REDIS_URL: 'redis://127.0.0.1:65536' },
+    { REDIS_URL: 'redis://127.0.0.1:99999' },
+    { REDIS_URL: 'redis://127.0.0.1:0' },
+    { REDIS_URL: 'redis://127.0.0.1:00001' },
     { REDIS_URL: 'redis://127.0.0.1:6379/1' },
     { CARE_CIRCLE_STAGE: 'production' },
     { CARE_CIRCLE_QA_RUN: 'bad' },

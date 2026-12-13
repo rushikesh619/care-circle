@@ -171,7 +171,10 @@ app.get('/health/live', (_req, res) => {
   res.json({ status: 'ok', stage: process.env.CARE_CIRCLE_STAGE });
 });
 app.get('/health/redis', async (_req, res) => {
-  if (!redis) { res.json({ status: 'disabled' }); return; }
+  if (!redis) {
+    res.json({ status: 'disabled' });
+    return;
+  }
   const ok = await redis.health();
   res.status(ok ? 200 : 503).json({ status: ok ? 'ok' : 'unavailable' });
 });

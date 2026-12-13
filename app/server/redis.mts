@@ -8,11 +8,12 @@ export function redisConfig(env: NodeJS.ProcessEnv = process.env) {
   if (env.REDIS_ENABLED === undefined || env.REDIS_ENABLED === 'false') return null;
   const fail = () => new Error('Redis requires an explicit isolated loopback configuration.');
   const url = env.REDIS_URL;
+  const match = /^redis:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})$/.exec(url ?? '');
   if (
     env.REDIS_ENABLED !== 'true' ||
     !url ||
-    !/^redis:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(url) ||
-    Number(new URL(url).port) > 65535 ||
+    !match ||
+    Number(match[1]) > 65535 ||
     typeof env.JWT_SECRET !== 'string' ||
     Buffer.byteLength(env.JWT_SECRET) < 32
   )
@@ -29,7 +30,7 @@ export function redisConfig(env: NodeJS.ProcessEnv = process.env) {
 const script = [
   "local n = redis.call('INCR', KEYS[1])",
   "if n == 1 then redis.call('PEXPIRE', KEYS[1], 60000) end",
-  "return n",
+  'return n',
 ].join('\n');
 
 export function createRedisThrottle(config: NonNullable<ReturnType<typeof redisConfig>>) {
@@ -44,9 +45,12 @@ export function createRedisThrottle(config: NonNullable<ReturnType<typeof redisC
   let connecting: Promise<void> | undefined;
   async function ready() {
     if (client.isReady) return;
-    connecting ??= client.connect().then(() => undefined).finally(() => {
-      connecting = undefined;
-    });
+    connecting ??= client
+      .connect()
+      .then(() => undefined)
+      .finally(() => {
+        connecting = undefined;
+      });
     await connecting;
   }
   function key(address: string | undefined) {
@@ -63,7 +67,11 @@ export function createRedisThrottle(config: NonNullable<ReturnType<typeof redisC
     } catch {
       throw new Fault(503, 'DEPENDENCY_UNAVAILABLE');
     }
-    ensure(typeof count === 'number' && Number.isSafeInteger(count) && count > 0, 503, 'DEPENDENCY_UNAVAILABLE');
+    ensure(
+      typeof count === 'number' && Number.isSafeInteger(count) && count > 0,
+      503,
+      'DEPENDENCY_UNAVAILABLE',
+    );
     ensure(count <= 30, 429, 'RATE_LIMITED');
   };
   return {

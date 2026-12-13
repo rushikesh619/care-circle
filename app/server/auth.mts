@@ -75,7 +75,13 @@ function requestBody(req: Request): Record<string, unknown> {
   ensure(isRecord(body), 400, 'INVALID_REQUEST');
   return body;
 }
-export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: SessionCheck, distributedThrottle?: AuthThrottle) {
+export function mountAuth(
+  api: Router,
+  db: Database,
+  auth: Auth,
+  sessionCheck: SessionCheck,
+  distributedThrottle?: AuthThrottle,
+) {
   const c = <K extends keyof AuthCollections>(n: K) => db.collection<AuthCollections[K]>(n),
     key = new TextEncoder().encode(process.env.JWT_SECRET);
 

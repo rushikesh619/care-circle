@@ -170,3 +170,12 @@ Socket.IO remain pending. Related acceptance cases CC-054, CC-065, CC-077, CC-07
 The isolated review workflow generates the npm lock and exact formatting, then
 runs preflight and full QA; generated source must be imported and validated
 before candidate promotion. Redis is disabled unless explicitly enabled.
+
+Redis review follow-up: run 49145196052 failed on a repository-relative file
+path; run 49145771712 passed dependency installation, formatting, lint and
+strict types but failed invalid-port validation (URL constructor threw before
+the controlled configuration error). The generated lockfile and formatter
+output from artifact 16689134590 are incorporated with matching Git blob
+identities; numeric port validation and boundary tests are corrected. The
+review now checks out the triggering SHA, installs the committed lockfile and
+checks formatting without rewriting source. Full Redis QA remains pending.

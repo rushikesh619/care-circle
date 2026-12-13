@@ -20,39 +20,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '334effc90600021afce0d0240ce4b1f27ee52f56'
+          ref: '${{ github.sha }}'
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Generate lock and format candidate
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Record exact candidate evidence
         run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm ci --no-audit --no-fund
-          npm run format
           mkdir -p /tmp/redis-review
-          git -C "$GITHUB_WORKSPACE" diff --binary HEAD > /tmp/redis-review/generated.patch
-          cp package-lock.json /tmp/redis-review/package-lock.json
-          (
-            cd "$GITHUB_WORKSPACE"
-            git diff --name-only -z HEAD | xargs -0 -r git hash-object --
-          )
-      - name: Run preflight against generated candidate
+          git rev-parse HEAD > /tmp/redis-review/commit.txt
+          git hash-object package-lock.json > /tmp/redis-review/lockfile-sha.txt
+          git diff --exit-code
+      - name: Run preflight without modifying source
         run: npm run preflight
-      - name: Full synthetic QA with committed-source review
-        run: |
-          git config user.name 'CareCircle QA'
-          git config user.email 'qa@example.test'
-          git -C "$GITHUB_WORKSPACE" add -u
-          if ! git diff --cached --quiet; then git commit -m 'Generate exact Redis candidate lock and format'; fi
-          git rev-parse HEAD
-          npm run qa:full
-      - name: Export generated source
+      - name: Verify tracked source unchanged
+        run: git diff --exit-code
+      - name: Full synthetic QA against exact candidate
+        run: npm run qa:full
+      - name: Confirm final tracked source unchanged
+        run: git diff --exit-code
+      - name: Export candidate identity
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: redis-generated-source
+          name: redis-candidate-identity
           path: /tmp/redis-review/
           if-no-files-found: error
       - name: Export QA evidence

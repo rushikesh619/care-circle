@@ -42,10 +42,16 @@ test('Redis connection failure is unavailable, not an allow decision', async () 
   assert.ok(config);
   const socket = createServer((connection) => connection.destroy());
   await new Promise((resolve) => socket.listen(0, '127.0.0.1', resolve));
-  const service = createRedisThrottle({ ...config, url: 'redis://127.0.0.1:' + socket.address().port });
+  const service = createRedisThrottle({
+    ...config,
+    url: 'redis://127.0.0.1:' + socket.address().port,
+  });
   try {
     assert.equal(await service.health(), false);
-    await assert.rejects(service.throttle('synthetic-outage'), { status: 503, code: 'DEPENDENCY_UNAVAILABLE' });
+    await assert.rejects(service.throttle('synthetic-outage'), {
+      status: 503,
+      code: 'DEPENDENCY_UNAVAILABLE',
+    });
   } finally {
     service.close();
     await new Promise((resolve) => socket.close(resolve));
