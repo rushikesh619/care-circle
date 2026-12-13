@@ -1,0 +1,30 @@
+name: Phase 1 formatting verification
+on:
+  push:
+    branches: [production-foundation]
+permissions:
+  contents: read
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: HUSKY=0 npm ci --no-audit --no-fund
+      - name: Format only new public security policy files
+        run: |
+          npm exec -- prettier --write qa/security-tools.mjs qa/zap-policy.mjs tests/browser-security.test.mjs
+          node -e 'for(const path of ["qa/security-tools.mjs","qa/zap-policy.mjs","tests/browser-security.test.mjs"]) console.log("FORMAT_RESULT "+JSON.stringify({path,content:require("fs").readFileSync(path,"utf8")}))'
+          npm run format:check
+      - name: Confirm public bundle constant provenance
+        run: |
+          npm run build -- --mode qa
+          node -e 'const fs=require("fs");for (const f of fs.readdirSync("dist/assets").filter(f=>f.endsWith(".js"))) {const s=fs.readFileSync("dist/assets/"+f,"utf8");for (const v of ["1633899596","1717785676","1717846356"]){const i=s.indexOf(v);if(i>=0) console.log("STATIC_CONSTANT "+v+" "+s.slice(Math.max(0,i-100),i+110))}}'
