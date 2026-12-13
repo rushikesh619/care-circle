@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { createConnection } from 'node:net';
 import { join } from 'node:path';
+import { writeFileSync } from 'node:fs';
 
 const images = {
   s3: 'adobe/s3mock:4.12.4',
@@ -70,6 +71,8 @@ export async function testExternalServices({ stage, docker, nodeStage, report, q
     unavailable('vault-services', error instanceof Error ? error.message : 'External QA stack unavailable.');
   } finally {
     for (const container of containers.reverse()) {
+      const logs = docker(['logs', container]);
+      writeFileSync(join(report, container + '.log'), (logs.stdout ?? '') + (logs.stderr ?? ''));
       if (docker(['rm', '-f', container]).status !== 0)
         unavailable('external-cleanup-' + container, 'Could not remove the run-specific container.');
     }
