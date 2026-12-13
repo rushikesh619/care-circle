@@ -40,7 +40,10 @@ try {
       maxBuffer: 8 * 1024 * 1024,
     });
     const log = (result.stdout ?? '') + (result.stderr ?? '');
-    writeFileSync(join(process.env.QA_REPORT_DIR, 'k6-' + profile + '-' + (index + 1) + '.log'), log);
+    writeFileSync(
+      join(process.env.QA_REPORT_DIR, 'k6-' + profile + '-' + (index + 1) + '.log'),
+      log,
+    );
     console.log(log.slice(-3000));
     if (result.status !== 0 || result.error) {
       console.error('k6 execution failed or is not installed.');
@@ -52,4 +55,3 @@ try {
 } finally {
   await mongoose.disconnect();
 }
-

@@ -65,7 +65,10 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
       await button.click();
       await expect(button).toHaveAttribute('aria-current', 'page');
       await expect(
-        page.getByRole('heading', { name: tab === 'Overview' ? 'Care overview' : tab, exact: true }),
+        page.getByRole('heading', {
+          name: tab === 'Overview' ? 'Care overview' : tab,
+          exact: true,
+        }),
       ).toBeVisible();
       await accessible(page, tab);
       const overflow = await page.evaluate(
@@ -80,4 +83,3 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
     await mongoose.disconnect();
   }
 });
-

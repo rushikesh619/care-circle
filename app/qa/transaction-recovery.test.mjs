@@ -111,4 +111,3 @@ test('QA-DR-01 scoped BSON backup restores synthetic records in a separate datab
     }
   }
 });
-

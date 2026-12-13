@@ -53,4 +53,3 @@ if (process.env.QA_REPORT_DIR) {
 console.log(
   'Inventory: ' + operations.length + ' operations, ' + findings.length + ' audit findings.',
 );
-

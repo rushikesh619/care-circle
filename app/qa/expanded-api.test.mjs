@@ -36,7 +36,8 @@ async function request(path, token, options = {}) {
 }
 
 for (const [path, methods] of Object.entries(rest.paths)) {
-  if (!methods.get || (Array.isArray(methods.get.security) && !methods.get.security.length)) continue;
+  if (!methods.get || (Array.isArray(methods.get.security) && !methods.get.security.length))
+    continue;
   const concrete = path.replace(/\{[^}]+\}/g, '000000000000000000000001');
   test('QA-AUTH ' + methods.get.operationId + ' requires credentials', async () => {
     for (const token of [undefined, 'invalid']) {
@@ -86,15 +87,18 @@ test('QA-RBAC-01 group and task isolation, recipient and assignment permissions'
     assert.equal((await db.collection('tasks').findOne({ _id: f.task })).version, 1);
     assert.equal(await db.collection('outbox_events').countDocuments({ aggregateId: f.task }), 0);
   }
-  assert.equal((await request(task + '/checklist/' + f.check, caregiver.token, options)).status, 200);
+  assert.equal(
+    (await request(task + '/checklist/' + f.check, caregiver.token, options)).status,
+    200,
+  );
   assert.equal((await db.collection('tasks').findOne({ _id: f.task })).version, 2);
   await db
     .collection('group_memberships')
-    .updateOne(
-      { groupId: f.group, userId: caregiver.userId },
-      { $set: { removedAt: new Date() } },
-    );
-  assert.equal((await request(task + '/checklist/' + f.check, caregiver.token, options)).status, 403);
+    .updateOne({ groupId: f.group, userId: caregiver.userId }, { $set: { removedAt: new Date() } });
+  assert.equal(
+    (await request(task + '/checklist/' + f.check, caregiver.token, options)).status,
+    403,
+  );
 });
 
 test('QA-API-01 list boundaries, cursor integrity and pagination', async () => {
@@ -147,7 +151,6 @@ test('QA-API-02 expired sessions and malformed request bodies fail closed', asyn
     .updateOne({ _id: actor.sid }, { $set: { expiresAt: new Date(0) } });
   assert.equal((await request('/groups', actor.token)).status, 401);
 });
-
 
 test('QA-API-03 live GET response schemas for seeded and empty collections', async (t) => {
   const f = await fixture(db);

@@ -72,7 +72,8 @@ export default function () {
   });
   check(result, {
     'snapshot status is 200': (r) => r.status === 200,
-    'snapshot belongs to synthetic fixture': (r) => r.status === 200 && r.json('group.id') === group,
+    'snapshot belongs to synthetic fixture': (r) =>
+      r.status === 200 && r.json('group.id') === group,
   });
   sleep(1);
 }
