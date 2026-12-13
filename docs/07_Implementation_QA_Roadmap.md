@@ -133,3 +133,11 @@ two Toxiproxy HIGH package findings. Existing upload, scanner, rollback and
 network fault assertions are retained. Related CC IDs: CC-051, CC-054, CC-071,
 CC-072 and CC-078. Candidate verification pending; order 1 remains blocked
 until all four checks pass. Redis remains the next feature increment.
+
+Remediation follow-up: run 49139665603 confirmed zero HIGH/CRITICAL findings
+in rebuilt ClamAV and Toxiproxy, but Moto's exact package-version assertion
+failed and Trivy found root runtime users in two Dockerfiles (DS-0002).
+The next candidate compares Moto metadata before and after patching the same
+pinned base, uses non-root runtime users and ClamAV's upstream unprivileged
+entrypoint, and corrects the Prettier layout. Functional and full security
+verification remain mandatory; no findings or assertions are waived.

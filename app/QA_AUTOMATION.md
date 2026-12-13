@@ -216,3 +216,11 @@ removes those images after use. Targeted QA builds the same Moto and ClamAV
 recipes and retains the original functional assertions. No production code,
 AWS SDK or API behavior changes. Candidate build, scan and functional evidence
 are pending; no vulnerability finding is waived.
+
+Remediation follow-up: run 49139665603 confirmed zero HIGH/CRITICAL findings
+in rebuilt ClamAV and Toxiproxy, but Moto's exact package-version assertion
+failed and Trivy found root runtime users in two Dockerfiles (DS-0002).
+The next candidate compares Moto metadata before and after patching the same
+pinned base, uses non-root runtime users and ClamAV's upstream unprivileged
+entrypoint, and corrects the Prettier layout. Functional and full security
+verification remain mandatory; no findings or assertions are waived.
