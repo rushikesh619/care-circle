@@ -153,7 +153,7 @@ async function isolatedStack() {
         '/data/db',
         '--tmpfs',
         '/data/configdb',
-        'mongo:8.0',
+        'mongo:8.0@sha256:a41c17abd625b1417858c7c316906cf295f219a8d2fa19340b96be04b3233908',
         '--replSet',
         'qa',
         '--bind_ip_all',

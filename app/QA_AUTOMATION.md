@@ -14,8 +14,8 @@ source secret patterns, npm dependency audits, and Playwright on Chromium, mobil
 and WebKit. It then starts a new loopback-only Docker MongoDB 8.0 single-member replica set with
 temporary storage and a random database/run ID, starts the real built Express/React application,
 runs actual HTTP and MongoDB integration tests (including concurrency and bounded load), and runs
-real browser workflows against the built app. The Docker image tag follows 8.0 patch updates; pin a
-reviewed digest for immutable release evidence. Reports are generated even on failed stages. No
+real browser workflows against the built app. The MongoDB 8.0 image is pinned to the digest
+observed in the first successful isolated database run. Reports are generated even on failed stages. No
 Atlas URI, AWS keys, .env or real patient data are needed or inherited.
 
 The application remains synthetic-only. The QA mode requires NODE_ENV=test, an exact run-bound
@@ -29,8 +29,8 @@ containers. On Windows use Node 22 to avoid the previously observed newer-Node b
 
 Open the latest timestamped folder under app/qa-results/ and its index.html. summary.json provides
 stage statuses and elapsed times, loaded-module unit coverage metrics and load metrics, with
-individual logs, JUnit unit/integration/browser results and run-specific Playwright reports. latest.json identifies the most recent completed
-run. FAIL and BLOCKED both produce a nonzero exit code. Dependency audit rejects high/critical
+individual logs, JUnit unit/integration/browser results and run-specific Playwright reports.
+latest.json identifies the most recent completed run. FAIL and BLOCKED both produce a nonzero exit code. Dependency audit rejects high/critical
 findings. The targeted committed-source pattern check does not expose matching secret text. GitHub
 Actions runs the full command separately from the fast quality workflow and uploads its report
 artifact even when tests fail. Configure required branch checks in repository settings.
