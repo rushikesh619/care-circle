@@ -4,6 +4,10 @@ Last reconciled: 14 December 2026. This is the operational progress tracker, not
 for the six normative specifications, API contracts or the 78-finding acceptance matrix in
 [document 06](06_QA_Traceability_Verification.md). Production release remains NO-GO.
 
+For the living combined QA and application implementation coverage audit, see
+[document 08](08_Implementation_Coverage_Audit.md). Update both audit sections with every
+implementation increment and reconcile exact-SHA evidence after workflow completion.
+
 ## Status rules
 
 - Pending: implementation or evidence not established.
