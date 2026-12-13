@@ -17,7 +17,14 @@ export const vaultEnabled = () => enabled && !!Bucket && !!region;
 const opts = () => ({ abortSignal: AbortSignal.timeout(60000) });
 export function assertPrivateBucket(
   status: string | undefined,
-  b: { BlockPublicAcls?: boolean; IgnorePublicAcls?: boolean; BlockPublicPolicy?: boolean; RestrictPublicBuckets?: boolean } | undefined,
+  b:
+    | {
+        BlockPublicAcls?: boolean;
+        IgnorePublicAcls?: boolean;
+        BlockPublicPolicy?: boolean;
+        RestrictPublicBuckets?: boolean;
+      }
+    | undefined,
 ) {
   ensure(
     status === 'Enabled' &&

@@ -14,7 +14,13 @@ import { inspectBytes, MAX_FILE } from './vault-rules.mts';
 type StagedUpload = FileDescriptor & { _id: EntityId; expiresAt: Date; stagingKey: string };
 type StoredFile = FileDescriptor & { objectKey: string; objectVersion: string };
 const opts = () => ({ abortSignal: AbortSignal.timeout(60000) });
-async function readExact(c: S3Client, Bucket: string, key: string, version: string | null, size: number) {
+async function readExact(
+  c: S3Client,
+  Bucket: string,
+  key: string,
+  version: string | null,
+  size: number,
+) {
   const r = await c.send(
     new GetObjectCommand({ Bucket, Key: key, ...(version ? { VersionId: version } : {}) }),
     opts(),
@@ -22,6 +28,10 @@ async function readExact(c: S3Client, Bucket: string, key: string, version: stri
   if (!r.VersionId || r.VersionId === 'null' || r.ContentLength !== size || size > MAX_FILE) {
     if (r.Body instanceof Readable) r.Body.destroy();
     throw new Fault(422, 'FILE_SIZE_MISMATCH');
+  }
+  if (version && r.VersionId !== version) {
+    if (r.Body instanceof Readable) r.Body.destroy();
+    throw new Fault(503, 'VAULT_OBJECT_REFERENCE_INVALID');
   }
   ensure(r.Body instanceof Readable, 503, 'DEPENDENCY_UNAVAILABLE');
   const body = r.Body;

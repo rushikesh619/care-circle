@@ -54,22 +54,34 @@ const descriptor = (bytes = png) => ({
   checksum: createHash('sha256').update(bytes).digest('hex'),
 });
 async function put(key, bytes) {
-  return client.send(new PutObjectCommand({
-    Bucket, Key: key, Body: bytes, ContentLength: bytes.length,
-    ContentType: 'image/png',
-    ChecksumSHA256: createHash('sha256').update(bytes).digest('base64'),
-    ServerSideEncryption: 'AES256',
-  }), { abortSignal: AbortSignal.timeout(15000) });
+  return client.send(
+    new PutObjectCommand({
+      Bucket,
+      Key: key,
+      Body: bytes,
+      ContentLength: bytes.length,
+      ContentType: 'image/png',
+      ChecksumSHA256: createHash('sha256').update(bytes).digest('base64'),
+      ServerSideEncryption: 'AES256',
+    }),
+    { abortSignal: AbortSignal.timeout(15000) },
+  );
 }
 const versions = (key) =>
   client.send(new ListObjectVersionsCommand({ Bucket, Prefix: key }), {
     abortSignal: AbortSignal.timeout(15000),
   });
 before(async () => {
-  await client.send(new CreateBucketCommand({ Bucket }), { abortSignal: AbortSignal.timeout(15000) });
-  await client.send(new PutBucketVersioningCommand({
-    Bucket, VersioningConfiguration: { Status: 'Enabled' },
-  }), { abortSignal: AbortSignal.timeout(15000) });
+  await client.send(new CreateBucketCommand({ Bucket }), {
+    abortSignal: AbortSignal.timeout(15000),
+  });
+  await client.send(
+    new PutBucketVersioningCommand({
+      Bucket,
+      VersioningConfiguration: { Status: 'Enabled' },
+    }),
+    { abortSignal: AbortSignal.timeout(15000) },
+  );
   const result = await client.send(new GetBucketVersioningCommand({ Bucket }));
   assert.equal(result.Status, 'Enabled');
 });
@@ -93,9 +105,13 @@ test('versioned S3 staging, actual scan, promotion, retry and exact immutable re
   assert.equal(retry.objectVersion, result.objectVersion);
   const changed = Buffer.from(png);
   changed[20] ^= 1;
-  await put(result.objectKey, changed);
+  const newer = await put(result.objectKey, changed);
+  assert.notEqual(newer.VersionId, result.objectVersion);
   assert.deepEqual(await store.content(d), png);
   await store.removeVersion(result.objectKey, result.objectVersion);
+  const remaining = (await versions(result.objectKey)).Versions ?? [];
+  assert.ok(!remaining.some((row) => row.VersionId === result.objectVersion));
+  assert.ok(remaining.some((row) => row.VersionId === newer.VersionId));
   assert.equal(await store.exists(d), false);
 });
 
@@ -104,9 +120,18 @@ test('storage rejects missing, wrong length, checksum and signature without prom
   await assert.rejects(store.validateObject(missing), /UPLOAD_NOT_RECEIVED/);
   const u = descriptor();
   await put(u.stagingKey, png);
-  await assert.rejects(store.validateObject({ ...u, sizeBytes: u.sizeBytes + 1 }), /FILE_SIZE_MISMATCH/);
-  await assert.rejects(store.validateObject({ ...u, checksum: '0'.repeat(64) }), /FILE_CHECKSUM_MISMATCH/);
-  await assert.rejects(store.validateObject({ ...u, mimeType: 'application/pdf' }), /FILE_SIGNATURE_MISMATCH/);
+  await assert.rejects(
+    store.validateObject({ ...u, sizeBytes: u.sizeBytes + 1 }),
+    /FILE_SIZE_MISMATCH/,
+  );
+  await assert.rejects(
+    store.validateObject({ ...u, checksum: '0'.repeat(64) }),
+    /FILE_CHECKSUM_MISMATCH/,
+  );
+  await assert.rejects(
+    store.validateObject({ ...u, mimeType: 'application/pdf' }),
+    /FILE_SIGNATURE_MISMATCH/,
+  );
   assert.equal((await versions('validated/' + u._id)).Versions?.length ?? 0, 0);
 });
 
@@ -115,9 +140,13 @@ test('malware verdict prevents promotion through the storage pipeline', async ()
   // verifies that any scanner rejection prevents promotion without assuming embedded detection.
   const u = descriptor();
   await put(u.stagingKey, png);
-  const rejecting = createObjectStore(Bucket, async () => client, async () => {
-    throw new Error('FILE_REJECTED');
-  });
+  const rejecting = createObjectStore(
+    Bucket,
+    async () => client,
+    async () => {
+      throw new Error('FILE_REJECTED');
+    },
+  );
   await assert.rejects(rejecting.validateObject(u), /FILE_REJECTED/);
   assert.equal((await versions('validated/' + u._id)).Versions?.length ?? 0, 0);
 });
@@ -150,5 +179,8 @@ test('cleanup deletes all versions only for the exact object key', async () => {
   const remaining = (await versions(key)).Versions ?? [];
   assert.equal(remaining.filter((row) => row.Key === key).length, 0);
   assert.equal(remaining.filter((row) => row.Key === neighbor).length, 1);
-  await assert.rejects(store.removeUploadVersions('unscoped/path'), /VAULT_OBJECT_REFERENCE_INVALID/);
+  await assert.rejects(
+    store.removeUploadVersions('unscoped/path'),
+    /VAULT_OBJECT_REFERENCE_INVALID/,
+  );
 });
