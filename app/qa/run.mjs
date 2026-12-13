@@ -27,8 +27,10 @@ mkdirSync(report, { recursive: true });
 const rows = [];
 const npm = process.env.npm_execpath;
 const container = 'carecircle-qa-' + run;
+const mongoImage = 'carecircle-qa-mongo:' + run;
 let server,
-  containerStarted = false;
+  containerStarted = false,
+  imageBuilt = false;
 const childEnv = {};
 // Do not inherit cloud credentials, application env, NODE_OPTIONS or an existing DB URI.
 for (const name of [
@@ -151,10 +153,14 @@ async function isolatedStack() {
         '--publish',
         '127.0.0.1::27017',
         '--tmpfs',
-        '/data/db',
+        '/data/db:uid=999,gid=999,mode=0700',
         '--tmpfs',
-        '/data/configdb',
-        'mongo:8.0@sha256:a41c17abd625b1417858c7c316906cf295f219a8d2fa19340b96be04b3233908',
+        '/data/configdb:uid=999,gid=999,mode=0700',
+        '--cap-drop',
+        'ALL',
+        '--security-opt',
+        'no-new-privileges',
+        mongoImage,
         '--replSet',
         'qa',
         '--bind_ip_all',
@@ -165,34 +171,6 @@ async function isolatedStack() {
   )
     throw new Error('Could not start disposable MongoDB.');
   containerStarted = true;
-  await eventually(
-    () =>
-      docker(['exec', container, 'mongosh', '--quiet', '--eval', 'db.adminCommand({ping:1}).ok'])
-        .status === 0,
-    'MongoDB did not start.',
-  );
-  if (
-    !stage('mongo-init', 'docker', [
-      'exec',
-      container,
-      'mongosh',
-      '--quiet',
-      '--eval',
-      'rs.initiate({_id:"qa",members:[{_id:0,host:"127.0.0.1:27017"}]})',
-    ])
-  )
-    throw new Error('Replica set initialization failed.');
-  await eventually(() => {
-    const r = docker([
-      'exec',
-      container,
-      'mongosh',
-      '--quiet',
-      '--eval',
-      'db.hello().isWritablePrimary',
-    ]);
-    return r.status === 0 && r.stdout.trim() === 'true';
-  }, 'Replica set did not elect a primary.');
   const portResult = docker(['port', container, '27017/tcp']);
   const match = /^127\.0\.0\.1:([1-9][0-9]{0,4})$/.exec(portResult.stdout.trim());
   if (portResult.status !== 0 || !match)
@@ -208,6 +186,8 @@ async function isolatedStack() {
       run +
       '?replicaSet=qa&directConnection=true',
   });
+  if (!nodeStage('mongo-init', ['qa/mongo-init.mjs'], qaEnv, 75000))
+    throw new Error('Replica set initialization failed.');
   const fd = openSync(join(report, 'api-server.log'), 'w');
   try {
     server = spawn(process.execPath, ['server/index.mjs'], {
@@ -246,6 +226,8 @@ function cleanup() {
     if (stopped.status !== 0)
       unavailable('cleanup', 'Automatic cleanup failed. Remove only container ' + container);
   }
+  if (imageBuilt && docker(['image', 'rm', mongoImage], 30000).status !== 0)
+    unavailable('image-cleanup', 'Could not remove the run-specific QA image.');
 }
 function summary() {
   const coverage = rows.find((r) => r.name === 'coverage');
@@ -398,8 +380,18 @@ try {
       );
     else unavailable('mocked-browser', 'Browser or application installation failed.');
   } else unavailable('browser-checks', 'Tooling installation failed.');
-  await scanSourceSecurity({ stage, report, root, unavailable });
-  if (installed && buildOk && existsSync(join(root, 'dist/index.html'))) {
+  const context = docker(['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']);
+  if (context.status === 0 && /^(unix:\/\/|npipe:\/\/)/.test(context.stdout.trim())) {
+    imageBuilt = stage(
+    'mongo-image-build',
+    'docker',
+    ['build', '--no-cache', '--tag', mongoImage, join(root, 'qa/mongo')],
+    childEnv,
+      600000,
+    );
+  } else unavailable('mongo-image-build', 'A local Docker engine is required.');
+  await scanSourceSecurity({ stage, root, unavailable, mongoImage: imageBuilt ? mongoImage : null });
+  if (installed && buildOk && imageBuilt && existsSync(join(root, 'dist/index.html'))) {
     try {
       await isolatedStack();
       nodeStage(
@@ -436,8 +428,8 @@ try {
       unavailable('dast-zap', 'Isolated environment unavailable.');
     }
   } else {
-    unavailable('integration-and-live-browser', 'Fresh application build required.');
-    unavailable('dast-zap', 'Fresh application build required.');
+    unavailable('integration-and-live-browser', 'Fresh application and QA MongoDB builds required.');
+    unavailable('dast-zap', 'Fresh application and QA MongoDB builds required.');
   }
 } catch (e) {
   unavailable('runner', e instanceof Error ? e.message : 'QA runner failed.');

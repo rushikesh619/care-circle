@@ -69,3 +69,17 @@ TypeScript ESLint 8.75.0 and Mongoose 9.13.4 (the older Mongoose 8 update still 
 MongoDB driver findings). Both lockfiles were resolved by npm, without forced audit updates.
 Mongoose's major upgrade requires passing the actual application and replica-set regression tests;
 no schema migration or live Atlas operation is performed by QA.
+
+### Phase 1 remediation: scanner isolation and hardened MongoDB QA image
+
+Trivy caches now stay inside their disposable scanner containers; a cleanup failure records a
+blocked stage without aborting other checks. Gitleaks has six narrowly scoped fingerprint
+exceptions for the three confirmed synthetic false positives (history and tree). No broad
+file or rule exclusion is used. The pinned official MongoDB 8.0 base contains vulnerable OS
+libraries, an unused shell, database CLI tools and gosu. The QA-only Dockerfile patches OS
+packages and removes these unused components, runs mongod as UID/GID 999 without elevated
+capabilities, and initializes the replica set using the patched application MongoDB driver.
+Trivy scans the actual locally built image via a Docker archive, not the unmodified base.
+The base digest is pinned; OS security upgrades intentionally track the package repository.
+Any remaining high/critical image findings still fail QA. The image and database are disposable;
+this is not a production MongoDB deployment image and does not change Atlas data.

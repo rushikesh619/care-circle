@@ -9,7 +9,6 @@ const images = {
   trivy: 'ghcr.io/aquasecurity/trivy:0.77.0',
   zap: 'ghcr.io/zaproxy/zaproxy:stable',
 };
-const mongo = 'mongo:8.0@sha256:a41c17abd625b1417858c7c316906cf295f219a8d2fa19340b96be04b3233908';
 const volume = (path, target, readOnly = false) => [
   '--mount',
   'type=bind,source=' + path + ',target=' + target + (readOnly ? ',readonly' : ''),
@@ -43,7 +42,7 @@ function pull(stage, name) {
   ]);
 }
 
-export async function scanSourceSecurity({ stage, root, unavailable }) {
+export async function scanSourceSecurity({ stage, root, unavailable, mongoImage }) {
   if (!localDocker()) {
     unavailable('security-scanners', 'A local Docker engine is required.');
     return;
@@ -110,6 +109,8 @@ export async function scanSourceSecurity({ stage, root, unavailable }) {
           'git',
           '--redact=100',
           '--no-banner',
+          '--gitleaks-ignore-path',
+          '/src/.gitleaksignore',
           '--log-opts=--all',
           '/src',
         ],
@@ -135,6 +136,8 @@ export async function scanSourceSecurity({ stage, root, unavailable }) {
           'dir',
           '--redact=100',
           '--no-banner',
+          '--gitleaks-ignore-path',
+          '/src/.gitleaksignore',
           '/src',
         ],
         undefined,
@@ -196,24 +199,30 @@ export async function scanSourceSecurity({ stage, root, unavailable }) {
         undefined,
         300000,
       );
-      stage(
-        'trivy-mongo-image',
-        'docker',
-        [
-          'run',
-          '--rm',
-          images.trivy,
-          'image',
-          '--image-src',
-          'remote',
-          '--scanners',
-          'vuln',
-          ...options,
-          mongo,
-        ],
-        undefined,
-        300000,
-      );
+      const archive = join(source, 'qa-mongo-image.tar');
+      if (
+        mongoImage &&
+        stage('mongo-image-export', 'docker', ['image', 'save', '--output', archive, mongoImage], undefined, 180000)
+      ) {
+        stage(
+          'trivy-mongo-image',
+          'docker',
+          [
+            'run',
+            '--rm',
+            ...volume(archive, '/qa-mongo-image.tar', true),
+            images.trivy,
+            'image',
+            '--input',
+            '/qa-mongo-image.tar',
+            '--scanners',
+            'vuln',
+            ...options,
+          ],
+          undefined,
+          300000,
+        );
+      } else unavailable('trivy-mongo-image', 'The actual QA MongoDB image could not be exported.');
     } else unavailable('trivy', 'Scanner image unavailable.');
   } finally {
     try {
