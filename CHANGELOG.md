@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Phase 2: add MongoDB outage recovery, interrupted dose acknowledgement and real scanner timing tests.
 - Phase 2: add isolated Toxiproxy storage/scanner failure recovery and late-write transaction rollback tests.
 - Phase 2: add isolated HTTP vault workflows against Moto, ClamAV and MongoDB, retaining the production bucket guard.
 - Phase 2: replace inconsistent S3Mock version-deletion emulation with Moto and retain strict deleted-version HEAD/GET assertions.

@@ -20,10 +20,10 @@ export function proxyClient(endpoint, token, run) {
     !/^[a-f0-9]{32}$/.test(run ?? '')
   )
     throw new Error('Fault injection requires isolated QA configuration.');
-  const names = { storage: 'storage-' + run, scanner: 'scanner-' + run };
-  async function call(path, body) {
+  const names = { storage: 'storage-' + run, scanner: 'scanner-' + run, mongo: 'mongo-' + run };
+  async function call(path, body, method = body === undefined ? 'GET' : 'POST') {
     const response = await fetch(endpoint + path, {
-      method: body === undefined ? 'GET' : 'POST',
+      method,
       headers: {
         Authorization: 'Bearer ' + token,
         'Content-Type': 'application/json',
@@ -33,12 +33,39 @@ export function proxyClient(endpoint, token, run) {
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) throw new Error('QA proxy returned HTTP ' + response.status);
-    return response.json();
+    return response.status === 204 ? null : response.json();
   }
   return {
     ready: () => call('/proxies'),
     async create(kind, listen, upstream) {
+      if (!Object.hasOwn(names, kind)) throw new Error('Unknown QA fault target.');
       return call('/proxies', { name: names[kind], listen, upstream, enabled: true });
+    },
+    async withToxic(kind, type, milliseconds, action) {
+      if (
+        !Object.hasOwn(names, kind) ||
+        !['latency', 'timeout'].includes(type) ||
+        !Number.isInteger(milliseconds) ||
+        milliseconds < 0 ||
+        milliseconds > 5000
+      )
+        throw new Error('Unsupported isolated QA toxic.');
+      const name = type + '-' + run;
+      const path = '/proxies/' + names[kind] + '/toxics';
+      const result = await call(path, {
+        name,
+        type,
+        stream: 'downstream',
+        toxicity: 1,
+        attributes: { [type]: milliseconds },
+      });
+      try {
+        if (result.name !== name || result.type !== type || result.stream !== 'downstream')
+          throw new Error('QA proxy did not confirm the requested toxic.');
+        return await action();
+      } finally {
+        await call(path + '/' + name, undefined, 'DELETE');
+      }
     },
     async enabled(kind, enabled) {
       if (!Object.hasOwn(names, kind) || typeof enabled !== 'boolean')
@@ -75,6 +102,8 @@ export async function provisionProxy({ stage, docker, run, network, containers }
         '127.0.0.1::8666',
         '--publish',
         '127.0.0.1::8667',
+        '--publish',
+        '127.0.0.1::8668',
         '--env',
         'TOXIPROXY_AUTH_TOKEN=' + token,
         proxyImage,
@@ -99,11 +128,17 @@ export async function provisionProxy({ stage, docker, run, network, containers }
     }
   }
   if (!ready) throw new Error('Toxiproxy did not become ready.');
+  const anonymous = await fetch(endpoint + '/proxies', {
+    redirect: 'error',
+    signal: AbortSignal.timeout(5000),
+  });
+  if (![401, 403].includes(anonymous.status)) throw new Error('QA proxy authentication is missing.');
   await proxy.create('storage', '0.0.0.0:8666', 'carecircle-qa-s3-' + run + ':5000');
   await proxy.create('scanner', '0.0.0.0:8667', 'carecircle-qa-clamav-' + run + ':3310');
   return {
     QA_PROXY_ENDPOINT: endpoint,
     QA_PROXY_TOKEN: token,
+    QA_MONGO_PROXY_PORT: String(mappedPort(docker, name, 8668)),
     QA_S3_ENDPOINT: 'http://127.0.0.1:' + mappedPort(docker, name, 8666),
     VAULT_CLAMD_PORT: String(mappedPort(docker, name, 8667)),
   };

@@ -138,11 +138,13 @@ export async function testExternalServices({
         proxyEnv = await provisionProxy({ stage, docker, run, network, containers });
       } catch {
         unavailable('vault-faults', 'Isolated fault proxy unavailable.');
+        unavailable('mongo-faults', 'Isolated fault proxy unavailable.');
       }
       await withServices({ ...serviceEnv, ...proxyEnv, QA_VAULT_HTTP: 'true' });
     } else {
       unavailable('vault-http', 'Storage service regression failed.');
       unavailable('vault-faults', 'Storage service regression failed.');
+      unavailable('mongo-faults', 'Storage service regression failed.');
     }
   } catch (error) {
     unavailable(
@@ -151,6 +153,7 @@ export async function testExternalServices({
     );
     unavailable('vault-http', 'External QA stack unavailable.');
     unavailable('vault-faults', 'External QA stack unavailable.');
+    unavailable('mongo-faults', 'External QA stack unavailable.');
   } finally {
     for (const container of containers.reverse()) {
       const logs = docker(['logs', container]);

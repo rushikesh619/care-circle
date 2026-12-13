@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { scanSourceSecurity, scanLiveSecurity } from './security-tools.mjs';
 import { testExternalServices } from './external-services.mjs';
+import { proxyClient } from './fault-proxy.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 process.chdir(root);
@@ -31,7 +32,8 @@ const container = 'carecircle-qa-' + run;
 const mongoImage = 'carecircle-qa-mongo:' + run;
 let server,
   containerStarted = false,
-  imageBuilt = false;
+  imageBuilt = false,
+  mongoNetworkAttached = false;
 const childEnv = {};
 // Do not inherit cloud credentials, application env, NODE_OPTIONS or an existing DB URI.
 for (const name of [
@@ -161,6 +163,7 @@ async function isolatedStack(serviceEnv = {}) {
         container,
         '--label',
         'carecircle.qa=' + run,
+        ...(serviceEnv.QA_PROXY_ENDPOINT ? ['--network', 'carecircle-qa-net-' + run] : []),
         '--publish',
         '127.0.0.1::27017',
         '--tmpfs',
@@ -182,6 +185,7 @@ async function isolatedStack(serviceEnv = {}) {
   )
     throw new Error('Could not start disposable MongoDB.');
   containerStarted = true;
+  mongoNetworkAttached = Boolean(serviceEnv.QA_PROXY_ENDPOINT);
   const portResult = docker(['port', container, '27017/tcp']);
   const match = /^127\.0\.0\.1:([1-9][0-9]{0,4})$/.exec(portResult.stdout.trim());
   if (portResult.status !== 0 || !match)
@@ -199,11 +203,19 @@ async function isolatedStack(serviceEnv = {}) {
   });
   if (!nodeStage('mongo-init', ['qa/mongo-init.mjs'], qaEnv, 75000))
     throw new Error('Replica set initialization failed.');
+  const serverEnv = { ...qaEnv };
+  if (serviceEnv.QA_PROXY_ENDPOINT) {
+    const proxy = proxyClient(serviceEnv.QA_PROXY_ENDPOINT, serviceEnv.QA_PROXY_TOKEN, run);
+    await proxy.create('mongo', '0.0.0.0:8668', container + ':27017');
+    const uri = new URL(qaEnv.MONGO_URI);
+    uri.port = serviceEnv.QA_MONGO_PROXY_PORT;
+    serverEnv.MONGO_URI = uri.toString();
+  }
   const fd = openSync(join(report, 'api-server.log'), 'w');
   try {
     server = spawn(process.execPath, ['server/index.mjs'], {
       cwd: root,
-      env: qaEnv,
+      env: serverEnv,
       stdio: ['ignore', fd, fd],
     });
     server.on('error', () => {});
@@ -263,6 +275,7 @@ function summary() {
     'vault-services',
     'vault-http',
     'vault-faults',
+    'mongo-faults',
   ]) {
     if (!existsSync(join(report, name + '.log'))) continue;
     const log = readFileSync(join(report, name + '.log'), 'utf8');
@@ -449,6 +462,20 @@ try {
             qaEnv,
             240000,
           );
+        if (serviceEnv.QA_PROXY_ENDPOINT)
+          nodeStage(
+            'mongo-faults',
+            [
+              '--test',
+              '--test-reporter=tap',
+              '--test-reporter-destination=stdout',
+              '--test-reporter=junit',
+              '--test-reporter-destination=' + join(report, 'mongo-faults-junit.xml'),
+              'qa/mongo-faults.test.mjs',
+            ],
+            qaEnv,
+            240000,
+          );
         nodeStage(
           'integration',
           [
@@ -484,6 +511,13 @@ try {
         unavailable('integration', 'Isolated environment unavailable.');
         unavailable('live-browser', 'Isolated environment unavailable.');
         unavailable('dast-zap', 'Isolated environment unavailable.');
+        if (serviceEnv.QA_PROXY_ENDPOINT) unavailable('mongo-faults', 'Isolated API unavailable.');
+      } finally {
+        if (mongoNetworkAttached) {
+          const result = docker(['network', 'disconnect', 'carecircle-qa-net-' + run, container]);
+          if (result.status !== 0) unavailable('mongo-network-cleanup', 'Could not detach QA MongoDB.');
+          else mongoNetworkAttached = false;
+        }
       }
     };
     await testExternalServices({
@@ -501,6 +535,7 @@ try {
     unavailable('vault-services', 'Fresh application and QA MongoDB builds required.');
     unavailable('vault-http', 'Fresh application and QA MongoDB builds required.');
     unavailable('vault-faults', 'Fresh application and QA MongoDB builds required.');
+    unavailable('mongo-faults', 'Fresh application and QA MongoDB builds required.');
     unavailable(
       'integration-and-live-browser',
       'Fresh application and QA MongoDB builds required.',

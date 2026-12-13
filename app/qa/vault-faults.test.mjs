@@ -85,3 +85,37 @@ test('scanner disconnection fails closed without promotion and recovers on retry
   }
   assert.deepEqual((await api(path, admin)).data, png);
 });
+
+test('scanner latency preserves correct validation and content', async () => {
+  const f = await fixture(db);
+  const { admin } = f.actors;
+  const u = success(await begin(f, admin), 201, 'Upload');
+  await upload(u);
+  const validated = await proxy.withToxic('scanner', 'latency', 300, async () => {
+    const start = performance.now();
+    const result = success(await validate(u, admin), 202, 'Upload');
+    assert.ok(performance.now() - start >= 250, 'Expected the injected scanner delay');
+    return result;
+  });
+  const doc = success(await commit(f, validated, admin), 201, 'Document');
+  assert.deepEqual((await api('/documents/' + doc.id + '/content', admin)).data, png);
+});
+
+test('silent scanner reaches the real deadline, fails closed and recovers', async () => {
+  const f = await fixture(db);
+  const { admin } = f.actors;
+  const u = success(await begin(f, admin), 201, 'Upload');
+  await upload(u);
+  const key = randomUUID();
+  await proxy.withToxic('scanner', 'timeout', 0, async () => {
+    const start = performance.now();
+    const result = await validate(u, admin, key);
+    assert.equal(result.status, 503);
+    assert.equal(result.data.error.code, 'FILE_SCANNER_UNAVAILABLE');
+    assert.ok(performance.now() - start >= 59000, 'Expected the actual scanner deadline');
+    await pending(f, u);
+  });
+  const validated = success(await validate(u, admin, key), 202, 'Upload');
+  const doc = success(await commit(f, validated, admin), 201, 'Document');
+  assert.deepEqual((await api('/documents/' + doc.id + '/content', admin)).data, png);
+});

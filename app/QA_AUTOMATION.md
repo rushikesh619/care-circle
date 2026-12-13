@@ -172,3 +172,19 @@ outbox validator in the disposable database to reject the final event write.
 It verifies rollback of the document, upload state, timeline, audit, outbox and
 idempotency record, restores the original validator in a finally block, and
 retries the commit. No changes to real Atlas schemas or AWS resources.
+
+### Phase 2 MongoDB and network timing tests
+
+The full QA API connects to the disposable MongoDB replica set through a third
+Toxiproxy listener, while fixture creation and database assertions use the direct
+loopback connection. The suite checks a database outage during login, recovery
+without restarting the API, and interruption of a dose acknowledgement followed
+by an original-key retry with exactly one persisted dose history, audit, outbox
+and idempotency record. This is a single-node replica set network partition
+simulation, not a replica election or disaster recovery test.
+
+Additional scanner tests inject a 300 ms downstream delay and a silent downstream
+connection to exercise the actual 60-second scanner deadline without changing
+application timing. The tests restore the proxy settings before subsequent
+suites. The proxy API must reject an unauthenticated request. These tests are
+mandatory in full QA; the targeted direct-service workflow remains unchanged.

@@ -1,0 +1,87 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import mongoose from 'mongoose';
+import { qaDatabase, fixture } from './fixtures.mjs';
+import { proxyClient } from './fault-proxy.mjs';
+import { api, success } from './vault-http-fixtures.mjs';
+
+const proxy = proxyClient(
+  process.env.QA_PROXY_ENDPOINT,
+  process.env.QA_PROXY_TOKEN,
+  process.env.CARE_CIRCLE_QA_RUN,
+);
+let db;
+before(async () => {
+  db = await qaDatabase();
+  await proxy.ready();
+});
+after(async () => {
+  try {
+    await proxy.enabled('mongo', true);
+  } finally {
+    await mongoose.disconnect();
+  }
+});
+
+test('MongoDB outage rejects login safely and recovers without restarting the API', async () => {
+  const f = await fixture(db);
+  const actor = f.actors.caregiver;
+  const login = {
+    method: 'POST',
+    body: { identifier: actor.email, password: actor.password },
+  };
+  const sessions = db.collection('sessions');
+  const before = await sessions.countDocuments({ userId: actor.userId });
+  await proxy.enabled('mongo', false);
+  try {
+    const result = await api('/auth/login', actor, login);
+    assert.equal(result.status, 503);
+    assert.equal(result.data.error.code, 'DEPENDENCY_UNAVAILABLE');
+    assert.equal(await sessions.countDocuments({ userId: actor.userId }), before);
+  } finally {
+    await proxy.enabled('mongo', true);
+  }
+  const session = success(await api('/auth/login', actor, login), 200, 'Auth');
+  assert.equal((await api('/groups', { token: session.accessToken })).status, 200);
+  assert.equal(await sessions.countDocuments({ userId: actor.userId }), before + 1);
+});
+
+test('interrupted dose acknowledgement recovers exactly once with its original key', async () => {
+  const f = await fixture(db);
+  const actor = f.actors.caregiver;
+  const path = '/medication-logs/' + f.dose + '/ack';
+  const options = {
+    method: 'POST',
+    version: 1,
+    key: randomUUID(),
+    body: { status: 'TAKEN', actedAt: new Date().toISOString() },
+  };
+  await proxy.enabled('mongo', false);
+  const interrupted = api(path, actor, options);
+  // Attach an error handler immediately while the connection is unavailable.
+  const result = interrupted.then((value) => ({ value }), (error) => ({ error }));
+  try {
+    await delay(1200);
+    const row = await db.collection('medication_logs').findOne({ _id: f.dose });
+    assert.equal(row.version, 1);
+    assert.equal(row.status, 'SCHEDULED');
+    assert.equal(await db.collection('dose_history').countDocuments({ logId: f.dose }), 0);
+  } finally {
+    await proxy.enabled('mongo', true);
+  }
+  const outcome = await result;
+  if (outcome.error) throw outcome.error;
+  assert.ok([200, 503].includes(outcome.value.status));
+  const dose = success(await api(path, actor, options), 200, 'Dose');
+  assert.equal(dose.version, 2);
+  assert.equal(dose.status, 'TAKEN');
+  const stored = await db.collection('medication_logs').findOne({ _id: f.dose });
+  assert.equal(stored.version, 2);
+  assert.equal(await db.collection('dose_history').countDocuments({ logId: f.dose }), 1);
+  assert.equal(await db.collection('audit_logs').countDocuments({ entityId: f.dose }), 1);
+  assert.equal(await db.collection('outbox_events').countDocuments({ aggregateId: f.dose }), 1);
+  const records = db.collection('idempotency_records');
+  assert.equal(await records.countDocuments({ responseRef: f.dose }), 1);
+});

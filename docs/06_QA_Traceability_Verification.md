@@ -311,3 +311,9 @@ and scanner proxies, HTTP dependency disconnection and recovery, and a real
 MongoDB late-write failure that verifies complete document commit rollback.
 Candidate preflight and full QA evidence required; MongoDB network partition,
 timeouts/latency toxic scenarios, browser upload and external image scans remain open.
+
+Phase 2 next resilience increment: API-only MongoDB proxy, independent database
+verification during network outages, login recovery and idempotent interrupted
+dose acknowledgement, scanner latency and actual deadline tests. Full candidate
+verification required. Broader API workflows, browser upload and external image
+security scanning remain open.
