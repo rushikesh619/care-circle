@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { scanSourceSecurity, scanLiveSecurity } from './security-tools.mjs';
 import { testExternalServices } from './external-services.mjs';
+import { testRedis } from './redis-services.mjs';
 import { proxyClient } from './fault-proxy.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -276,6 +277,7 @@ function summary() {
     'vault-http',
     'vault-faults',
     'mongo-faults',
+    'redis-integration',
   ]) {
     if (!existsSync(join(report, name + '.log'))) continue;
     const log = readFileSync(join(report, name + '.log'), 'utf8');
@@ -429,6 +431,7 @@ try {
     mongoImage: imageBuilt ? mongoImage : null,
   });
   if (installed && buildOk && imageBuilt && existsSync(join(root, 'dist/index.html'))) {
+    await testRedis({ stage, docker, nodeStage, unavailable, run, report, qaEnv });
     let exercised = false;
     const withServices = async (serviceEnv) => {
       exercised = true;

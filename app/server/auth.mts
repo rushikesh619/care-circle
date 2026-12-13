@@ -3,6 +3,7 @@ import type { Router, Request, Response, CookieOptions } from 'express';
 import type { Auth, SessionCheck, UserRow, SessionRow, Id, Session } from './http-types.mts';
 import { isRecord } from './domain-types.mts';
 import { SignJWT } from 'jose';
+import type { AuthThrottle } from './redis.mts';
 import { randomBytes } from 'node:crypto';
 import { tx, oid, type Database } from './db.mts';
 import { Fault, ensure } from './rules.mts';
@@ -74,7 +75,7 @@ function requestBody(req: Request): Record<string, unknown> {
   ensure(isRecord(body), 400, 'INVALID_REQUEST');
   return body;
 }
-export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: SessionCheck) {
+export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: SessionCheck, distributedThrottle?: AuthThrottle) {
   const c = <K extends keyof AuthCollections>(n: K) => db.collection<AuthCollections[K]>(n),
     key = new TextEncoder().encode(process.env.JWT_SECRET);
 
@@ -116,9 +117,10 @@ export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: S
     );
     ensure(r && r.count <= max, 429, 'RATE_LIMITED');
   }
-  const common = (req: Request, path?: string) => {
+  const common = async (req: Request, path?: string) => {
     origin(req);
-    throttle(req);
+    if (distributedThrottle) await distributedThrottle(req.ip);
+    else throttle(req);
     if (path) input(path, 'post', req.body);
   };
   async function newSession(
@@ -171,7 +173,7 @@ export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: S
     );
   }
   api.post('/auth/register', async (req, res) => {
-    common(req, '/auth/register');
+    await common(req, '/auth/register');
     const body = requestBody(req);
     const email = identifier(field(body, 'identifier'));
     await limitIdentifier('register', email, 4);
@@ -199,7 +201,7 @@ export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: S
     res.status(202).end();
   });
   api.post('/auth/verify', async (req, res) => {
-    common(req, '/auth/verify');
+    await common(req, '/auth/verify');
     const body = requestBody(req);
     const email = identifier(field(body, 'identifier'));
     await limitIdentifier('verify', email);
@@ -235,7 +237,7 @@ export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: S
     await reply(res, result);
   });
   api.post('/auth/login', async (req, res) => {
-    common(req, '/auth/login');
+    await common(req, '/auth/login');
     const body = requestBody(req);
     const email = identifier(field(body, 'identifier'));
     await limitIdentifier('login', email);
@@ -286,14 +288,14 @@ export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: S
     await reply(res, result);
   });
   api.post('/auth/password-reset/request', async (req, res) => {
-    common(req, '/auth/password-reset/request');
+    await common(req, '/auth/password-reset/request');
     const email = identifier(field(requestBody(req), 'identifier'));
     await limitIdentifier('password-reset-request', email, 4);
     // The local operator issues a code out of band. Never reveal account existence.
     res.status(204).end();
   });
   api.post('/auth/password-reset/confirm', async (req, res) => {
-    common(req, '/auth/password-reset/confirm');
+    await common(req, '/auth/password-reset/confirm');
     const body = requestBody(req),
       email = identifier(field(body, 'identifier'));
     await limitIdentifier('password-reset-confirm', email);
@@ -349,7 +351,7 @@ export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: S
     res.status(204).end();
   });
   api.post('/auth/refresh', async (req, res) => {
-    common(req);
+    await common(req);
     const raw = readCookie(req);
     ensure(/^[A-Za-z0-9_-]{43}$/.test(raw), 401, 'INVALID_TOKEN');
     const result = await tx<RefreshResult>(async (s) => {
@@ -414,7 +416,7 @@ export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: S
   });
   for (const all of [false, true])
     api.post('/auth/' + (all ? 'logout-all' : 'logout'), async (req, res) => {
-      common(req);
+      await common(req);
       const a = await auth(req);
       await tx(async (s) => {
         await sessionCheck(a, s);
@@ -438,7 +440,7 @@ export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: S
       res.status(204).end();
     });
   api.post('/auth/mfa/step-up', async (req, res) => {
-    common(req, '/auth/mfa/step-up');
+    await common(req, '/auth/mfa/step-up');
     const body = requestBody(req);
     const a = await auth(req);
     await limitIdentifier('mfa-step-up', a.userId.toHexString());
@@ -473,7 +475,7 @@ export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: S
     res.status(204).end();
   });
   api.post('/auth/mfa/enroll', async (req, res) => {
-    common(req);
+    await common(req);
     const a = await auth(req),
       bytes = randomBytes(20),
       encoded = base32(bytes),
@@ -509,7 +511,7 @@ export function mountAuth(api: Router, db: Database, auth: Auth, sessionCheck: S
     });
   });
   api.post('/auth/mfa/confirm', async (req, res) => {
-    common(req, '/auth/mfa/confirm');
+    await common(req, '/auth/mfa/confirm');
     const body = requestBody(req);
     const a = await auth(req);
     await limitIdentifier('mfa', a.userId.toHexString());

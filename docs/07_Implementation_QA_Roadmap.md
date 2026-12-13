@@ -155,3 +155,18 @@ and HTTP tests passed in targeted run 49141043034 (6 and 5 cases), but the
 workflow failed formatting and the full service suite was blocked by the
 image gate. A separate verification branch checks exact candidate formatting,
 preflight and full QA before promotion to the main candidate branch.
+
+Redis foundation increment (candidate, verification pending): container remediation
+verified on 6d788ac by runs 49144112009, 49144112091, 49144112123 and 49144112045;
+that exact commit was promoted to production-foundation. A01 is partial:
+opt-in loopback Redis with node-redis, opaque run-scoped keys and atomic shared
+30/minute authentication IP limits. Existing MongoDB identifier counters,
+transactional session and membership checks remain authoritative. Redis-enabled
+rate limiting fails closed on unavailable Redis; no silent local fallback.
+Health reporting and actual disposable Redis integration plus image scanning are
+added. Redis persistence, distributed authorization cache/invalidation, real
+multi-process HTTP regression and production TLS/ACL remain pending. BullMQ and
+Socket.IO remain pending. Related acceptance cases CC-054, CC-065, CC-077, CC-078.
+The isolated review workflow generates the npm lock and exact formatting, then
+runs preflight and full QA; generated source must be imported and validated
+before candidate promotion. Redis is disabled unless explicitly enabled.

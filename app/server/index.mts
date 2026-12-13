@@ -30,6 +30,7 @@ import {
 } from './rules.mts';
 import { dto, input, output } from './contracts.mts';
 import { mountAuth } from './auth.mts';
+import { redisConfig, createRedisThrottle } from './redis.mts';
 import { mountGroups } from './groups.mts';
 import { mountHandovers } from './handovers.mts';
 import { mountMedications } from './medications.mts';
@@ -143,6 +144,8 @@ function acknowledgement(b: Body): Parameters<typeof dosePatch>[1] {
     claimConflictAcknowledged: b.claimConflictAcknowledged === true,
   };
 }
+const redisOptions = redisConfig();
+const redis = redisOptions ? createRedisThrottle(redisOptions) : null;
 const db = await connect(),
   app = express(),
   api = express.Router();
@@ -166,6 +169,11 @@ app.get('/health/live', (_req, res) => {
   if (process.env.CARE_CIRCLE_STAGE === 'synthetic-qa')
     res.set('X-CareCircle-QA-Run', process.env.CARE_CIRCLE_QA_RUN);
   res.json({ status: 'ok', stage: process.env.CARE_CIRCLE_STAGE });
+});
+app.get('/health/redis', async (_req, res) => {
+  if (!redis) { res.json({ status: 'disabled' }); return; }
+  const ok = await redis.health();
+  res.status(ok ? 200 : 503).json({ status: ok ? 'ok' : 'unavailable' });
 });
 async function auth(req: Request): Promise<Authenticated> {
   let p;
@@ -200,7 +208,7 @@ async function sessionCheck(a: Authenticated, s: Session): Promise<SessionRow> {
   ensure(user && session && (user.emailVerifiedAt || user.phoneVerifiedAt), 401, 'SESSION_REVOKED');
   return session;
 }
-mountAuth(api, db, auth, sessionCheck);
+mountAuth(api, db, auth, sessionCheck, redis?.throttle);
 async function scope(a: Authenticated, g: Id, s: Session, write = false) {
   const session = await sessionCheck(a, s),
     opt = { session: s };
