@@ -77,7 +77,8 @@ blocked stage without aborting other checks. Gitleaks has six narrowly scoped fi
 exceptions for the three confirmed synthetic false positives (history and tree). No broad
 file or rule exclusion is used. The pinned official MongoDB 8.0 base contains vulnerable OS
 libraries, an unused shell, database CLI tools and gosu. The QA-only Dockerfile patches OS
-packages and removes these unused components, runs mongod as UID/GID 999 without elevated
+packages and removes these unused components (including the old entrypoint's bundled
+js-yaml helper), runs mongod as UID/GID 999 without elevated
 capabilities, and initializes the replica set using the patched application MongoDB driver.
 Trivy scans the actual locally built image via a Docker archive, not the unmodified base.
 The base digest is pinned; OS security upgrades intentionally track the package repository.
