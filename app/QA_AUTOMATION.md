@@ -149,7 +149,7 @@ The full QA command remains the mandatory combined gate.
 ### Preflight and verified promotion
 
 Before a normal local push run `npm run preflight`; Husky pre-push also runs it.
-API-based edits bypass hooks, so use a separate qa/preflight-* branch. The
+API-based edits bypass hooks, so use a separate qa/preflight-\* branch. The
 Candidate preflight workflow validates the exact committed source without
 mutating it; quality, targeted service and full synthetic QA also run on that
 branch. Only fast-forward the tested SHA to production-foundation after all
