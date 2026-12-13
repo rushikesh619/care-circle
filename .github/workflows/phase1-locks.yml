@@ -22,7 +22,8 @@ jobs:
           cp tooling/package-lock.json /tmp/tooling-old.json
           npm audit --json > /tmp/audit-before.json || true
           node -e 'let a=require("/tmp/audit-before.json");for(let [k,v] of Object.entries(a.vulnerabilities||{}))console.log("BEFORE "+k+" "+v.severity+" "+JSON.stringify(v.fixAvailable))'
-          npm install --save-dev --save-exact --package-lock-only --ignore-scripts --no-audit vite@6.4.6
+          npm install --save-exact --package-lock-only --ignore-scripts --no-audit mongoose@8.24.13 ajv@8.20.0
+          npm install --save-dev --save-exact --package-lock-only --ignore-scripts --no-audit vite@6.4.6 typescript-eslint@8.75.0
           npm --prefix tooling install --save-dev --save-exact --package-lock-only --ignore-scripts --no-audit concurrently@9.2.5
           npm audit fix --package-lock-only --ignore-scripts --no-fund || true
           npm --prefix tooling audit fix --package-lock-only --ignore-scripts --no-fund || true

@@ -47,3 +47,19 @@ Live storage, real email/SMS, Redis, BullMQ, Socket.IO, deployment and failover 
 Manual review, clinical/privacy/security acceptance, external service isolation and the 78-finding
 requirements matrix remain required for a production release. A passing command is not authorization
 to deploy real patient data.
+
+## Phase 1 security tools (no paid accounts)
+
+Full QA additionally scans a clean local clone of committed HEAD using Gitleaks (all available
+Git refs plus committed tree), Semgrep CE with repository-owned offline rules, and Trivy for
+high/critical filesystem and MongoDB QA image vulnerabilities. The CI checkout fetches full history.
+Uncommitted files and ignored local .env files are not passed to the source scanners. Gitleaks logs
+are redacted. The scanners use public container images and report resolved image digests. Trivy
+requires network access to download public advisory data. Semgrep uses focused local policies,
+not a comprehensive security rule library. ZAP performs an unauthenticated passive baseline scan
+only against the verified disposable QA loopback server and writes HTML/JSON evidence. A ZAP
+warning or scanner failure blocks the run. On Windows Docker Desktop 4.34+ enable host networking
+under Settings / Resources / Network for the ZAP stage; if unsupported, run full QA on Linux CI.
+Neither local QA nor CI contacts real Atlas, S3 or SMS providers. Review findings and protect
+reports; no findings are automatically waived. No production application image exists yet, so
+Trivy image coverage is limited to the pinned MongoDB test image, not a production deployment.

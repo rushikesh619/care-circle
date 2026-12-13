@@ -1,7 +1,7 @@
 name: CareCircle full synthetic QA
 on:
   push:
-    branches: [production-foundation]
+    branches: [production-foundation, main]
   pull_request:
     branches: [production-foundation, main]
   workflow_dispatch:
@@ -14,7 +14,7 @@ jobs:
   full:
     name: Isolated integration, cross-browser, security and load QA
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     defaults:
       run:
         working-directory: app
@@ -22,6 +22,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

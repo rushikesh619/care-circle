@@ -13,6 +13,7 @@ import {
 } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { scanSourceSecurity, scanLiveSecurity } from './security-tools.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 process.chdir(root);
@@ -397,6 +398,7 @@ try {
       );
     else unavailable('mocked-browser', 'Browser or application installation failed.');
   } else unavailable('browser-checks', 'Tooling installation failed.');
+  await scanSourceSecurity({ stage, report, root, unavailable });
   if (installed && buildOk && existsSync(join(root, 'dist/index.html'))) {
     try {
       await isolatedStack();
@@ -426,12 +428,17 @@ try {
           240000,
         );
       else unavailable('live-browser', 'Browser installation failed.');
+      await scanLiveSecurity({ stage, report, url: qaEnv.QA_BASE_URL, run, unavailable });
     } catch (e) {
       unavailable('isolated-stack', e instanceof Error ? e.message : 'Isolated stack failed.');
       unavailable('integration', 'Isolated environment unavailable.');
       unavailable('live-browser', 'Isolated environment unavailable.');
+      unavailable('dast-zap', 'Isolated environment unavailable.');
     }
-  } else unavailable('integration-and-live-browser', 'Fresh application build required.');
+  } else {
+    unavailable('integration-and-live-browser', 'Fresh application build required.');
+    unavailable('dast-zap', 'Fresh application build required.');
+  }
 } catch (e) {
   unavailable('runner', e instanceof Error ? e.message : 'QA runner failed.');
 } finally {

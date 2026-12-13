@@ -1,0 +1,139 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const images = {
+  gitleaks: 'ghcr.io/gitleaks/gitleaks:v8.30.1',
+  semgrep: 'semgrep/semgrep:1.189.0',
+  trivy: 'ghcr.io/aquasecurity/trivy:0.77.0',
+  zap: 'ghcr.io/zaproxy/zaproxy:stable',
+};
+const mongo =
+  'mongo:8.0@sha256:a41c17abd625b1417858c7c316906cf295f219a8d2fa19340b96be04b3233908';
+const volume = (path, target, readOnly = false) =>
+  ['--mount', 'type=bind,source=' + path + ',target=' + target + (readOnly ? ',readonly' : '')];
+
+function localDocker() {
+  const env = { ...process.env };
+  delete env.DOCKER_HOST;
+  delete env.DOCKER_CONTEXT;
+  const result = spawnSync('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], {
+    env,
+    encoding: 'utf8',
+    timeout: 10000,
+  });
+  return result.status === 0 && /^(unix:\/\/|npipe:\/\/)/.test(result.stdout.trim());
+}
+
+function pull(stage, name) {
+  const image = images[name];
+  if (!stage(name + '-image', 'docker', ['pull', image], undefined, 240000)) return false;
+  return stage(name + '-identity', 'docker', [
+    'image', 'inspect', '--format', '{{json .RepoDigests}}', image,
+  ]);
+}
+
+export async function scanSourceSecurity({ stage, root, unavailable }) {
+  if (!localDocker()) {
+    unavailable('security-scanners', 'A local Docker engine is required.');
+    return;
+  }
+  const source = mkdtempSync(join(tmpdir(), 'carecircle-security-'));
+  try {
+    const repo = resolve(root, '..');
+    const shallow = spawnSync('git', ['-C', repo, 'rev-parse', '--is-shallow-repository'], {
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    if (shallow.status !== 0 || shallow.stdout.trim() !== 'false') {
+      unavailable('gitleaks-history', 'Full Git history is required; shallow checkouts are refused.');
+      return;
+    }
+    if (!stage('security-source', 'git', [
+      'clone', '--no-local', '--no-hardlinks', '--no-checkout', repo, source,
+    ])) {
+      unavailable('source-scans', 'Could not isolate committed sources.');
+      return;
+    }
+    const head = spawnSync('git', ['-C', repo, 'rev-parse', 'HEAD'], {
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    if (head.status !== 0 || !/^[a-f0-9]{40}$/.test(head.stdout.trim())) {
+      unavailable('source-scans', 'Could not resolve committed revision.');
+      return;
+    }
+    if (!stage('security-checkout', 'git', ['-C', source, 'checkout', '--detach', head.stdout.trim()])) {
+      unavailable('source-scans', 'Could not check out committed revision.');
+      return;
+    }
+    // A fresh Git clone never copies ignored local credentials, build outputs or node_modules.
+    if (pull(stage, 'gitleaks')) {
+      stage('gitleaks-history', 'docker', [
+        'run', '--rm', '--network', 'none', ...volume(source, '/src', true),
+        images.gitleaks, 'git', '--redact=100', '--no-banner', '--log-opts=--all', '/src',
+      ], undefined, 240000);
+      stage('gitleaks-tree', 'docker', [
+        'run', '--rm', '--network', 'none', ...volume(source, '/src', true),
+        images.gitleaks, 'dir', '--redact=100', '--no-banner', '/src',
+      ], undefined, 240000);
+    } else unavailable('gitleaks', 'Scanner image unavailable.');
+    if (pull(stage, 'semgrep')) {
+      stage('sast-semgrep', 'docker', [
+        'run', '--rm', '--network', 'none', ...volume(source, '/src', true),
+        '--workdir', '/src', images.semgrep, 'semgrep', 'scan',
+        '--config', '/src/security/semgrep.yml', '--metrics=off', '--disable-version-check',
+        '--error', '--strict', '--json', '/src/app/server', '/src/app/src',
+      ], undefined, 240000);
+    } else unavailable('sast-semgrep', 'Scanner image unavailable.');
+    if (pull(stage, 'trivy')) {
+      const options = ['--severity', 'HIGH,CRITICAL', '--exit-code', '1', '--format', 'json'];
+      const cache = join(source, '.trivy-cache');
+      mkdirSync(cache);
+      stage('trivy-filesystem', 'docker', [
+        'run', '--rm', ...volume(source, '/src', true), ...volume(cache, '/root/.cache/trivy'),
+        images.trivy, 'fs', '--scanners', 'vuln,misconfig', ...options, '/src/app',
+      ], undefined, 300000);
+      stage('trivy-mongo-image', 'docker', [
+        'run', '--rm', ...volume(cache, '/root/.cache/trivy'),
+        images.trivy, 'image', '--image-src', 'remote', '--scanners', 'vuln',
+        ...options, mongo,
+      ], undefined, 300000);
+    } else unavailable('trivy', 'Scanner image unavailable.');
+  } finally {
+    rmSync(source, { recursive: true, force: true });
+  }
+}
+
+export async function scanLiveSecurity({ stage, report, url, run, unavailable }) {
+  if (!/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(url ?? '') || !localDocker()) {
+    unavailable('dast-zap', 'Only the disposable loopback QA server can be scanned.');
+    return;
+  }
+  try {
+    const health = await fetch(url + '/health/live', {
+      signal: AbortSignal.timeout(3000),
+      redirect: 'error',
+    });
+    if (!health.ok || health.headers.get('x-carecircle-qa-run') !== run)
+      throw new Error('Wrong QA run');
+  } catch {
+    unavailable('dast-zap', 'QA server identity could not be verified.');
+    return;
+  }
+  if (!pull(stage, 'zap')) {
+    unavailable('dast-zap', 'Scanner image unavailable.');
+    return;
+  }
+  const output = join(report, 'zap');
+  mkdirSync(output, { recursive: true, mode: 0o777 });
+  // Host networking reaches the loopback API on Linux and opted-in Docker Desktop.
+  // No real credentials, active attack mode or remote URL is supplied.
+  stage('dast-zap', 'docker', [
+    'run', '--rm', '--network', 'host', '--user', '0',
+    ...volume(output, '/zap/wrk'), images.zap, 'zap-baseline.py',
+    '-t', url, '-m', '1', '-T', '5', '-J', 'zap.json', '-r', 'zap.html',
+    '-z', '-config spider.maxDepth=3',
+  ], undefined, 420000);
+}

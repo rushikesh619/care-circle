@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Phase 1: repair synthetic Atlas test fixtures and add free Gitleaks, Semgrep CE, Trivy and ZAP security gates with isolated scan targets and logs.
 - Added single-command isolated synthetic full QA with MongoDB replica-set API tests, real browser workflows, cross-browser regression, load smoke, security checks and unified reports. Production acceptance remains open.
 - Added MongoDB transactional outbox refresh publication, per-user/group opaque signals, authenticated sync-status polling and rule tests. Socket.IO, Redis/BullMQ and live delivery acceptance remain pending.
 - Added bounded, authenticated PNG/JPEG canvas preview for the vault, with format preflight and regression tests; PDF and WebP remain download-only. Corrected privacy-request lint and formatting issues.
