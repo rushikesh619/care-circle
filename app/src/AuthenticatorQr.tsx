@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { enrollmentQr } from './mfa-qr.mjs';
 
 export function AuthenticatorQr({ uri, secret }: { uri: string; secret: string }) {

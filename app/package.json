@@ -43,18 +43,18 @@
     "test:coverage:gate": "node --experimental-test-coverage --test-coverage-lines=47 --test-coverage-branches=85 --test-coverage-functions=60 --test tests/*.test.mjs ../prototype/domain.test.mjs"
   },
   "dependencies": {
-    "express": "5.1.0",
-    "mongoose": "8.19.1",
-    "jose": "6.1.0",
-    "helmet": "8.1.0",
-    "ajv": "8.17.1",
-    "ajv-formats": "3.0.1",
-    "luxon": "3.7.2",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "qrcode": "1.5.4",
     "@aws-sdk/client-s3": "^3.1070.0",
-    "@aws-sdk/s3-presigned-post": "^3.1070.0"
+    "@aws-sdk/s3-presigned-post": "^3.1070.0",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "express": "5.1.0",
+    "helmet": "8.1.0",
+    "jose": "6.1.0",
+    "luxon": "3.7.2",
+    "mongoose": "9.13.4",
+    "qrcode": "1.5.4",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
   },
   "devDependencies": {
     "@eslint/js": "9.39.1",
@@ -75,7 +75,7 @@
     "lint-staged": "16.2.7",
     "prettier": "3.6.2",
     "typescript": "5.8.3",
-    "typescript-eslint": "8.48.0",
-    "vite": "6.4.1"
+    "typescript-eslint": "8.75.0",
+    "vite": "6.4.6"
   }
 }

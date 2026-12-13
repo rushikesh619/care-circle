@@ -1,5 +1,5 @@
 import { safeHandler } from './safe-handler';
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Group, Member, Invite, AdminRedemption, Contact } from './api-types';
 import {
   parseResponse,

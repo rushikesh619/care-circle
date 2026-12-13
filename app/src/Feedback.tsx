@@ -1,5 +1,5 @@
 import { safeHandler } from './safe-handler';
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 export type Toast = { id: string; kind: 'success' | 'error' | 'info'; message: string };
 function ToastItem({ item, dismiss }: { item: Toast; dismiss: (id: string) => void }) {
   useEffect(() => {

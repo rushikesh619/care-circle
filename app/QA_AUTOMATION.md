@@ -63,3 +63,9 @@ under Settings / Resources / Network for the ZAP stage; if unsupported, run full
 Neither local QA nor CI contacts real Atlas, S3 or SMS providers. Review findings and protect
 reports; no findings are automatically waived. No production application image exists yet, so
 Trivy image coverage is limited to the pinned MongoDB test image, not a production deployment.
+
+Dependency remediation: the registry audit required Vite 6.4.6, Concurrently 9.2.5, Ajv 8.20.0,
+TypeScript ESLint 8.75.0 and Mongoose 9.13.4 (the older Mongoose 8 update still had critical
+MongoDB driver findings). Both lockfiles were resolved by npm, without forced audit updates.
+Mongoose's major upgrade requires passing the actual application and replica-set regression tests;
+no schema migration or live Atlas operation is performed by QA.
