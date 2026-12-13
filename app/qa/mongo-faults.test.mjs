@@ -88,3 +88,30 @@ test('interrupted dose acknowledgement recovers exactly once with its original k
   const records = db.collection('idempotency_records');
   assert.equal(await records.countDocuments({ responseRef: f.dose }), 1);
 });
+
+test('QA-NET-01 concurrent group reads fail closed during Mongo outage and recover', async () => {
+  const f = await fixture(db);
+  const actor = f.actors.caregiver;
+  const path = '/groups/' + f.group + '/snapshot';
+  const reads = () => Promise.all(Array.from({ length: 5 }, () => api(path, actor)));
+  await proxy.enabled('mongo', false);
+  try {
+    const results = await reads();
+    for (const result of results) {
+      assert.equal(result.status, 503);
+      assert.equal(result.data.error.code, 'DEPENDENCY_UNAVAILABLE');
+      assert.equal(Object.hasOwn(result.data, 'group'), false);
+    }
+  } finally {
+    await proxy.enabled('mongo', true);
+  }
+  for (const result of await reads()) {
+    const snapshot = success(result, 200, 'Snapshot');
+    assert.equal(snapshot.group.id, String(f.group));
+  }
+  const delayed = await proxy.withToxic('mongo', 'latency', 100, reads);
+  for (const result of delayed) {
+    const snapshot = success(result, 200, 'Snapshot');
+    assert.equal(snapshot.group.id, String(f.group));
+  }
+});

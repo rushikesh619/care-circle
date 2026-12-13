@@ -1,6 +1,6 @@
 # CareCircle implementation and QA roadmap
 
-Last reconciled: 13 December 2026. This is the operational progress tracker, not a replacement
+Last reconciled: 14 December 2026. This is the operational progress tracker, not a replacement
 for the six normative specifications, API contracts or the 78-finding acceptance matrix in
 [document 06](06_QA_Traceability_Verification.md). Production release remains NO-GO.
 
@@ -17,7 +17,7 @@ for the six normative specifications, API contracts or the 78-finding acceptance
 Feature status and QA status are independent. Never close an audit finding solely because a
 workflow passes. Update this tracker, applicable specifications and evidence on each increment.
 
-## Current checkpoint
+## Historical checkpoint before container remediation and Redis promotion
 
 | Item | Evidence / status |
 | --- | --- |
@@ -38,7 +38,7 @@ applicable green checks. The latest full QA failure is not a formatting failure.
 
 | ID | Feature | Feature status | QA status | Remaining acceptance scope |
 | --- | --- | --- | --- | --- |
-| A01 | Redis | Pending | Pending | Distributed cache, authorization invalidation, rate limits, isolation and outage recovery |
+| A01 | Redis | Partial; foundation verified | Partial | Distributed cache, authorization invalidation, rate limits, isolation and outage recovery |
 | A02 | BullMQ | Pending | Pending | Durable jobs, reminders, escalation, retries, dedupe, failed jobs and worker recovery |
 | A03 | Socket.IO | Pending; Mongo polling is staging transport | Pending | Authenticated minimal invalidations, group authorization, reconnect, multi-node delivery and revocation |
 | A04 | IndexedDB offline synchronization | Partial | Partial | Persistent queue, cache restoration, multiple tabs, conflicts, partial replay, expiry, account isolation and revocation purge |
@@ -53,7 +53,7 @@ applicable green checks. The latest full QA failure is not a formatting failure.
 | Phase | Scope | Status | Remaining work |
 | --- | --- | --- | --- |
 | 1 | Existing failure remediation and security | Initial scope verified | Maintain npm audits, Gitleaks, Semgrep, Trivy and passive ZAP; expand authenticated DAST and independent assessment |
-| 2 | External service integration | In progress; security blocker | MongoDB, S3 emulator, ClamAV and proxy regression; hardened images; Redis/BullMQ/Socket.IO and email/SMS/push integrations; actual provider acceptance separately |
+| 2 | External service integration | Partial; hardened local baseline verified | MongoDB, S3 emulator, ClamAV and proxy regression; hardened images; Redis/BullMQ/Socket.IO and email/SMS/push integrations; actual provider acceptance separately |
 | 3 | Functional and UI | Partial | Positive/negative/boundary API cases, full-stack browser vault, accessibility, visual regression, offline and responsive cases |
 | 4 | Performance and resilience | Partial | Realistic load, stress, soak, concurrency, failure recovery, multi-node and disaster recovery |
 | 5 | Production release gates | Pending | UAT, production infrastructure acceptance, penetration testing, compliance, deployment and release sign-off |
@@ -69,12 +69,12 @@ corresponding tests. They do not redefine the normative requirements.
 | ESLint, Prettier, TypeScript, syntax | Verified on baseline and blocked candidate |
 | Static analysis, dependency audit, secret scanning, SAST | Initial gates verified |
 | DAST | Partial; passive ZAP verified, authenticated coverage pending |
-| Container vulnerability scanning | MongoDB verified; Moto/ClamAV/Toxiproxy blocked |
+| Container vulnerability scanning | MongoDB, Moto, ClamAV, Toxiproxy and Redis QA images verified |
 | Functional, positive, negative, boundary | Partial |
 | API contracts | Partial; generated types and schema/reference checks exist |
 | MongoDB integration | Initial real replica-set suite verified |
 | S3 and ClamAV integration | Verified on previous local-service baseline; hardened candidate blocked |
-| Redis, BullMQ, Socket.IO integration | Pending |
+| Redis, BullMQ, Socket.IO integration | Redis foundation verified; BullMQ and Socket.IO pending |
 | Email, SMS, external push integration | Pending |
 | Transactions, concurrency, idempotency | Partial; initial real database and HTTP cases verified |
 | Full-stack E2E | Partial; real browser vault upload pending |
@@ -179,3 +179,28 @@ output from artifact 16689134590 are incorporated with matching Git blob
 identities; numeric port validation and boundary tests are corrected. The
 review now checks out the triggering SHA, installs the committed lockfile and
 checks formatting without rewriting source. Full Redis QA remains pending.
+
+## G. QA-first consolidated candidate — 14 December 2026
+
+The verified Redis foundation 577680b was promoted to production-foundation after all five
+workflows passed (49146195381, 49147818483, 49147818415, 49147818401, 49147818482).
+The earlier isolated repair workflow commit 8db3eb8 is intentionally excluded. The original
+execution order in section D is superseded for current work by this QA-first sequence; feature
+requirements and the five QA phases are unchanged. No new application feature is promoted until
+the agreed existing-functionality QA baseline is verified.
+
+| Increment | Candidate scope | Status |
+| --- | --- | --- |
+| QA-F01 | Traceability inventory of REST operations and audit findings | Candidate; case-by-case mapping incomplete |
+| QA-F02 | Protected GET authentication, response schemas, role/assignment checks, pagination, malformed input | Candidate |
+| QA-F03 | Dose transaction failure at four write collections and exactly-once retry | Candidate |
+| QA-F04 | Live caregiver screen journeys, keyboard checks and axe accessibility | Candidate |
+| QA-F05 | Visual evidence for workspace and signed-out screenshot comparison | Candidate; reviewed baselines pending |
+| QA-F06 | k6 authenticated snapshot smoke, load, stress, spike and segmented soak | Candidate; extended profiles not run |
+| QA-F07 | Scoped BSON backup/restore, concurrent Mongo outage and latency regression | Candidate; full DR and replica failover pending |
+| QA-F08 | Complete positive/negative/boundary and user journey mapping, multi-role and multi-node coverage | Pending |
+| QA-F09 | Complete acceptance evidence and resume feature work | On hold |
+
+All changes are grouped in one candidate before CI triage. Review generated visual baselines
+before committing them; never accept screenshots automatically. The synthetic QA results do not
+establish production SLOs, WCAG conformance, full disaster recovery or provider acceptance.

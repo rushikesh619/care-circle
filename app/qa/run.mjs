@@ -278,6 +278,8 @@ function summary() {
     'vault-faults',
     'mongo-faults',
     'redis-integration',
+    'expanded-api',
+    'transaction-recovery',
   ]) {
     if (!existsSync(join(report, name + '.log'))) continue;
     const log = readFileSync(join(report, name + '.log'), 'utf8');
@@ -375,6 +377,7 @@ try {
       ['secret-patterns', 'qa:security'],
     ])
       npmStage(name, ['run', script]);
+    nodeStage('traceability', ['qa/traceability.mjs']);
     nodeStage('unit', [
       '--test',
       '--test-reporter=tap',
@@ -492,6 +495,27 @@ try {
           qaEnv,
           240000,
         );
+        for (const suite of ['expanded-api', 'transaction-recovery']) {
+          nodeStage(
+            suite,
+            [
+              '--test',
+              '--test-reporter=tap',
+              '--test-reporter-destination=stdout',
+              '--test-reporter=junit',
+              '--test-reporter-destination=' + join(report, suite + '-junit.xml'),
+              'qa/' + suite + '.test.mjs',
+            ],
+            qaEnv,
+            240000,
+          );
+        }
+        nodeStage(
+          'k6-performance',
+          ['qa/k6-run.mjs'],
+          { ...qaEnv, QA_PERFORMANCE_PROFILE: process.env.QA_PERFORMANCE_PROFILE ?? 'smoke' },
+          8500000,
+        );
         if (browsers)
           nodeStage(
             'live-browser',
@@ -502,7 +526,7 @@ try {
               'tooling/playwright.live.config.mjs',
             ],
             qaEnv,
-            240000,
+            420000,
           );
         else unavailable('live-browser', 'Browser installation failed.');
         await scanLiveSecurity({ stage, report, url: qaEnv.QA_BASE_URL, run, unavailable });
@@ -512,6 +536,9 @@ try {
         if (serviceEnv.QA_PROXY_ENDPOINT) unavailable('vault-faults', 'Isolated API unavailable.');
         unavailable('isolated-stack', e instanceof Error ? e.message : 'Isolated stack failed.');
         unavailable('integration', 'Isolated environment unavailable.');
+        unavailable('expanded-api', 'Isolated environment unavailable.');
+        unavailable('transaction-recovery', 'Isolated environment unavailable.');
+        unavailable('k6-performance', 'Isolated environment unavailable.');
         unavailable('live-browser', 'Isolated environment unavailable.');
         unavailable('dast-zap', 'Isolated environment unavailable.');
         if (serviceEnv.QA_PROXY_ENDPOINT) unavailable('mongo-faults', 'Isolated API unavailable.');

@@ -253,3 +253,21 @@ Socket.IO remain pending. Related acceptance cases CC-054, CC-065, CC-077, CC-07
 The isolated review workflow generates the npm lock and exact formatting, then
 runs preflight and full QA; generated source must be imported and validated
 before candidate promotion. Redis is disabled unless explicitly enabled.
+
+## Consolidated QA-first increment
+
+The full runner adds a REST/audit traceability inventory, protected GET authentication tests,
+role/assignment and pagination checks, transaction rejection at four write collections and
+exactly-once retry, and a scoped BSON backup/restore to a second disposable database. The inventory
+explicitly marks incomplete mappings; a passing inventory is not complete coverage. Live browser
+QA adds axe WCAG-tagged checks, keyboard navigation, caregiver screen coverage and screenshot
+comparison. Workspace screenshots are review artifacts; signed-out baselines must be reviewed and
+committed before visual comparison passes. Missing baselines fail rather than silently pass.
+
+Install Grafana k6 OSS 2.4.0 on PATH for local full QA. CI installs the same version. The default
+full QA run includes a 30-second authenticated snapshot smoke profile. Manually dispatch the full
+QA workflow for load, stress, spike or soak. Soak consists of twelve ten-minute segments with fresh
+synthetic fixture sessions, not a continuous multi-user production soak. Initial thresholds remain
+zero request errors, all checks passing and p95 at most 2000 ms. These are synthetic targets. No
+cloud output or paid service is required. The scoped restore tests data round-trip, not independent
+storage, complete database restoration, replica election, production RPO/RTO or failover.

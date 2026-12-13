@@ -5,6 +5,12 @@ on:
   pull_request:
     branches: [production-foundation, main]
   workflow_dispatch:
+    inputs:
+      performance_profile:
+        description: Synthetic k6 workload profile
+        type: choice
+        options: [smoke, load, stress, spike, soak]
+        default: smoke
 permissions:
   contents: read
 concurrency:
@@ -14,7 +20,7 @@ jobs:
   full:
     name: Isolated integration, cross-browser, security and load QA
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 180
     defaults:
       run:
         working-directory: app
@@ -30,13 +36,20 @@ jobs:
           cache-dependency-path: |
             app/package-lock.json
             app/tooling/package-lock.json
+      - uses: grafana/setup-k6-action@v1
+        with:
+          k6-version: '2.4.0'
       - name: Execute complete synthetic QA command
+        env:
+          QA_PERFORMANCE_PROFILE: ${{ inputs.performance_profile || 'smoke' }}
         run: npm run qa:full
       - name: Upload combined QA evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: carecircle-full-qa
-          path: app/qa-results/
+          path: |
+            app/qa-results/
+            app/tooling/live-e2e/*-snapshots/
           retention-days: 14
           if-no-files-found: error
