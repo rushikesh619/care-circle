@@ -383,14 +383,19 @@ try {
   const context = docker(['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']);
   if (context.status === 0 && /^(unix:\/\/|npipe:\/\/)/.test(context.stdout.trim())) {
     imageBuilt = stage(
-    'mongo-image-build',
-    'docker',
-    ['build', '--no-cache', '--tag', mongoImage, join(root, 'qa/mongo')],
-    childEnv,
+      'mongo-image-build',
+      'docker',
+      ['build', '--no-cache', '--tag', mongoImage, join(root, 'qa/mongo')],
+      childEnv,
       600000,
     );
   } else unavailable('mongo-image-build', 'A local Docker engine is required.');
-  await scanSourceSecurity({ stage, root, unavailable, mongoImage: imageBuilt ? mongoImage : null });
+  await scanSourceSecurity({
+    stage,
+    root,
+    unavailable,
+    mongoImage: imageBuilt ? mongoImage : null,
+  });
   if (installed && buildOk && imageBuilt && existsSync(join(root, 'dist/index.html'))) {
     try {
       await isolatedStack();
@@ -428,7 +433,10 @@ try {
       unavailable('dast-zap', 'Isolated environment unavailable.');
     }
   } else {
-    unavailable('integration-and-live-browser', 'Fresh application and QA MongoDB builds required.');
+    unavailable(
+      'integration-and-live-browser',
+      'Fresh application and QA MongoDB builds required.',
+    );
     unavailable('dast-zap', 'Fresh application and QA MongoDB builds required.');
   }
 } catch (e) {

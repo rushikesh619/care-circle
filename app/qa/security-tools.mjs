@@ -202,7 +202,13 @@ export async function scanSourceSecurity({ stage, root, unavailable, mongoImage 
       const archive = join(source, 'qa-mongo-image.tar');
       if (
         mongoImage &&
-        stage('mongo-image-export', 'docker', ['image', 'save', '--output', archive, mongoImage], undefined, 180000)
+        stage(
+          'mongo-image-export',
+          'docker',
+          ['image', 'save', '--output', archive, mongoImage],
+          undefined,
+          180000,
+        )
       ) {
         stage(
           'trivy-mongo-image',

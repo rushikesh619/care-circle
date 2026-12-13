@@ -14,8 +14,8 @@ source secret patterns, npm dependency audits, and Playwright on Chromium, mobil
 and WebKit. It then starts a new loopback-only Docker MongoDB 8.0 single-member replica set with
 temporary storage and a random database/run ID, starts the real built Express/React application,
 runs actual HTTP and MongoDB integration tests (including concurrency and bounded load), and runs
-real browser workflows against the built app. The MongoDB 8.0 image is pinned to the digest
-observed in the first successful isolated database run. Reports are generated even on failed stages. No
+real browser workflows against the built app. The MongoDB 8.0 QA image uses a pinned official base
+and current OS security updates; see the Phase 1 remediation section. Reports are generated even on failed stages. No
 Atlas URI, AWS keys, .env or real patient data are needed or inherited.
 
 The application remains synthetic-only. The QA mode requires NODE_ENV=test, an exact run-bound
