@@ -19,7 +19,14 @@ jobs:
         with:
           node-version: '22'
       - run: HUSKY=0 npm ci --no-audit --no-fund
-      - run: npm run format:check
+      - name: Check formatting
+        run: npm run format:check
+      - name: Report formatting differences in new HTTP tests
+        if: failure()
+        run: |
+          npm exec -- prettier --write qa/vault-http.test.mjs
+          git diff -- qa/vault-http.test.mjs
+          exit 1
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:coverage:gate

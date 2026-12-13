@@ -86,7 +86,7 @@ const share = (path, actor, version, value) =>
     body: { sharedWithCaregivers: value },
   });
 
-test('HTTP vault upload, scan, idempotent commit, private sharing and archive/restore', async () => {
+test('HTTP vault upload, scan, replay, private sharing and archive/restore', async () => {
   const f = await fixture(db);
   const { admin, caregiver, family, outsider } = f.actors;
   const status = await api('/groups/' + f.group + '/vault-status', admin);
@@ -150,7 +150,7 @@ test('HTTP vault upload, scan, idempotent commit, private sharing and archive/re
   );
 });
 
-test('HTTP vault rejects unlinked caregiver, invalid inputs, expired sessions and changed assignment', async () => {
+test('HTTP vault rejects invalid inputs, expired uploads and stale task assignment', async () => {
   const f = await fixture(db);
   const { admin, caregiver, outsider } = f.actors;
   assert.equal((await begin(f, outsider)).status, 403);
