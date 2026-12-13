@@ -44,14 +44,8 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run lint
       - name: Prettier
-        id: prettier
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run format:check
-      - name: Formatting diagnostics
-        if: ${{ !cancelled() && steps.prettier.outcome == 'failure' }}
-        run: |
-          npm run format
-          node --input-type=module -e "import { execFileSync } from 'node:child_process'; import { readFileSync } from 'node:fs'; for (const p of execFileSync('git',['diff','--name-only','--relative'],{encoding:'utf8'}).trim().split('\n').filter(Boolean)) console.log('FORMATTED_FILE:'+JSON.stringify({path:p,content:readFileSync(p,'utf8')}));"
       - name: TypeScript
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run typecheck

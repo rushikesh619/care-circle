@@ -462,7 +462,8 @@ function publishTick() {
   if (stopping || publisher) return;
   publisher = publishOutbox(db)
     .then(({ failed }) => {
-      if (failed) console.warn('Outbox publication deferred or failed. Inspect synthetic worker status.');
+      if (failed)
+        console.warn('Outbox publication deferred or failed. Inspect synthetic worker status.');
     })
     .catch(() => console.error('Outbox publication unavailable. No record content logged.'))
     .finally(() => {

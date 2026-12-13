@@ -27,7 +27,10 @@ test('private document and missed-dose signal audiences remain restricted', () =
   assert.equal(maySignal(admin, { kind: 'DOCUMENT', document }, 'DOCUMENT_UPLOADED'), true);
   assert.equal(maySignal(caregiver, { kind: 'DOSE' }, 'DOSE_MISSED_ALERT'), false);
   assert.equal(maySignal(caregiver, { kind: 'DOSE' }, 'DOSE_REMINDER'), true);
-  assert.equal(maySignal({ userId: 'x', role: 'UNKNOWN' }, { kind: 'GROUP' }, 'GROUP_CREATED'), false);
+  assert.equal(
+    maySignal({ userId: 'x', role: 'UNKNOWN' }, { kind: 'GROUP' }, 'GROUP_CREATED'),
+    false,
+  );
 });
 
 test('outbox retries are bounded and revision parser rejects malformed values', () => {

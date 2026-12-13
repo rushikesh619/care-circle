@@ -510,8 +510,7 @@ function App() {
   useEffect(() => {
     if (!token || !gid || !online) return;
     const controller = new AbortController();
-    let timer: number | undefined,
-      seen: string | undefined;
+    let timer: number | undefined, seen: string | undefined;
     const tick = async () => {
       try {
         const revision = await pollSync(gid, controller.signal);
@@ -522,8 +521,7 @@ function App() {
       } catch {
         // The existing periodic snapshot recovers from unavailable synchronization.
       } finally {
-        if (!controller.signal.aborted)
-          timer = window.setTimeout(() => void tick(), 5000);
+        if (!controller.signal.aborted) timer = window.setTimeout(() => void tick(), 5000);
       }
     };
     timer = window.setTimeout(() => void tick(), 5000);

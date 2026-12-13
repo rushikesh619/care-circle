@@ -45,7 +45,9 @@ async function sourceFor(db: Database, event: Event, groupId: Id, session: Sessi
       if (await exists('medication_logs')) source = { kind: 'DOSE' };
       break;
     case 'TASK': {
-      const task = await db.collection<TaskAccess & { createdBy?: Id }>('tasks').findOne(query, opt);
+      const task = await db
+        .collection<TaskAccess & { createdBy?: Id }>('tasks')
+        .findOne(query, opt);
       if (task) source = { kind: 'TASK', task };
       break;
     }
@@ -60,9 +62,7 @@ async function sourceFor(db: Database, event: Event, groupId: Id, session: Sessi
         .findOne(query, opt);
       if (
         entry?.sourceType === 'EMERGENCY_NOTE' &&
-        (await db
-          .collection('emergency_notes')
-          .findOne({ _id: entry.referenceId, groupId }, opt))
+        (await db.collection('emergency_notes').findOne({ _id: entry.referenceId, groupId }, opt))
       )
         source = { kind: 'EMERGENCY_NOTE' };
       break;
@@ -122,11 +122,13 @@ export async function publishOutbox(db: Database, limit = 50) {
               const revision = randomUUID();
               for (const member of members) {
                 if (!maySignal(member, source, claim.eventType)) continue;
-                await db.collection<SyncSignal>('sync_signals').updateOne(
-                  { userId: member.userId, groupId: g },
-                  { $set: { revision, updatedAt: new Date() } },
-                  { ...opt, upsert: true },
-                );
+                await db
+                  .collection<SyncSignal>('sync_signals')
+                  .updateOne(
+                    { userId: member.userId, groupId: g },
+                    { $set: { revision, updatedAt: new Date() } },
+                    { ...opt, upsert: true },
+                  );
                 recipientCount++;
               }
               if (recipientCount) outcome = 'SIGNALS_MATERIALIZED';
