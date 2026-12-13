@@ -2,14 +2,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
-import { mappedPort, provisionProxy, proxyImage } from './fault-proxy.mjs';
+import { mappedPort, provisionProxy } from './fault-proxy.mjs';
 import { scanExternalImage } from './security-tools.mjs';
-
-const images = {
-  s3: 'motoserver/moto:5.2.5@sha256:59a1965d845249b04def37a0e2565f9cc6c44543cb89b68e90f28f344b3b0d1a',
-  clamav:
-    'clamav/clamav:stable@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56',
-};
 
 function pingClamd(port) {
   return new Promise((resolve) => {
@@ -42,6 +36,12 @@ export async function testExternalServices({
   withServices,
 }) {
   const containers = [];
+  const builtImages = [];
+  const images = {
+    s3: 'carecircle-qa-s3:' + run,
+    clamav: 'carecircle-qa-clamav:' + run,
+    toxiproxy: 'carecircle-qa-toxiproxy:' + run,
+  };
   const network = 'carecircle-qa-net-' + run;
   let networkCreated = false;
   try {
@@ -54,18 +54,27 @@ export async function testExternalServices({
     ]);
     if (!networkCreated) throw new Error('Could not create isolated service network.');
     let imagesReady = true;
-    for (const [name, image] of Object.entries({ ...images, toxiproxy: proxyImage })) {
-      if (!stage(name + '-image', 'docker', ['pull', image], undefined, 300000)) {
+    for (const [name, image] of Object.entries(images)) {
+      if (
+        !stage(
+          name + '-image-build',
+          'docker',
+          ['build', '--pull', '--no-cache', '--tag', image, 'qa/images/' + name],
+          undefined,
+          600000,
+        )
+      ) {
         unavailable('trivy-' + name + '-image', 'External QA image unavailable.');
         imagesReady = false;
         continue;
       }
+      builtImages.push(image);
       if (
         !stage(name + '-identity', 'docker', [
           'image',
           'inspect',
           '--format',
-          '{{json .RepoDigests}}',
+          '{{.Id}}',
           image,
         ])
       )
@@ -74,7 +83,8 @@ export async function testExternalServices({
     }
     if (!imagesReady) throw new Error('External QA image security gate failed.');
     const ports = {};
-    for (const [name, image] of Object.entries(images)) {
+    for (const name of ['s3', 'clamav']) {
+      const image = images[name];
       const container = 'carecircle-qa-' + name + '-' + run;
       const internal = name === 's3' ? 5000 : 3310;
       if (
@@ -144,7 +154,14 @@ export async function testExternalServices({
     if (storageReady) {
       let proxyEnv = {};
       try {
-        proxyEnv = await provisionProxy({ stage, docker, run, network, containers });
+        proxyEnv = await provisionProxy({
+          stage,
+          docker,
+          run,
+          network,
+          containers,
+          image: images.toxiproxy,
+        });
       } catch {
         unavailable('vault-faults', 'Isolated fault proxy unavailable.');
         unavailable('mongo-faults', 'Isolated fault proxy unavailable.');
@@ -172,6 +189,10 @@ export async function testExternalServices({
           'external-cleanup-' + container,
           'Could not remove the run-specific container.',
         );
+    }
+    for (const image of builtImages) {
+      if (docker(['image', 'rm', image], 30000).status !== 0)
+        unavailable('external-image-cleanup', 'Could not remove run-specific image ' + image);
     }
     if (networkCreated && docker(['network', 'rm', network]).status !== 0)
       unavailable('external-network-cleanup', 'Could not remove the run-specific network.');

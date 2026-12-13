@@ -123,3 +123,13 @@ skip security scans for documentation changes without an approved dependency/bra
 For each increment record the feature ID, affected CC IDs, exact commit, tests, workflow links,
 actual result, remaining limitations and next action. Keep production acceptance separate from
 synthetic staging verification. Do not use actual patient data in QA.
+
+## F. Current remediation increment — candidate
+
+External image remediation (order 1): QA-only Dockerfiles for Moto, ClamAV and
+Toxiproxy, exact built-image Trivy gates, matching targeted service recipes and
+run-specific cleanup. Based on artifact 16686056277: 15 Moto, seven ClamAV and
+two Toxiproxy HIGH package findings. Existing upload, scanner, rollback and
+network fault assertions are retained. Related CC IDs: CC-051, CC-054, CC-071,
+CC-072 and CC-078. Candidate verification pending; order 1 remains blocked
+until all four checks pass. Redis remains the next feature increment.

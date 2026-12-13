@@ -202,3 +202,17 @@ findings are not waived. Archive cleanup is mandatory and no Docker socket is
 mounted into Trivy. The targeted service workflow remains a functional check;
 the full QA gate is required before candidate promotion. This does not establish
 production AWS or production container security. Candidate CI evidence is pending.
+
+### External image remediation candidate
+
+The failed image gate found 15 Moto, seven ClamAV and two Toxiproxy HIGH package
+findings. The QA-only Dockerfiles in qa/images retain Moto 5.2.5 and the pinned
+ClamAV base, patch Alpine packages, upgrade affected Python packages and check
+Python dependency compatibility. Toxiproxy 2.13.0 is rebuilt from its versioned
+Go module using Go 1.27.5; the scratch runtime contains both rebuilt binaries.
+The Go builder uses a version tag, not a digest; package updates are intentional.
+Full QA scans each exact run-specific built image before starting services and
+removes those images after use. Targeted QA builds the same Moto and ClamAV
+recipes and retains the original functional assertions. No production code,
+AWS SDK or API behavior changes. Candidate build, scan and functional evidence
+are pending; no vulnerability finding is waived.

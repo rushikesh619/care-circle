@@ -240,7 +240,7 @@ export async function scanSourceSecurity({ stage, root, unavailable, mongoImage 
   }
 }
 
-// Scan the exact locally pulled image without exposing the Docker socket to Trivy.
+// Scan the exact locally built image without exposing the Docker socket to Trivy.
 export function scanExternalImage({ stage, unavailable, name, image }) {
   const folder = mkdtempSync(join(tmpdir(), 'carecircle-image-'));
   try {

@@ -1,9 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
-export const proxyImage =
-  'ghcr.io/shopify/toxiproxy:2.13.0@sha256:9941f0357759e6c9bfe0ad45e20c415100505113da0f5c436cfd0a4d27579fdc';
-
 export function mappedPort(docker, container, internal) {
   const mapped = docker(['port', container, internal + '/tcp']);
   const match = /^127\.0\.0\.1:([1-9][0-9]{0,4})$/.exec(mapped.stdout.trim());
@@ -77,7 +74,7 @@ export function proxyClient(endpoint, token, run) {
   };
 }
 
-export async function provisionProxy({ stage, docker, run, network, containers }) {
+export async function provisionProxy({ stage, docker, run, network, containers, image }) {
   const name = 'carecircle-qa-proxy-' + run;
   const token = randomBytes(32).toString('hex');
   if (
@@ -104,7 +101,7 @@ export async function provisionProxy({ stage, docker, run, network, containers }
         '127.0.0.1::8668',
         '--env',
         'TOXIPROXY_AUTH_TOKEN=' + token,
-        proxyImage,
+        image,
       ],
       undefined,
       180000,
