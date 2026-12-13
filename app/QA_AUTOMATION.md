@@ -224,3 +224,17 @@ The next candidate compares Moto metadata before and after patching the same
 pinned base, uses non-root runtime users and ClamAV's upstream unprivileged
 entrypoint, and corrects the Prettier layout. Functional and full security
 verification remain mandatory; no findings or assertions are waived.
+
+Remediation follow-up (run 49141043041, artifact 16687494183): all three
+patched images built; ClamAV, Toxiproxy and filesystem configuration scans
+passed. Moto still reported five HIGH findings against older msgpack,
+setuptools and urllib3 versions, despite patched installed distributions.
+Moto's package version remained 5.2.5.dev0. The pip vendored package inventory
+is a suspected additional source (Trivy discussion #11031). The repair candidate
+records pip's vendor inventory, uninstalls the unnecessary pip distribution,
+asserts that pip is no longer importable and smoke-imports Moto and the runtime
+libraries. No scanner exclusions are introduced. Existing functional service
+and HTTP tests passed in targeted run 49141043034 (6 and 5 cases), but the
+workflow failed formatting and the full service suite was blocked by the
+image gate. A separate verification branch checks exact candidate formatting,
+preflight and full QA before promotion to the main candidate branch.

@@ -9,6 +9,11 @@ RUN set -eux; \
     after="$(python -c 'from importlib.metadata import version; print(version("moto"))')"; \
     echo "Moto package before=$before after=$after"; \
     test "$before" = "$after"; \
-    command -v moto_server
+    command -v moto_server; \
+    python -c 'import pip; from pathlib import Path; p = Path(pip.__file__).parent / "_vendor" / "vendor.txt"; print(p.read_text())'; \
+    python -m pip uninstall --yes pip; \
+    python -c 'from importlib.util import find_spec; assert find_spec("pip") is None, "pip runtime files remain"'; \
+    python -c 'from importlib.metadata import version; print({name: version(name) for name in ("moto", "msgpack", "setuptools", "urllib3")})'; \
+    python -c 'import moto.server, msgpack, urllib3'
 ENV HOME=/tmp
 USER 65532:65532

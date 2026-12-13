@@ -69,9 +69,8 @@ export async function testExternalServices({
         continue;
       }
       builtImages.push(image);
-      if (
-        !stage(name + '-identity', 'docker', ['image', 'inspect', '--format', '{{.Id}}', image])
-      )
+      const identityArgs = ['image', 'inspect', '--format', '{{.Id}}', image];
+      if (!stage(name + '-identity', 'docker', identityArgs))
         throw new Error('Image identity unavailable: ' + name);
       if (!scanExternalImage({ stage, unavailable, name, image })) imagesReady = false;
     }
