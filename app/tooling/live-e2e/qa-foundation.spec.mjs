@@ -94,6 +94,13 @@ test('QA-UI-03 real medication acknowledgement persists and survives reload', as
     await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
     await page.getByRole('button', { name: 'Medications', exact: true }).click();
+    const confirmed = page.waitForEvent('dialog').then(async (dialog) => {
+      const type = dialog.type();
+      const message = dialog.message();
+      await dialog.accept();
+      expect(type).toBe('confirm');
+      expect(message).toContain('Record only an action that already happened');
+    });
     const [response] = await Promise.all([
       page.waitForResponse(
         (r) =>
@@ -101,6 +108,7 @@ test('QA-UI-03 real medication acknowledgement persists and survives reload', as
           r.request().method() === 'POST',
       ),
       page.getByRole('button', { name: 'Taken', exact: true }).click(),
+      confirmed,
     ]);
     expect(response.status()).toBe(200);
     await expect
@@ -109,7 +117,9 @@ test('QA-UI-03 real medication acknowledgement persists and survives reload', as
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
     await page.getByRole('button', { name: 'Medications', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Taken', exact: true })).toHaveCount(0);
+    const recorded = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Synthetic regimen', exact: true }) }).filter({ has: page.getByText('TAKEN', { exact: true }) });
+    await expect(recorded).toBeVisible();
+    await expect(recorded.getByRole('button', { name: 'Taken', exact: true })).toHaveCount(0);
     await accessible(page, 'medication acknowledged');
   } finally {
     await mongoose.disconnect();

@@ -116,7 +116,7 @@ test('QA-NET-01 concurrent group reads fail closed during Mongo outage and recov
   }
 });
 
-test('QA-NET-02 bounded Mongo bandwidth reduction and repeated disconnection recover', async () => {
+test('QA-NET-02 bounded Mongo bandwidth reduction and repeated disconnection recover', async (t) => {
   const f = await fixture(db),
     a = f.actors.caregiver,
     path = '/groups/' + f.group + '/snapshot';
@@ -129,6 +129,25 @@ test('QA-NET-02 bounded Mongo bandwidth reduction and repeated disconnection rec
     } finally {
       await proxy.enabled('mongo', true);
     }
-    assert.equal(success(await api(path, a), 200, 'Snapshot').group.id, String(f.group));
+    // Reconnection is asynchronous after the proxy reopens. Fail closed during recovery,
+    // require a correct authenticated snapshot within a fixed synthetic recovery budget.
+    const started = performance.now();
+    const budget = 30000;
+    let recovered = false;
+    do {
+      const result = await api(path, a);
+      if (result.status === 200) {
+        assert.equal(success(result, 200, 'Snapshot').group.id, String(f.group));
+        recovered = true;
+        break;
+      }
+      assert.equal(result.status, 503);
+      assert.equal(result.data.error.code, 'DEPENDENCY_UNAVAILABLE');
+      assert.equal(Object.hasOwn(result.data, 'group'), false);
+      await delay(250);
+    } while (performance.now() - started < budget);
+    const elapsed = Math.round(performance.now() - started);
+    t.diagnostic('MONGO_RECONNECT_MS cycle=' + (i + 1) + ' elapsed=' + elapsed);
+    assert.ok(recovered && elapsed <= budget, 'Mongo recovery exceeded 30-second QA budget');
   }
 });

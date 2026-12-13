@@ -239,3 +239,14 @@ All new scenarios await candidate CI. Visual comparisons remain limited to revie
 screenshots; complete role-by-operation and CC acceptance mapping, remaining functional journeys,
 packet-loss/multi-service faults, API-level failover and full infrastructure recovery remain open.
 No production acceptance or new feature development is claimed.
+
+## J. Expansion execution and corrective increment
+
+Candidate ab2597e passed preflight 49153706245, quality 49153706261 and targeted 49153706311.
+Full QA 49153706227 failed four cases (290/294 tests passed). Contract boundaries 65/65,
+replica election, S3 round-trip, checklist rollback, concurrent writes, privacy intake and mixed
+k6 smoke passed. Correct task optional-outcome DTO serialization, enforce explicit browser
+confirmation with persisted dose status, and measure repeated Mongo recovery using a bounded
+30-second synthetic budget with fail-closed intermediate assertions. See
+[document 08](08_Implementation_Coverage_Audit.md) for evidence and remaining scope. No
+promotion or extended profile execution until the correction passes exact candidate CI.

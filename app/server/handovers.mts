@@ -104,7 +104,7 @@ function taskRow(r: GroupResource | null): StoredTask {
     createdBy: r.createdBy,
     assigneeId: r.assigneeId,
     checklist: items,
-    outcome,
+    ...(outcome ? { outcome } : {}),
     requiresDocumentUpload: r.requiresDocumentUpload === true,
   };
 }
