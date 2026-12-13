@@ -290,3 +290,6 @@ in one file; it has been corrected from verified formatter output.
 Phase 2 HTTP increment: run-bound local vault opt-in, pinned Moto, real API presign/multipart/scan/
 commit/content/sharing/archive/restore flows, idempotency, negative cases and persisted state checks.
 Full CI evidence required. Real browser upload, AWS enforcement and network-failure suites remain open.
+
+Added competing HTTP document commits and missing exact-version restoration cases. Targeted
+CI now starts the real API and MongoDB as well as the local storage/scanner containers.

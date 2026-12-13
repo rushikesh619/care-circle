@@ -141,3 +141,7 @@ policy enforcement. The API tests submit the actual presigned multipart form ove
 validate and commit, check access and sharing, archive/restore, session expiration, stale assignment
 and checksum failures. The normal frontend still restricts presigned upload hosts to HTTPS AWS;
 this increment is HTTP integration, not real browser upload acceptance. No real AWS calls.
+
+The focused Phase 2 CI now runs the real HTTP suite too, including competing commit requests
+and a restore failure after deliberate exact-version deletion in the disposable test bucket.
+The full QA command remains the mandatory combined gate.

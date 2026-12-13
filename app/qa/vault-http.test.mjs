@@ -2,6 +2,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
+import { S3Client, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { output } from '../server/contracts.mts';
 import { qaDatabase, fixture, baseUrl } from './fixtures.mjs';
 import { qaVaultConfig } from '../server/config.mts';
@@ -137,10 +138,9 @@ test('HTTP vault upload, scan, replay, private sharing and archive/restore', asy
   );
   assert.equal(restored.isArchived, false);
   assert.deepEqual((await api(path + '/content', admin)).data, png);
-  await db.collection('group_memberships').updateOne(
-    { groupId: f.group, userId: caregiver.userId },
-    { $set: { removedAt: new Date() } },
-  );
+  await db
+    .collection('group_memberships')
+    .updateOne({ groupId: f.group, userId: caregiver.userId }, { $set: { removedAt: new Date() } });
   assert.equal((await api(path + '/content', caregiver)).status, 403);
   assert.ok(
     (await db.collection('audit_logs').countDocuments({
@@ -159,10 +159,12 @@ test('HTTP vault rejects invalid inputs, expired uploads and stale task assignme
   assert.equal((await begin(f, admin, { ...uploadBody(), mimeType: 'text/html' })).status, 400);
   const u = success(await begin(f, admin), 201, 'Upload');
   assert.equal((await validate(u, admin)).status, 409);
-  await db.collection('upload_sessions').updateOne(
-    { groupId: f.group, uploadedBy: admin.userId },
-    { $set: { expiresAt: new Date(0) } },
-  );
+  await db
+    .collection('upload_sessions')
+    .updateOne(
+      { groupId: f.group, uploadedBy: admin.userId },
+      { $set: { expiresAt: new Date(0) } },
+    );
   assert.equal((await validate(u, admin)).status, 410);
   const linked = success(
     await begin(f, caregiver, {
@@ -191,4 +193,55 @@ test('HTTP vault checksum failure leaves upload uncommitted and no document', as
   assert.equal(result.data.error.code, 'FILE_CHECKSUM_MISMATCH');
   assert.equal((await commit(f, u, admin)).status, 409);
   assert.equal(await db.collection('medical_documents').countDocuments({ groupId: f.group }), 0);
+});
+
+test('competing document commits persist once and a missing exact version cannot restore', async () => {
+  const f = await fixture(db);
+  const { admin } = f.actors;
+  const u = success(await begin(f, admin), 201, 'Upload');
+  await upload(u);
+  const validated = success(await validate(u, admin), 202, 'Upload');
+  const results = await Promise.all([commit(f, validated, admin), commit(f, validated, admin)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+  const d = success(results.find((r) => r.status === 201), 201, 'Document');
+  const rows = await db.collection('medical_documents').find({ groupId: f.group }).toArray();
+  assert.equal(rows.length, 1);
+  assert.equal(String(rows[0]._id), d.id);
+  assert.equal(
+    await db.collection('outbox_events').countDocuments({ aggregateId: rows[0]._id }),
+    1,
+  );
+  const path = '/documents/' + d.id;
+  const archived = success(
+    await api(path, admin, { method: 'DELETE', version: d.version }),
+    200,
+    'Document',
+  );
+  const client = new S3Client({
+    endpoint: config.endpoint,
+    region: config.region,
+    forcePathStyle: true,
+    credentials: { accessKeyId: 'qa-only', secretAccessKey: 'fictional-local-only' },
+    maxAttempts: 1,
+  });
+  try {
+    await client.send(
+      new DeleteObjectCommand({
+        Bucket: config.bucket,
+        Key: rows[0].objectKey,
+        VersionId: rows[0].objectVersion,
+      }),
+      { abortSignal: AbortSignal.timeout(15000) },
+    );
+  } finally {
+    client.destroy();
+  }
+  const failed = await api(path + '/restore', admin, {
+    method: 'POST',
+    version: archived.version,
+  });
+  assert.equal(failed.status, 410);
+  const current = await db.collection('medical_documents').findOne({ _id: rows[0]._id });
+  assert.equal(current.version, archived.version);
+  assert.equal(current.isArchived, true);
 });
