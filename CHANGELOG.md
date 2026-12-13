@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Phase 2: replace inconsistent S3Mock version-deletion emulation with Moto and retain strict deleted-version HEAD/GET assertions.
 - Phase 2 started: isolated S3Mock/ClamAV service tests, reusable guarded object storage operations and private-bucket regression checks.
 - Hardened browser response headers and implemented evidence-specific ZAP baseline review without suppressing genuine or new security findings.
 - Fixed scanner cleanup permissions, reviewed exact fictional secret fingerprints, and hardened the disposable MongoDB QA container with OS security updates and removal of unused CLI tooling.

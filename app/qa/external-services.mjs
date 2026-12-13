@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 
 const images = {
-  s3: 'adobe/s3mock:5.2.3',
-  clamav: 'clamav/clamav:stable@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56',
+  s3: 'motoserver/moto:5.2.5',
+  clamav:
+    'clamav/clamav:stable@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56',
 };
 
 function pingClamd(port) {
@@ -54,7 +55,7 @@ export async function testExternalServices({
       )
         throw new Error('Image identity unavailable: ' + name);
       const container = 'carecircle-qa-' + name + '-' + run;
-      const internal = name === 's3' ? 9090 : 3310;
+      const internal = name === 's3' ? 5000 : 3310;
       if (
         !stage(
           name + '-start',
@@ -101,7 +102,7 @@ export async function testExternalServices({
       }
       await delay(1000);
     }
-    if (!ready) throw new Error('S3Mock or ClamAV did not become ready.');
+    if (!ready) throw new Error('Moto or ClamAV did not become ready.');
     nodeStage(
       'vault-services',
       [

@@ -104,7 +104,7 @@ in the report and rejects other timestamp evidence.
 
 ## Phase 2 — local vault service integration (first increment)
 
-Full QA provisions disposable loopback-only Adobe S3Mock 5.2.3 and digest-pinned ClamAV stable containers,
+Full QA provisions disposable loopback-only Moto 5.2.5 and digest-pinned ClamAV stable containers,
 records their image digests, waits for readiness, runs vault-services.test.mjs and removes the
 containers. ClamAV uses bundled signatures for deterministic synthetic tests; this is not a
 freshness check for a deployed scanner. The real object storage operations are factored into
@@ -112,10 +112,10 @@ an injected-client store; normal server calls still obtain AWS clients via the e
 versioning/public-access guard. The isolated service tests never enable the application's vault
 or inherit AWS credentials. They verify real versioned storage, clean and EICAR scan verdicts,
 checksum/size/signature rejection, immutable reads, conditional promotion and exact-key cleanup.
-S3Mock cannot enforce AWS public-access settings or presigned POST signatures, IAM, encryption
+The emulator is not evidence of AWS public-access enforcement, presigned POST signatures, IAM, encryption
 at rest or real AWS CORS; the actual bucket guard is independently unit-tested. These require
 separate controlled AWS acceptance. HTTP vault workflows, database failure injection, Toxiproxy
-and exhaustive API cases are later Phase 2 work. The S3Mock image digest is recorded; the ClamAV image is digest-pinned.
+and exhaustive API cases are later Phase 2 work. The Moto image digest is recorded; the ClamAV image is digest-pinned.
 External service images still need separate vulnerability review. No paid services.
 
 Initial targeted CI (49123732560): 87 unit tests and coverage gates passed; five of six local
@@ -123,3 +123,10 @@ service tests passed, including actual ClamAV detection of the harmless antiviru
 S3Mock 4.12.4 unexpectedly reported a removed exact object version still present. The new
 5.2.3 emulator is being evaluated with explicit version ID/list assertions and a stricter
 production read check for a mismatched returned version. The deletion assertion remains mandatory.
+
+Follow-up CI (49124005850 and 49124005784) confirmed 88 unit tests and all Phase 1
+security gates, but S3Mock 5.2.3 also returned a positive HEAD for an explicitly deleted
+version even after the version listing excluded it. The local emulator is replaced by
+open-source Moto server 5.2.5 (loopback port 5000). No production AWS behavior is changed.
+The mandatory deletion test now requires both HEAD and GET to reject the old version,
+while preserving the newer version. This candidate must pass CI before acceptance.

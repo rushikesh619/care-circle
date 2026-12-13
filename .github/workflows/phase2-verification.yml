@@ -19,21 +19,17 @@ jobs:
         with:
           node-version: '22'
       - run: HUSKY=0 npm ci --no-audit --no-fund
-      - name: Format only Phase 2 files
-        run: |
-          npm exec -- prettier --write qa/external-services.mjs qa/vault-services.test.mjs server/vault-object-store.mts server/vault-storage.mts tests/vault-storage.test.mjs
-          node -e 'for(const path of ["qa/external-services.mjs","qa/vault-services.test.mjs","server/vault-object-store.mts","server/vault-storage.mts","tests/vault-storage.test.mjs"]) console.log("FORMAT_RESULT "+JSON.stringify({path,content:require("fs").readFileSync(path,"utf8")}))'
-          npm run format:check
+      - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:coverage:gate
       - name: Verify actual local service tests
         if: always()
         run: |
-          docker run -d --rm --name phase2-s3 --publish 127.0.0.1::9090 adobe/s3mock:5.2.3
+          docker run -d --rm --name phase2-s3 --publish 127.0.0.1::5000 motoserver/moto:5.2.5
           trap 'docker rm -f phase2-s3 phase2-clamav || true' EXIT
           docker run -d --rm --name phase2-clamav --publish 127.0.0.1::3310 -e CLAMAV_NO_FRESHCLAMD=true clamav/clamav:stable@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56
-          export QA_S3_ENDPOINT="http://127.0.0.1:$(docker port phase2-s3 9090/tcp | cut -d: -f2)"
+          export QA_S3_ENDPOINT="http://127.0.0.1:$(docker port phase2-s3 5000/tcp | cut -d: -f2)"
           export VAULT_CLAMD_PORT="$(docker port phase2-clamav 3310/tcp | cut -d: -f2)"
           export NODE_ENV=test CARE_CIRCLE_STAGE=synthetic-qa CARE_CIRCLE_QA_RUN=0123456789abcdef0123456789abcdef VAULT_ENABLED=false
           node --input-type=module -e 'import {createConnection} from "node:net";for(let i=0;i<180;i++){let ready=await new Promise(r=>{let s=createConnection({host:"127.0.0.1",port:Number(process.env.VAULT_CLAMD_PORT)});let done=(v)=>{s.destroy();r(v)};s.setTimeout(1000);s.on("timeout",()=>done(false));s.on("error",()=>done(false));s.on("connect",()=>s.write("zPING\0"));s.on("data",b=>done(b.toString()==="PONG\0"))});if(ready){try{let x=await fetch(process.env.QA_S3_ENDPOINT,{signal:AbortSignal.timeout(1000)});if(x.status<500)process.exit(0)}catch{}}await new Promise(r=>setTimeout(r,1000))}process.exit(1)'

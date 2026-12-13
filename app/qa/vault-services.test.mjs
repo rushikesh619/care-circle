@@ -113,6 +113,15 @@ test('versioned S3 staging, actual scan, promotion, retry and exact immutable re
   assert.ok(!remaining.some((row) => row.VersionId === result.objectVersion));
   assert.ok(remaining.some((row) => row.VersionId === newer.VersionId));
   assert.equal(await store.exists(d), false);
+  await assert.rejects(store.content(d), (error) => error?.$metadata?.httpStatusCode === 404);
+  assert.deepEqual(
+    await store.content({
+      ...descriptor(changed),
+      objectKey: result.objectKey,
+      objectVersion: newer.VersionId,
+    }),
+    changed,
+  );
 });
 
 test('storage rejects missing, wrong length, checksum and signature without promotion', async () => {

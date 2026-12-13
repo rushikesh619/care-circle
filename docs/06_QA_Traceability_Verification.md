@@ -279,3 +279,10 @@ regression, private-bucket guard cases, and JUnit evidence in qa:full. No real A
 vault enablement in QA. Emulator limitations and live AWS acceptance are explicit. HTTP vault,
 network failure injection, expanded API/domain transactions and external-image security review
 remain open; CI execution must verify the new suite.
+
+Phase 2 follow-up: S3Mock 4.12.4 and 5.2.3 both failed the mandatory exact-version
+HEAD assertion after successful version-list deletion. Moto 5.2.5 is the replacement
+local test candidate; GET rejection and newer-version retrieval are additional assertions.
+The full run 49124005784 otherwise passed 88 unit, 32 cross-browser, 11 integration,
+2 live browser, all security checks and five of six storage tests. Formatting also failed
+in one file; it has been corrected from verified formatter output.
