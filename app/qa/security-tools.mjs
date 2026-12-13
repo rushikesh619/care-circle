@@ -72,16 +72,19 @@ export async function scanSourceSecurity({ stage, root, unavailable }) {
     if (pull(stage, 'gitleaks')) {
       stage('gitleaks-history', 'docker', [
         'run', '--rm', '--network', 'none', ...volume(source, '/src', true),
+        '--env', 'GIT_CONFIG_COUNT=1', '--env', 'GIT_CONFIG_KEY_0=safe.directory', '--env', 'GIT_CONFIG_VALUE_0=/src',
         images.gitleaks, 'git', '--redact=100', '--no-banner', '--log-opts=--all', '/src',
       ], undefined, 240000);
       stage('gitleaks-tree', 'docker', [
         'run', '--rm', '--network', 'none', ...volume(source, '/src', true),
+        '--env', 'GIT_CONFIG_COUNT=1', '--env', 'GIT_CONFIG_KEY_0=safe.directory', '--env', 'GIT_CONFIG_VALUE_0=/src',
         images.gitleaks, 'dir', '--redact=100', '--no-banner', '/src',
       ], undefined, 240000);
     } else unavailable('gitleaks', 'Scanner image unavailable.');
     if (pull(stage, 'semgrep')) {
       stage('sast-semgrep', 'docker', [
         'run', '--rm', '--network', 'none', ...volume(source, '/src', true),
+        '--env', 'GIT_CONFIG_COUNT=1', '--env', 'GIT_CONFIG_KEY_0=safe.directory', '--env', 'GIT_CONFIG_VALUE_0=/src',
         '--workdir', '/src', images.semgrep, 'semgrep', 'scan',
         '--config', '/src/security/semgrep.yml', '--metrics=off', '--disable-version-check',
         '--error', '--strict', '--json', '/src/app/server', '/src/app/src',

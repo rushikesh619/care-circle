@@ -7,7 +7,7 @@ permissions:
 jobs:
   resolve:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,7 +22,7 @@ jobs:
           cp tooling/package-lock.json /tmp/tooling-old.json
           npm audit --json > /tmp/audit-before.json || true
           node -e 'let a=require("/tmp/audit-before.json");for(let [k,v] of Object.entries(a.vulnerabilities||{}))console.log("BEFORE "+k+" "+v.severity+" "+JSON.stringify(v.fixAvailable))'
-          npm install --save-exact --package-lock-only --ignore-scripts --no-audit mongoose@8.24.13 ajv@8.20.0
+          npm install --save-exact --package-lock-only --ignore-scripts --no-audit mongoose@9.13.4 ajv@8.20.0
           npm install --save-dev --save-exact --package-lock-only --ignore-scripts --no-audit vite@6.4.6 typescript-eslint@8.75.0
           npm --prefix tooling install --save-dev --save-exact --package-lock-only --ignore-scripts --no-audit concurrently@9.2.5
           npm audit fix --package-lock-only --ignore-scripts --no-fund || true
@@ -32,3 +32,7 @@ jobs:
           node -e 'let a=require("/tmp/audit-after.json");for(let [k,v] of Object.entries(a.vulnerabilities||{}))console.log("AFTER "+k+" "+v.severity+" "+JSON.stringify(v.fixAvailable))'
           npm --prefix tooling audit --audit-level=high
           npm audit --audit-level=high
+          HUSKY=0 npm ci --no-audit --no-fund
+          npm exec -- prettier --write qa/security-tools.mjs
+          node -e 'console.log("FORMATTED_SECURITY "+JSON.stringify(require("fs").readFileSync("qa/security-tools.mjs","utf8")))'
+          npm run validate
