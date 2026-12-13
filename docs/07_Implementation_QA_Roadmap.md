@@ -204,3 +204,18 @@ the agreed existing-functionality QA baseline is verified.
 All changes are grouped in one candidate before CI triage. Review generated visual baselines
 before committing them; never accept screenshots automatically. The synthetic QA results do not
 establish production SLOs, WCAG conformance, full disaster recovery or provider acceptance.
+
+## H. Consolidated QA first-run evidence and correction
+
+Run 49149732914 on f1dbf19 passed 91 unit tests, 48 expanded API tests,
+five transaction/recovery tests, three Mongo fault tests, 32 mocked browser tests and
+all existing security/service gates. k6 smoke completed 150 authenticated iterations
+plus one health check, 300/300 checks, zero HTTP errors and p95 22.418056 ms.
+Four of eight live browser tests passed. Desktop/mobile signed-out accessibility failed
+on aria-prohibited-attr at the toast stack; visual checks failed because references were absent.
+The correction gives the named toast container a group role, preserves child alert/status
+semantics, and imports four visually reviewed, SHA-256-checked viewport screenshots from
+artifact 16691542506. These are initial sign-in/registration references, not full-page or
+workspace visual acceptance. Snapshot updates are disabled in normal live QA. The exact
+formatter and preflight must pass before the correction is submitted for full verification.
+No accessibility rule, assertion, security gate or performance threshold is waived.

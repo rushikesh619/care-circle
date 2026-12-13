@@ -29,7 +29,7 @@ function ToastItem({ item, dismiss }: { item: Toast; dismiss: (id: string) => vo
 }
 export function Toasts({ items, dismiss }: { items: Toast[]; dismiss: (id: string) => void }) {
   return (
-    <div className="toast-stack" aria-label="Notifications">
+    <div className="toast-stack" role="group" aria-label="Notifications">
       {items.map((item) => (
         <ToastItem key={item.id} item={item} dismiss={dismiss} />
       ))}

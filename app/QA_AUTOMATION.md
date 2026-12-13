@@ -271,3 +271,12 @@ synthetic fixture sessions, not a continuous multi-user production soak. Initial
 zero request errors, all checks passing and p95 at most 2000 ms. These are synthetic targets. No
 cloud output or paid service is required. The scoped restore tests data round-trip, not independent
 storage, complete database restoration, replica election, production RPO/RTO or failover.
+
+### Initial signed-out visual references and accessibility correction
+
+The first full QA run (49149732914) detected a prohibited ARIA label on the generic toast
+container. Give it the group role and retain the individual live alert/status roles.
+The four initial viewport reference PNGs are reviewed desktop/mobile sign-in and registration
+screenshots from artifact 16691542506. Their exact SHA-256 identities are checked during the
+isolated import. Normal live QA does not write or update references. A mismatch or a missing
+reference remains a test failure; additional screens require separate review.
