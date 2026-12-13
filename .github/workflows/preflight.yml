@@ -27,7 +27,7 @@ jobs:
         run: npm run preflight
       - name: Confirm tracked files were not modified
         run: git diff --exit-code
-      - name: Print exact formatter output for known synthetic test only
+      - name: Print exact formatter output for known synthetic test and QA documentation only
         if: failure()
         run: |
-          node -e 'const fs=require("fs");const prettier= require("prettier");(async()=>{const p="qa/vault-http.test.mjs";const config=await prettier.resolveConfig(p);const content=await prettier.format(fs.readFileSync(p,"utf8"),{...config,filepath:p});console.log("PREFLIGHT_FORMAT "+JSON.stringify({path:p,content}));})().catch(e=>{console.error(e.message);process.exitCode=1})'
+          node -e 'const fs=require("fs");const prettier= require("prettier");(async()=>{for(const p of ["qa/vault-http.test.mjs","QA_AUTOMATION.md"]){const config=await prettier.resolveConfig(p);const content=await prettier.format(fs.readFileSync(p,"utf8"),{...config,filepath:p});console.log("PREFLIGHT_FORMAT "+JSON.stringify({path:p,content}));}})().catch(e=>{console.error(e.message);process.exitCode=1})'

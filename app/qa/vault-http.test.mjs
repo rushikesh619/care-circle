@@ -203,7 +203,11 @@ test('competing commits persist once and missing versions cannot restore', async
   const validated = success(await validate(u, admin), 202, 'Upload');
   const results = await Promise.all([commit(f, validated, admin), commit(f, validated, admin)]);
   assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
-  const d = success(results.find((r) => r.status === 201), 201, 'Document');
+  const d = success(
+    results.find((r) => r.status === 201),
+    201,
+    'Document',
+  );
   const rows = await db.collection('medical_documents').find({ groupId: f.group }).toArray();
   assert.equal(rows.length, 1);
   assert.equal(String(rows[0]._id), d.id);
