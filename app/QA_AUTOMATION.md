@@ -145,3 +145,15 @@ this increment is HTTP integration, not real browser upload acceptance. No real 
 The focused Phase 2 CI now runs the real HTTP suite too, including competing commit requests
 and a restore failure after deliberate exact-version deletion in the disposable test bucket.
 The full QA command remains the mandatory combined gate.
+
+### Preflight and verified promotion
+
+Before a normal local push run `npm run preflight`; Husky pre-push also runs it.
+API-based edits bypass hooks, so use a separate qa/preflight-* branch. The
+Candidate preflight workflow validates the exact committed source without
+mutating it; quality, targeted service and full synthetic QA also run on that
+branch. Only fast-forward the tested SHA to production-foundation after all
+applicable checks pass. A failed candidate stays off the integration branch.
+No additional paid service is needed. Server-side branch protection must be
+configured separately; local hooks and the workflow alone cannot prevent
+arbitrary direct API pushes.

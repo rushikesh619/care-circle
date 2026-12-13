@@ -1,7 +1,7 @@
 name: CareCircle full synthetic QA
 on:
   push:
-    branches: [production-foundation, main]
+    branches: [production-foundation, main, 'qa/preflight-*']
   pull_request:
     branches: [production-foundation, main]
   workflow_dispatch:

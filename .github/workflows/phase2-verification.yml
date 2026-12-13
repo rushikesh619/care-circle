@@ -1,7 +1,7 @@
 name: Phase 2 targeted verification
 on:
   push:
-    branches: [production-foundation]
+    branches: [production-foundation, 'qa/preflight-*']
 permissions:
   contents: read
 jobs:

@@ -45,3 +45,21 @@ Frontend generic records were replaced with contract-derived types and structura
 The npm-generated app/package-lock.json is committed and `npm ci` succeeded on GitHub Actions. Use `npm ci` locally and in CI for reproducible installs; use `npm install` only for deliberate dependency updates and commit the reviewed lockfile. Do not use --force / --legacy-peer-deps to hide dependency conflicts.
 
 Quality checks use no Atlas/AWS credentials and do not start the backend or worker. Passing these checks is not production acceptance or live security/integration testing. The original 78 findings remain tracked.
+
+## Mandatory preflight before promotion
+
+Run `npm ci` and `npm run preflight` from app/ before pushing. The pre-commit hook
+formats and lints staged files; the pre-push hook runs the complete read-only
+preflight (contract drift, syntax, zero-warning ESLint, Prettier, strict types,
+coverage and QA build). Never use --no-verify to bypass failures.
+
+Remote/API-generated commits do not execute local Git hooks. Prepare them on a
+separate qa/preflight-* candidate branch and run the Candidate preflight,
+standard quality, targeted Phase 2 and full synthetic QA workflows. Promote
+only the exact tested commit after all applicable workflows finish successfully,
+using a non-force fast-forward with an expected-head check. If the target
+branch has moved, rebase or integrate on the candidate branch and revalidate.
+Do not promote after a formatting guess, a failed or cancelled check, or an
+unverified source change. This is a development procedure, not server-enforced
+branch protection; configure required checks and restrict direct pushes in
+repository settings for enforcement across all contributors.

@@ -40,7 +40,8 @@
     "qa:integration": "node --test qa/integration.test.mjs",
     "qa:contract": "node qa/contract-check.mjs",
     "qa:security": "node qa/security-scan.mjs",
-    "test:coverage:gate": "node --experimental-test-coverage --test-coverage-lines=47 --test-coverage-branches=85 --test-coverage-functions=60 --test tests/*.test.mjs ../prototype/domain.test.mjs"
+    "test:coverage:gate": "node --experimental-test-coverage --test-coverage-lines=47 --test-coverage-branches=85 --test-coverage-functions=60 --test tests/*.test.mjs ../prototype/domain.test.mjs",
+    "preflight": "npm run check:contracts && npm run check:syntax && npm run lint && npm run format:check && npm run typecheck && npm run test:coverage:gate && npm run build -- --mode qa"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1070.0",
