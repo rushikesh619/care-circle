@@ -1,0 +1,31 @@
+import { defineConfig, devices } from '@playwright/test';
+
+const url = process.env.QA_BASE_URL;
+if (
+  process.env.CARE_CIRCLE_STAGE !== 'synthetic-qa' ||
+  !/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(url ?? '')
+)
+  throw new Error('Live browser QA must use the isolated qa:full environment.');
+
+export default defineConfig({
+  testDir: './live-e2e',
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  reporter: [
+    ['list'],
+    ['html', { outputFolder: 'playwright-report/live', open: 'never' }],
+    ['junit', { outputFile: 'test-results/live-junit.xml' }],
+  ],
+  outputDir: 'test-results/live',
+  use: {
+    baseURL: url,
+    serviceWorkers: 'block',
+    trace: 'off',
+    screenshot: 'only-on-failure',
+  },
+  projects: [
+    { name: 'live-desktop', use: { ...devices['Desktop Chrome'] } },
+    { name: 'live-mobile', use: { ...devices['Pixel 7'] } },
+  ],
+});

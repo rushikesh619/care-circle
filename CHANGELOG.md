@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Added single-command isolated synthetic full QA with MongoDB replica-set API tests, real browser workflows, cross-browser regression, load smoke, security checks and unified reports. Production acceptance remains open.
 - Added MongoDB transactional outbox refresh publication, per-user/group opaque signals, authenticated sync-status polling and rule tests. Socket.IO, Redis/BullMQ and live delivery acceptance remain pending.
 - Added bounded, authenticated PNG/JPEG canvas preview for the vault, with format preflight and regression tests; PDF and WebP remain download-only. Corrected privacy-request lint and formatting issues.
 - Added authenticated privacy-request intake, own-request history, signed pagination, idempotent creation and account/onboarding UI. Staff review and fulfillment remain pending.

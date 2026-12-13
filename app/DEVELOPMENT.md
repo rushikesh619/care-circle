@@ -69,3 +69,7 @@ Mocked browser checks are not full authentication, MongoDB transaction, S3/ClamA
 security acceptance tests. These still require isolated synthetic integration infrastructure and
 explicitly reviewed fixtures. Add regression tests to each feature increment before claiming
 completion. Do not remove existing release gates.
+
+## Full synthetic QA
+
+See [QA_AUTOMATION.md](QA_AUTOMATION.md). Run npm run qa:full with local Docker and Node 22.18+ to execute the isolated API, database, browser, security and load suites and generate combined reports.

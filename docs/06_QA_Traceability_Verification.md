@@ -258,3 +258,7 @@ Privacy request intake is available from Account security and first-circle onboa
 Raster preview unit tests exercise allowed image dimensions, unsupported media, malformed headers, truncation and size limits. The preview uses the existing source-authorized content gateway and remains synthetic-only. Full adversarial parser, live S3/ClamAV and revocation acceptance tests remain open.
 
 Outbox refresh increment adds unit coverage for source audience rules, opaque revision validation and bounded retries. The source-authorized Mongo signal transaction and 5-second polling endpoint are a staging transport; competing workers, source revocation, recovery and load acceptance still require live integration tests. Socket.IO and Redis/BullMQ gates remain open.
+
+## Full synthetic QA framework increment
+
+Added disposable replica-set integration, real HTTP and live browser cases, bounded authenticated load, contract schema/reference checks, dependency audit and focused committed-secret patterns, cross-browser mocked regression and consolidated evidence. See ../app/QA_AUTOMATION.md. These initial cases do not close the 78-finding matrix; external services, full adversarial authorization coverage, multi-node recovery, accessibility certification and production acceptance remain open.

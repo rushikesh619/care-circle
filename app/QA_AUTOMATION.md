@@ -1,0 +1,47 @@
+# Full automated synthetic QA
+
+Run from app/ with Node 22.18 or newer within major 22, npm, Git, and a running local Docker engine
+(Docker Desktop with Linux containers on Windows). Initial downloads require network access and
+sufficient disk space. Linux browser installation requires the ability to install OS dependencies.
+
+```powershell
+npm run qa:full
+```
+
+This one command installs both lockfiles, checks generated contract types, syntax, ESLint, Prettier,
+strict types, contract schema/reference integrity, unit tests, coverage, production build, committed
+source secret patterns, npm dependency audits, and Playwright on Chromium, mobile Chromium, Firefox
+and WebKit. It then starts a new loopback-only Docker MongoDB 8.0 single-member replica set with
+temporary storage and a random database/run ID, starts the real built Express/React application,
+runs actual HTTP and MongoDB integration tests (including concurrency and bounded load), and runs
+real browser workflows against the built app. The Docker image tag follows 8.0 patch updates; pin a
+reviewed digest for immutable release evidence. Reports are generated even on failed stages. No
+Atlas URI, AWS keys, .env or real patient data are needed or inherited.
+
+The application remains synthetic-only. The QA mode requires NODE_ENV=test, an exact run-bound
+127.0.0.1 replica-set URI, and disabled vault/cleanup. Never set these variables in your normal .env.
+The usual Atlas configuration checks remain intact. Do not run QA against an existing database.
+The harness stops its own API process and removes its uniquely named container on exit. A forced OS
+termination may leave a container; identify it using the carecircle.qa label, never remove unrelated
+containers. On Windows use Node 22 to avoid the previously observed newer-Node browser installer issue.
+
+## Reports and gates
+
+Open the latest timestamped folder under app/qa-results/ and its index.html. summary.json provides
+stage statuses and elapsed times, loaded-module unit coverage metrics and load metrics, with
+individual logs and copied Playwright reports. latest.json identifies the most recent completed
+run. FAIL and BLOCKED both produce a nonzero exit code. Dependency audit rejects high/critical
+findings. The targeted committed-source pattern check does not expose matching secret text. GitHub
+Actions runs the full command separately from the fast quality workflow and uploads its report
+artifact even when tests fail. Configure required branch checks in repository settings.
+
+The load test is a repeatable initial smoke budget: 100 requests at concurrency 10, zero errors,
+p95 <= 2000 ms on the synthetic fixture; this is not a production SLA, multi-user stress or soak test.
+Coverage is measured without inventing a threshold before measuring the baseline. Existing Node
+coverage measures loaded code, not all application or browser execution. The current secret scanner
+is targeted and not Git history scanning. Real browser tests use synthetic seeded credentials and
+the actual app/API, not mocked responses; the broader cross-browser regression remains mocked.
+Live storage, real email/SMS, Redis, BullMQ, Socket.IO, deployment and failover are not tested here.
+Manual review, clinical/privacy/security acceptance, external service isolation and the 78-finding
+requirements matrix remain required for a production release. A passing command is not authorization
+to deploy real patient data.
