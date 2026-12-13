@@ -2,7 +2,12 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
-import { S3Client, DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import {
+  S3Client,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+} from '@aws-sdk/client-s3';
 import { qaDatabase, fixture } from './fixtures.mjs';
 import {
   config,
@@ -236,24 +241,53 @@ test('late outbox write failure rolls back the complete document commit and allo
   assert.equal(await db.collection('outbox_events').countDocuments({ groupId: f.group }), 1);
 });
 
-test('QA-DR-S3-01 backup and restore exact immutable object bytes into a separate key',async()=>{
-  const f=await fixture(db),{admin}=f.actors;
-  const u=success(await begin(f,admin),201,'Upload');await upload(u);
-  const validated=success(await validate(u,admin),202,'Upload');
-  const d=success(await commit(f,validated,admin),201,'Document');
-  const row=await db.collection('medical_documents').findOne({_id:new mongoose.Types.ObjectId(d.id)});
-  const client=new S3Client({endpoint:config.endpoint,region:config.region,forcePathStyle:true,credentials:{accessKeyId:'qa-only',secretAccessKey:'fictional-local-only'},maxAttempts:1});
-  const backupKey='qa-recovery/'+randomUUID(),restoreKey='qa-recovery/'+randomUUID();
-  const versions=[];
-  try{
-    const get=async(Key,VersionId)=>Buffer.from(await (await client.send(new GetObjectCommand({Bucket:config.bucket,Key,VersionId}))).Body.transformToByteArray());
-    const put=async(Key,Body)=>{const result=await client.send(new PutObjectCommand({Bucket:config.bucket,Key,Body,ContentType:'image/png'}));assert.ok(result.VersionId);versions.push({Key,VersionId:result.VersionId});return result.VersionId;};
-    const original=await get(row.objectKey,row.objectVersion);assert.deepEqual(original,png);
-    const backup=await put(backupKey,original);
-    const restored=await put(restoreKey,await get(backupKey,backup));
-    assert.deepEqual(await get(restoreKey,restored),original);
-    assert.deepEqual((await api('/documents/'+d.id+'/content',admin)).data,original);
-  }finally{
-    try{for(const version of versions)await client.send(new DeleteObjectCommand({Bucket:config.bucket,...version}));}finally{client.destroy();}
+test('QA-DR-S3-01 backup and restore exact immutable object bytes into a separate key', async () => {
+  const f = await fixture(db),
+    { admin } = f.actors;
+  const u = success(await begin(f, admin), 201, 'Upload');
+  await upload(u);
+  const validated = success(await validate(u, admin), 202, 'Upload');
+  const d = success(await commit(f, validated, admin), 201, 'Document');
+  const row = await db
+    .collection('medical_documents')
+    .findOne({ _id: new mongoose.Types.ObjectId(d.id) });
+  const client = new S3Client({
+    endpoint: config.endpoint,
+    region: config.region,
+    forcePathStyle: true,
+    credentials: { accessKeyId: 'qa-only', secretAccessKey: 'fictional-local-only' },
+    maxAttempts: 1,
+  });
+  const backupKey = 'qa-recovery/' + randomUUID(),
+    restoreKey = 'qa-recovery/' + randomUUID();
+  const versions = [];
+  try {
+    const get = async (Key, VersionId) =>
+      Buffer.from(
+        await (
+          await client.send(new GetObjectCommand({ Bucket: config.bucket, Key, VersionId }))
+        ).Body.transformToByteArray(),
+      );
+    const put = async (Key, Body) => {
+      const result = await client.send(
+        new PutObjectCommand({ Bucket: config.bucket, Key, Body, ContentType: 'image/png' }),
+      );
+      assert.ok(result.VersionId);
+      versions.push({ Key, VersionId: result.VersionId });
+      return result.VersionId;
+    };
+    const original = await get(row.objectKey, row.objectVersion);
+    assert.deepEqual(original, png);
+    const backup = await put(backupKey, original);
+    const restored = await put(restoreKey, await get(backupKey, backup));
+    assert.deepEqual(await get(restoreKey, restored), original);
+    assert.deepEqual((await api('/documents/' + d.id + '/content', admin)).data, original);
+  } finally {
+    try {
+      for (const version of versions)
+        await client.send(new DeleteObjectCommand({ Bucket: config.bucket, ...version }));
+    } finally {
+      client.destroy();
+    }
   }
 });

@@ -116,14 +116,19 @@ test('QA-NET-01 concurrent group reads fail closed during Mongo outage and recov
   }
 });
 
-test('QA-NET-02 bounded Mongo bandwidth reduction and repeated disconnection recover',async()=>{
-  const f=await fixture(db),a=f.actors.caregiver,path='/groups/'+f.group+'/snapshot';
-  const slowed=await proxy.withToxic('mongo','bandwidth',128,()=>api(path,a));
-  assert.equal(success(slowed,200,'Snapshot').group.id,String(f.group));
-  for(let i=0;i<2;i++){
-    await proxy.enabled('mongo',false);
-    try{assert.equal((await api(path,a)).status,503);}
-    finally{await proxy.enabled('mongo',true);}
-    assert.equal(success(await api(path,a),200,'Snapshot').group.id,String(f.group));
+test('QA-NET-02 bounded Mongo bandwidth reduction and repeated disconnection recover', async () => {
+  const f = await fixture(db),
+    a = f.actors.caregiver,
+    path = '/groups/' + f.group + '/snapshot';
+  const slowed = await proxy.withToxic('mongo', 'bandwidth', 128, () => api(path, a));
+  assert.equal(success(slowed, 200, 'Snapshot').group.id, String(f.group));
+  for (let i = 0; i < 2; i++) {
+    await proxy.enabled('mongo', false);
+    try {
+      assert.equal((await api(path, a)).status, 503);
+    } finally {
+      await proxy.enabled('mongo', true);
+    }
+    assert.equal(success(await api(path, a), 200, 'Snapshot').group.id, String(f.group));
   }
 });

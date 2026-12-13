@@ -84,43 +84,70 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
   }
 });
 
-test('QA-UI-03 real medication acknowledgement persists and survives reload',async({page})=>{
-  const db=await qaDatabase();
-  try{
-    const f=await fixture(db);
+test('QA-UI-03 real medication acknowledgement persists and survives reload', async ({ page }) => {
+  const db = await qaDatabase();
+  try {
+    const f = await fixture(db);
     await page.goto('/');
     await page.getByLabel('Test email').fill(f.actors.caregiver.email);
     await page.getByLabel('Password').fill(f.actors.caregiver.password);
-    await page.locator('form').getByRole('button',{name:'Sign in',exact:true}).click();
-    await expect(page.getByRole('heading',{name:'Care overview'})).toBeVisible();
-    await page.getByRole('button',{name:'Medications',exact:true}).click();
-    const [response]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/medication-logs/'+f.dose+'/ack')&&r.request().method()==='POST'),page.getByRole('button',{name:'Taken',exact:true}).click()]);
+    await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+    await page.getByRole('button', { name: 'Medications', exact: true }).click();
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url().endsWith('/medication-logs/' + f.dose + '/ack') &&
+          r.request().method() === 'POST',
+      ),
+      page.getByRole('button', { name: 'Taken', exact: true }).click(),
+    ]);
     expect(response.status()).toBe(200);
-    await expect.poll(async()=> (await db.collection('medication_logs').findOne({_id:f.dose}))?.status).toBe('TAKEN');
+    await expect
+      .poll(async () => (await db.collection('medication_logs').findOne({ _id: f.dose }))?.status)
+      .toBe('TAKEN');
     await page.reload();
-    await expect(page.getByRole('heading',{name:'Care overview'})).toBeVisible();
-    await page.getByRole('button',{name:'Medications',exact:true}).click();
-    await expect(page.getByRole('button',{name:'Taken',exact:true})).toHaveCount(0);
-    await accessible(page,'medication acknowledged');
-  }finally{await mongoose.disconnect();}
+    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+    await page.getByRole('button', { name: 'Medications', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Taken', exact: true })).toHaveCount(0);
+    await accessible(page, 'medication acknowledged');
+  } finally {
+    await mongoose.disconnect();
+  }
 });
-test('QA-UI-04 live account privacy intake persists with keyboard accessibility',async({page})=>{
-  const db=await qaDatabase();
-  try{
-    const f=await fixture(db);
+test('QA-UI-04 live account privacy intake persists with keyboard accessibility', async ({
+  page,
+}) => {
+  const db = await qaDatabase();
+  try {
+    const f = await fixture(db);
     await page.goto('/');
     await page.getByLabel('Test email').fill(f.actors.caregiver.email);
     await page.getByLabel('Password').fill(f.actors.caregiver.password);
-    await page.locator('form').getByRole('button',{name:'Sign in',exact:true}).click();
-    await expect(page.getByRole('heading',{name:'Care overview'})).toBeVisible();
-    await page.getByRole('button',{name:'Account security',exact:true}).click();
-    await expect(page.getByRole('heading',{name:'Privacy requests'})).toBeVisible();
+    await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+    await page.getByRole('button', { name: 'Account security', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Privacy requests' })).toBeVisible();
     await page.getByLabel('Request type').selectOption('ACCESS');
-    const submit=page.getByRole('button',{name:'Submit request for review'});
-    await submit.focus();await expect(submit).toBeFocused();
-    const [response]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/privacy-requests')&&r.request().method()==='POST'),page.keyboard.press('Enter')]);
+    const submit = page.getByRole('button', { name: 'Submit request for review' });
+    await submit.focus();
+    await expect(submit).toBeFocused();
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().endsWith('/privacy-requests') && r.request().method() === 'POST',
+      ),
+      page.keyboard.press('Enter'),
+    ]);
     expect(response.status()).toBe(201);
-    await expect.poll(async()=>db.collection('privacy_requests').countDocuments({userId:f.actors.caregiver.userId,type:'ACCESS',status:'PENDING'})).toBe(1);
-    await accessible(page,'privacy intake');
-  }finally{await mongoose.disconnect();}
+    await expect
+      .poll(async () =>
+        db
+          .collection('privacy_requests')
+          .countDocuments({ userId: f.actors.caregiver.userId, type: 'ACCESS', status: 'PENDING' }),
+      )
+      .toBe(1);
+    await accessible(page, 'privacy intake');
+  } finally {
+    await mongoose.disconnect();
+  }
 });
