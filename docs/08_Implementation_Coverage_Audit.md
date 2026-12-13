@@ -12,8 +12,9 @@ Execution priorities remain in [document 07](07_Implementation_QA_Roadmap.md).
 | Branch / checkpoint | Exact source | State |
 | --- | --- | --- |
 | production-foundation | [577680b](https://github.com/rushikesh619/care-circle/commit/577680bc6dfb40160c79a095458d14bad9750fab) | Promoted, Redis foundation scope verified |
-| Last all-green QA checkpoint | [f5264ce](https://github.com/rushikesh619/care-circle/commit/f5264ceb3947a5a63a6fe2a0105fa6081cebbf48) | All four standard workflows passed; not promoted |
-| QA expansion candidate | [ab2597e](https://github.com/rushikesh619/care-circle/commit/ab2597e035c98a12a5cc4044e88508a43d00b339) | Three standard workflows passed; full QA failed four test cases; not promoted |
+| Previous all-green QA checkpoint | [f5264ce](https://github.com/rushikesh619/care-circle/commit/f5264ceb3947a5a63a6fe2a0105fa6081cebbf48) | All four standard workflows passed; not promoted |
+| Historical expansion failure | [ab2597e](https://github.com/rushikesh619/care-circle/commit/ab2597e035c98a12a5cc4044e88508a43d00b339) | Three standard workflows passed; full QA failed four cases |
+| Latest all-green QA checkpoint | [e3e9269](https://github.com/rushikesh619/care-circle/commit/e3e9269d8a16834d96a0983725c034dbab5b1483) | Four standard workflows, 295 tests and 71 full QA stages passed; not promoted |
 
 Use these checkpoint SHAs rather than a moving branch as historical evidence.
 Do not report candidate-only code as present on production-foundation.
@@ -40,20 +41,20 @@ close an entire requirement or audit finding. No production acceptance is record
 
 All 15 requested categories have some implemented test code or profile configuration.
 None of the broad categories is claimed exhaustively covered. Baseline verification below
-refers to f5264ce. Expansion evidence refers to ab2597e; see section I for exact scoped results
-and failures. Corrective source requires fresh verification.
+refers to f5264ce. Expansion and corrective verification refer to e3e9269; section I preserves
+historical failure evidence and section J records successful regression results.
 
 | ID | Requirement | Verified baseline scope | Expansion scope and latest result | Remaining coverage / acceptance | Priority |
 | --- | --- | --- | --- | --- | --- |
 | QA-01 | Transaction failure injection | Dose rollback at four collections; vault rollback; exact retry | Checklist rollback at audit/outbox/idempotency writes passed | All critical mutations, commit/worker crashes and multi-node transactions | Critical |
-| QA-02 | Expanded API integration tests | 48 expanded tests; 78 REST operations inventoried; selected GET response schemas, auth, pagination and isolation | Group edit and 65 schema cases passed; handover checklist step failed | All applicable methods, live response/errors and business rules per operation | Critical |
-| QA-03 | Accessibility | Eight live browser cases pass in total; signed-out and caregiver screen axe/keyboard checks | Privacy intake passed; medication confirmation journey failed on both devices | Full role/screen/state coverage, focus, screen readers, reflow and manual WCAG 2.2 AA | High |
+| QA-02 | Expanded API integration tests | 48 expanded tests; 78 REST operations inventoried; selected GET response schemas, auth, pagination and isolation | Group edit, 65 schema cases, real handover lifecycle and legacy-null regression passed | All applicable methods, live response/errors and business rules per operation | Critical |
+| QA-03 | Accessibility | Eight live browser cases pass in total; signed-out and caregiver screen axe/keyboard checks | Privacy intake and medication acknowledgement axe/keyboard journey passed on desktop/mobile | Full role/screen/state coverage, focus, screen readers, reflow and manual WCAG 2.2 AA | High |
 | QA-04 | Visual regression | Four reviewed signed-out desktop/mobile viewport comparisons passed | Baselines retained | Reviewed workspace, components, tablet, loading/empty/error/modal and theme references | High |
 | QA-05 | All user journeys | Live login, registration navigation, caregiver workspace and existing functional cases | Handover lifecycle, persisted dose and privacy intake | Complete real browser mutations, vault upload/preview, invitations, consent, account recovery, offline/reconnect | High |
 | QA-06 | Role-based authorization | Group/task isolation, assignment access, removal and expired sessions | Group edit role checks and handover authorization | Complete operation-by-role matrix including recipient, cross-group, revoked access and concurrent permission changes | Critical |
 | QA-07 | Positive/negative/boundary scenarios | Invalid token/body, pagination/cursor and selected state/business rules | Actual input validator, simple schema field bounds/required/type/enum rejection | Complex conditional schemas, valid edge examples, all live API boundaries and decision tables | High |
-| QA-08 | k6 integration | Authenticated snapshot smoke, 0% request error, p95 20.52 ms | Mixed smoke passed: 181 requests, 360 checks, p95 22.28 ms; resource samples and persistence checks | Execute mixed workload; calibrate realistic workloads and thresholds | High |
-| QA-09 | Network failures | Mongo, Redis, S3, ClamAV disconnects, latency/timeouts and recovery | Bandwidth throttle passed; repeated reconnection assertion failed | Packet loss/reset, simultaneous service outage, browser/offline and provider failures | High |
+| QA-08 | k6 integration | Authenticated snapshot smoke, 0% request error, p95 20.52 ms | Mixed smoke passed: 181 requests, 360 checks, p95 29.66 ms; resource samples and persistence checks | Execute extended mixed workloads; calibrate realistic workloads and thresholds | High |
+| QA-09 | Network failures | Mongo, Redis, S3, ClamAV disconnects, latency/timeouts and recovery | Bandwidth throttle and both reconnection cycles passed (10.018 s and 0.017 s) | Packet loss/reset, simultaneous service outage, browser/offline and provider failures | High |
 | QA-10 | Concurrent workloads | Bounded snapshots, dose/document concurrency, concurrent outage reads | Concurrent checklist/dose and independent mixed smoke passed | Multi-role mixed operations, conflict matrix, multi-instance/workers | High |
 | QA-11 | Load | Bounded smoke only; load profile configured, not run | Up to 50 independent VUs for 10 minutes | Execute and record resource/latency/error/integrity results | High |
 | QA-12 | Stress | Profile configured, not run | Up to 250 independent VUs for 10 minutes | Execute; characterize saturation and recovery, not production capacity | High |
@@ -66,11 +67,11 @@ and failures. Corrective source requires fresh verification.
 | ID | Layer | Status / scope | Remaining |
 | --- | --- | --- | --- |
 | QA-INF-01 | Centralized disposable QA | Verified: npm run qa:full, real API, synthetic Mongo replica set, Redis, Moto, ClamAV, Toxiproxy | Multi-instance API and worker topology |
-| QA-INF-02 | Test inventory and traceability | Partial: 78 operations, 78 CC IDs inventoried; draft adds selected case mappings | Explicit acceptance evidence for each applicable case; inventory is not test coverage |
-| QA-INF-03 | Static quality | Verified: contracts, syntax, ESLint, Prettier, TypeScript, build on f5264ce | Expansion preflight, quality and targeted workflows passed; functional corrections pending |
+| QA-INF-02 | Test inventory and traceability | Partial: 78 operations, 78 CC IDs inventoried; expanded inventory adds selected case mappings | Explicit acceptance evidence for each applicable case; inventory is not test coverage |
+| QA-INF-03 | Static quality | Verified: contracts, syntax, ESLint, Prettier, TypeScript, build on f5264ce | Maintain gates for next increment; all four workflows passed on e3e9269 |
 | QA-INF-04 | Unit and integration | Verified scoped suites | Increase measured domain/branch coverage; no artificial test counts |
 | QA-INF-05 | API/event contract | Verified 78 REST operations and 1,000 schemas/reference checks | Full live request/response, AsyncAPI event behavior and compatibility |
-| QA-INF-06 | Cross-browser/responsive | Verified 32 mocked browser tests and 8 live cases; desktop/mobile live | Real Firefox/WebKit journeys, tablet and broader device matrix |
+| QA-INF-06 | Cross-browser/responsive | Verified 32 mocked browser tests and 12 live cases; desktop/mobile live | Real Firefox/WebKit journeys, tablet and broader device matrix |
 | QA-INF-07 | Supply chain and source security | Verified npm audits, Gitleaks, Semgrep, Trivy local hardened images | Maintain gates; production images, external infrastructure and independent review |
 | QA-INF-08 | DAST | Verified passive ZAP synthetic baseline | Authenticated DAST, authorization adversarial testing and penetration review |
 | QA-INF-09 | Reporting | Verified logs, HTML, JSON, JUnit, CI artifacts | Link each requirement/test/result and preserve exact SHA |
@@ -85,42 +86,47 @@ and failures. Corrective source requires fresh verification.
 | 1 | Failure remediation / security baseline | Initial scope verified; ongoing security gates |
 | 2 | External service integration | Partial: local Mongo/S3 emulator/ClamAV/Toxiproxy/Redis verified; remaining providers and distributed services pending |
 | 3 | Functional and UI | Partial: initial live and mocked suites verified; complete coverage pending |
-| 4 | Performance and resilience | Partial: bounded and k6 smoke verified; expanded candidate and extended profile runs pending |
+| 4 | Performance and resilience | Partial: mixed smoke, resource samples and scoped resilience verified; extended profile runs pending |
 | 5 | Production acceptance | Pending; NO-GO |
 
 ### D. Latest successful exact-SHA evidence
 
-Verified f5264ce on 14 December 2026 IST:
-[preflight 49152169528](https://github.com/rushikesh619/care-circle/actions/runs/49152169528),
-[quality 49152169572](https://github.com/rushikesh619/care-circle/actions/runs/49152169572),
-[targeted 49152169448](https://github.com/rushikesh619/care-circle/actions/runs/49152169448),
-[full QA 49152169580](https://github.com/rushikesh619/care-circle/actions/runs/49152169580).
+Verified e3e9269 on 14 December 2026 IST:
+[preflight 49155499955](https://github.com/rushikesh619/care-circle/actions/runs/49155499955),
+[quality 49155499992](https://github.com/rushikesh619/care-circle/actions/runs/49155499992),
+[targeted 49155500066](https://github.com/rushikesh619/care-circle/actions/runs/49155500066),
+[full QA 49155499985](https://github.com/rushikesh619/care-circle/actions/runs/49155499985).
+[Full evidence artifact 16693499902](https://github.com/rushikesh619/care-circle/actions/runs/49155499985/artifacts/16693499902).
+Summary: 71 PASS stages, no FAIL or BLOCKED stages.
 
 | Suite | Passed | Failed |
 | --- | ---: | ---: |
 | Unit | 91 | 0 |
 | Core integration | 11 | 0 |
 | Mocked cross-browser | 32 | 0 |
-| Live browser | 8 | 0 |
+| Live browser | 12 | 0 |
 | Vault services | 6 | 0 |
-| Vault HTTP | 5 | 0 |
+| Vault HTTP | 6 | 0 |
 | Vault faults | 5 | 0 |
-| Mongo faults | 3 | 0 |
+| Mongo faults | 4 | 0 |
 | Redis integration | 2 | 0 |
 | Expanded API | 48 | 0 |
 | Transaction and recovery | 5 | 0 |
-| Total reported tests | 216 | 0 |
+| Business journeys | 7 | 0 |
+| Contract boundaries | 65 | 0 |
+| Replica failover | 1 | 0 |
+| Total reported tests | 295 | 0 |
 
-Totals reflect the reported suites, including nested tests where counted by the runner.
-They are not a measure of requirement or line coverage. k6 and separate gates are excluded.
-Smoke: 5 VUs / 30 seconds, zero HTTP request errors, p95 20.5172265 ms;
-all configured thresholds passed. Existing unit coverage floors: lines 47%, branches 85%,
-functions 60% for loaded modules, not whole-app production targets.
-
-Expansion preparation [49152846979](https://github.com/rushikesh619/care-circle/actions/runs/49152846979)
-initially failed formatting; subsequent [49153428247](https://github.com/rushikesh619/care-circle/actions/runs/49153428247)
-passed pinned formatting and preflight. The synchronized expansion ab2597e passed three standard
-workflows, but full QA failed four cases. Keep f5264ce as the last all-green checkpoint.
+Totals reflect reported suite counts; they do not measure requirement or line coverage.
+k6 and separate gates are excluded. Loaded-module coverage: lines 53.67%, branches 87.65%,
+functions 65.54%; existing floors 47%, 85%, 60%. These are not whole-app coverage targets.
+Core bounded load: 100 requests, concurrency 10, zero errors, p95 88 ms.
+Mixed k6 smoke: 5 VUs, 150 iterations, 181 HTTP requests, 360/360 checks, zero HTTP errors,
+p95 29.662317 ms; all configured thresholds and post-load database invariants passed.
+Two resource samples: API RSS 187788–188072 KB, Mongo memory 335.3–335.4 MiB, 15 connections.
+Extended load, stress, spike and continuous soak are configured but NOT RUN.
+Previous all-green baseline f5264ce had 216 reported passing tests. Expansion ab2597e had
+290/294; see section I. No promotion or production acceptance is implied.
 
 ### E. Source and test traceability
 
@@ -144,7 +150,7 @@ applicable operation, role, fixture, expected result, actual result, test path a
 ### F. Application module inventory
 
 Status is for the synthetic application foundation, not the prototype or production.
-The QA expansion adds tests, not new application functionality. Core module evidence is
+The QA expansion adds tests and corrects an existing task DTO defect, not new application features. Core module evidence is
 scoped to existing source and successful synthetic tests; no assertion that all feature
 requirements are complete.
 
@@ -154,8 +160,8 @@ requirements are complete.
 | APP-02 | Care circles and recipient profile | Create/edit, membership-scoped overview, recipient details, fictional emergency contacts | Partial | Snapshot and isolation verified; complete form, consent and profile journeys pending |
 | APP-03 | Team and invitations | Invite creation/rotation, redemption/decision, role changes, removal, leave/admin transfer | Partial | Group and membership rules exist; full live lifecycle/race and last-admin acceptance pending |
 | APP-04 | Authorization and consent | Group-scoped roles, authoritative session/membership checks, transaction fence, consent checks | Partial | Scoped RBAC and withdrawn-consent cases verified; complete role matrix and policy workflow pending |
-| APP-05 | Handovers | Create/edit, assign/respond, checklist, notes, complete/correct/cancel, reminders intent | Partial | Initial checklist regression passed; expanded lifecycle failed at checklist after real creation; correction awaits QA |
-| APP-06 | Medications | Regimen and schedule management, dose claim/release/ack/correct, PRN and recurrence rules | Partial | Scoped API ack/rollback passed; browser acknowledgement failed on both devices; confirmation handling correction awaits QA |
+| APP-05 | Handovers | Create/edit, assign/respond, checklist, notes, complete/correct/cancel, reminders intent | Partial | Real create/accept/note/checklist/complete lifecycle and legacy-null regression passed; remaining full browser and escalation cases pending |
+| APP-06 | Medications | Regimen and schedule management, dose claim/release/ack/correct, PRN and recurrence rules | Partial | Scoped API ack/rollback and desktop/mobile acknowledgement with persisted state after reload passed; remaining schedule/worker journeys pending |
 | APP-07 | Medical vault | Upload session, presigned upload, byte validation, scanning, versioned storage, private sharing, gateway content, archive/restore | Partial | Local storage/ClamAV/HTTP verified; real AWS, browser upload, secure PDF preview and retention acceptance pending |
 | APP-08 | Timeline and emergency notes | Scoped history, source projections, event filters and fictional emergency coordination | Partial | Initial UI navigation and projection tests; privacy/history and all mutation journeys pending |
 | APP-09 | Notifications and reminders | In-app inbox, read state, Mongo-based reconciliation and alert rules | Partial | Initial rules and UI; durable BullMQ jobs, external push and worker recovery pending |
@@ -180,7 +186,7 @@ requirements are complete.
 | A08 | Privacy fulfillment | Partial; intake only | Partial | Staff authorization, export/deletion/withdrawal, retention, audit and policy |
 | A09 | Production deployment/acceptance | Pending | Not run | Infra, monitoring, backup/restore, compliance, UAT, rollback and release approval |
 
-App development is held until the agreed QA baseline is verified. Future feature increments
+The current scoped QA baseline is verified; application feature development remains on hold until the remaining agreed QA coverage and extended profiles are reconciled. Future feature increments
 must include relevant tests and update both the module and QA rows. Do not treat the
 15-module or nine-item counts as a completion percentage; requirements have unequal scope.
 
@@ -229,7 +235,8 @@ agent or a replacement for GitHub Actions.
 | Date (IST) | Change | Evidence / result |
 | --- | --- | --- |
 | 2026-12-14 | Create combined living QA and application audit; reconcile verified correction and expanded draft | f5264ce all four workflows passed; f801e95 expansion preflight blocked by formatting |
-| 2026-12-14 | Reconcile synchronized expansion and prepare three consolidated corrections | ab2597e: 3/4 workflows; 290/294 tests; correction verification pending |
+| 2026-12-14 | Reconcile synchronized expansion and prepare three consolidated corrections | ab2597e: 3/4 workflows; 290/294 tests; historical failure |
+| 2026-12-14 | Verify all corrective regressions and reconcile audit | e3e9269: 4/4 workflows; 295/295 tests; 71/71 QA stages |
 
 ## I. Expansion execution and consolidated corrective increment
 
@@ -248,9 +255,26 @@ Extended load/stress/spike/soak are NOT RUN.
 
 | Defect | Observed failure | Correction in candidate | Status |
 | --- | --- | --- | --- |
-| QA-01/02, APP-05 | QA-BIZ-01 503 at checklist after actual task create/accept/note | Omit absent optional outcome from wire DTO, prevent new BSON null outcome, regression for legacy null, retain complete lifecycle and missing-checklist negative case | Proposed fix; exact CI pending |
-| QA-09 | QA-NET-02 first post-reopen snapshot returned 503 | Require correct snapshot within 30-second synthetic recovery budget; validate fail-closed intermediate responses and log elapsed time for both cycles | Proposed fix; exact CI pending |
-| QA-03/05, APP-06 | QA-UI-03 timed out awaiting ack on desktop/mobile; required confirmation auto-dismissed | Explicitly verify/accept confirmation; assert persisted TAKEN state after reload | Proposed fix; exact CI pending |
+| QA-01/02, APP-05 | QA-BIZ-01 503 at checklist after actual task create/accept/note | Omit absent optional outcome from wire DTO, prevent new BSON null outcome, regression for legacy null, retain complete lifecycle and missing-checklist negative case | Verified on e3e9269; see J |
+| QA-09 | QA-NET-02 first post-reopen snapshot returned 503 | Require correct snapshot within 30-second synthetic recovery budget; validate fail-closed intermediate responses and log elapsed time for both cycles | Verified on e3e9269; see J |
+| QA-03/05, APP-06 | QA-UI-03 timed out awaiting ack on desktop/mobile; required confirmation auto-dismissed | Explicitly verify/accept confirmation; assert persisted TAKEN state after reload | Verified on e3e9269; see J |
 
-Do not classify these as fixed until exact candidate full QA passes. No application-level
-failover or production DR acceptance claimed. Production remains unchanged.
+All four failed cases were resolved in the exact candidate run recorded in section J.
+No application-level failover or production DR acceptance claimed. Production remains unchanged.
+
+## J. Verified corrective QA checkpoint
+
+Full QA run 49155499985 verifies the exact e3e9269 source and the previous defect corrections.
+QA-BIZ-01 and QA-BIZ-02 both passed; the missing-checklist negative case and persisted
+completion are verified. QA-NET-02 passed both recovery cycles within the 30-second synthetic
+budget (10.018 s and 0.017 s). QA-UI-03 passed on desktop and mobile with actual confirmation,
+real acknowledgement and persisted TAKEN after reload. All 12 live cases and four reviewed
+signed-out screenshot comparisons passed. Three-node election and majority write took 18.498 s.
+The successful evidence is scoped to the disposable environment, not a production RPO/RTO.
+
+Next consolidated scope: complete operation/role/CC mappings and business journeys, expand
+workspace visual and accessibility acceptance, offline/reconnect and simultaneous dependency
+faults, app-level failover and broader recovery. Run extended k6 profiles against an identified
+candidate, retain resource and integrity evidence, and update this document with actual results.
+No new paid service or production-data use is authorized by this checkpoint. Maintain existing
+quality and security gates. Keep production-foundation unchanged pending agreed QA acceptance.

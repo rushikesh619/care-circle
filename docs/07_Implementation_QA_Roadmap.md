@@ -250,3 +250,14 @@ confirmation with persisted dose status, and measure repeated Mongo recovery usi
 30-second synthetic budget with fail-closed intermediate assertions. See
 [document 08](08_Implementation_Coverage_Audit.md) for evidence and remaining scope. No
 promotion or extended profile execution until the correction passes exact candidate CI.
+
+## K. Corrective QA checkpoint verified — 14 December 2026 IST
+
+Exact e3e9269 passed preflight 49155499955, quality 49155499992, targeted 49155500066 and full QA
+49155499985 (artifact 16693499902). All 295 reported tests and 71 full QA stages passed. Four
+previous failed cases now pass; the new legacy-null regression also passes. Mixed k6 smoke:
+181 requests, 360/360 checks, zero errors, p95 29.662317 ms. Three-node election/majority write
+18.498 s; Mongo reconnect 10.018 s and 0.017 s. See [living audit](08_Implementation_Coverage_Audit.md).
+This is a verified scoped synthetic checkpoint, not full requirements or production acceptance.
+Next: consolidate remaining coverage and execute extended load/stress/spike/soak; preserve
+production-foundation at 577680b until agreed QA acceptance and promotion. No feature work yet.
