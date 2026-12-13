@@ -178,8 +178,7 @@ export async function scanSourceSecurity({ stage, root, unavailable }) {
     } else unavailable('sast-semgrep', 'Scanner image unavailable.');
     if (pull(stage, 'trivy')) {
       const options = ['--severity', 'HIGH,CRITICAL', '--exit-code', '1', '--format', 'json'];
-      const cache = join(source, '.trivy-cache');
-      mkdirSync(cache);
+      // Keep the scanner cache inside its disposable container, not the host source tree.
       stage(
         'trivy-filesystem',
         'docker',
@@ -187,7 +186,6 @@ export async function scanSourceSecurity({ stage, root, unavailable }) {
           'run',
           '--rm',
           ...volume(source, '/src', true),
-          ...volume(cache, '/root/.cache/trivy'),
           images.trivy,
           'fs',
           '--scanners',
@@ -204,7 +202,6 @@ export async function scanSourceSecurity({ stage, root, unavailable }) {
         [
           'run',
           '--rm',
-          ...volume(cache, '/root/.cache/trivy'),
           images.trivy,
           'image',
           '--image-src',
@@ -219,7 +216,11 @@ export async function scanSourceSecurity({ stage, root, unavailable }) {
       );
     } else unavailable('trivy', 'Scanner image unavailable.');
   } finally {
-    rmSync(source, { recursive: true, force: true });
+    try {
+      rmSync(source, { recursive: true, force: true });
+    } catch {
+      unavailable('security-cleanup', 'Could not remove the isolated source clone.');
+    }
   }
 }
 
