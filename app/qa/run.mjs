@@ -266,7 +266,17 @@ function summary() {
     const log = readFileSync(join(report, name + '.log'), 'utf8');
     const counts = {};
     for (const key of ['tests', 'pass', 'fail', 'skipped']) {
-      const match = log.match(new RegExp('^# ' + key + ' (\\d+)
+      const match = log.match(new RegExp('^# ' + key + ' (\\d+)$', 'm'));
+      if (match) counts[key] = Number(match[1]);
+    }
+    if (name.endsWith('browser')) {
+      for (const key of ['passed', 'failed', 'skipped', 'flaky']) {
+        const match = log.match(new RegExp('^\\s*(\\d+) ' + key + '\\b', 'm'));
+        if (match) counts[key] = Number(match[1]);
+      }
+    }
+    testResults[name] = counts;
+  }
   const ok = rows.length > 0 && rows.every((r) => r.status === 'PASS');
   const data = {
     run,
@@ -314,176 +324,6 @@ function summary() {
     '</pre><p>Loaded-module unit coverage floors: 47% lines, 85% branches and 60% functions. Not whole-app coverage.</p><h2>Test counts</h2><pre>' +
     esc(JSON.stringify(data.testResults, null, 2)) +
     '</pre><h2>Load sample</h2><pre>' +
-    esc(JSON.stringify(data.performance, null, 2)) +
-    '</pre><p><a href="browser-report/index.html">Mocked browser HTML report</a> · <a href="live-browser-report/index.html">Live browser HTML report</a> · <a href="summary.json">Machine-readable summary</a></p></html>';
-  writeFileSync(join(report, 'index.html'), html);
-  copyFileSync(join(report, 'summary.json'), join(root, 'qa-results', 'latest.json'));
-  console.log('\nQA ' + data.status + ': ' + report);
-  process.exitCode = ok ? 0 : 1;
-}
-let interrupted = false;
-for (const signal of ['SIGINT', 'SIGTERM'])
-  process.once(signal, () => {
-    interrupted = true;
-    cleanup();
-    unavailable('interrupted', 'QA run interrupted.');
-    summary();
-    process.exit(1);
-  });
-try {
-  const [major, minor] = process.versions.node.split('.').map(Number);
-  if (major !== 22 || minor < 18)
-    throw new Error('Use Node 22.18+ (major 22) for the reproducible QA baseline.');
-  const installed = npmStage('app-install', ['ci', '--no-audit', '--no-fund']);
-  const toolsInstalled = npmStage('tooling-install', ['run', 'setup:dev']);
-  let buildOk = false;
-  if (installed) {
-    for (const [name, script] of [
-      ['contract-drift', 'check:contracts'],
-      ['syntax', 'check:syntax'],
-      ['lint', 'lint'],
-      ['format', 'format:check'],
-      ['types', 'typecheck'],
-      ['contracts', 'qa:contract'],
-      ['secret-patterns', 'qa:security'],
-    ])
-      npmStage(name, ['run', script]);
-    nodeStage('unit', [
-      '--test',
-      '--test-reporter=tap',
-      '--test-reporter-destination=stdout',
-      '--test-reporter=junit',
-      '--test-reporter-destination=' + join(report, 'unit-junit.xml'),
-      'tests/*.test.mjs',
-      '../prototype/domain.test.mjs',
-    ]);
-    npmStage('coverage', ['run', 'test:coverage:gate']);
-    buildOk = npmStage('build', ['run', 'build', '--', '--mode', 'qa']);
-    npmStage('dependency-audit', ['audit', '--audit-level=high', '--json']);
-  } else unavailable('application-checks', 'Application installation failed.');
-  let browsers = false;
-  if (toolsInstalled) {
-    npmStage('tooling-audit', ['--prefix', 'tooling', 'audit', '--audit-level=high', '--json']);
-    const cli = join(root, 'tooling/node_modules/playwright/cli.js');
-    browsers = nodeStage(
-      'browser-install',
-      [
-        cli,
-        'install',
-        ...(process.platform === 'linux' ? ['--with-deps'] : []),
-        'chromium',
-        'firefox',
-        'webkit',
-      ],
-      childEnv,
-      600000,
-    );
-    if (browsers && installed)
-      npmStage(
-        'mocked-browser',
-        ['run', 'test:e2e'],
-        { ...childEnv, QA_CROSS_BROWSER: 'true' },
-        300000,
-      );
-    else unavailable('mocked-browser', 'Browser or application installation failed.');
-  } else unavailable('browser-checks', 'Tooling installation failed.');
-  if (installed && buildOk && existsSync(join(root, 'dist/index.html'))) {
-    try {
-      await isolatedStack();
-      nodeStage(
-        'integration',
-        [
-          '--test',
-          '--test-reporter=tap',
-          '--test-reporter-destination=stdout',
-          '--test-reporter=junit',
-          '--test-reporter-destination=' + join(report, 'integration-junit.xml'),
-          'qa/integration.test.mjs',
-        ],
-        qaEnv,
-        240000,
-      );
-      if (browsers)
-        nodeStage(
-          'live-browser',
-          [
-            join(root, 'tooling/node_modules/playwright/cli.js'),
-            'test',
-            '--config',
-            'tooling/playwright.live.config.mjs',
-          ],
-          qaEnv,
-          240000,
-        );
-      else unavailable('live-browser', 'Browser installation failed.');
-    } catch (e) {
-      unavailable('isolated-stack', e instanceof Error ? e.message : 'Isolated stack failed.');
-      unavailable('integration', 'Isolated environment unavailable.');
-      unavailable('live-browser', 'Isolated environment unavailable.');
-    }
-  } else unavailable('integration-and-live-browser', 'Fresh application build required.');
-} catch (e) {
-  unavailable('runner', e instanceof Error ? e.message : 'QA runner failed.');
-} finally {
-  if (!interrupted) {
-    cleanup();
-    summary();
-  }
-}
-, 'm'));
-      if (match) counts[key] = Number(match[1]);
-    }
-    if (name.endsWith('browser')) {
-      for (const key of ['passed', 'failed', 'skipped', 'flaky']) {
-        const match = log.match(new RegExp('^\\s*(\\d+) ' + key + '\\b', 'm'));
-        if (match) counts[key] = Number(match[1]);
-      }
-    }
-    testResults[name] = counts;
-  }
-  const ok = rows.length > 0 && rows.every((r) => r.status === 'PASS');
-  const data = {
-    run,
-    completedAt: new Date().toISOString(),
-    status: ok ? 'PASS' : 'FAIL',
-    totals,
-    coverage: metrics,
-    performance: perf ? JSON.parse(perf[1]) : null,
-    stages: rows,
-  };
-  writeFileSync(join(report, 'summary.json'), JSON.stringify(data, null, 2));
-  const esc = (s) =>
-    String(s)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  const table = rows
-    .map(
-      (r) =>
-        '<tr><td>' +
-        esc(r.name) +
-        '</td><td class="' +
-        r.status +
-        '">' +
-        r.status +
-        '</td><td>' +
-        r.seconds +
-        '</td><td><a href="' +
-        esc(r.log) +
-        '">Log</a></td></tr>',
-    )
-    .join('');
-  const html =
-    '<!doctype html><html lang="en"><meta charset="utf-8"><title>CareCircle QA report</title><style>body{font:16px system-ui;max-width:950px;margin:40px auto;padding:20px;color:#182230}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;padding:12px;text-align:left}.PASS{color:#067647}.FAIL,.BLOCKED{color:#b42318}pre{white-space:pre-wrap;background:#f4f5f6;padding:12px}</style><h1>CareCircle automated QA</h1><h2 class="' +
-    data.status +
-    '">' +
-    data.status +
-    '</h2><p>Disposable synthetic environment — not production acceptance.</p><table><thead><tr><th>Stage</th><th>Status</th><th>Seconds</th><th>Evidence</th></tr></thead><tbody>' +
-    table +
-    '</tbody></table><h2>Coverage</h2><pre>' +
-    esc(metrics ?? 'Not measured') +
-    '</pre><p>Node unit coverage measures loaded modules, not browser or external systems.</p><h2>Load sample</h2><pre>' +
     esc(JSON.stringify(data.performance, null, 2)) +
     '</pre><p><a href="browser-report/index.html">Mocked browser HTML report</a> · <a href="live-browser-report/index.html">Live browser HTML report</a> · <a href="summary.json">Machine-readable summary</a></p></html>';
   writeFileSync(join(report, 'index.html'), html);
