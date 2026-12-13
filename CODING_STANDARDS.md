@@ -63,3 +63,11 @@ Do not promote after a formatting guess, a failed or cancelled check, or an
 unverified source change. This is a development procedure, not server-enforced
 branch protection; configure required checks and restrict direct pushes in
 repository settings for enforcement across all contributors.
+
+## CI execution and retry policy
+
+- Use Node 22.18 or newer within major 22, `npm ci`, and `npm run preflight` from app/ before committing or pushing changes. Run `npm run qa:full` for changes that affect integration or security behavior. Keep the existing Husky hooks enabled.
+- API-based commits bypass local hooks: validate the exact candidate on the QA branch and do not promote until all applicable workflows pass. Do not claim local checks passed unless they actually ran.
+- For deterministic source, configuration, dependency, formatting or lint failures, fix the source and validate a new commit. For a confirmed temporary runner, network or service failure, use Actions > Re-run jobs > Re-run failed jobs, or `gh run rerun RUN_ID --failed`. Retries retain the original commit SHA.
+- All four workflows support manual dispatch when GitHub makes the workflow available from the default branch. New runs on the same workflow/ref cancel obsolete in-progress runs. npm download caching uses committed lockfiles; `npm ci` remains mandatory and node_modules is not cached.
+- Do not add workflow-level path exclusions to the required candidate gates until branch protection and dependency coverage are established. The full QA security scans include repository-wide content and history; documentation-only changes can still affect these checks. Preserve all checks and coverage thresholds.

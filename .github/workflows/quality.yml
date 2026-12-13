@@ -31,6 +31,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            app/tooling/package-lock.json
       - name: Install dependencies
         id: install
         run: npm ci --no-audit --no-fund
@@ -73,6 +77,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            app/tooling/package-lock.json
       - name: Install application dependencies
         run: npm ci --no-audit --no-fund
       - name: Install development tooling

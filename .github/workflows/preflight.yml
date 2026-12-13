@@ -5,6 +5,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: carecircle-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   preflight:
     runs-on: ubuntu-24.04
@@ -22,6 +25,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
       - run: npm ci --no-audit --no-fund
       - name: Verify exact candidate without changing source
         run: npm run preflight
