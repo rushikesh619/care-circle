@@ -100,3 +100,23 @@ function isolatedQaConfig(env: NodeJS.ProcessEnv): { uri: string; options: Conne
     },
   };
 }
+
+/** Explicit opt-in for the disposable HTTP vault suite; never a cloud endpoint override. */
+export function qaVaultConfig(env: NodeJS.ProcessEnv = process.env) {
+  if (env.QA_VAULT_HTTP !== 'true') return null;
+  if (env.CARE_CIRCLE_STAGE !== 'synthetic-qa')
+    throw new Error('QA vault is restricted to the synthetic QA stage.');
+  databaseConfig(env);
+  const endpoint = env.QA_S3_ENDPOINT;
+  if (
+    !endpoint ||
+    !/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(endpoint) ||
+    Number(new URL(endpoint).port) > 65535 ||
+    !/^[1-9][0-9]{0,4}$/.test(env.VAULT_CLAMD_PORT ?? '') ||
+    Number(env.VAULT_CLAMD_PORT) > 65535 ||
+    env.VAULT_BUCKET ||
+    env.AWS_REGION
+  )
+    throw new Error('QA vault requires isolated loopback storage and scanner endpoints.');
+  return { endpoint, bucket: 'carecircle-qa-' + env.CARE_CIRCLE_QA_RUN, region: 'us-east-1' };
+}

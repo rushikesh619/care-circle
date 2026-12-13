@@ -130,3 +130,14 @@ version even after the version listing excluded it. The local emulator is replac
 open-source Moto server 5.2.5 (loopback port 5000). No production AWS behavior is changed.
 The mandatory deletion test now requires both HEAD and GET to reject the old version,
 while preserving the newer version. This candidate must pass CI before acceptance.
+
+### Phase 2 HTTP vault increment
+
+The full runner keeps the pinned Moto and ClamAV containers alive while the actual Express API
+runs. The QA-only vault opt-in requires the existing run-bound MongoDB configuration, loopback
+storage/scanner, and disabled normal vault/cleanup settings. The storage guard still checks real
+SDK versioning and public-access-block responses; Moto's configured flags are simulation, not AWS
+policy enforcement. The API tests submit the actual presigned multipart form over loopback,
+validate and commit, check access and sharing, archive/restore, session expiration, stale assignment
+and checksum failures. The normal frontend still restricts presigned upload hosts to HTTPS AWS;
+this increment is HTTP integration, not real browser upload acceptance. No real AWS calls.

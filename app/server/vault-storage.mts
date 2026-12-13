@@ -1,5 +1,6 @@
 import type { EntityId, FileDescriptor } from './domain-types.mts';
 import { createObjectStore } from './vault-object-store.mts';
+import { qaVaultConfig } from './config.mts';
 import {
   S3Client,
   GetBucketVersioningCommand,
@@ -8,9 +9,10 @@ import {
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { createConnection } from 'node:net';
 import { ensure, Fault } from './rules.mts';
-const enabled = process.env.VAULT_ENABLED === 'true';
-const Bucket = process.env.VAULT_BUCKET,
-  region = process.env.AWS_REGION;
+const qa = qaVaultConfig();
+const enabled = qa !== null || process.env.VAULT_ENABLED === 'true';
+const Bucket = qa?.bucket ?? process.env.VAULT_BUCKET,
+  region = qa?.region ?? process.env.AWS_REGION;
 let client: S3Client | undefined,
   checkedUntil = 0;
 export const vaultEnabled = () => enabled && !!Bucket && !!region;
@@ -38,7 +40,18 @@ export function assertPrivateBucket(
 }
 export async function storage() {
   ensure(vaultEnabled(), 503, 'VAULT_NOT_CONFIGURED');
-  if (!client) client = new S3Client({ region, maxAttempts: 2 });
+  if (!client)
+    client = new S3Client({
+      region,
+      maxAttempts: 2,
+      ...(qa
+        ? {
+            endpoint: qa.endpoint,
+            forcePathStyle: true,
+            credentials: { accessKeyId: 'qa-only', secretAccessKey: 'fictional-local-only' },
+          }
+        : {}),
+    });
   if (Date.now() > checkedUntil) {
     const v = await client.send(new GetBucketVersioningCommand({ Bucket }), opts());
     const p = await client.send(new GetPublicAccessBlockCommand({ Bucket }), opts());

@@ -286,3 +286,7 @@ local test candidate; GET rejection and newer-version retrieval are additional a
 The full run 49124005784 otherwise passed 88 unit, 32 cross-browser, 11 integration,
 2 live browser, all security checks and five of six storage tests. Formatting also failed
 in one file; it has been corrected from verified formatter output.
+
+Phase 2 HTTP increment: run-bound local vault opt-in, pinned Moto, real API presign/multipart/scan/
+commit/content/sharing/archive/restore flows, idempotency, negative cases and persisted state checks.
+Full CI evidence required. Real browser upload, AWS enforcement and network-failure suites remain open.

@@ -143,7 +143,7 @@ async function freePort() {
   await new Promise((resolve) => socket.close(resolve));
   return port;
 }
-async function isolatedStack() {
+async function isolatedStack(serviceEnv = {}) {
   const context = docker(['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']);
   if (context.status !== 0 || !/^(unix:\/\/|npipe:\/\/)/.test(context.stdout.trim()))
     throw new Error(
@@ -187,7 +187,7 @@ async function isolatedStack() {
   if (portResult.status !== 0 || !match)
     throw new Error('Expected an isolated loopback MongoDB port.');
   const port = await freePort();
-  Object.assign(qaEnv, {
+  Object.assign(qaEnv, serviceEnv, {
     PORT: String(port),
     QA_BASE_URL: 'http://127.0.0.1:' + port,
     MONGO_URI:
@@ -255,7 +255,14 @@ function summary() {
   const perf = performanceLog.match(/PERFORMANCE (\{[^\n]+\})/);
   const totals = rows.reduce((a, r) => ({ ...a, [r.status]: (a[r.status] ?? 0) + 1 }), {});
   const testResults = {};
-  for (const name of ['unit', 'integration', 'mocked-browser', 'live-browser', 'vault-services']) {
+  for (const name of [
+    'unit',
+    'integration',
+    'mocked-browser',
+    'live-browser',
+    'vault-services',
+    'vault-http',
+  ]) {
     if (!existsSync(join(report, name + '.log'))) continue;
     const log = readFileSync(join(report, name + '.log'), 'utf8');
     const counts = {};
@@ -407,46 +414,76 @@ try {
     unavailable,
     mongoImage: imageBuilt ? mongoImage : null,
   });
-  if (installed && imageBuilt) {
-    await testExternalServices({ stage, docker, nodeStage, report, qaEnv, run, unavailable });
-  } else unavailable('vault-services', 'Local Docker and installed application required.');
   if (installed && buildOk && imageBuilt && existsSync(join(root, 'dist/index.html'))) {
-    try {
-      await isolatedStack();
-      nodeStage(
-        'integration',
-        [
-          '--test',
-          '--test-reporter=tap',
-          '--test-reporter-destination=stdout',
-          '--test-reporter=junit',
-          '--test-reporter-destination=' + join(report, 'integration-junit.xml'),
-          'qa/integration.test.mjs',
-        ],
-        qaEnv,
-        240000,
-      );
-      if (browsers)
+    let exercised = false;
+    const withServices = async (serviceEnv) => {
+      exercised = true;
+      try {
+        await isolatedStack(serviceEnv);
+        if (serviceEnv.QA_VAULT_HTTP === 'true')
+          nodeStage(
+            'vault-http',
+            [
+              '--test',
+              '--test-reporter=tap',
+              '--test-reporter-destination=stdout',
+              '--test-reporter=junit',
+              '--test-reporter-destination=' + join(report, 'vault-http-junit.xml'),
+              'qa/vault-http.test.mjs',
+            ],
+            qaEnv,
+            240000,
+          );
         nodeStage(
-          'live-browser',
+          'integration',
           [
-            join(root, 'tooling/node_modules/playwright/cli.js'),
-            'test',
-            '--config',
-            'tooling/playwright.live.config.mjs',
+            '--test',
+            '--test-reporter=tap',
+            '--test-reporter-destination=stdout',
+            '--test-reporter=junit',
+            '--test-reporter-destination=' + join(report, 'integration-junit.xml'),
+            'qa/integration.test.mjs',
           ],
           qaEnv,
           240000,
         );
-      else unavailable('live-browser', 'Browser installation failed.');
-      await scanLiveSecurity({ stage, report, url: qaEnv.QA_BASE_URL, run, unavailable });
-    } catch (e) {
-      unavailable('isolated-stack', e instanceof Error ? e.message : 'Isolated stack failed.');
-      unavailable('integration', 'Isolated environment unavailable.');
-      unavailable('live-browser', 'Isolated environment unavailable.');
-      unavailable('dast-zap', 'Isolated environment unavailable.');
-    }
+        if (browsers)
+          nodeStage(
+            'live-browser',
+            [
+              join(root, 'tooling/node_modules/playwright/cli.js'),
+              'test',
+              '--config',
+              'tooling/playwright.live.config.mjs',
+            ],
+            qaEnv,
+            240000,
+          );
+        else unavailable('live-browser', 'Browser installation failed.');
+        await scanLiveSecurity({ stage, report, url: qaEnv.QA_BASE_URL, run, unavailable });
+      } catch (e) {
+        if (serviceEnv.QA_VAULT_HTTP === 'true')
+          unavailable('vault-http', 'Isolated API unavailable.');
+        unavailable('isolated-stack', e instanceof Error ? e.message : 'Isolated stack failed.');
+        unavailable('integration', 'Isolated environment unavailable.');
+        unavailable('live-browser', 'Isolated environment unavailable.');
+        unavailable('dast-zap', 'Isolated environment unavailable.');
+      }
+    };
+    await testExternalServices({
+      stage,
+      docker,
+      nodeStage,
+      report,
+      qaEnv,
+      run,
+      unavailable,
+      withServices,
+    });
+    if (!exercised) await withServices({});
   } else {
+    unavailable('vault-services', 'Fresh application and QA MongoDB builds required.');
+    unavailable('vault-http', 'Fresh application and QA MongoDB builds required.');
     unavailable(
       'integration-and-live-browser',
       'Fresh application and QA MongoDB builds required.',

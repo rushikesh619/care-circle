@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { databaseConfig } from '../server/config.mjs';
+import { qaVaultConfig } from '../server/config.mts';
 const atlas = (host, database) =>
   'mongodb+srv://' +
   ['fixture', encodeURIComponent('fictional password')].join(':') +
@@ -95,4 +96,35 @@ test('QA permits only the exact isolated local replica-set configuration', () =>
     { MONGO_URI: env.MONGO_URI + '&tls=false' },
   ])
     assert.throws(() => databaseConfig({ ...env, ...change }));
+});
+
+test('QA vault is opt-in and rejects cloud endpoints and non-QA databases', () => {
+  const run = 'a'.repeat(32);
+  const env = {
+    NODE_ENV: 'test',
+    CARE_CIRCLE_STAGE: 'synthetic-qa',
+    CARE_CIRCLE_QA_RUN: run,
+    JWT_SECRET: 'x'.repeat(48),
+    VAULT_ENABLED: 'false',
+    VAULT_CLEANUP_ENABLED: 'false',
+    MONGO_URI:
+      'mongodb://127.0.0.1:27017/carecircle_qa_' + run + '?replicaSet=qa&directConnection=true',
+    QA_VAULT_HTTP: 'true',
+    QA_S3_ENDPOINT: 'http://127.0.0.1:5000',
+    VAULT_CLAMD_PORT: '3310',
+  };
+  assert.equal(qaVaultConfig({}), null);
+  assert.equal(qaVaultConfig(env).bucket, 'carecircle-qa-' + run);
+  for (const change of [
+    { CARE_CIRCLE_STAGE: 'synthetic-atlas' },
+    { NODE_ENV: 'production' },
+    { QA_S3_ENDPOINT: 'https://example.test' },
+    { QA_S3_ENDPOINT: 'http://127.0.0.1:5000/other' },
+    { QA_S3_ENDPOINT: 'http://127.0.0.1:99999' },
+    { VAULT_ENABLED: 'true' },
+    { VAULT_BUCKET: 'other-bucket' },
+    { AWS_REGION: 'ap-south-1' },
+    { VAULT_CLAMD_PORT: '99999' },
+  ])
+    assert.throws(() => qaVaultConfig({ ...env, ...change }));
 });

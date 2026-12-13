@@ -7,6 +7,7 @@ import {
   CreateBucketCommand,
   PutBucketVersioningCommand,
   GetBucketVersioningCommand,
+  PutPublicAccessBlockCommand,
   PutObjectCommand,
   ListObjectVersionsCommand,
 } from '@aws-sdk/client-s3';
@@ -84,6 +85,18 @@ before(async () => {
   );
   const result = await client.send(new GetBucketVersioningCommand({ Bucket }));
   assert.equal(result.Status, 'Enabled');
+  await client.send(
+    new PutPublicAccessBlockCommand({
+      Bucket,
+      PublicAccessBlockConfiguration: {
+        BlockPublicAcls: true,
+        IgnorePublicAcls: true,
+        BlockPublicPolicy: true,
+        RestrictPublicBuckets: true,
+      },
+    }),
+    { abortSignal: AbortSignal.timeout(15000) },
+  );
 });
 after(() => client.destroy());
 

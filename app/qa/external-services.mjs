@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 
 const images = {
-  s3: 'motoserver/moto:5.2.5',
+  s3: 'motoserver/moto:5.2.5@sha256:59a1965d845249b04def37a0e2565f9cc6c44543cb89b68e90f28f344b3b0d1a',
   clamav:
     'clamav/clamav:stable@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56',
 };
@@ -37,6 +37,7 @@ export async function testExternalServices({
   qaEnv,
   run,
   unavailable,
+  withServices,
 }) {
   const containers = [];
   try {
@@ -103,7 +104,12 @@ export async function testExternalServices({
       await delay(1000);
     }
     if (!ready) throw new Error('Moto or ClamAV did not become ready.');
-    nodeStage(
+    const serviceEnv = {
+      ...qaEnv,
+      QA_S3_ENDPOINT: endpoint,
+      VAULT_CLAMD_PORT: String(ports.clamav),
+    };
+    const storageReady = nodeStage(
       'vault-services',
       [
         '--test',
@@ -113,14 +119,17 @@ export async function testExternalServices({
         '--test-reporter-destination=' + join(report, 'vault-services-junit.xml'),
         'qa/vault-services.test.mjs',
       ],
-      { ...qaEnv, QA_S3_ENDPOINT: endpoint, VAULT_CLAMD_PORT: String(ports.clamav) },
+      serviceEnv,
       240000,
     );
+    if (storageReady) await withServices({ ...serviceEnv, QA_VAULT_HTTP: 'true' });
+    else unavailable('vault-http', 'Storage service regression failed.');
   } catch (error) {
     unavailable(
       'vault-services',
       error instanceof Error ? error.message : 'External QA stack unavailable.',
     );
+    unavailable('vault-http', 'External QA stack unavailable.');
   } finally {
     for (const container of containers.reverse()) {
       const logs = docker(['logs', container]);
