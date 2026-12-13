@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
-import { mkdirSync, writeFileSync, openSync, closeSync, readFileSync, copyFileSync, cpSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, openSync, closeSync, readFileSync, copyFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
@@ -23,7 +23,7 @@ for (const name of [
   'CI', 'LANG', 'LC_ALL', 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR', 'DOCKER_CONFIG',
   'PLAYWRIGHT_BROWSERS_PATH', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY',
 ]) if (process.env[name] !== undefined) childEnv[name] = process.env[name];
-Object.assign(childEnv, { HUSKY: '0', CI: 'true', FORCE_COLOR: '0' });
+Object.assign(childEnv, { HUSKY: '0', CI: 'true', FORCE_COLOR: '0', QA_REPORT_DIR: report });
 const qaEnv = { ...childEnv, NODE_ENV: 'test', CARE_CIRCLE_STAGE: 'synthetic-qa',
   CARE_CIRCLE_QA_RUN: run, JWT_SECRET: randomBytes(48).toString('hex'),
   VAULT_ENABLED: 'false', VAULT_CLEANUP_ENABLED: 'false', SWAGGER_ENABLED: 'true',
@@ -109,7 +109,7 @@ async function isolatedStack() {
     if (server.exitCode !== null) throw new Error('QA API exited; inspect api-server.log.');
     try {
       const r = await fetch(qaEnv.QA_BASE_URL + '/health/live', { signal: AbortSignal.timeout(2000), redirect: 'error' });
-      return r.ok && (await r.json()).stage === 'synthetic-qa';
+      return r.ok && (await r.json()).stage === 'synthetic-qa' && r.headers.get('x-carecircle-qa-run') === run;
     } catch { return false; }
   }, 'QA API did not become healthy.');
   rows.push({ name: 'isolated-stack', status: 'PASS', seconds: 0, log: 'api-server.log' });
@@ -117,16 +117,11 @@ async function isolatedStack() {
 function cleanup() {
   if (server && server.exitCode === null) server.kill();
   if (containerStarted) {
-    docker(['logs', container]);
+    const logs = docker(['logs', container]);
+    writeFileSync(join(report, 'mongo-server.log'), (logs.stdout ?? '') + (logs.stderr ?? ''));
     const stopped = docker(['rm', '-f', container]);
     if (stopped.status !== 0) unavailable('cleanup', 'Automatic cleanup failed. Remove only container ' + container);
   }
-}
-function copyReports() {
-  for (const [from, to] of [
-    ['tooling/playwright-report', 'browser-report'],
-    ['tooling/test-results', 'browser-artifacts'],
-  ]) if (existsSync(join(root, from))) cpSync(join(root, from), join(report, to), { recursive: true });
 }
 function summary() {
   const coverage = rows.find((r) => r.name === 'coverage');
@@ -140,7 +135,7 @@ function summary() {
   writeFileSync(join(report, 'summary.json'), JSON.stringify(data, null, 2));
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const table = rows.map((r) => '<tr><td>' + esc(r.name) + '</td><td class="' + r.status + '">' + r.status + '</td><td>' + r.seconds + '</td><td><a href="' + esc(r.log) + '">Log</a></td></tr>').join('');
-  const html = '<!doctype html><html lang="en"><meta charset="utf-8"><title>CareCircle QA report</title><style>body{font:16px system-ui;max-width:950px;margin:40px auto;padding:20px;color:#182230}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;padding:12px;text-align:left}.PASS{color:#067647}.FAIL,.BLOCKED{color:#b42318}pre{white-space:pre-wrap;background:#f4f5f6;padding:12px}</style><h1>CareCircle automated QA</h1><h2 class="' + data.status + '">' + data.status + '</h2><p>Disposable synthetic environment — not production acceptance.</p><table><thead><tr><th>Stage</th><th>Status</th><th>Seconds</th><th>Evidence</th></tr></thead><tbody>' + table + '</tbody></table><h2>Coverage</h2><pre>' + esc(metrics ?? 'Not measured') + '</pre><p>Node unit coverage measures loaded modules, not browser or external systems.</p><h2>Load sample</h2><pre>' + esc(JSON.stringify(data.performance, null, 2)) + '</pre><p><a href="browser-report/index.html">Mocked browser HTML report</a> · <a href="browser-report/live/index.html">Live browser HTML report</a> · <a href="summary.json">Machine-readable summary</a></p></html>';
+  const html = '<!doctype html><html lang="en"><meta charset="utf-8"><title>CareCircle QA report</title><style>body{font:16px system-ui;max-width:950px;margin:40px auto;padding:20px;color:#182230}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;padding:12px;text-align:left}.PASS{color:#067647}.FAIL,.BLOCKED{color:#b42318}pre{white-space:pre-wrap;background:#f4f5f6;padding:12px}</style><h1>CareCircle automated QA</h1><h2 class="' + data.status + '">' + data.status + '</h2><p>Disposable synthetic environment — not production acceptance.</p><table><thead><tr><th>Stage</th><th>Status</th><th>Seconds</th><th>Evidence</th></tr></thead><tbody>' + table + '</tbody></table><h2>Coverage</h2><pre>' + esc(metrics ?? 'Not measured') + '</pre><p>Node unit coverage measures loaded modules, not browser or external systems.</p><h2>Load sample</h2><pre>' + esc(JSON.stringify(data.performance, null, 2)) + '</pre><p><a href="browser-report/index.html">Mocked browser HTML report</a> · <a href="live-browser-report/index.html">Live browser HTML report</a> · <a href="summary.json">Machine-readable summary</a></p></html>';
   writeFileSync(join(report, 'index.html'), html);
   copyFileSync(join(report, 'summary.json'), join(root, 'qa-results', 'latest.json'));
   console.log('\nQA ' + data.status + ': ' + report);
@@ -159,12 +154,14 @@ try {
   if (major !== 22 || minor < 18) throw new Error('Use Node 22.18+ (major 22) for the reproducible QA baseline.');
   const installed = npmStage('app-install', ['ci', '--no-audit', '--no-fund']);
   const toolsInstalled = npmStage('tooling-install', ['run', 'setup:dev']);
+  let buildOk = false;
   if (installed) {
     for (const [name, script] of [
       ['contract-drift', 'check:contracts'], ['syntax', 'check:syntax'], ['lint', 'lint'],
       ['format', 'format:check'], ['types', 'typecheck'], ['contracts', 'qa:contract'],
-      ['unit', 'test'], ['coverage', 'test:coverage'], ['build', 'build'], ['secret-patterns', 'qa:security'],
+      ['unit', 'test'], ['coverage', 'test:coverage'], ['secret-patterns', 'qa:security'],
     ]) npmStage(name, ['run', script]);
+    buildOk = npmStage('build', ['run', 'build', '--', '--mode', 'qa']);
     npmStage('dependency-audit', ['audit', '--audit-level=high', '--json']);
   } else unavailable('application-checks', 'Application installation failed.');
   let browsers = false;
@@ -176,7 +173,7 @@ try {
     if (browsers && installed) npmStage('mocked-browser', ['run', 'test:e2e'], { ...childEnv, QA_CROSS_BROWSER: 'true' }, 300000);
     else unavailable('mocked-browser', 'Browser or application installation failed.');
   } else unavailable('browser-checks', 'Tooling installation failed.');
-  if (installed && existsSync(join(root, 'dist/index.html'))) {
+  if (installed && buildOk && existsSync(join(root, 'dist/index.html'))) {
     try {
       await isolatedStack();
       nodeStage('integration', ['--test', 'qa/integration.test.mjs'], qaEnv, 240000);
@@ -195,7 +192,6 @@ try {
 } finally {
   if (!interrupted) {
     cleanup();
-    copyReports();
     summary();
   }
 }

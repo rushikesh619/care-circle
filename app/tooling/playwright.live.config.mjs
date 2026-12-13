@@ -1,4 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
+import { join } from 'node:path';
+const report = process.env.QA_REPORT_DIR;
 
 const url = process.env.QA_BASE_URL;
 if (
@@ -14,10 +16,10 @@ export default defineConfig({
   retries: 0,
   reporter: [
     ['list'],
-    ['html', { outputFolder: 'playwright-report/live', open: 'never' }],
-    ['junit', { outputFile: 'test-results/live-junit.xml' }],
+    ['html', { outputFolder: report ? join(report, 'live-browser-report') : 'playwright-report/live', open: 'never' }],
+    ['junit', { outputFile: report ? join(report, 'live-browser-junit.xml') : 'test-results/live-junit.xml' }],
   ],
-  outputDir: 'test-results/live',
+  outputDir: report ? join(report, 'live-browser-artifacts') : 'test-results/live',
   use: {
     baseURL: url,
     serviceWorkers: 'block',

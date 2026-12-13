@@ -29,7 +29,7 @@ containers. On Windows use Node 22 to avoid the previously observed newer-Node b
 
 Open the latest timestamped folder under app/qa-results/ and its index.html. summary.json provides
 stage statuses and elapsed times, loaded-module unit coverage metrics and load metrics, with
-individual logs and copied Playwright reports. latest.json identifies the most recent completed
+individual logs, JUnit browser results and run-specific Playwright reports. latest.json identifies the most recent completed
 run. FAIL and BLOCKED both produce a nonzero exit code. Dependency audit rejects high/critical
 findings. The targeted committed-source pattern check does not expose matching secret text. GitHub
 Actions runs the full command separately from the fast quality workflow and uploads its report
