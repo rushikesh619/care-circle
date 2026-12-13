@@ -4,6 +4,9 @@ on:
     branches: ['qa/redis-foundation-review']
 permissions:
   contents: read
+concurrency:
+  group: carecircle-redis-review-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -29,16 +32,19 @@ jobs:
           npm ci --no-audit --no-fund
           npm run format
           mkdir -p /tmp/redis-review
-          git diff --name-only -z HEAD | xargs -0 -r git hash-object
-          git diff --binary HEAD > /tmp/redis-review/generated.patch
+          git -C "$GITHUB_WORKSPACE" diff --binary HEAD > /tmp/redis-review/generated.patch
           cp package-lock.json /tmp/redis-review/package-lock.json
+          (
+            cd "$GITHUB_WORKSPACE"
+            git diff --name-only -z HEAD | xargs -0 -r git hash-object --
+          )
       - name: Run preflight against generated candidate
         run: npm run preflight
       - name: Full synthetic QA with committed-source review
         run: |
           git config user.name 'CareCircle QA'
           git config user.email 'qa@example.test'
-          git add -u
+          git -C "$GITHUB_WORKSPACE" add -u
           if ! git diff --cached --quiet; then git commit -m 'Generate exact Redis candidate lock and format'; fi
           git rev-parse HEAD
           npm run qa:full
