@@ -24,13 +24,21 @@ export function privacyCursor(key: string, userId: string, row: { requestedAt: D
   const payload = Buffer.from(
     JSON.stringify({ userId, at: row.requestedAt.toISOString(), id: idText(row._id) }),
   ).toString('base64url');
-  return payload + '.' + createHmac('sha256', key).update('privacy:' + payload).digest('base64url');
+  return (
+    payload +
+    '.' +
+    createHmac('sha256', key)
+      .update('privacy:' + payload)
+      .digest('base64url')
+  );
 }
 export function readPrivacyCursor(key: string, userId: string, cursor: unknown) {
   try {
     ensure(typeof cursor === 'string' && cursor.length <= 2000, 400, 'INVALID_CURSOR');
     const [payload, signature, extra] = cursor.split('.');
-    const expected = createHmac('sha256', key).update('privacy:' + payload).digest('base64url');
+    const expected = createHmac('sha256', key)
+      .update('privacy:' + payload)
+      .digest('base64url');
     ensure(
       !extra &&
         signature &&
@@ -85,17 +93,21 @@ export function mountPrivacy(
       const opt = { session: s };
       await sessionCheck(a, s);
       // Serialize with password reset, logout and concurrent privacy submissions.
-      const user = await db.collection<UserRow>('users').updateOne(
-        { _id: a.userId, sessionEpoch: a.epoch, disabledAt: null, synthetic: true },
-        { $inc: { authFence: 1 } },
-        opt,
-      );
+      const user = await db
+        .collection<UserRow>('users')
+        .updateOne(
+          { _id: a.userId, sessionEpoch: a.epoch, disabledAt: null, synthetic: true },
+          { $inc: { authFence: 1 } },
+          opt,
+        );
       ensure(user.matchedCount === 1, 401, 'SESSION_REVOKED');
-      const session = await db.collection<SessionRow>('sessions').updateOne(
-        { _id: a.sid, userId: a.userId, revokedAt: null, expiresAt: { $gt: new Date() } },
-        { $set: { lastUsedAt: new Date() } },
-        opt,
-      );
+      const session = await db
+        .collection<SessionRow>('sessions')
+        .updateOne(
+          { _id: a.sid, userId: a.userId, revokedAt: null, expiresAt: { $gt: new Date() } },
+          { $set: { lastUsedAt: new Date() } },
+          opt,
+        );
       ensure(session.matchedCount === 1, 401, 'SESSION_REVOKED');
       const requests = db.collection<PrivacyRow>('privacy_requests');
       const existing = await requests.findOne({ userId: a.userId, requestKey }, opt);

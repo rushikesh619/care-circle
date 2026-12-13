@@ -11,8 +11,8 @@ const png = () =>
   ).buffer;
 const jpeg = () =>
   Uint8Array.from([
-    255, 216, 255, 192, 0, 11, 8, 0, 2, 0, 3, 1, 1, 17, 0, 255, 218, 0, 8, 1, 1, 0, 0, 63,
-    0, 255, 217,
+    255, 216, 255, 192, 0, 11, 8, 0, 2, 0, 3, 1, 1, 17, 0, 255, 218, 0, 8, 1, 1, 0, 0, 63, 0, 255,
+    217,
   ]).buffer;
 
 test('preview preflight reads PNG and baseline JPEG dimensions', () => {

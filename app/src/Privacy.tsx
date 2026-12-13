@@ -35,7 +35,8 @@ export function Privacy({
     const page = await readResponse(
       request,
       'PrivacyRequestPage',
-      '/privacy-requests?limit=20' + (more && cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
+      '/privacy-requests?limit=20' +
+        (more && cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
     );
     if (sequence.current !== seq) return;
     setItems((old) => (more ? [...old, ...page.items] : page.items));

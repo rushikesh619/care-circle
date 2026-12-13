@@ -833,18 +833,18 @@ function App() {
           {security && account ? (
             <div className="stack">
               <article className="card">
-              <h1>Account security</h1>
-              {account.mfaEnabled ? (
-                <p className="mfa-ready">✓ Authenticator configured</p>
-              ) : (
-                <MfaSetup
-                  request={request}
-                  busy={disabled}
-                  setBusy={setBusy}
-                  onError={setError}
-                  onConfirmed={mfaConfirmed}
-                />
-              )}
+                <h1>Account security</h1>
+                {account.mfaEnabled ? (
+                  <p className="mfa-ready">✓ Authenticator configured</p>
+                ) : (
+                  <MfaSetup
+                    request={request}
+                    busy={disabled}
+                    setBusy={setBusy}
+                    onError={setError}
+                    onConfirmed={mfaConfirmed}
+                  />
+                )}
               </article>
               <Privacy
                 key={me}
