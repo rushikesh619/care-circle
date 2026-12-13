@@ -298,3 +298,10 @@ Targeted execution 49126739278 passed all six external service cases and all fou
 HTTP vault cases, including competing commits and deleted-version restore refusal. The
 workflow failed only the formatting check; corrected in the next revision. Full regression
 and security gates must still pass on the corrected revision.
+
+Full QA run 49126944653 passed 89 unit, 32 cross-browser, 6 external service, 4 vault HTTP,
+11 API/database integration and 2 live browser executions, with zero blocking security findings.
+The workflow failed formatting only. Targeted run 49126941070 also encountered a socket-close
+race in the ClamAV readiness probe (unsettled top-level await). The next revision separates the
+long assertion and settles the readiness promise on close, including fragmented PONG replies.
+Corrective CI verification remains required.

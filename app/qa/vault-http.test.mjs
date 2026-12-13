@@ -207,7 +207,8 @@ test('competing commits persist once and missing versions cannot restore', async
   const rows = await db.collection('medical_documents').find({ groupId: f.group }).toArray();
   assert.equal(rows.length, 1);
   assert.equal(String(rows[0]._id), d.id);
-  assert.equal(await db.collection('outbox_events').countDocuments({ aggregateId: rows[0]._id }), 1);
+  const events = await db.collection('outbox_events').countDocuments({ aggregateId: rows[0]._id });
+  assert.equal(events, 1);
   const path = '/documents/' + d.id;
   const archived = success(
     await api(path, admin, { method: 'DELETE', version: d.version }),
