@@ -213,7 +213,12 @@ test('late outbox write failure rolls back the complete document commit and allo
     const row = await uploads.findOne({ _id: new mongoose.Types.ObjectId(u.id) });
     assert.equal(row.state, 'VALIDATED');
     assert.equal(row.version, validated.version);
-    for (const collection of ['medical_documents', 'timeline_entries', 'audit_logs', 'outbox_events'])
+    for (const collection of [
+      'medical_documents',
+      'timeline_entries',
+      'audit_logs',
+      'outbox_events',
+    ])
       assert.equal(await db.collection(collection).countDocuments({ groupId: f.group }), 0);
     const records = db.collection('idempotency_records');
     assert.equal(await records.countDocuments({ groupId: f.group, key }), 0);

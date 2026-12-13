@@ -44,7 +44,13 @@ export async function testExternalServices({
   const network = 'carecircle-qa-net-' + run;
   let networkCreated = false;
   try {
-    networkCreated = stage('external-network', 'docker', ['network', 'create', '--label', 'carecircle.qa=' + run, network]);
+    networkCreated = stage('external-network', 'docker', [
+      'network',
+      'create',
+      '--label',
+      'carecircle.qa=' + run,
+      network,
+    ]);
     if (!networkCreated) throw new Error('Could not create isolated service network.');
     const ports = {};
     for (const [name, image] of Object.entries(images)) {
