@@ -1,6 +1,8 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:net';
+import { scan } from '../server/vault-storage.mts';
 import mongoose from 'mongoose';
 import { qaDatabase, fixture } from './fixtures.mjs';
 import { proxyClient } from './fault-proxy.mjs';
@@ -101,21 +103,52 @@ test('scanner latency preserves correct validation and content', async () => {
   assert.deepEqual((await api('/documents/' + doc.id + '/content', admin)).data, png);
 });
 
-test('silent scanner reaches the real deadline, fails closed and recovers', async () => {
+test('scanner timeout toxic fails closed and recovers', async () => {
   const f = await fixture(db);
   const { admin } = f.actors;
   const u = success(await begin(f, admin), 201, 'Upload');
   await upload(u);
   const key = randomUUID();
   await proxy.withToxic('scanner', 'timeout', 0, async () => {
-    const start = performance.now();
     const result = await validate(u, admin, key);
     assert.equal(result.status, 503);
     assert.equal(result.data.error.code, 'FILE_SCANNER_UNAVAILABLE');
-    assert.ok(performance.now() - start >= 59000, 'Expected the actual scanner deadline');
     await pending(f, u);
   });
   const validated = success(await validate(u, admin, key), 202, 'Upload');
   const doc = success(await commit(f, validated, admin), 201, 'Document');
   assert.deepEqual((await api('/documents/' + doc.id + '/content', admin)).data, png);
+});
+
+test('silent TCP peer exercises the real scanner deadline and connection cleanup', async () => {
+  const originalPort = process.env.VAULT_CLAMD_PORT;
+  const sockets = new Set();
+  let received = 0;
+  const listener = createServer((socket) => {
+    sockets.add(socket);
+    socket.on('error', () => {});
+    socket.on('close', () => sockets.delete(socket));
+    socket.on('data', (bytes) => {
+      received += bytes.length;
+    });
+  });
+  await new Promise((resolve, reject) => {
+    listener.once('error', reject);
+    listener.listen(0, '127.0.0.1', resolve);
+  });
+  try {
+    process.env.VAULT_CLAMD_PORT = String(listener.address().port);
+    const start = performance.now();
+    await assert.rejects(scan(png), /FILE_SCANNER_UNAVAILABLE/);
+    const elapsed = performance.now() - start;
+    assert.ok(received > png.length, 'Scanner must actually send the request');
+    assert.ok(elapsed >= 59000, 'Expected the actual 60-second scanner deadline');
+    assert.ok(elapsed < 70000, 'Scanner exceeded its bounded deadline');
+    console.log('SCANNER_DEADLINE_MS ' + Math.round(elapsed));
+  } finally {
+    process.env.VAULT_CLAMD_PORT = originalPort;
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => listener.close(resolve));
+  }
+  await scan(png);
 });

@@ -317,3 +317,11 @@ verification during network outages, login recovery and idempotent interrupted
 dose acknowledgement, scanner latency and actual deadline tests. Full candidate
 verification required. Broader API workflows, browser upload and external image
 security scanning remain open.
+
+Candidate full run 49131942189 passed MongoDB outage and retry cases (2/2),
+scanner latency, storage/scanner disconnect recovery and all existing security
+gates. The timeout toxic produced the required HTTP 503 but closed early (293 ms
+test duration), so the assertion expecting 59 seconds failed. The corrected
+candidate separates HTTP fail-closed recovery from deterministic protocol-level
+60-second timeout testing. The real scanner implementation and deadline are
+unchanged. Both cases remain mandatory in full QA; promotion requires green CI.

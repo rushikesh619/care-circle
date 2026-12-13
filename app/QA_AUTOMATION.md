@@ -183,8 +183,11 @@ by an original-key retry with exactly one persisted dose history, audit, outbox
 and idempotency record. This is a single-node replica set network partition
 simulation, not a replica election or disaster recovery test.
 
-Additional scanner tests inject a 300 ms downstream delay and a silent downstream
-connection to exercise the actual 60-second scanner deadline without changing
-application timing. The tests restore the proxy settings before subsequent
-suites. The proxy API must reject an unauthenticated request. These tests are
+Additional HTTP scanner tests inject a 300 ms downstream delay and a timeout toxic.
+The toxic may close early when ClamAV finishes; the API must fail closed and recover
+regardless. A separate deterministic loopback TCP peer receives the real scanner
+request and deliberately keeps the connection open without responding. This tests
+the unchanged scanner implementation's actual 60-second deadline, bounded rejection
+and successful subsequent scan. It is a protocol-level test, not an HTTP deadline
+measurement. The tests restore proxy and scanner settings before subsequent suites. The proxy API must reject an unauthenticated request. These tests are
 mandatory in full QA; the targeted direct-service workflow remains unchanged.
