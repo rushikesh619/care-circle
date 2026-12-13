@@ -49,11 +49,7 @@ test('ZAP gate accepts only reviewed informational observations and static const
   assert.equal(check([alert('10049', '0', 'no-store')]).ok, true);
   assert.equal(
     check([
-      alert(
-        '10109',
-        '0',
-        '<script type="module" crossorigin src="/assets/index-Abc.js"></script>',
-      ),
+      alert('10109', '0', '<script type="module" crossorigin src="/assets/index-Abc.js"></script>'),
     ]).ok,
     true,
   );

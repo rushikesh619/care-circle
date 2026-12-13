@@ -96,3 +96,8 @@ conditions in qa/zap-policy.mjs, including matching static asset evidence for th
 Unreviewed findings, missing reports and scanner execution errors fail. No blanket warning-ignore
 flag is used. Swagger remains a separate opt-in development surface; actual S3 upload CORS/CSP
 compatibility remains a later live storage acceptance test. Passive DAST is not penetration testing.
+
+The build provenance check (run 49122438217) confirmed that the three flagged decimal values
+are PNG chunk identifiers `acTL`, `fcTL` and `fdAT` in `preview-rules.mts` (animated PNG rejection),
+not Unix timestamps or user information. The evidence-specific ZAP review retains these observations
+in the report and rejects other timestamp evidence.

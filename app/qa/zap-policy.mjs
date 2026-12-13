@@ -6,8 +6,7 @@ const assetPattern = /^\/assets\/([A-Za-z0-9_-]+\.js)$/;
 function accepted(alert, instance, origin, readAsset) {
   const url = new URL(instance.uri);
   if (url.origin !== origin || instance.method !== 'GET') return false;
-  if (alert.pluginid === '10049' && alert.riskcode === '0')
-    return instance.evidence === 'no-store';
+  if (alert.pluginid === '10049' && alert.riskcode === '0') return instance.evidence === 'no-store';
   if (alert.pluginid === '10109' && alert.riskcode === '0')
     return (
       url.pathname === '/' &&

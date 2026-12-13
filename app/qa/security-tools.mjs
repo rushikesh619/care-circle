@@ -293,11 +293,8 @@ export async function scanLiveSecurity({ stage, report, url, run, unavailable })
     undefined,
     420000,
     (status) =>
-      reviewZap(
-        status,
-        JSON.parse(readFileSync(join(output, 'zap.json'), 'utf8')),
-        url,
-        (asset) => readFileSync(join('dist', 'assets', asset), 'utf8'),
+      reviewZap(status, JSON.parse(readFileSync(join(output, 'zap.json'), 'utf8')), url, (asset) =>
+        readFileSync(join('dist', 'assets', asset), 'utf8'),
       ),
   );
 }
