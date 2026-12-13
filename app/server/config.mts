@@ -4,6 +4,7 @@ export function databaseConfig(env: NodeJS.ProcessEnv = process.env): {
   uri: string;
   options: ConnectOptions;
 } {
+  if (env.CARE_CIRCLE_STAGE === 'synthetic-qa') return isolatedQaConfig(env);
   if (env.CARE_CIRCLE_STAGE !== 'synthetic-atlas')
     throw new Error('Set CARE_CIRCLE_STAGE=synthetic-atlas. Real patient data is not supported.');
   if (typeof env.JWT_SECRET !== 'string' || Buffer.byteLength(env.JWT_SECRET) < 32)
@@ -57,6 +58,41 @@ export function databaseConfig(env: NodeJS.ProcessEnv = process.env): {
       retryWrites: true,
       w: 'majority',
       serverSelectionTimeoutMS: 15000,
+      maxPoolSize: 10,
+    },
+  };
+}
+
+function isolatedQaConfig(env: NodeJS.ProcessEnv): { uri: string; options: ConnectOptions } {
+  const run = env.CARE_CIRCLE_QA_RUN;
+  const connection = env.MONGO_URI;
+  const match = typeof connection === 'string'
+    ? /^mongodb:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/carecircle_qa_([a-f0-9]{32})\?replicaSet=qa&directConnection=true$/.exec(connection)
+    : null;
+  if (
+    env.NODE_ENV !== 'test' ||
+    !run ||
+    !/^[a-f0-9]{32}$/.test(run) ||
+    !match ||
+    match[2] !== run ||
+    Number(match[1]) > 65535 ||
+    env.VAULT_ENABLED !== 'false' ||
+    env.VAULT_CLEANUP_ENABLED !== 'false' ||
+    typeof env.JWT_SECRET !== 'string' ||
+    Buffer.byteLength(env.JWT_SECRET) < 32
+  )
+    throw new Error('QA requires a dedicated loopback replica set and isolated run identifier.');
+  return {
+    uri: connection!,
+    options: {
+      dbName: 'carecircle_qa_' + run,
+      replicaSet: 'qa',
+      directConnection: true,
+      tls: false,
+      readPreference: 'primary',
+      retryWrites: true,
+      w: 'majority',
+      serverSelectionTimeoutMS: 10000,
       maxPoolSize: 10,
     },
   };

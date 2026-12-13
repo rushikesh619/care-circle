@@ -14,6 +14,7 @@ export default tseslint.config(
       '**/node_modules/**',
       'dist/**',
       'coverage/**',
+      'qa-results/**',
       'tooling/playwright-report/**',
       'tooling/test-results/**',
       '.husky/_/**',

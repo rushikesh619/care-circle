@@ -64,3 +64,26 @@ test('configuration errors do not expose a connection secret', () => {
     (e) => !e.message.includes(secret),
   );
 });
+
+test('QA permits only the exact isolated local replica-set configuration', () => {
+  const run = 'a'.repeat(32);
+  const env = {
+    NODE_ENV: 'test',
+    CARE_CIRCLE_STAGE: 'synthetic-qa',
+    CARE_CIRCLE_QA_RUN: run,
+    JWT_SECRET: 'x'.repeat(48),
+    VAULT_ENABLED: 'false',
+    VAULT_CLEANUP_ENABLED: 'false',
+    MONGO_URI: 'mongodb://127.0.0.1:27017/carecircle_qa_' + run + '?replicaSet=qa&directConnection=true',
+  };
+  assert.equal(databaseConfig(env).options.dbName, 'carecircle_qa_' + run);
+  for (const change of [
+    { NODE_ENV: 'production' },
+    { VAULT_ENABLED: 'true' },
+    { CARE_CIRCLE_QA_RUN: 'b'.repeat(32) },
+    { MONGO_URI: base.MONGO_URI },
+    { MONGO_URI: env.MONGO_URI.replace('127.0.0.1', 'example.test') },
+    { MONGO_URI: env.MONGO_URI.replace('carecircle_qa_', 'carecircle_synthetic_') },
+    { MONGO_URI: env.MONGO_URI + '&tls=false' },
+  ]) assert.throws(() => databaseConfig({ ...env, ...change }));
+});

@@ -157,7 +157,9 @@ app.use((req, res, next) => {
 });
 mountSwagger(app);
 app.use(express.json({ limit: '32kb', strict: true }));
-app.get('/health/live', (_req, res) => res.json({ status: 'ok', stage: 'synthetic-atlas' }));
+app.get('/health/live', (_req, res) =>
+  res.json({ status: 'ok', stage: process.env.CARE_CIRCLE_STAGE }),
+);
 async function auth(req: Request): Promise<Authenticated> {
   let p;
   try {

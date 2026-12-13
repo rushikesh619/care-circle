@@ -7,3 +7,4 @@ package-lock.json
 public/
 tooling/playwright-report/
 tooling/test-results/
+qa-results/

@@ -35,7 +35,11 @@
     "test:e2e": "npm --prefix tooling run e2e",
     "test:e2e:ui": "npm --prefix tooling run e2e:ui",
     "qa:api": "node --env-file=.env scripts/smoke-api.mjs",
-    "qa": "npm run validate && npm run test:e2e"
+    "qa": "npm run validate && npm run test:e2e",
+    "qa:full": "node qa/run.mjs",
+    "qa:integration": "node --test qa/integration.test.mjs",
+    "qa:contract": "node qa/contract-check.mjs",
+    "qa:security": "node qa/security-scan.mjs"
   },
   "dependencies": {
     "express": "5.1.0",

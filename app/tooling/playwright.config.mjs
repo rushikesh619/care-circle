@@ -18,6 +18,12 @@ export default defineConfig({
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'mobile-chromium', use: { ...devices['Pixel 7'] } },
+    ...(process.env.QA_CROSS_BROWSER === 'true'
+      ? [
+          { name: 'desktop-firefox', use: { ...devices['Desktop Firefox'] } },
+          { name: 'desktop-webkit', use: { ...devices['Desktop Safari'] } },
+        ]
+      : []),
   ],
   webServer: {
     command: 'npm run dev -- --mode qa --port 5174 --strictPort',
