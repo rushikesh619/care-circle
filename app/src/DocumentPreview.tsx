@@ -1,7 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { ApiRequest } from './api-response';
 import type { Document } from './api-types';
-import { maxPreviewBytes, maxPreviewPixels, previewDimensions, previewMime } from './preview-rules.mts';
+import {
+  maxPreviewBytes,
+  maxPreviewPixels,
+  previewDimensions,
+  previewMime,
+} from './preview-rules.mts';
 import { useLatestCallback } from './use-latest-callback';
 
 export function DocumentPreview({

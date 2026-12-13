@@ -49,13 +49,7 @@ export function previewDimensions(buffer: ArrayBuffer, mime: string) {
     }
     if (!end || !data) return invalid();
   } else {
-    if (
-      b[0] !== 255 ||
-      b[1] !== 216 ||
-      b.at(-2) !== 255 ||
-      b.at(-1) !== 217
-    )
-      return invalid();
+    if (b[0] !== 255 || b[1] !== 216 || b.at(-2) !== 255 || b.at(-1) !== 217) return invalid();
     let offset = 2,
       scan = false;
     while (offset < b.length) {

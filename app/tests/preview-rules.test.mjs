@@ -5,7 +5,7 @@ import { previewDimensions, previewMime } from '../src/preview-rules.mts';
 const png = () =>
   Uint8Array.from(
     Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=',
+      'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOs7lnAwMDAwMDAxAADAB3VAau5NBHJAAAAAElFTkSuQmCC',
       'base64',
     ),
   ).buffer;
@@ -16,7 +16,7 @@ const jpeg = () =>
   ]).buffer;
 
 test('preview preflight reads PNG and baseline JPEG dimensions', () => {
-  assert.deepEqual(previewDimensions(png(), 'image/png'), { width: 1, height: 1 });
+  assert.deepEqual(previewDimensions(png(), 'image/png'), { width: 3, height: 2 });
   assert.deepEqual(previewDimensions(jpeg(), 'image/jpeg'), { width: 3, height: 2 });
 });
 

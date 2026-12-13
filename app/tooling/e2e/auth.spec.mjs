@@ -152,3 +152,96 @@ test('synthetic password reset returns to sign in without opening a session', as
   await expect(page.getByText(/Password reset complete/)).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Care workspace' })).toHaveCount(0);
 });
+
+test('authorized vault preview draws raster content and fails closed on access denial', async ({
+  page,
+}) => {
+  const userId = '000000000000000000000001',
+    groupId = '000000000000000000000002',
+    docId = '000000000000000000000003',
+    timestamp = '2026-12-09T12:00:00Z';
+  const token =
+    'test.' +
+    Buffer.from(
+      JSON.stringify({ sub: userId, sid: userId, exp: Math.floor(Date.now() / 1000) + 900 }),
+    ).toString('base64url') +
+    '.test';
+  const group = {
+    id: groupId,
+    version: 1,
+    membershipVersion: 1,
+    name: 'Synthetic QA circle',
+    timezone: 'Asia/Kolkata',
+    recipient: { name: 'Fictional recipient' },
+    emergencyContacts: [],
+    role: 'PRIMARY_ADMIN',
+    updatedAt: timestamp,
+  };
+  const image = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOs7lnAwMDAwMDAxAADAB3VAau5NBHJAAAAAElFTkSuQmCC',
+    'base64',
+  );
+  const record = {
+    id: docId,
+    groupId,
+    version: 1,
+    title: 'Synthetic test image',
+    category: 'OTHER',
+    documentDate: '2026-12-09',
+    mimeType: 'image/png',
+    sizeBytes: image.length,
+    sharedWithCaregivers: false,
+    uploadedBy: userId,
+    isArchived: false,
+    createdAt: timestamp,
+  };
+  let denied = false;
+  await page.route('**/api/v2/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v2/auth/login')
+      return route.fulfill({
+        json: {
+          accessToken: token,
+          expiresIn: 900,
+          user: { id: userId, name: 'QA user', timezone: 'Asia/Kolkata', mfaEnabled: true },
+        },
+      });
+    if (path === '/api/v2/groups')
+      return route.fulfill({ json: { items: [group], nextCursor: null } });
+    if (path === '/api/v2/groups/' + groupId + '/snapshot')
+      return route.fulfill({
+        json: {
+          snapshotId: '11111111-1111-4111-8111-111111111111',
+          serverTime: timestamp,
+          group,
+          tasks: [],
+          medications: [],
+          doseLogs: [],
+          truncated: false,
+          members: [],
+        },
+      });
+    if (path === '/api/v2/groups/' + groupId + '/documents')
+      return route.fulfill({ json: { items: [record], nextCursor: null } });
+    if (path === '/api/v2/documents/' + docId + '/content')
+      return denied
+        ? error(route, 404, 'RESOURCE_NOT_FOUND')
+        : route.fulfill({ contentType: 'image/png', body: image });
+    return route.fallback();
+  });
+  await page.getByLabel('Test email').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await page.getByRole('button', { name: 'Vault', exact: true }).click();
+  await page.getByRole('button', { name: 'Preview image', exact: true }).click();
+  const canvas = page.getByRole('img', { name: 'Preview of the selected document' });
+  await expect(canvas).toBeVisible();
+  await expect(canvas).toHaveAttribute('width', '3');
+  await page.getByRole('button', { name: 'Close preview', exact: true }).click();
+  await expect(canvas).toHaveCount(0);
+  denied = true;
+  await page.getByRole('button', { name: 'Preview image', exact: true }).click();
+  await expect(page.getByText(/Preview unavailable/)).toBeVisible();
+  await expect(canvas).toHaveCount(0);
+});
