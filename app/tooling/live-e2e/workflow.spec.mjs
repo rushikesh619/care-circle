@@ -16,10 +16,12 @@ test('real login, handover mutation, persisted state, reload and logout', async 
     const item = page.getByRole('checkbox', { name: 'Review fictional checklist' });
     await expect(item).not.toBeChecked();
     await item.check();
-    await expect.poll(async () => {
-      const task = await db.collection('tasks').findOne({ _id: f.task });
-      return task?.checklist[0].isDone;
-    }).toBe(true);
+    await expect
+      .poll(async () => {
+        const task = await db.collection('tasks').findOne({ _id: f.task });
+        return task?.checklist[0].isDone;
+      })
+      .toBe(true);
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
     await page.getByRole('button', { name: 'Handovers', exact: true }).click();

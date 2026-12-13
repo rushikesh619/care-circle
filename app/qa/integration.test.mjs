@@ -1,19 +1,26 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import { output } from '../server/contracts.mts';
 import { tx } from '../server/db.mts';
 import { publishOutbox } from '../server/outbox.mts';
+import { seal, totp } from '../server/identity.mts';
 import { qaDatabase, fixture, baseUrl } from './fixtures.mjs';
 
 let db;
-before(async () => { db = await qaDatabase(); });
-after(async () => { await mongoose.disconnect(); });
+before(async () => {
+  db = await qaDatabase();
+});
+after(async () => {
+  await mongoose.disconnect();
+});
 
 async function api(path, { token, method = 'GET', body, key, version, headers = {} } = {}) {
   const response = await fetch(baseUrl() + '/api/v2' + path, {
-    method, redirect: 'error', signal: AbortSignal.timeout(15000),
+    method,
+    redirect: 'error',
+    signal: AbortSignal.timeout(15000),
     headers: {
       Origin: baseUrl(),
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
@@ -34,7 +41,13 @@ function success(r, schema, status = 200) {
   return output(schema, r.data);
 }
 const take = () => ({ status: 'TAKEN', actedAt: new Date().toISOString() });
-const mutation = (token, body, key = randomUUID(), version = 1) => ({ token, method: 'POST', body, key, version });
+const mutation = (token, body, key = randomUUID(), version = 1) => ({
+  token,
+  method: 'POST',
+  body,
+  key,
+  version,
+});
 const ack = (f, options) => api('/medication-logs/' + f.dose + '/ack', options);
 
 test('API health, headers, authentication and cross-group access', async () => {
@@ -52,9 +65,12 @@ test('API health, headers, authentication and cross-group access', async () => {
   assert.equal((await api(g + '/snapshot', f.actors.outsider)).status, 403);
   assert.equal((await api('/tasks/' + f.task, f.actors.outsider)).status, 403);
   assert.equal((await api(g + '/sync-status', f.actors.outsider)).status, 403);
-  await db.collection('group_memberships').updateOne(
-    { groupId: f.group, userId: f.actors.caregiver.userId }, { $set: { removedAt: new Date() } },
-  );
+  await db
+    .collection('group_memberships')
+    .updateOne(
+      { groupId: f.group, userId: f.actors.caregiver.userId },
+      { $set: { removedAt: new Date() } },
+    );
   assert.equal((await api(g + '/snapshot', f.actors.caregiver)).status, 403);
 });
 
@@ -62,18 +78,41 @@ test('real login, refresh rotation, origin rejection and logout revocation', asy
   const f = await fixture(db);
   const actor = f.actors.caregiver;
   const body = { identifier: actor.email, password: actor.password };
-  assert.equal((await api('/auth/login', { method: 'POST', body, headers: { Origin: 'https://invalid.example.test' } })).status, 403);
-  assert.equal((await api('/auth/login', { method: 'POST', body: { ...body, password: 'incorrect-fictional-password' } })).status, 401);
+  assert.equal(
+    (
+      await api('/auth/login', {
+        method: 'POST',
+        body,
+        headers: { Origin: 'https://invalid.example.test' },
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await api('/auth/login', {
+        method: 'POST',
+        body: { ...body, password: 'incorrect-fictional-password' },
+      })
+    ).status,
+    401,
+  );
   const login = await api('/auth/login', { method: 'POST', body });
   const session = success(login, 'Auth');
   const cookie = login.headers.get('set-cookie');
   assert.ok(cookie?.includes('HttpOnly'));
   assert.ok(cookie?.includes('SameSite=Strict'));
-  const refresh = await api('/auth/refresh', { method: 'POST', headers: { Cookie: cookie.split(';')[0] } });
+  const refresh = await api('/auth/refresh', {
+    method: 'POST',
+    headers: { Cookie: cookie.split(';')[0] },
+  });
   const rotated = success(refresh, 'Auth');
   assert.notEqual(refresh.headers.get('set-cookie').split(';')[0], cookie.split(';')[0]);
   assert.equal((await api('/groups', { token: rotated.accessToken })).status, 200);
-  assert.equal((await api('/auth/logout', { method: 'POST', token: rotated.accessToken })).status, 204);
+  assert.equal(
+    (await api('/auth/logout', { method: 'POST', token: rotated.accessToken })).status,
+    204,
+  );
   assert.equal((await api('/groups', { token: session.accessToken })).status, 401);
 });
 
@@ -90,9 +129,20 @@ test('concurrent acknowledgements commit exactly one result with audit and outbo
   assert.equal(await db.collection('dose_history').countDocuments({ logId: f.dose }), 1);
   assert.equal(await db.collection('audit_logs').countDocuments({ entityId: f.dose }), 1);
   assert.equal(await db.collection('outbox_events').countDocuments({ aggregateId: f.dose }), 1);
-  assert.equal(await db.collection('idempotency_records').countDocuments({ responseRef: f.dose }), 1);
+  assert.equal(
+    await db.collection('idempotency_records').countDocuments({ responseRef: f.dose }),
+    1,
+  );
   success(await ack(f, winner), 'Dose');
-  assert.equal((await ack(f, { ...winner, body: { ...winner.body, status: 'SKIPPED', skipReason: 'synthetic' } })).status, 409);
+  assert.equal(
+    (
+      await ack(f, {
+        ...winner,
+        body: { ...winner.body, status: 'SKIPPED', skipReason: 'synthetic' },
+      })
+    ).status,
+    409,
+  );
   assert.equal(await db.collection('dose_history').countDocuments({ logId: f.dose }), 1);
   await Promise.all([publishOutbox(db), publishOutbox(db)]);
   const event = await db.collection('outbox_events').findOne({ aggregateId: f.dose });
@@ -106,9 +156,34 @@ test('concurrent acknowledgements commit exactly one result with audit and outbo
 test('invalid dose requests and forbidden writes leave no persistence side effects', async () => {
   const f = await fixture(db);
   assert.equal((await ack(f, mutation(f.actors.outsider.token, take()))).status, 403);
-  assert.equal((await ack(f, mutation(f.actors.caregiver.token, { status: 'SKIPPED', actedAt: new Date().toISOString() }))).status, 400);
-  assert.equal((await ack(f, mutation(f.actors.caregiver.token, { status: 'TAKEN', actedAt: new Date(Date.now() + 3600000).toISOString() }))).status, 422);
-  assert.equal((await ack(f, mutation(f.actors.caregiver.token, take(), randomUUID(), 2))).status, 409);
+  assert.equal(
+    (
+      await ack(
+        f,
+        mutation(f.actors.caregiver.token, {
+          status: 'SKIPPED',
+          actedAt: new Date().toISOString(),
+        }),
+      )
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await ack(
+        f,
+        mutation(f.actors.caregiver.token, {
+          status: 'TAKEN',
+          actedAt: new Date(Date.now() + 3600000).toISOString(),
+        }),
+      )
+    ).status,
+    422,
+  );
+  assert.equal(
+    (await ack(f, mutation(f.actors.caregiver.token, take(), randomUUID(), 2))).status,
+    409,
+  );
   assert.equal((await db.collection('medication_logs').findOne({ _id: f.dose })).version, 1);
   assert.equal(await db.collection('outbox_events').countDocuments({ aggregateId: f.dose }), 0);
   assert.equal(await db.collection('dose_history').countDocuments({ logId: f.dose }), 0);
@@ -117,9 +192,19 @@ test('invalid dose requests and forbidden writes leave no persistence side effec
 test('checklist update and stale assignment are checked by actual HTTP and Mongo', async () => {
   const f = await fixture(db);
   const path = '/tasks/' + f.task + '/checklist/' + f.check;
-  const opts = { ...mutation(f.actors.caregiver.token, { assignmentVersion: 2, isDone: true, clientOccurredAt: new Date().toISOString() }), method: 'PATCH' };
+  const opts = {
+    ...mutation(f.actors.caregiver.token, {
+      assignmentVersion: 2,
+      isDone: true,
+      clientOccurredAt: new Date().toISOString(),
+    }),
+    method: 'PATCH',
+  };
   assert.equal((await api(path, opts)).status, 409);
-  const result = success(await api(path, { ...opts, key: randomUUID(), body: { ...opts.body, assignmentVersion: 1 } }), 'Task');
+  const result = success(
+    await api(path, { ...opts, key: randomUUID(), body: { ...opts.body, assignmentVersion: 1 } }),
+    'Task',
+  );
   assert.equal(result.checklist[0].isDone, true);
   assert.equal((await db.collection('tasks').findOne({ _id: f.task })).version, 2);
 });
@@ -131,15 +216,21 @@ test('privacy request deduplication and requester-only access', async () => {
   assert.equal(row.status, 'PENDING');
   assert.equal(success(await api('/privacy-requests', opts), 'PrivacyRequest', 201).id, row.id);
   assert.equal((await api('/privacy-requests/' + row.id, f.actors.outsider)).status, 404);
-  assert.equal(await db.collection('privacy_requests').countDocuments({ userId: f.actors.caregiver.userId }), 1);
+  assert.equal(
+    await db.collection('privacy_requests').countDocuments({ userId: f.actors.caregiver.userId }),
+    1,
+  );
 });
 
 test('replica-set transaction rollback preserves atomicity', async () => {
   const marker = randomUUID();
-  await assert.rejects(tx(async (session) => {
-    await db.collection('qa_rollback').insertOne({ marker }, { session });
-    throw new Error('intentional synthetic rollback');
-  }), /intentional synthetic rollback/);
+  await assert.rejects(
+    tx(async (session) => {
+      await db.collection('qa_rollback').insertOne({ marker }, { session });
+      throw new Error('intentional synthetic rollback');
+    }),
+    /intentional synthetic rollback/,
+  );
   assert.equal(await db.collection('qa_rollback').countDocuments({ marker }), 0);
 });
 
@@ -148,16 +239,63 @@ test('bounded load: 100 authenticated snapshots, 10 concurrent, no errors', asyn
   const timings = [];
   const started = performance.now();
   for (let batch = 0; batch < 10; batch++) {
-    await Promise.all(Array.from({ length: 10 }, async () => {
-      const start = performance.now();
-      const response = await api('/groups/' + f.group + '/snapshot', f.actors.caregiver);
-      assert.equal(response.status, 200);
-      timings.push(performance.now() - start);
-    }));
+    await Promise.all(
+      Array.from({ length: 10 }, async () => {
+        const start = performance.now();
+        const response = await api('/groups/' + f.group + '/snapshot', f.actors.caregiver);
+        assert.equal(response.status, 200);
+        timings.push(performance.now() - start);
+      }),
+    );
   }
   timings.sort((a, b) => a - b);
   const percentile = (p) => timings[Math.ceil(timings.length * p) - 1];
-  const report = { requests: timings.length, concurrency: 10, errors: 0, p50Ms: Math.round(percentile(0.5)), p95Ms: Math.round(percentile(0.95)), p99Ms: Math.round(percentile(0.99)), requestsPerSecond: Math.round(100000 / (performance.now() - started)) };
+  const report = {
+    requests: timings.length,
+    concurrency: 10,
+    errors: 0,
+    p50Ms: Math.round(percentile(0.5)),
+    p95Ms: Math.round(percentile(0.95)),
+    p99Ms: Math.round(percentile(0.99)),
+    requestsPerSecond: Math.round(100000 / (performance.now() - started)),
+  };
   t.diagnostic('PERFORMANCE ' + JSON.stringify(report));
   assert.ok(report.p95Ms <= 2000, 'Synthetic CI p95 exceeded 2000 ms');
+});
+
+test('withdrawn consent blocks snapshots, sync and mutations', async () => {
+  const f = await fixture(db);
+  await db
+    .collection('consent_records')
+    .updateOne({ _id: f.consent }, { $set: { withdrawnAt: new Date() } });
+  const path = '/groups/' + f.group;
+  assert.equal((await api(path + '/snapshot', f.actors.admin)).status, 403);
+  assert.equal((await api(path + '/sync-status', f.actors.caregiver)).status, 403);
+  assert.equal((await ack(f, mutation(f.actors.caregiver.token, take()))).status, 403);
+  assert.equal((await db.collection('medication_logs').findOne({ _id: f.dose })).version, 1);
+  assert.equal(await db.collection('outbox_events').countDocuments({ aggregateId: f.dose }), 0);
+});
+
+test('real MFA login accepts a valid code once and rejects its replay', async () => {
+  const f = await fixture(db);
+  const actor = f.actors.caregiver;
+  const secret = randomBytes(20);
+  await db.collection('users').updateOne(
+    { _id: actor.userId },
+    {
+      $set: {
+        mfaEnabled: true,
+        mfaLastStep: -1,
+        mfaSecretEncrypted: seal(secret, new TextEncoder().encode(process.env.JWT_SECRET)),
+      },
+    },
+  );
+  const body = { identifier: actor.email, password: actor.password };
+  const missing = await api('/auth/login', { method: 'POST', body });
+  assert.equal(missing.status, 401);
+  assert.equal(missing.data.error.code, 'MFA_REQUIRED');
+  const mfaCode = totp(secret, Math.floor(Date.now() / 30000));
+  success(await api('/auth/login', { method: 'POST', body: { ...body, mfaCode } }), 'Auth');
+  const replay = await api('/auth/login', { method: 'POST', body: { ...body, mfaCode } });
+  assert.equal(replay.status, 401);
 });

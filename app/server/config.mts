@@ -66,9 +66,12 @@ export function databaseConfig(env: NodeJS.ProcessEnv = process.env): {
 function isolatedQaConfig(env: NodeJS.ProcessEnv): { uri: string; options: ConnectOptions } {
   const run = env.CARE_CIRCLE_QA_RUN;
   const connection = env.MONGO_URI;
-  const match = typeof connection === 'string'
-    ? /^mongodb:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/carecircle_qa_([a-f0-9]{32})\?replicaSet=qa&directConnection=true$/.exec(connection)
-    : null;
+  const match =
+    typeof connection === 'string'
+      ? /^mongodb:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/carecircle_qa_([a-f0-9]{32})\?replicaSet=qa&directConnection=true$/.exec(
+          connection,
+        )
+      : null;
   if (
     env.NODE_ENV !== 'test' ||
     !run ||

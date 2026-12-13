@@ -39,7 +39,8 @@
     "qa:full": "node qa/run.mjs",
     "qa:integration": "node --test qa/integration.test.mjs",
     "qa:contract": "node qa/contract-check.mjs",
-    "qa:security": "node qa/security-scan.mjs"
+    "qa:security": "node qa/security-scan.mjs",
+    "test:coverage:gate": "node --experimental-test-coverage --test-coverage-lines=47 --test-coverage-branches=85 --test-coverage-functions=60 --test tests/*.test.mjs ../prototype/domain.test.mjs"
   },
   "dependencies": {
     "express": "5.1.0",

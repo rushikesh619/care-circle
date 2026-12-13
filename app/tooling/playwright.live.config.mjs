@@ -16,8 +16,19 @@ export default defineConfig({
   retries: 0,
   reporter: [
     ['list'],
-    ['html', { outputFolder: report ? join(report, 'live-browser-report') : 'playwright-report/live', open: 'never' }],
-    ['junit', { outputFile: report ? join(report, 'live-browser-junit.xml') : 'test-results/live-junit.xml' }],
+    [
+      'html',
+      {
+        outputFolder: report ? join(report, 'live-browser-report') : 'playwright-report/live',
+        open: 'never',
+      },
+    ],
+    [
+      'junit',
+      {
+        outputFile: report ? join(report, 'live-browser-junit.xml') : 'test-results/live-junit.xml',
+      },
+    ],
   ],
   outputDir: report ? join(report, 'live-browser-artifacts') : 'test-results/live',
   use: {

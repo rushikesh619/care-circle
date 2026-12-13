@@ -9,9 +9,11 @@ const patterns = [
   'github_pat_[A-Za-z0-9_]{40,}',
   '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----',
 ];
-const result = spawnSync('git', [
-  'grep', '-I', '-l', '-E', '-e', patterns.join('|'), 'HEAD', '--', '..',
-], { encoding: 'utf8', timeout: 30000 });
+const result = spawnSync(
+  'git',
+  ['grep', '-I', '-l', '-E', '-e', patterns.join('|'), 'HEAD', '--', '..'],
+  { encoding: 'utf8', timeout: 30000 },
+);
 if (result.status === 1) console.log('Committed-source secret pattern checks passed.');
 else if (result.status === 0) {
   console.error('Potential secret in committed files (contents suppressed):\n' + result.stdout);

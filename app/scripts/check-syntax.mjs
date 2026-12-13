@@ -20,7 +20,9 @@ function* sourceFiles(directory) {
 
 const files = [
   join(root, 'eslint.config.mjs'),
-  ...['server', 'src', 'tests', 'scripts', 'qa'].flatMap((dir) => [...sourceFiles(join(root, dir))]),
+  ...['server', 'src', 'tests', 'scripts', 'qa'].flatMap((dir) => [
+    ...sourceFiles(join(root, dir)),
+  ]),
 ];
 let failures = 0;
 for (const path of files) {

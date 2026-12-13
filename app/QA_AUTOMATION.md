@@ -29,7 +29,7 @@ containers. On Windows use Node 22 to avoid the previously observed newer-Node b
 
 Open the latest timestamped folder under app/qa-results/ and its index.html. summary.json provides
 stage statuses and elapsed times, loaded-module unit coverage metrics and load metrics, with
-individual logs, JUnit browser results and run-specific Playwright reports. latest.json identifies the most recent completed
+individual logs, JUnit unit/integration/browser results and run-specific Playwright reports. latest.json identifies the most recent completed
 run. FAIL and BLOCKED both produce a nonzero exit code. Dependency audit rejects high/critical
 findings. The targeted committed-source pattern check does not expose matching secret text. GitHub
 Actions runs the full command separately from the fast quality workflow and uploads its report
@@ -37,8 +37,10 @@ artifact even when tests fail. Configure required branch checks in repository se
 
 The load test is a repeatable initial smoke budget: 100 requests at concurrency 10, zero errors,
 p95 <= 2000 ms on the synthetic fixture; this is not a production SLA, multi-user stress or soak test.
-Coverage is measured without inventing a threshold before measuring the baseline. Existing Node
-coverage measures loaded code, not all application or browser execution. The current secret scanner
+The first CI run measured 48.00% lines, 86.41% branches and 62.14% functions for loaded modules.
+Initial regression floors are 47% lines, 85% branches and 60% functions (`test:coverage:gate`).
+These are baseline guardrails, not production coverage targets. Existing Node coverage measures
+loaded code, not all application or browser execution. The current secret scanner
 is targeted and not Git history scanning. Real browser tests use synthetic seeded credentials and
 the actual app/API, not mocked responses; the broader cross-browser regression remains mocked.
 Live storage, real email/SMS, Redis, BullMQ, Socket.IO, deployment and failover are not tested here.

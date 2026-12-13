@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 
-const read = (name) => JSON.parse(readFileSync(new URL('../../contracts/' + name, import.meta.url), 'utf8'));
-const rest = read('openapi.json'), events = read('asyncapi.json');
+const read = (name) =>
+  JSON.parse(readFileSync(new URL('../../contracts/' + name, import.meta.url), 'utf8'));
+const rest = read('openapi.json'),
+  events = read('asyncapi.json');
 const ajv = new Ajv2020({ strict: false });
 addFormats(ajv);
 function refs(root, value) {
@@ -52,4 +54,10 @@ for (const message of Object.values(events.components.messages)) {
     compiled++;
   }
 }
-console.log('Contract checks passed: ' + ids.size + ' REST operations, ' + compiled + ' schemas and resolved internal references.');
+console.log(
+  'Contract checks passed: ' +
+    ids.size +
+    ' REST operations, ' +
+    compiled +
+    ' schemas and resolved internal references.',
+);
