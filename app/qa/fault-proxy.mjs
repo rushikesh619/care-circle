@@ -132,7 +132,8 @@ export async function provisionProxy({ stage, docker, run, network, containers }
     redirect: 'error',
     signal: AbortSignal.timeout(5000),
   });
-  if (![401, 403].includes(anonymous.status)) throw new Error('QA proxy authentication is missing.');
+  if (![401, 403].includes(anonymous.status))
+    throw new Error('QA proxy authentication is missing.');
   await proxy.create('storage', '0.0.0.0:8666', 'carecircle-qa-s3-' + run + ':5000');
   await proxy.create('scanner', '0.0.0.0:8667', 'carecircle-qa-clamav-' + run + ':3310');
   return {

@@ -61,7 +61,10 @@ test('interrupted dose acknowledgement recovers exactly once with its original k
   await proxy.enabled('mongo', false);
   const interrupted = api(path, actor, options);
   // Attach an error handler immediately while the connection is unavailable.
-  const result = interrupted.then((value) => ({ value }), (error) => ({ error }));
+  const result = interrupted.then(
+    (value) => ({ value }),
+    (error) => ({ error }),
+  );
   try {
     await delay(1200);
     const row = await db.collection('medication_logs').findOne({ _id: f.dose });

@@ -515,7 +515,8 @@ try {
       } finally {
         if (mongoNetworkAttached) {
           const result = docker(['network', 'disconnect', 'carecircle-qa-net-' + run, container]);
-          if (result.status !== 0) unavailable('mongo-network-cleanup', 'Could not detach QA MongoDB.');
+          if (result.status !== 0)
+            unavailable('mongo-network-cleanup', 'Could not detach QA MongoDB.');
           else mongoNetworkAttached = false;
         }
       }
