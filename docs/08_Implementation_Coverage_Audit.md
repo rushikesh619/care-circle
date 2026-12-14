@@ -423,3 +423,20 @@ recovery, extended performance profiles and provider/production acceptance.
 ## Next isolated increment — distributed application and worker recovery
 
 Candidate based on b56c55b / audit 5196a6f. Four new executable cases use a distinct run-named scratch database on the disposable loopback Mongo replica, and two actual API processes. QA-DR-03 tests abrupt post-commit process termination, exact retry on another process, restart, cross-process version races and immediate membership denial. QA-WORKER-01 injects a notification write fault, verifies rollback, advances the scheduled deadline, runs competing reconciliation workers and checks missed-dose inbox audience/deduplication/read. QA-WORKER-02 tests unique recurring slots and post-stop reconciliation; QA-WORKER-03 checks stale assignment notification denial. No automatic failover router, multi-node replica application connection, full backup restore, durable offline storage, push or socket delivery claimed. Eleven additional scoped CC mappings authored (61/78; 17 unmapped). Prior 22 desktop/mobile screenshots reviewed from artifact 16723457680: transient notifications obscure parts of mobile header and viewport-only captures omit lower content. New workspace review captures dismiss sign-in notification and use full-page screenshots. Pixel baselines remain subject to review and deterministic capture, not automatically approved. Expected 395 reported tests after successful execution. Preparation and full synthetic QA required before publication; no production change.
+
+## Distributed-recovery first execution and notification contract correction
+
+The previous b56c55b checkpoint passed all four standard workflows (49227576870,
+49227577032, 49227576993, 49227576910). Distributed candidate preparation run
+[49228622110](https://github.com/rushikesh619/care-circle/actions/runs/49228622110)
+passed locked formatting, lint, type checks and preflight, but failed full synthetic QA.
+[Evidence artifact 16725028031](https://github.com/rushikesh619/care-circle/actions/runs/49228622110/artifacts/16725028031).
+394/395 reported tests passed. QA-DR-03 (76 ms process-stop-to-replay), QA-WORKER-02,
+QA-WORKER-03 and all 12 live browser cases passed. QA-WORKER-01 passed notification write
+rollback, missed-dose state/history and persisted recipient/deduplication assertions, then failed
+at assert.ok(alert): test queried sourceId, which the public Notification schema deliberately omits.
+Correction matches the database-backed notification id, verifies type/group/state/priority,
+checks absence of internal source/user IDs, both authorized inboxes, caregiver denial by public
+group/type and cross-user read denial, and verifies only the owning alert changes to READ.
+No API schema, permission, runtime logic or test gate weakened. The correction requires complete
+isolated QA before publication; the previous 391-test checkpoint remains all-green.

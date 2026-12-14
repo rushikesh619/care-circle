@@ -175,12 +175,29 @@ test('QA-WORKER-01 reminder transaction fault, missed deadline, audience and con
   const api=await startApi();
   try{
     const inbox=ok(await call(api,'/notifications',f.actors.admin),200,'NotificationPage');
-    const alert=inbox.items.find(x=>x.type==='DOSE_MISSED_ALERT'&&x.sourceId===String(f.dose));
-    assert.ok(alert);
+    const adminRow=alerts.find(n=>String(n.userId)===String(f.actors.admin.userId));
+    const familyRow=alerts.find(n=>String(n.userId)===String(f.actors.family.userId));
+    assert.ok(adminRow&&familyRow);
+    const alert=inbox.items.find(x=>x.id===String(adminRow._id));
+    assert.ok(alert,'Persisted administrator alert must appear in the public inbox');
+    assert.equal(alert.type,'DOSE_MISSED_ALERT');
+    assert.equal(alert.groupId,String(f.group));
+    assert.equal(alert.state,'UNREAD');
+    assert.equal(alert.priority,'HIGH');
+    assert.equal(Object.hasOwn(alert,'sourceId'),false);
+    assert.equal(Object.hasOwn(alert,'userId'),false);
+    const family=ok(await call(api,'/notifications',f.actors.family),200,'NotificationPage');
+    assert.ok(family.items.some(x=>x.id===String(familyRow._id)&&x.type==='DOSE_MISSED_ALERT'&&x.groupId===String(f.group)));
     const caregiver=ok(await call(api,'/notifications',f.actors.caregiver),200,'NotificationPage');
-    assert.equal(caregiver.items.some(x=>x.sourceId===String(f.dose)&&x.type==='DOSE_MISSED_ALERT'),false);
+    assert.equal(caregiver.items.some(x=>x.groupId===String(f.group)&&x.type==='DOSE_MISSED_ALERT'),false);
+    const denied=await call(api,'/notifications/'+alert.id+'/read',f.actors.caregiver,{method:'POST',version:alert.version});
+    assert.equal(denied.status,404);
     const read=ok(await call(api,'/notifications/'+alert.id+'/read',f.actors.admin,{method:'POST',version:alert.version}),200,'Notification');
+    assert.equal(read.id,alert.id);
     assert.equal(read.state,'READ');
+    assert.equal(Object.hasOwn(read,'sourceId'),false);
+    assert.equal((await notifications.findOne({_id:adminRow._id})).state,'READ');
+    assert.equal((await notifications.findOne({_id:familyRow._id})).state,'UNREAD');
   }finally{await stopApi(api.child);}
 });
 
