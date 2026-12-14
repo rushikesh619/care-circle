@@ -991,51 +991,140 @@ test('QA-BIZ-11 invite reveal, rotation, revocation and expiry tombstone', async
   assert.equal(await db.collection('group_invites').countDocuments({ _id: oid(exp.invite.id) }), 1);
 });
 
-
-test('QA-BIZ-12 last available membership slot admits only one concurrent bound invitation',async()=>{
-  const f=await fixture(db),other=await fixture(db);
-  const now=new Date();
-  const users=Array.from({length:96},()=>new mongoose.Types.ObjectId());
-  await db.collection('users').insertMany(users.map(_id=>({_id,synthetic:true,name:'Fictional capacity member',timezone:'Asia/Kolkata',emailNormalized:'qa-'+_id+'@example.test',emailVerifiedAt:now,sessionEpoch:1,version:1,createdAt:now,updatedAt:now})));
-  await db.collection('group_memberships').insertMany(users.map(userId=>({groupId:f.group,userId,role:'FAMILY_MEMBER',relationLabel:'Synthetic capacity fixture',joinedAt:now,createdAt:now,updatedAt:now,version:1})));
-  await db.collection('care_groups').updateOne({_id:f.group},{$set:{activeMemberCount:99}});
-  const actors=[f.actors.outsider,other.actors.outsider];
-  const invites=[];
-  for(const actor of actors){
-    invites.push(ok(await call('/groups/'+f.group+'/invites',f.actors.admin,{method:'POST',body:{role:'FAMILY_MEMBER',relationLabel:'Synthetic last-slot invitation',maxUses:1,intendedIdentifier:actor.email}}),201,'InviteCreated'));
+test('QA-BIZ-12 last available membership slot admits only one concurrent bound invitation', async () => {
+  const f = await fixture(db),
+    other = await fixture(db);
+  const now = new Date();
+  const users = Array.from({ length: 96 }, () => new mongoose.Types.ObjectId());
+  await db.collection('users').insertMany(
+    users.map((_id) => ({
+      _id,
+      synthetic: true,
+      name: 'Fictional capacity member',
+      timezone: 'Asia/Kolkata',
+      emailNormalized: 'qa-' + _id + '@example.test',
+      emailVerifiedAt: now,
+      sessionEpoch: 1,
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    })),
+  );
+  await db.collection('group_memberships').insertMany(
+    users.map((userId) => ({
+      groupId: f.group,
+      userId,
+      role: 'FAMILY_MEMBER',
+      relationLabel: 'Synthetic capacity fixture',
+      joinedAt: now,
+      createdAt: now,
+      updatedAt: now,
+      version: 1,
+    })),
+  );
+  await db
+    .collection('care_groups')
+    .updateOne({ _id: f.group }, { $set: { activeMemberCount: 99 } });
+  const actors = [f.actors.outsider, other.actors.outsider];
+  const invites = [];
+  for (const actor of actors) {
+    invites.push(
+      ok(
+        await call('/groups/' + f.group + '/invites', f.actors.admin, {
+          method: 'POST',
+          body: {
+            role: 'FAMILY_MEMBER',
+            relationLabel: 'Synthetic last-slot invitation',
+            maxUses: 1,
+            intendedIdentifier: actor.email,
+          },
+        }),
+        201,
+        'InviteCreated',
+      ),
+    );
   }
-  const results=await Promise.all(actors.map((actor,i)=>call('/invites/accept',actor,{method:'POST',body:{token:invites[i].token}})));
-  assert.deepEqual(results.map(x=>x.status).sort(),[202,422]);
-  denied(results.find(x=>x.status===422),422,'GROUP_CAPACITY_REACHED');
-  const winner=results.findIndex(x=>x.status===202),loser=1-winner;
-  assert.equal(output('Redemption',results[winner].data).status,'APPROVED');
-  const members=db.collection('group_memberships');
-  assert.equal(await members.countDocuments({groupId:f.group,removedAt:null}),100);
-  assert.equal(await members.countDocuments({groupId:f.group,userId:actors[winner].userId,removedAt:null}),1);
-  assert.equal(await members.countDocuments({groupId:f.group,userId:actors[loser].userId}),0);
-  const group=await db.collection('care_groups').findOne({_id:f.group});
-  assert.equal(group.activeMemberCount,100);
-  assert.equal(group.activeAdminCount,1);
-  assert.equal((await db.collection('group_invites').findOne({_id:oid(invites[winner].invite.id)})).usedCount,1);
-  assert.equal((await db.collection('group_invites').findOne({_id:oid(invites[loser].invite.id)})).usedCount,0);
-  assert.equal(await db.collection('invite_redemptions').countDocuments({groupId:f.group,userId:actors[loser].userId}),0);
-  denied(await call('/groups/'+f.group+'/snapshot',actors[loser]),403);
+  const results = await Promise.all(
+    actors.map((actor, i) =>
+      call('/invites/accept', actor, { method: 'POST', body: { token: invites[i].token } }),
+    ),
+  );
+  assert.deepEqual(results.map((x) => x.status).sort(), [202, 422]);
+  denied(
+    results.find((x) => x.status === 422),
+    422,
+    'GROUP_CAPACITY_REACHED',
+  );
+  const winner = results.findIndex((x) => x.status === 202),
+    loser = 1 - winner;
+  assert.equal(output('Redemption', results[winner].data).status, 'APPROVED');
+  const members = db.collection('group_memberships');
+  assert.equal(await members.countDocuments({ groupId: f.group, removedAt: null }), 100);
+  assert.equal(
+    await members.countDocuments({
+      groupId: f.group,
+      userId: actors[winner].userId,
+      removedAt: null,
+    }),
+    1,
+  );
+  assert.equal(await members.countDocuments({ groupId: f.group, userId: actors[loser].userId }), 0);
+  const group = await db.collection('care_groups').findOne({ _id: f.group });
+  assert.equal(group.activeMemberCount, 100);
+  assert.equal(group.activeAdminCount, 1);
+  assert.equal(
+    (await db.collection('group_invites').findOne({ _id: oid(invites[winner].invite.id) }))
+      .usedCount,
+    1,
+  );
+  assert.equal(
+    (await db.collection('group_invites').findOne({ _id: oid(invites[loser].invite.id) }))
+      .usedCount,
+    0,
+  );
+  assert.equal(
+    await db
+      .collection('invite_redemptions')
+      .countDocuments({ groupId: f.group, userId: actors[loser].userId }),
+    0,
+  );
+  denied(await call('/groups/' + f.group + '/snapshot', actors[loser]), 403);
 });
 
-test('QA-BIZ-13 stale checklist cannot override authoritative state using manipulated client clock',async()=>{
-  const f=await fixture(db),actor=f.actors.caregiver;
-  const first={method:'PATCH',version:1,body:{assignmentVersion:1,isDone:true,clientOccurredAt:new Date(Date.now()-86400000).toISOString()}};
-  const changed=ok(await call(checklist(f),actor,first),200,'Task');
-  assert.equal(changed.version,2);
-  assert.equal(changed.checklist[0].isDone,true);
-  const row=await db.collection('tasks').findOne({_id:f.task});
-  assert.ok(+row.checklist[0].modifiedAt>Date.now()-60000,'Server timestamp must be authoritative');
-  const stale={method:'PATCH',version:1,body:{assignmentVersion:1,isDone:false,clientOccurredAt:new Date(Date.now()+86400000).toISOString()}};
-  const counts=await groupCounts(f.group);
-  denied(await call(checklist(f),actor,stale),409,'VERSION_CONFLICT');
-  assert.deepEqual(await groupCounts(f.group),counts);
-  const unchanged=await db.collection('tasks').findOne({_id:f.task});
-  assert.equal(unchanged.version,2);
-  assert.equal(unchanged.checklist[0].isDone,true);
-  assert.equal(+unchanged.checklist[0].modifiedAt,+row.checklist[0].modifiedAt);
+test('QA-BIZ-13 stale checklist cannot override authoritative state using manipulated client clock', async () => {
+  const f = await fixture(db),
+    actor = f.actors.caregiver;
+  const first = {
+    method: 'PATCH',
+    version: 1,
+    body: {
+      assignmentVersion: 1,
+      isDone: true,
+      clientOccurredAt: new Date(Date.now() - 86400000).toISOString(),
+    },
+  };
+  const changed = ok(await call(checklist(f), actor, first), 200, 'Task');
+  assert.equal(changed.version, 2);
+  assert.equal(changed.checklist[0].isDone, true);
+  const row = await db.collection('tasks').findOne({ _id: f.task });
+  assert.ok(
+    +row.checklist[0].modifiedAt > Date.now() - 60000,
+    'Server timestamp must be authoritative',
+  );
+  const stale = {
+    method: 'PATCH',
+    version: 1,
+    body: {
+      assignmentVersion: 1,
+      isDone: false,
+      clientOccurredAt: new Date(Date.now() + 86400000).toISOString(),
+    },
+  };
+  const counts = await groupCounts(f.group);
+  denied(await call(checklist(f), actor, stale), 409, 'VERSION_CONFLICT');
+  assert.deepEqual(await groupCounts(f.group), counts);
+  const unchanged = await db.collection('tasks').findOne({ _id: f.task });
+  assert.equal(unchanged.version, 2);
+  assert.equal(unchanged.checklist[0].isDone, true);
+  assert.equal(+unchanged.checklist[0].modifiedAt, +row.checklist[0].modifiedAt);
 });

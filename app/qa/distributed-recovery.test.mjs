@@ -410,67 +410,119 @@ test('QA-WORKER-03 stale assignment alert is invisible after reassignment', asyn
   }
 });
 
-
-test('QA-WORKER-04 acknowledgment competing with missed-dose worker preserves canonical state and resolves alerts',async()=>{
-  const f=await fixture(db);
-  const doses=db.collection('medication_logs');
-  await doses.updateOne({_id:f.dose},{$set:{scheduledAt:new Date(Date.now()-46*60000)}});
-  const node=await startApi();
-  try{
-    const path='/medication-logs/'+f.dose+'/ack';
-    const body={status:'TAKEN',actedAt:new Date().toISOString(),lateReason:'Synthetic acknowledgment during reconciliation'};
-    const [result]=await Promise.all([call(node,path,f.actors.caregiver,{method:'POST',version:1,body}),worker()]);
-    if(result.status===409){
-      assert.equal(result.data.error.code,'VERSION_CONFLICT');
-      const current=await doses.findOne({_id:f.dose});
-      assert.equal(current.status,'MISSED');
-      assert.equal(current.version,2);
-      assert.equal(ok(await call(node,path,f.actors.caregiver,{method:'POST',version:current.version,body}),200,'Dose').status,'TAKEN');
-    }else{
-      assert.equal(ok(result,200,'Dose').status,'TAKEN');
+test('QA-WORKER-04 acknowledgment competing with missed-dose worker preserves canonical state and resolves alerts', async () => {
+  const f = await fixture(db);
+  const doses = db.collection('medication_logs');
+  await doses.updateOne(
+    { _id: f.dose },
+    { $set: { scheduledAt: new Date(Date.now() - 46 * 60000) } },
+  );
+  const node = await startApi();
+  try {
+    const path = '/medication-logs/' + f.dose + '/ack';
+    const body = {
+      status: 'TAKEN',
+      actedAt: new Date().toISOString(),
+      lateReason: 'Synthetic acknowledgment during reconciliation',
+    };
+    const [result] = await Promise.all([
+      call(node, path, f.actors.caregiver, { method: 'POST', version: 1, body }),
+      worker(),
+    ]);
+    if (result.status === 409) {
+      assert.equal(result.data.error.code, 'VERSION_CONFLICT');
+      const current = await doses.findOne({ _id: f.dose });
+      assert.equal(current.status, 'MISSED');
+      assert.equal(current.version, 2);
+      assert.equal(
+        ok(
+          await call(node, path, f.actors.caregiver, {
+            method: 'POST',
+            version: current.version,
+            body,
+          }),
+          200,
+          'Dose',
+        ).status,
+        'TAKEN',
+      );
+    } else {
+      assert.equal(ok(result, 200, 'Dose').status, 'TAKEN');
     }
     await worker();
-    const final=await doses.findOne({_id:f.dose});
-    assert.equal(final.status,'TAKEN');
-    assert.ok([2,3].includes(final.version));
-    const history=await db.collection('dose_history').find({logId:f.dose}).sort({previousVersion:1}).toArray();
-    assert.equal(history.length,final.version-1);
-    assert.equal(history.at(-1).newStatus,'TAKEN');
-    assert.equal(history.filter(x=>x.newStatus==='TAKEN').length,1);
-    assert.equal(await db.collection('notifications').countDocuments({sourceId:f.dose,type:'DOSE_MISSED_ALERT',state:{$ne:'RESOLVED'}}),0);
-    const missed=history.some(x=>x.newStatus==='MISSED');
-    assert.equal(await db.collection('notifications').countDocuments({sourceId:f.dose,type:'DOSE_MISSED_ALERT',state:'RESOLVED'}),missed?2:0);
-  }finally{await stopApi(node.child);}
+    const final = await doses.findOne({ _id: f.dose });
+    assert.equal(final.status, 'TAKEN');
+    assert.ok([2, 3].includes(final.version));
+    const history = await db
+      .collection('dose_history')
+      .find({ logId: f.dose })
+      .sort({ previousVersion: 1 })
+      .toArray();
+    assert.equal(history.length, final.version - 1);
+    assert.equal(history.at(-1).newStatus, 'TAKEN');
+    assert.equal(history.filter((x) => x.newStatus === 'TAKEN').length, 1);
+    assert.equal(
+      await db.collection('notifications').countDocuments({
+        sourceId: f.dose,
+        type: 'DOSE_MISSED_ALERT',
+        state: { $ne: 'RESOLVED' },
+      }),
+      0,
+    );
+    const missed = history.some((x) => x.newStatus === 'MISSED');
+    assert.equal(
+      await db
+        .collection('notifications')
+        .countDocuments({ sourceId: f.dose, type: 'DOSE_MISSED_ALERT', state: 'RESOLVED' }),
+      missed ? 2 : 0,
+    );
+  } finally {
+    await stopApi(node.child);
+  }
 });
 
-test('QA-DB-01 initialized infrastructure indexes enforce uniqueness, TTL definitions and indexed group task lookup',async()=>{
-  const f=await fixture(db);
-  const expected=[
-    ['group_memberships',{groupId:1,userId:1},{unique:true}],
-    ['outbox_events',{eventId:1},{unique:true}],
-    ['outbox_events',{state:1,nextAttemptAt:1},{}],
-    ['idempotency_records',{userId:1,groupId:1,operation:1,key:1},{unique:true}],
-    ['idempotency_records',{expiresAt:1},{expireAfterSeconds:0}],
-    ['upload_sessions',{stagingKey:1},{unique:true}],
-    ['upload_sessions',{purgeAfter:1},{expireAfterSeconds:0}],
-    ['notifications',{userId:1,dedupeKey:1},{unique:true}],
-    ['sync_signals',{userId:1,groupId:1},{unique:true}],
-    ['handover_alert_receipts',{jobKey:1},{unique:true}],
-    ['medication_logs',{medicationId:1,slotKey:1},{unique:true,partialFilterExpression:{doseType:'SCHEDULED',activeSlot:true}}],
+test('QA-DB-01 initialized infrastructure indexes enforce uniqueness, TTL definitions and indexed group task lookup', async () => {
+  const f = await fixture(db);
+  const expected = [
+    ['group_memberships', { groupId: 1, userId: 1 }, { unique: true }],
+    ['outbox_events', { eventId: 1 }, { unique: true }],
+    ['outbox_events', { state: 1, nextAttemptAt: 1 }, {}],
+    ['idempotency_records', { userId: 1, groupId: 1, operation: 1, key: 1 }, { unique: true }],
+    ['idempotency_records', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
+    ['upload_sessions', { stagingKey: 1 }, { unique: true }],
+    ['upload_sessions', { purgeAfter: 1 }, { expireAfterSeconds: 0 }],
+    ['notifications', { userId: 1, dedupeKey: 1 }, { unique: true }],
+    ['sync_signals', { userId: 1, groupId: 1 }, { unique: true }],
+    ['handover_alert_receipts', { jobKey: 1 }, { unique: true }],
+    [
+      'medication_logs',
+      { medicationId: 1, slotKey: 1 },
+      { unique: true, partialFilterExpression: { doseType: 'SCHEDULED', activeSlot: true } },
+    ],
   ];
-  for(const [name,keys,options] of expected){
-    const indexes=await db.collection(name).indexes();
-    const index=indexes.find(x=>JSON.stringify(x.key)===JSON.stringify(keys));
-    assert.ok(index,'Missing index on '+name);
-    for(const [key,value] of Object.entries(options))assert.deepEqual(index[key],value);
+  for (const [name, keys, options] of expected) {
+    const indexes = await db.collection(name).indexes();
+    const index = indexes.find((x) => JSON.stringify(x.key) === JSON.stringify(keys));
+    assert.ok(index, 'Missing index on ' + name);
+    for (const [key, value] of Object.entries(options)) assert.deepEqual(index[key], value);
   }
-  const doses=db.collection('medication_logs');
-  const {_id,...copy}=await doses.findOne({_id:f.dose});
+  const doses = db.collection('medication_logs');
+  const { _id, ...copy } = await doses.findOne({ _id: f.dose });
   assert.ok(_id);
-  await assert.rejects(doses.insertOne(copy),{code:11000});
-  assert.equal(await doses.countDocuments({medicationId:f.med,slotKey:copy.slotKey,activeSlot:true}),1);
-  const explain=await db.collection('tasks').find({groupId:f.group}).sort({scheduledAt:-1,_id:-1}).hint({groupId:1,scheduledAt:-1,_id:-1}).explain('executionStats');
-  assert.equal(explain.executionStats.nReturned,1);
-  assert.ok(JSON.stringify(explain.queryPlanner.winningPlan).includes('groupId_1_scheduledAt_-1__id_-1'));
-  assert.equal(explain.executionStats.totalDocsExamined,1);
+  await assert.rejects(doses.insertOne(copy), { code: 11000 });
+  assert.equal(
+    await doses.countDocuments({ medicationId: f.med, slotKey: copy.slotKey, activeSlot: true }),
+    1,
+  );
+  const explain = await db
+    .collection('tasks')
+    .find({ groupId: f.group })
+    .sort({ scheduledAt: -1, _id: -1 })
+    .hint({ groupId: 1, scheduledAt: -1, _id: -1 })
+    .explain('executionStats');
+  assert.equal(explain.executionStats.nReturned, 1);
+  assert.ok(
+    JSON.stringify(explain.queryPlanner.winningPlan).includes('groupId_1_scheduledAt_-1__id_-1'),
+  );
+  assert.equal(explain.executionStats.totalDocsExamined, 1);
 });

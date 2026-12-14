@@ -330,45 +330,89 @@ test('QA-VAULT-07 private document metadata, timeline visibility and cross-group
   assert.equal((await api(path + '/content', caregiver)).status, 404);
 });
 
-
-test('QA-VAULT-08 recipient read-only assignment permissions, explicit provenance and restricted task links',async()=>{
-  const f=await fixture(db);
-  const {admin,family,caregiver,outsider:recipient}=f.actors;
-  const now=new Date();
-  await db.collection('group_memberships').insertOne({groupId:f.group,userId:recipient.userId,role:'CARE_RECIPIENT',relationLabel:'Synthetic recipient',joinedAt:now,createdAt:now,updatedAt:now,version:1});
-  await db.collection('care_groups').updateOne({_id:f.group},{$inc:{activeMemberCount:1,membershipVersion:1}});
-  const u=success(await begin(f,admin),201,'Upload');
+test('QA-VAULT-08 recipient read-only assignment permissions, explicit provenance and restricted task links', async () => {
+  const f = await fixture(db);
+  const { admin, family, caregiver, outsider: recipient } = f.actors;
+  const now = new Date();
+  await db.collection('group_memberships').insertOne({
+    groupId: f.group,
+    userId: recipient.userId,
+    role: 'CARE_RECIPIENT',
+    relationLabel: 'Synthetic recipient',
+    joinedAt: now,
+    createdAt: now,
+    updatedAt: now,
+    version: 1,
+  });
+  await db
+    .collection('care_groups')
+    .updateOne({ _id: f.group }, { $inc: { activeMemberCount: 1, membershipVersion: 1 } });
+  const u = success(await begin(f, admin), 201, 'Upload');
   await upload(u);
-  const validated=success(await validate(u,admin),202,'Upload');
-  const summary='Fictional user-provided text; no clinical interpretation.';
-  const body={uploadId:validated.id,title:'Synthetic private attachment',category:'LAB_REPORT',documentDate:'2026-01-01',summary};
-  const missing=await api(prefix(f),admin,{method:'POST',body});
-  assert.equal(missing.status,422);
-  assert.equal(await db.collection('medical_documents').countDocuments({groupId:f.group}),0);
-  const doc=success(await api(prefix(f),admin,{method:'POST',body:{...body,summaryProvenance:'USER_ENTERED'}}),201,'Document');
-  assert.equal(doc.summary,summary);
-  assert.equal(doc.summaryProvenance,'USER_ENTERED');
-  assert.equal(doc.sharedWithCaregivers,false);
-  const docPath='/documents/'+doc.id;
-  const privateRead=success(await api(docPath,recipient),200,'Document');
-  assert.equal(privateRead.summary,summary);
-  assert.equal(privateRead.summaryProvenance,'USER_ENTERED');
-  const bytes=await api(docPath+'/content',recipient);
-  assert.equal(bytes.status,200);
-  assert.deepEqual(bytes.data,png);
-  assert.equal((await api(docPath,caregiver)).status,404);
-  const taskBody={type:'ERRAND',title:'Fictional linked handover',scheduledAt:new Date(Date.now()+3600000).toISOString(),requiresDocumentUpload:false,assigneeId:String(caregiver.userId),prerequisiteDocIds:[doc.id],checklist:[{label:'Synthetic review'}]};
-  const tasks='/groups/'+f.group+'/tasks';
-  assert.equal((await api(tasks,recipient,{method:'POST',body:taskBody})).status,403);
-  const task=success(await api(tasks,family,{method:'POST',body:taskBody}),201,'Task');
-  assert.deepEqual(task.prerequisiteDocIds,[doc.id]);
-  const taskPath='/tasks/'+task.id;
-  assert.deepEqual(success(await api(taskPath,caregiver),200,'Task').prerequisiteDocIds,[]);
-  assert.deepEqual(success(await api(taskPath,recipient),200,'Task').prerequisiteDocIds,[doc.id]);
-  assert.equal((await api(taskPath+'/respond',recipient,{method:'POST',version:task.version,body:{assignmentVersion:task.assignmentVersion,action:'ACCEPT'}})).status,403);
-  const shared=success(await share(docPath,admin,doc.version,true),200,'Document');
-  assert.deepEqual(success(await api(taskPath,caregiver),200,'Task').prerequisiteDocIds,[doc.id]);
-  success(await share(docPath,admin,shared.version,false),200,'Document');
-  assert.deepEqual(success(await api(taskPath,caregiver),200,'Task').prerequisiteDocIds,[]);
-  assert.equal((await api(docPath+'/content',caregiver)).status,404);
+  const validated = success(await validate(u, admin), 202, 'Upload');
+  const summary = 'Fictional user-provided text; no clinical interpretation.';
+  const body = {
+    uploadId: validated.id,
+    title: 'Synthetic private attachment',
+    category: 'LAB_REPORT',
+    documentDate: '2026-01-01',
+    summary,
+  };
+  const missing = await api(prefix(f), admin, { method: 'POST', body });
+  assert.equal(missing.status, 422);
+  assert.equal(await db.collection('medical_documents').countDocuments({ groupId: f.group }), 0);
+  const doc = success(
+    await api(prefix(f), admin, {
+      method: 'POST',
+      body: { ...body, summaryProvenance: 'USER_ENTERED' },
+    }),
+    201,
+    'Document',
+  );
+  assert.equal(doc.summary, summary);
+  assert.equal(doc.summaryProvenance, 'USER_ENTERED');
+  assert.equal(doc.sharedWithCaregivers, false);
+  const docPath = '/documents/' + doc.id;
+  const privateRead = success(await api(docPath, recipient), 200, 'Document');
+  assert.equal(privateRead.summary, summary);
+  assert.equal(privateRead.summaryProvenance, 'USER_ENTERED');
+  const bytes = await api(docPath + '/content', recipient);
+  assert.equal(bytes.status, 200);
+  assert.deepEqual(bytes.data, png);
+  assert.equal((await api(docPath, caregiver)).status, 404);
+  const taskBody = {
+    type: 'ERRAND',
+    title: 'Fictional linked handover',
+    scheduledAt: new Date(Date.now() + 3600000).toISOString(),
+    requiresDocumentUpload: false,
+    assigneeId: String(caregiver.userId),
+    prerequisiteDocIds: [doc.id],
+    checklist: [{ label: 'Synthetic review' }],
+  };
+  const tasks = '/groups/' + f.group + '/tasks';
+  assert.equal((await api(tasks, recipient, { method: 'POST', body: taskBody })).status, 403);
+  const task = success(await api(tasks, family, { method: 'POST', body: taskBody }), 201, 'Task');
+  assert.deepEqual(task.prerequisiteDocIds, [doc.id]);
+  const taskPath = '/tasks/' + task.id;
+  assert.deepEqual(success(await api(taskPath, caregiver), 200, 'Task').prerequisiteDocIds, []);
+  assert.deepEqual(success(await api(taskPath, recipient), 200, 'Task').prerequisiteDocIds, [
+    doc.id,
+  ]);
+  assert.equal(
+    (
+      await api(taskPath + '/respond', recipient, {
+        method: 'POST',
+        version: task.version,
+        body: { assignmentVersion: task.assignmentVersion, action: 'ACCEPT' },
+      })
+    ).status,
+    403,
+  );
+  const shared = success(await share(docPath, admin, doc.version, true), 200, 'Document');
+  assert.deepEqual(success(await api(taskPath, caregiver), 200, 'Task').prerequisiteDocIds, [
+    doc.id,
+  ]);
+  success(await share(docPath, admin, shared.version, false), 200, 'Document');
+  assert.deepEqual(success(await api(taskPath, caregiver), 200, 'Task').prerequisiteDocIds, []);
+  assert.equal((await api(docPath + '/content', caregiver)).status, 404);
 });
