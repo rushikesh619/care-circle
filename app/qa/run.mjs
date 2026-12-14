@@ -618,8 +618,9 @@ try {
           }
         } else unavailable('live-browser', 'Browser installation failed.');
         await scanLiveSecurity({ stage, report, url: qaEnv.QA_BASE_URL, run, unavailable });
-        if (serviceEnv.QA_VAULT_HTTP === 'true') nodeStage('data-evidence',['qa/data-evidence.mjs'],qaEnv,240000);
-        else unavailable('data-evidence','Isolated storage unavailable.');
+        if (serviceEnv.QA_VAULT_HTTP === 'true')
+          nodeStage('data-evidence', ['qa/data-evidence.mjs'], qaEnv, 240000);
+        else unavailable('data-evidence', 'Isolated storage unavailable.');
       } catch (e) {
         if (serviceEnv.QA_VAULT_HTTP === 'true')
           unavailable('vault-http', 'Isolated API unavailable.');

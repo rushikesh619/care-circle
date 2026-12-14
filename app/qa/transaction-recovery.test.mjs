@@ -61,7 +61,12 @@ for (const collection of ['dose_history', 'audit_logs', 'outbox_events', 'idempo
       for (const name of ['dose_history', 'audit_logs', 'outbox_events', 'idempotency_records']) {
         assert.equal(await db.collection(name).countDocuments({ groupId: f.group }), 0);
       }
-      await checkpoint(db,'dose-'+collection.replaceAll('_','-')+'-rollback',f.group,['medication_logs','dose_history','audit_logs','outbox_events']);
+      await checkpoint(db, 'dose-' + collection.replaceAll('_', '-') + '-rollback', f.group, [
+        'medication_logs',
+        'dose_history',
+        'audit_logs',
+        'outbox_events',
+      ]);
     } finally {
       await db.command({
         collMod: collection,
@@ -75,7 +80,12 @@ for (const collection of ['dose_history', 'audit_logs', 'outbox_events', 'idempo
     for (const name of ['dose_history', 'audit_logs', 'outbox_events', 'idempotency_records']) {
       assert.equal(await db.collection(name).countDocuments({ groupId: f.group }), 1);
     }
-    await checkpoint(db,'dose-'+collection.replaceAll('_','-')+'-recovered',f.group,['medication_logs','dose_history','audit_logs','outbox_events']);
+    await checkpoint(db, 'dose-' + collection.replaceAll('_', '-') + '-recovered', f.group, [
+      'medication_logs',
+      'dose_history',
+      'audit_logs',
+      'outbox_events',
+    ]);
   });
 }
 
