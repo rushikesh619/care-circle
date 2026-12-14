@@ -533,3 +533,24 @@ onto verified retention baseline, rerun all quality gates before publishing a co
 Expected combined count 407; combined scoped mappings 74/78 if verified. No durable offline
 cache, phone verification or socket delivery acceptance claimed; four unmapped findings
 after successful combination (CC-035, CC-053, CC-057, CC-066). No test waivers.
+
+## Combined polling-order correction and browser auth isolation
+
+All four standard regressions on retention/stress checkpoint 7080495 passed:
+49255787018, 49255786763, 49255786816, 49255786765. Isolated polling candidate
+[49255617075](https://github.com/rushikesh619/care-circle/actions/runs/49255617075)
+passed formatting, lint, types, build and all eight distributed-recovery cases, including
+QA-SIGNAL-01 and QA-SIGNAL-02. Full QA failed 2 of 404 reported cases (402 passed;
+76 PASS and one FAIL stage). Live desktop and ten other live cases passed; total live
+browser 12/14. Mobile prior workflow logout was not confirmed, and QA-ORDER-01 login
+returned HTTP 429. The error contexts in artifact 16736359766 confirm the login RATE LIMITED
+and unconfirmed logout. Logout's exact HTTP status was not recorded. The local API has
+30 auth calls per 60s per IP and the browser projects share loopback. Corrected harness
+runs desktop and mobile separately with a mandatory full 61-second window before each,
+retaining actual auth limits, all assertions, zero retries and distinct HTML/JUnit/screenshots.
+Aggregate live-browser counts still reported once in summary.json; both project stages
+must pass. Both workflow tests now assert actual logout HTTP 204 before sign-in heading.
+The successful retention candidate and independent polling changes are reconciled here,
+including traceability (74/78 scoped mappings) and documentation; expected 407 reported
+tests. No merge into active QA or integration until full isolated verification succeeds.
+Soak remains running on exact baseline 9ffca19; no release promotion, no real data.

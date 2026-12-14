@@ -302,6 +302,20 @@ function summary() {
     'contract-boundaries',
     'replica-failover',
   ]) {
+    if (name === 'live-browser') {
+      const combined = {};
+      for (const project of ['desktop', 'mobile']) {
+        const path = join(report, 'live-browser-' + project + '.log');
+        if (!existsSync(path)) continue;
+        const log = readFileSync(path, 'utf8');
+        for (const key of ['passed', 'failed', 'skipped', 'flaky']) {
+          const match = log.match(new RegExp('^\\s*(\\d+) ' + key + '\\b', 'm'));
+          if (match) combined[key] = (combined[key] ?? 0) + Number(match[1]);
+        }
+      }
+      testResults[name] = combined;
+      continue;
+    }
     if (!existsSync(join(report, name + '.log'))) continue;
     const log = readFileSync(join(report, name + '.log'), 'utf8');
     const counts = {};
@@ -365,7 +379,7 @@ function summary() {
     esc(JSON.stringify(data.testResults, null, 2)) +
     '</pre><h2>Load sample</h2><pre>' +
     esc(JSON.stringify(data.performance, null, 2)) +
-    '</pre><p><a href="browser-report/index.html">Mocked browser HTML report</a> · <a href="live-browser-report/index.html">Live browser HTML report</a> · <a href="summary.json">Machine-readable summary</a></p></html>';
+    '</pre><p><a href="browser-report/index.html">Mocked browser HTML report</a> · <a href="live-browser-desktop-report/index.html">Live desktop report</a> · <a href="live-browser-mobile-report/index.html">Live mobile report</a> · <a href="summary.json">Machine-readable summary</a></p></html>';
   writeFileSync(join(report, 'index.html'), html);
   copyFileSync(join(report, 'summary.json'), join(root, 'qa-results', 'latest.json'));
   console.log('\nQA ' + data.status + ': ' + report);
@@ -584,18 +598,24 @@ try {
           8500000,
         );
         if (browsers) {
-          authWindow('auth-window-before-live-browser');
-          nodeStage(
-            'live-browser',
-            [
-              join(root, 'tooling/node_modules/playwright/cli.js'),
-              'test',
-              '--config',
-              'tooling/playwright.live.config.mjs',
-            ],
-            qaEnv,
-            420000,
-          );
+          // Both browser projects share the actual API's 30 requests/minute IP limit.
+          // Isolate auth-heavy suites by a full cooldown, not by resetting counters.
+          for (const project of ['desktop', 'mobile']) {
+            authWindow('auth-window-before-live-' + project);
+            nodeStage(
+              'live-browser-' + project,
+              [
+                join(root, 'tooling/node_modules/playwright/cli.js'),
+                'test',
+                '--config',
+                'tooling/playwright.live.config.mjs',
+                '--project',
+                'live-' + project,
+              ],
+              { ...qaEnv, QA_LIVE_PROJECT: project },
+              420000,
+            );
+          }
         } else unavailable('live-browser', 'Browser installation failed.');
         await scanLiveSecurity({ stage, report, url: qaEnv.QA_BASE_URL, run, unavailable });
       } catch (e) {
