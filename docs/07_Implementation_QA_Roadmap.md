@@ -383,3 +383,28 @@ checks absence of internal source/user IDs, both authorized inboxes, caregiver d
 group/type and cross-user read denial, and verifies only the owning alert changes to READ.
 No API schema, permission, runtime logic or test gate weakened. The correction requires complete
 isolated QA before publication; the previous 391-test checkpoint remains all-green.
+
+## Distributed recovery correction verified — 14 December 2026 IST
+
+Exact prepared commit 9cbad0e passed [isolated preparation and full QA 49232860383](https://github.com/rushikesh619/care-circle/actions/runs/49232860383).
+[Full evidence artifact 16726533474](https://github.com/rushikesh619/care-circle/actions/runs/49232860383/artifacts/16726533474).
+Artifact summary: 395/395 reported tests, 77/77 PASS stages, zero failed or blocked stages.
+All four distributed recovery cases passed, including corrected notification projection and
+recipient isolation, concurrent generation and stale assignment protection. API process
+stop-to-replay 78 ms; Mongo replica election and majority write 22.918 s; reconnect
+10.269 s and 0.036 s. Bounded load 100 requests at concurrency 10, zero errors, p95 71 ms.
+Mixed k6 smoke: 181 requests, 150 iterations, 360/360 checks, zero HTTP errors, p95
+29.044241 ms. Loaded-module coverage 53.67% lines, 87.66% branches, 65.54% functions.
+All coverage and security gates passed; no blocking ZAP findings. Inventory artifact
+confirms 61/78 scoped audit mappings; 17 unmapped. This is not full acceptance.
+All 12 live browser cases passed; full-page workspace captures await baseline review.
+Candidate was fast-forwarded with six intended changed files, without force push.
+Standard push workflows [preflight](https://github.com/rushikesh619/care-circle/actions/runs/49235523627),
+[quality](https://github.com/rushikesh619/care-circle/actions/runs/49235523683),
+[targeted](https://github.com/rushikesh619/care-circle/actions/runs/49235523606),
+[full QA](https://github.com/rushikesh619/care-circle/actions/runs/49235523694)
+are running at this checkpoint. Previous b56c55b remains the last all-four-green standard
+checkpoint. Production remains 577680b; no real patient data or production acceptance.
+Remaining: full business/CC acceptance, approved workspace visual baselines, durable offline
+storage, automatic API routing and app connectivity across database election, complete DR,
+extended load/stress/spike/soak and provider/production acceptance.
