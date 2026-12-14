@@ -605,3 +605,25 @@ The successful retention candidate and independent polling changes are reconcile
 including traceability (74/78 scoped mappings) and documentation; expected 407 reported
 tests. No merge into active QA or integration until full isolated verification succeeds.
 Soak remains running on exact baseline 9ffca19; no release promotion, no real data.
+
+## Combined polling correction verified — 14 December 2026 IST
+
+Exact prepared SHA a530cef passed [isolated full QA 49261834600](https://github.com/rushikesh619/care-circle/actions/runs/49261834600).
+[Evidence artifact 16740316479](https://github.com/rushikesh619/care-circle/actions/runs/49261834600/artifacts/16740316479).
+Artifact summary independently confirms 407/407 reported tests, 79 PASS stages, zero failed or blocked.
+Live desktop 7/7, mobile 7/7, distributed recovery 8/8; both signal cases and both delayed snapshot
+cases passed. Separate full authentication windows resolved mobile suite interference without
+loosening rate limits. Smoke k6 181 requests, 150 iterations, 360/360 checks, zero errors,
+p95 32.70438 ms. Bounded 100 requests/concurrency 10, zero errors, p95 90 ms.
+Loaded-module coverage 53.67% lines, 87.66% branches, 65.54% functions; no blocking ZAP findings.
+Traceability artifact: 74/78 scoped mappings, four unmapped (CC-035/053/057/066); not full acceptance.
+Fast-forwarded active QA to a530cef with exact eight-file comparison, no force push.
+Four standard regressions on a530cef now running: preflight 49265211624, quality 49265211564,
+targeted 49265211626, full QA 49265211572. Integration stays 9ffca19 until combined standard
+regressions pass, avoiding a redundant intermediate promotion of 7080495 (already all-green).
+Main unchanged; no production release or real patient data.
+Stress and spike passed on prior exact commits as recorded above; soak remains running on 9ffca19.
+Remaining: durable offline queue/cache, offline SOS, phone proof, sockets, reviewed workspace
+visual baselines, database writer privileges, full DR and acceptance. User-requested inspection
+of database and storage records led to a proposed sanitized synthetic evidence export; not
+implemented yet. Current artifacts are QA reports, not data dumps or retained uploaded bytes.
