@@ -382,3 +382,14 @@ No production promotion.
 Browser recovery cases additionally check automated axe rules on the unconfirmed, locked and
 reconnected screens, keyboard activation of exact replay, and retain three screenshot artifacts
 per viewport for review; these are review captures, not approved pixel-comparison baselines.
+
+### Preparation failure and formatting stabilization
+
+Preparation run [49224319045](https://github.com/rushikesh619/care-circle/actions/runs/49224319045)
+failed after the first Prettier write pass: `qa/business-journeys.test.mjs` and
+`qa/identity-lifecycle.test.mjs` remained noncompliant. No new runtime tests executed.
+The isolated preparation workflow now applies up to three bounded write/check passes on
+only the six changed source files, then requires the entire repository formatting check,
+full preflight, contract checks and full synthetic QA before publishing a result.
+No formatter version, lint rule, test assertion or quality gate is relaxed. The last
+all-green candidate is still 7a7cec7 (384 tests); production remains unchanged.
