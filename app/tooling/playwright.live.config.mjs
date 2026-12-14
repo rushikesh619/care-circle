@@ -2,7 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 import { join } from 'node:path';
 const report = process.env.QA_REPORT_DIR;
 const project = process.env.QA_LIVE_PROJECT;
-if (project !== undefined && !['desktop', 'mobile'].includes(project)) throw new Error('Unknown live browser project');
+if (project !== undefined && !['desktop', 'mobile'].includes(project))
+  throw new Error('Unknown live browser project');
 const reportName = project ? 'live-browser-' + project : 'live-browser';
 
 const url = process.env.QA_BASE_URL;
@@ -30,7 +31,9 @@ export default defineConfig({
     [
       'junit',
       {
-        outputFile: report ? join(report, reportName + '-junit.xml') : 'test-results/live-junit.xml',
+        outputFile: report
+          ? join(report, reportName + '-junit.xml')
+          : 'test-results/live-junit.xml',
       },
     ],
   ],

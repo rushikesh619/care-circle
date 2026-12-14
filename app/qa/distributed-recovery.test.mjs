@@ -528,90 +528,161 @@ test('QA-DB-01 initialized infrastructure indexes enforce uniqueness, TTL defini
   assert.equal(explain.executionStats.totalDocsExamined, 1);
 });
 
-
-test('QA-SIGNAL-01 newest then oldest outbox invalidation preserves authoritative task state',async()=>{
-  const f=await fixture(db),actor=f.actors.caregiver;
-  const node=await startApi();
-  try{
-    const statusPath='/groups/'+f.group+'/sync-status';
-    const events=db.collection('outbox_events');
-    const initial=await call(node,statusPath,actor);
-    assert.equal(initial.status,200);
-    assert.equal(initial.data.revision,null);
-    assert.equal((await call(node,statusPath,f.actors.outsider)).status,403);
-    assert.equal(ok(await call(node,taskPath(f),actor,mutation(1,true)),200,'Task').version,2);
-    assert.equal(ok(await call(node,taskPath(f),actor,mutation(2,false)),200,'Task').version,3);
-    const rows=await events.find({groupId:f.group,aggregateId:f.task,eventType:'TASK_CHECKLIST_UPDATED'}).sort({aggregateVersion:1}).toArray();
-    assert.deepEqual(rows.map(x=>x.aggregateVersion),[2,3]);
-    const older=rows[0],newer=rows[1];
-    await events.updateOne({_id:older._id},{$set:{nextAttemptAt:new Date(Date.now()+3600000)}});
-    await publishOutbox(db,100);
-    assert.equal((await events.findOne({_id:newer._id})).state,'PUBLISHED');
-    assert.equal((await events.findOne({_id:older._id})).state,'PENDING');
-    const latest=await call(node,statusPath,actor);
-    assert.equal(latest.status,200);
-    assert.match(latest.data.revision,/^[a-f0-9-]{36}$/i);
-    assert.deepEqual(Object.keys(latest.data).sort(),['membershipVersion','revision']);
-    const canonical=ok(await call(node,'/tasks/'+f.task,actor),200,'Task');
-    assert.equal(canonical.version,3);
-    assert.equal(canonical.checklist[0].isDone,false);
-    await events.updateOne({_id:older._id},{$set:{nextAttemptAt:new Date(Date.now()-1000)}});
-    await Promise.all([publishOutbox(db,100),publishOutbox(db,100)]);
-    const finalEvent=await events.findOne({_id:older._id});
-    assert.equal(finalEvent.state,'PUBLISHED');
-    assert.equal(finalEvent.attempts,1);
-    const late=await call(node,statusPath,actor);
-    assert.equal(late.status,200);
-    assert.notEqual(late.data.revision,latest.data.revision);
-    assert.deepEqual(Object.keys(late.data).sort(),['membershipVersion','revision']);
-    const final=ok(await call(node,'/tasks/'+f.task,actor),200,'Task');
-    assert.equal(final.version,3);
-    assert.equal(final.checklist[0].isDone,false);
-    await publishOutbox(db,100);
-    assert.deepEqual((await call(node,statusPath,actor)).data,late.data);
-    assert.equal(await db.collection('sync_signals').countDocuments({groupId:f.group,userId:actor.userId}),1);
-    assert.equal(await db.collection('sync_signals').countDocuments({groupId:f.group,userId:f.actors.outsider.userId}),0);
-  }finally{await stopApi(node.child);}
+test('QA-SIGNAL-01 newest then oldest outbox invalidation preserves authoritative task state', async () => {
+  const f = await fixture(db),
+    actor = f.actors.caregiver;
+  const node = await startApi();
+  try {
+    const statusPath = '/groups/' + f.group + '/sync-status';
+    const events = db.collection('outbox_events');
+    const initial = await call(node, statusPath, actor);
+    assert.equal(initial.status, 200);
+    assert.equal(initial.data.revision, null);
+    assert.equal((await call(node, statusPath, f.actors.outsider)).status, 403);
+    assert.equal(
+      ok(await call(node, taskPath(f), actor, mutation(1, true)), 200, 'Task').version,
+      2,
+    );
+    assert.equal(
+      ok(await call(node, taskPath(f), actor, mutation(2, false)), 200, 'Task').version,
+      3,
+    );
+    const rows = await events
+      .find({ groupId: f.group, aggregateId: f.task, eventType: 'TASK_CHECKLIST_UPDATED' })
+      .sort({ aggregateVersion: 1 })
+      .toArray();
+    assert.deepEqual(
+      rows.map((x) => x.aggregateVersion),
+      [2, 3],
+    );
+    const older = rows[0],
+      newer = rows[1];
+    await events.updateOne(
+      { _id: older._id },
+      { $set: { nextAttemptAt: new Date(Date.now() + 3600000) } },
+    );
+    await publishOutbox(db, 100);
+    assert.equal((await events.findOne({ _id: newer._id })).state, 'PUBLISHED');
+    assert.equal((await events.findOne({ _id: older._id })).state, 'PENDING');
+    const latest = await call(node, statusPath, actor);
+    assert.equal(latest.status, 200);
+    assert.match(latest.data.revision, /^[a-f0-9-]{36}$/i);
+    assert.deepEqual(Object.keys(latest.data).sort(), ['membershipVersion', 'revision']);
+    const canonical = ok(await call(node, '/tasks/' + f.task, actor), 200, 'Task');
+    assert.equal(canonical.version, 3);
+    assert.equal(canonical.checklist[0].isDone, false);
+    await events.updateOne(
+      { _id: older._id },
+      { $set: { nextAttemptAt: new Date(Date.now() - 1000) } },
+    );
+    await Promise.all([publishOutbox(db, 100), publishOutbox(db, 100)]);
+    const finalEvent = await events.findOne({ _id: older._id });
+    assert.equal(finalEvent.state, 'PUBLISHED');
+    assert.equal(finalEvent.attempts, 1);
+    const late = await call(node, statusPath, actor);
+    assert.equal(late.status, 200);
+    assert.notEqual(late.data.revision, latest.data.revision);
+    assert.deepEqual(Object.keys(late.data).sort(), ['membershipVersion', 'revision']);
+    const final = ok(await call(node, '/tasks/' + f.task, actor), 200, 'Task');
+    assert.equal(final.version, 3);
+    assert.equal(final.checklist[0].isDone, false);
+    await publishOutbox(db, 100);
+    assert.deepEqual((await call(node, statusPath, actor)).data, late.data);
+    assert.equal(
+      await db
+        .collection('sync_signals')
+        .countDocuments({ groupId: f.group, userId: actor.userId }),
+      1,
+    );
+    assert.equal(
+      await db
+        .collection('sync_signals')
+        .countDocuments({ groupId: f.group, userId: f.actors.outsider.userId }),
+      0,
+    );
+  } finally {
+    await stopApi(node.child);
+  }
 });
 
-test('QA-SIGNAL-02 outbox signal write rollback, retry and membership revocation before publication',async()=>{
-  const f=await fixture(db),actor=f.actors.caregiver;
-  const node=await startApi(),signals=db.collection('sync_signals'),events=db.collection('outbox_events');
-  try{
-    assert.equal(ok(await call(node,taskPath(f),actor,mutation(1,true)),200,'Task').version,2);
-    const event=await events.findOne({groupId:f.group,aggregateId:f.task,eventType:'TASK_CHECKLIST_UPDATED',aggregateVersion:2});
+test('QA-SIGNAL-02 outbox signal write rollback, retry and membership revocation before publication', async () => {
+  const f = await fixture(db),
+    actor = f.actors.caregiver;
+  const node = await startApi(),
+    signals = db.collection('sync_signals'),
+    events = db.collection('outbox_events');
+  try {
+    assert.equal(
+      ok(await call(node, taskPath(f), actor, mutation(1, true)), 200, 'Task').version,
+      2,
+    );
+    const event = await events.findOne({
+      groupId: f.group,
+      aggregateId: f.task,
+      eventType: 'TASK_CHECKLIST_UPDATED',
+      aggregateVersion: 2,
+    });
     assert.ok(event);
-    const info=await db.listCollections({name:'sync_signals'}).next();
+    const info = await db.listCollections({ name: 'sync_signals' }).next();
     assert.ok(info);
-    const previous=info.options??{};
-    const before=Date.now();
-    await db.command({collMod:'sync_signals',validator:{groupId:{$ne:f.group}},validationAction:'error',validationLevel:'strict'});
-    try{
-      await publishOutbox(db,100);
-      const failed=await events.findOne({_id:event._id});
-      assert.equal(failed.state,'PENDING');
-      assert.equal(failed.attempts,1);
-      assert.ok(+failed.nextAttemptAt>before);
-      assert.equal(await signals.countDocuments({groupId:f.group}),0);
-    }finally{
-      await db.command({collMod:'sync_signals',validator:previous.validator??{},validationAction:previous.validationAction??'error',validationLevel:previous.validationLevel??'strict'});
+    const previous = info.options ?? {};
+    const before = Date.now();
+    await db.command({
+      collMod: 'sync_signals',
+      validator: { groupId: { $ne: f.group } },
+      validationAction: 'error',
+      validationLevel: 'strict',
+    });
+    try {
+      await publishOutbox(db, 100);
+      const failed = await events.findOne({ _id: event._id });
+      assert.equal(failed.state, 'PENDING');
+      assert.equal(failed.attempts, 1);
+      assert.ok(+failed.nextAttemptAt > before);
+      assert.equal(await signals.countDocuments({ groupId: f.group }), 0);
+    } finally {
+      await db.command({
+        collMod: 'sync_signals',
+        validator: previous.validator ?? {},
+        validationAction: previous.validationAction ?? 'error',
+        validationLevel: previous.validationLevel ?? 'strict',
+      });
     }
-    assert.equal((await call(node,'/groups/'+f.group+'/members/'+actor.userId,f.actors.admin,{method:'DELETE',version:1})).status,204);
-    await events.updateOne({_id:event._id},{$set:{nextAttemptAt:new Date(Date.now()-1000)}});
-    await Promise.all([publishOutbox(db,100),publishOutbox(db,100)]);
-    const recovered=await events.findOne({_id:event._id});
-    assert.equal(recovered.state,'PUBLISHED');
-    assert.equal(recovered.attempts,2);
-    assert.equal(recovered.publishOutcome,'SIGNALS_MATERIALIZED');
-    assert.equal(recovered.recipientCount,2);
-    assert.equal(await signals.countDocuments({groupId:f.group,userId:actor.userId}),0);
-    assert.equal(await signals.countDocuments({groupId:f.group,userId:f.actors.admin.userId}),1);
-    assert.equal(await signals.countDocuments({groupId:f.group,userId:f.actors.family.userId}),1);
-    for(const suffix of ['/sync-status','/snapshot']){
-      assert.equal((await call(node,'/groups/'+f.group+suffix,actor)).status,403);
+    assert.equal(
+      (
+        await call(node, '/groups/' + f.group + '/members/' + actor.userId, f.actors.admin, {
+          method: 'DELETE',
+          version: 1,
+        })
+      ).status,
+      204,
+    );
+    await events.updateOne(
+      { _id: event._id },
+      { $set: { nextAttemptAt: new Date(Date.now() - 1000) } },
+    );
+    await Promise.all([publishOutbox(db, 100), publishOutbox(db, 100)]);
+    const recovered = await events.findOne({ _id: event._id });
+    assert.equal(recovered.state, 'PUBLISHED');
+    assert.equal(recovered.attempts, 2);
+    assert.equal(recovered.publishOutcome, 'SIGNALS_MATERIALIZED');
+    assert.equal(recovered.recipientCount, 2);
+    assert.equal(await signals.countDocuments({ groupId: f.group, userId: actor.userId }), 0);
+    assert.equal(
+      await signals.countDocuments({ groupId: f.group, userId: f.actors.admin.userId }),
+      1,
+    );
+    assert.equal(
+      await signals.countDocuments({ groupId: f.group, userId: f.actors.family.userId }),
+      1,
+    );
+    for (const suffix of ['/sync-status', '/snapshot']) {
+      assert.equal((await call(node, '/groups/' + f.group + suffix, actor)).status, 403);
     }
-    const prior=await signals.find({groupId:f.group}).sort({userId:1}).toArray();
-    await publishOutbox(db,100);
-    assert.deepEqual(await signals.find({groupId:f.group}).sort({userId:1}).toArray(),prior);
-  }finally{await stopApi(node.child);}
+    const prior = await signals.find({ groupId: f.group }).sort({ userId: 1 }).toArray();
+    await publishOutbox(db, 100);
+    assert.deepEqual(await signals.find({ groupId: f.group }).sort({ userId: 1 }).toArray(), prior);
+  } finally {
+    await stopApi(node.child);
+  }
 });

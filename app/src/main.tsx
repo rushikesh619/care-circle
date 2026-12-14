@@ -311,7 +311,13 @@ function App() {
       )
         setSnap(next);
     } catch (e) {
-      if (seq !== generation.current || sessionIdentity(current.current.token) !== identity || current.current.gid !== g || !navigator.onLine) return;
+      if (
+        seq !== generation.current ||
+        sessionIdentity(current.current.token) !== identity ||
+        current.current.gid !== g ||
+        !navigator.onLine
+      )
+        return;
       setSnap(null);
       if (allowRecovery && (isRevokedGroup(e) || (e instanceof ApiError && e.status === 404))) {
         setGroups((xs) => xs.filter((x) => x.id !== g));
@@ -340,7 +346,12 @@ function App() {
     const seq = ++generation.current;
     try {
       const list = parseResponse('GroupPage', await request('/groups', {}, interactive));
-      if (seq !== generation.current || sessionIdentity(current.current.token) !== identity || !navigator.onLine) return;
+      if (
+        seq !== generation.current ||
+        sessionIdentity(current.current.token) !== identity ||
+        !navigator.onLine
+      )
+        return;
       const items = list.items.filter((x) => x.id !== excluded);
       const old = current.current.gid,
         g = selectGroup(items, old);
@@ -502,7 +513,14 @@ function App() {
         return undefined;
       return syncRevision(value);
     } catch (e) {
-      if (!signal.aborted && navigator.onLine && current.current.gid === g && sessionIdentity(current.current.token) === identity && generation.current === seq && isRevokedGroup(e))
+      if (
+        !signal.aborted &&
+        navigator.onLine &&
+        current.current.gid === g &&
+        sessionIdentity(current.current.token) === identity &&
+        generation.current === seq &&
+        isRevokedGroup(e)
+      )
         await snapshotLatest(g, true, false);
       // Older servers and temporary failures retain the existing snapshot fallback.
       return undefined;
