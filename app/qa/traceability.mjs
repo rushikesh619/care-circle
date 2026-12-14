@@ -24,6 +24,11 @@ for (const [path, methods] of Object.entries(rest.paths)) {
     if (op.requestBody?.content?.['application/json']?.schema) {
       cases.push({ id: 'QA-SCHEMA ' + op.operationId, suite: 'qa/contract-boundaries.test.mjs' });
     }
+    if (method !== 'get' && (op.security ?? rest.security).some((s) => Object.hasOwn(s, 'bearerAuth'))) {
+      const pending = ['post_devices', 'delete_devices_deviceId'].includes(op.operationId);
+      cases.push({id: pending ? 'QA-AUTH-PENDING' : 'QA-AUTH-WRITE ' + op.operationId,suite:'qa/auth-role-matrix.test.mjs'});
+    }
+    if (op.operationId === 'post_auth_refresh') cases.push({ id: 'QA-AUTH-REFRESH', suite: 'qa/auth-role-matrix.test.mjs' });
     operations.push({
       id: op.operationId,
       method,
@@ -46,6 +51,10 @@ const scopedAuditCases = {
   'CC-028': ['QA-RBAC-01', 'QA-RBAC-02'],
   'CC-036': ['qa/contract-boundaries.test.mjs'],
   'CC-038': ['QA-API-01'],
+  'CC-059': ['QA-RBAC-01', 'QA-RBAC-READ'],
+  'CC-062': ['QA-RBAC-01', 'QA-RBAC-READ'],
+  'CC-070': ['QA-RBAC-READ: list authorization only'],
+  'CC-077': ['QA-AUTH-WRITE: missing/invalid bearer only', 'QA-AUTH-REFRESH: invalid cookie only'],
   'CC-040': ['qa/integration.test.mjs: concurrent acknowledgements'],
   'CC-044': ['QA-BIZ-01', 'QA-RBAC-01'],
   'CC-050': ['QA-BIZ-01'],

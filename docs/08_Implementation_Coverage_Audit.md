@@ -278,3 +278,22 @@ faults, app-level failover and broader recovery. Run extended k6 profiles agains
 candidate, retain resource and integrity evidence, and update this document with actual results.
 No new paid service or production-data use is authorized by this checkpoint. Maintain existing
 quality and security gates. Keep production-foundation unchanged pending agreed QA acceptance.
+
+## L. Next consolidated QA increment (candidate, not yet executed)
+
+Starting from the verified e3e9269 code and documentation checkpoint b015471, add explicit
+missing/invalid bearer tests for 46 mounted bearer-protected write operations, separate explicit unavailability checks for the two unimplemented device operations, invalid refresh
+cookie cases, and a 17-operation group/resource read role matrix (four roles, cross-group denial
+and revoked recipient). Retain 24 protected GET auth tests. Five public auth operations
+still require complete positive/negative lifecycle acceptance; authentication rejection does not
+establish all positive, boundary or role-based mutation coverage. Add simultaneous S3/scanner
+outage and staged recovery with exact object bytes and one committed document. All new cases
+are unverified until the exact candidate passes full QA. No production promotion.
+
+Remaining: complete write role matrix, real positive/negative flows per operation, full CC
+acceptance, full workspace visuals, offline and multi-instance recovery, extended profiles.
+
+The contract boundary suite also adds explicit FIXED_TIMES, INTERVAL_HOURS and PRN variants,
+conditional invitation identity, declined-assignment reason and skipped-dose reason cases. These
+are request-schema tests rather than complete business acceptance. The two device operations
+remain pending feature implementation; unavailability checks do not establish authentication coverage.

@@ -261,3 +261,15 @@ previous failed cases now pass; the new legacy-null regression also passes. Mixe
 This is a verified scoped synthetic checkpoint, not full requirements or production acceptance.
 Next: consolidate remaining coverage and execute extended load/stress/spike/soak; preserve
 production-foundation at 577680b until agreed QA acceptance and promotion. No feature work yet.
+
+## L. Auth and dependency coverage increment — candidate
+
+Extend authentication rejection to 46 mounted bearer-protected write operations, separate fail-closed checks for two unimplemented device operations, plus refresh
+cookie cases, explicit read role matrix for 17 operations, revocation and simultaneous storage/
+scanner failure recovery. Preserve existing assertions and verified checkpoint. The new suites
+require exact-SHA preflight and full execution. Complete operation/role/CC acceptance remains open.
+
+The contract boundary suite also adds explicit FIXED_TIMES, INTERVAL_HOURS and PRN variants,
+conditional invitation identity, declined-assignment reason and skipped-dose reason cases. These
+are request-schema tests rather than complete business acceptance. The two device operations
+remain pending feature implementation; unavailability checks do not establish authentication coverage.

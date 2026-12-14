@@ -281,6 +281,7 @@ function summary() {
     'expanded-api',
     'transaction-recovery',
     'business-journeys',
+    'auth-role-matrix',
     'contract-boundaries',
     'replica-failover',
   ]) {
@@ -519,7 +520,7 @@ try {
           qaEnv,
           240000,
         );
-        for (const suite of ['expanded-api', 'transaction-recovery', 'business-journeys']) {
+        for (const suite of ['expanded-api', 'transaction-recovery', 'business-journeys', 'auth-role-matrix']) {
           nodeStage(
             suite,
             [
@@ -567,6 +568,7 @@ try {
         unavailable('expanded-api', 'Isolated environment unavailable.');
         unavailable('transaction-recovery', 'Isolated environment unavailable.');
         unavailable('business-journeys', 'Isolated environment unavailable.');
+        unavailable('auth-role-matrix', 'Isolated environment unavailable.');
         unavailable('k6-performance', 'Isolated environment unavailable.');
         unavailable('live-browser', 'Isolated environment unavailable.');
         unavailable('dast-zap', 'Isolated environment unavailable.');

@@ -110,3 +110,43 @@ for (const [path, methods] of Object.entries(rest.paths)) {
     });
   }
 }
+
+for (const [path, method] of [
+  ['/groups/{groupId}/medications', 'post'],
+  ['/medications/{medId}', 'patch'],
+]) {
+  test('QA-CONDITIONAL '+method+' '+path+' all medication frequency branches',()=>{
+    const base={name:'Synthetic regimen',dosage:'Example only',instructions:'No clinical instructions',source:'Fixture',startAt:'2026-01-01T08:00:00Z'};
+    const fixed={...base,frequencyType:'FIXED_TIMES',fixedTimes:['00:00','23:59']};
+    const interval={...base,frequencyType:'INTERVAL_HOURS',intervalHours:1};
+    const prn={...base,frequencyType:'PRN',minIntervalHours:1};
+    for(const row of [fixed,interval,{...interval,intervalHours:168},prn,{...prn,minIntervalHours:168}])input(path,method,row);
+    for(const row of [
+      {...fixed,fixedTimes:[]},{...fixed,fixedTimes:['24:00']},{...fixed,fixedTimes:['08:00','08:00']},
+      {...fixed,intervalHours:1},{...interval,intervalHours:0},{...interval,intervalHours:169},
+      {...prn,minIntervalHours:0},{...prn,minIntervalHours:169},{...prn,frequencyType:'UNKNOWN'}
+    ])rejects(path,method,row);
+  });
+}
+test('QA-CONDITIONAL invite single-use requires bound identity',()=>{
+  const path='/groups/{groupId}/invites', body={role:'CAREGIVER',relationLabel:'Synthetic',maxUses:1};
+  rejects(path,'post',body);
+  input(path,'post',{...body,intendedIdentifier:'qa@example.test'});
+  input(path,'post',{...body,maxUses:2});
+  input(path,'post',{...body,maxUses:10});
+  rejects(path,'post',{...body,maxUses:11});
+});
+test('QA-CONDITIONAL decline requires reason',()=>{
+  const path='/tasks/{taskId}/respond';
+  input(path,'post',{assignmentVersion:1,action:'ACCEPT'});
+  rejects(path,'post',{assignmentVersion:1,action:'DECLINE'});
+  input(path,'post',{assignmentVersion:1,action:'DECLINE',declineReason:'Synthetic reason'});
+});
+for(const path of ['/medication-logs/{logId}/ack','/medication-logs/{logId}/correct']){
+  test('QA-CONDITIONAL '+path+' skipped dose requires reason',()=>{
+    const body={actedAt:'2026-01-01T08:00:00Z',...(path.endsWith('/correct')?{reason:'Synthetic correction'}:{})};
+    input(path,'post',{...body,status:'TAKEN'});
+    rejects(path,'post',{...body,status:'SKIPPED'});
+    input(path,'post',{...body,status:'SKIPPED',skipReason:'Synthetic reason'});
+  });
+}
