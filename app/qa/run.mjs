@@ -379,7 +379,7 @@ function summary() {
     esc(JSON.stringify(data.testResults, null, 2)) +
     '</pre><h2>Load sample</h2><pre>' +
     esc(JSON.stringify(data.performance, null, 2)) +
-    '</pre><p><a href="browser-report/index.html">Mocked browser HTML report</a> · <a href="live-browser-desktop-report/index.html">Live desktop report</a> · <a href="live-browser-mobile-report/index.html">Live mobile report</a> · <a href="summary.json">Machine-readable summary</a></p></html>';
+    '</pre><p><a href="browser-report/index.html">Mocked browser HTML report</a> · <a href="live-browser-desktop-report/index.html">Live desktop report</a> · <a href="live-browser-mobile-report/index.html">Live mobile report</a> · <a href="summary.json">Machine-readable summary</a> · <a href="data-evidence/index.html">Synthetic database and S3 evidence</a></p></html>';
   writeFileSync(join(report, 'index.html'), html);
   copyFileSync(join(report, 'summary.json'), join(root, 'qa-results', 'latest.json'));
   console.log('\nQA ' + data.status + ': ' + report);
@@ -618,6 +618,8 @@ try {
           }
         } else unavailable('live-browser', 'Browser installation failed.');
         await scanLiveSecurity({ stage, report, url: qaEnv.QA_BASE_URL, run, unavailable });
+        if (serviceEnv.QA_VAULT_HTTP === 'true') nodeStage('data-evidence',['qa/data-evidence.mjs'],qaEnv,240000);
+        else unavailable('data-evidence','Isolated storage unavailable.');
       } catch (e) {
         if (serviceEnv.QA_VAULT_HTTP === 'true')
           unavailable('vault-http', 'Isolated API unavailable.');
@@ -633,6 +635,7 @@ try {
         unavailable('k6-performance', 'Isolated environment unavailable.');
         unavailable('live-browser', 'Isolated environment unavailable.');
         unavailable('dast-zap', 'Isolated environment unavailable.');
+        unavailable('data-evidence', 'Isolated environment unavailable.');
         if (serviceEnv.QA_PROXY_ENDPOINT) unavailable('mongo-faults', 'Isolated API unavailable.');
       } finally {
         if (mongoNetworkAttached) {

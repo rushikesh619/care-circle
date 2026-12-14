@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import mongoose from 'mongoose';
 import { baseUrl, fixture, qaDatabase } from './fixtures.mjs';
 import { output } from '../server/contracts.mts';
+import { checkpoint } from './evidence-checkpoint.mjs';
 
 let db;
 before(async () => {
@@ -60,6 +61,7 @@ for (const collection of ['dose_history', 'audit_logs', 'outbox_events', 'idempo
       for (const name of ['dose_history', 'audit_logs', 'outbox_events', 'idempotency_records']) {
         assert.equal(await db.collection(name).countDocuments({ groupId: f.group }), 0);
       }
+      await checkpoint(db,'dose-'+collection.replaceAll('_','-')+'-rollback',f.group,['medication_logs','dose_history','audit_logs','outbox_events']);
     } finally {
       await db.command({
         collMod: collection,
@@ -73,6 +75,7 @@ for (const collection of ['dose_history', 'audit_logs', 'outbox_events', 'idempo
     for (const name of ['dose_history', 'audit_logs', 'outbox_events', 'idempotency_records']) {
       assert.equal(await db.collection(name).countDocuments({ groupId: f.group }), 1);
     }
+    await checkpoint(db,'dose-'+collection.replaceAll('_','-')+'-recovered',f.group,['medication_logs','dose_history','audit_logs','outbox_events']);
   });
 }
 

@@ -10,6 +10,7 @@ import {
   ListObjectVersionsCommand,
 } from '@aws-sdk/client-s3';
 import { cleanupVault } from '../server/vault-cleanup.mts';
+import { checkpoint } from './evidence-checkpoint.mjs';
 import { qaDatabase, fixture } from './fixtures.mjs';
 import {
   config,
@@ -192,6 +193,7 @@ test('competing commits persist once and missing versions cannot restore', async
   const current = await db.collection('medical_documents').findOne({ _id: rows[0]._id });
   assert.equal(current.version, archived.version);
   assert.equal(current.isArchived, true);
+  await checkpoint(db,'vault-missing-archive',f.group,['medical_documents','upload_sessions']);
 });
 
 test('late outbox write failure rolls back the complete document commit and allows retry', async () => {
@@ -229,6 +231,7 @@ test('late outbox write failure rolls back the complete document commit and allo
       assert.equal(await db.collection(collection).countDocuments({ groupId: f.group }), 0);
     const records = db.collection('idempotency_records');
     assert.equal(await records.countDocuments({ groupId: f.group, key }), 0);
+    await checkpoint(db,'vault-commit-rollback',f.group,['medical_documents','upload_sessions','timeline_entries','audit_logs','outbox_events']);
   } finally {
     await db.command({
       collMod: 'outbox_events',
@@ -241,6 +244,7 @@ test('late outbox write failure rolls back the complete document commit and allo
   assert.equal(success(await commit(f, validated, admin, key), 201, 'Document').id, doc.id);
   assert.equal(await db.collection('medical_documents').countDocuments({ groupId: f.group }), 1);
   assert.equal(await db.collection('outbox_events').countDocuments({ groupId: f.group }), 1);
+  await checkpoint(db,'vault-commit-recovered',f.group,['medical_documents','upload_sessions','timeline_entries','audit_logs','outbox_events']);
 });
 
 test('QA-DR-S3-01 backup and restore exact immutable object bytes into a separate key', async () => {
@@ -516,6 +520,7 @@ test('QA-VAULT-09 retention cutoff, legal hold and purge recovery after audit wr
       ).status,
       410,
     );
+    await checkpoint(db,'vault-before-purge',f.group,['medical_documents','audit_logs']);
     const info = await db.listCollections({ name: 'audit_logs' }).next();
     assert.ok(info);
     const previous = info.options ?? {};
@@ -531,6 +536,7 @@ test('QA-VAULT-09 retention cutoff, legal hold and purge recovery after audit wr
       assert.ok(pending.purgingAt instanceof Date);
       assert.equal(pending.purgedAt ?? null, null);
       assert.equal(pending.version, first.archived.version);
+      await checkpoint(db,'vault-purge-audit-fault',f.group,['medical_documents','audit_logs']);
       assert.equal(
         (await storedVersions(client, first.row.objectKey)).includes(first.row.objectVersion),
         false,
@@ -585,6 +591,7 @@ test('QA-VAULT-09 retention cutoff, legal hold and purge recovery after audit wr
       0,
     );
     assert.deepEqual((await api('/documents/' + active.doc.id + '/content', admin)).data, png);
+    await checkpoint(db,'vault-purge-recovered',f.group,['medical_documents','audit_logs']);
   } finally {
     client.destroy();
   }
@@ -623,6 +630,7 @@ test('QA-VAULT-10 expired orphan versions removed without deleting committed obj
       { _id: { $in: [orphan._id, committed.uploadRow._id] } },
       { $set: { expiresAt: new Date(+cutoff - 1) } },
     );
+    await checkpoint(db,'vault-orphan-before-cleanup',f.group,['medical_documents','upload_sessions']);
     await cleanupAt(now);
     const expired = await uploads.findOne({ _id: orphan._id });
     assert.equal(expired.state, 'EXPIRED');
@@ -642,6 +650,7 @@ test('QA-VAULT-10 expired orphan versions removed without deleting committed obj
     await cleanupAt(now);
     assert.equal((await uploads.findOne({ _id: orphan._id })).version, expired.version);
     assert.equal((await commit(f, validated, admin)).status, 410);
+    await checkpoint(db,'vault-orphan-after-cleanup',f.group,['medical_documents','upload_sessions']);
   } finally {
     try {
       for (const n of extra)

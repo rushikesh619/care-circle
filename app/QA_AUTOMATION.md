@@ -293,3 +293,23 @@ rotation, API RSS/CPU ticks, Mongo container CPU/memory and connection-count sam
 fixture files are temporary and not report artifacts. Extended profiles require execution evidence.
 The independent replica election uses three disposable Mongo containers and majority writes; this
 is not application-level failover. S3 backup/restore exercises separate object keys, not full DR.
+
+## Synthetic data evidence export increment
+
+At the user's request, add automatic pre-cleanup data-evidence/index.html, MongoDB collection
+counts, allowlisted record projections (maximum 5,000 per collection, explicitly marked sample
+when truncated), indexes, S3 version inventory and per-document exact-version checksum and size
+verification. Export only the exact known benign synthetic PNG bytes, never arbitrary staged,
+rejected or malware-test content. Count-only for identity/session/invite/idempotency collections;
+no secrets, email, names, note text, raw payloads or signed upload URLs. Record IDs retained
+for synthetic correlation; not a BSON backup or production data exporter. Main run database
+only, scratch databases cleaned by their own tests excluded. Intentional archived missing
+object identified via actual fault-test checkpoint, purged object must be absent, unexpected
+missing/mismatched document fails QA. Unreferenced service-test objects classified, not
+automatically claimed to be unexpected or deleted. Intermediate actual database projections
+record dose rollback/retry, document commit rollback/retry, purge failure/recovery and orphan
+cleanup. Existing artifact upload and cleanup unchanged. Four new projection/classification
+unit cases plus a mandatory real export stage. Expected 411 reported tests and 80 PASS stages
+on successful isolated verification. No paid services, no production data; GitHub runner
+allowance unknown. Base combined a530cef; standard regressions and two-hour soak were still
+running when implementation started. Production/main remain unchanged pending approved gates.
