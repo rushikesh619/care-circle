@@ -4,7 +4,7 @@
 import type { CareCommand } from './CareModules';
 import { checklistCommand, expiredRetry, journalIdentity } from './retry-journal-rules.mts';
 type Envelope={owner:string;key:CryptoKey;iv:Uint8Array<ArrayBuffer>;ciphertext:ArrayBuffer};
-type Saved={command:CareCommand;createdAt:number;expired:boolean};
+type Saved={command:CareCommand;createdAt:number;expired:boolean;review:boolean};
 const dbName='carecircle-retry-journal-v1';
 const storeName='journal';
 const slot='pending';
@@ -59,7 +59,7 @@ async function decode(value:Envelope):Promise<Saved>{
  if(typeof raw!=='object'||raw===null||!('command' in raw)||!('createdAt' in raw)||typeof raw.createdAt!=='number')throw new Error('Retry record needs review');
  const command=checklistCommand(raw.command);
  if(!command)throw new Error('Retry record needs review');
- return {command,createdAt:raw.createdAt,expired:expiredRetry(raw.createdAt)};
+ return {command,createdAt:raw.createdAt,expired:expiredRetry(raw.createdAt),review:'review' in raw&&raw.review===true};
 }
 export function recoverRetry(identity:string){
  return exclusive(identity,async(db,owner)=>{
@@ -76,7 +76,7 @@ export function saveRetry(identity:string,command:CareCommand,retry:boolean){
    if(value){
      if(value.owner!==owner)throw new Error('Another session has an unconfirmed request');
      const prior=await decode(value);
-     if(prior.expired)throw new Error('Saved request expired; review and discard');
+     if(prior.expired||prior.review)throw new Error('Saved request needs review and discard');
      if(JSON.stringify(prior.command)!==JSON.stringify(checklistCommand(command)))throw new Error('An unconfirmed request already exists; reload and review Sync');
      return;
    }
@@ -95,5 +95,17 @@ export function removeRetry(identity:string,key?:string){
    if(!value||value.owner!==owner)return;
    if(key&&(await decode(value)).command.key!==key)return;
    await write(db);
+ });
+}
+
+export function markRetryReview(identity:string,key:string){
+ return exclusive(identity,async(db,owner)=>{
+   const value=await read(db);
+   if(!value||value.owner!==owner)return;
+   const prior=await decode(value);
+   if(prior.command.key!==key)return;
+   const iv=crypto.getRandomValues(new Uint8Array(12));
+   const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(owner)},value.key,encoder.encode(JSON.stringify({command:prior.command,createdAt:prior.createdAt,review:true})));
+   await write(db,{...value,iv,ciphertext});
  });
 }

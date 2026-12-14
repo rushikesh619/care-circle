@@ -15,7 +15,7 @@ import { human, isRecord, parseResponse, tokenClaims } from './api-response';
 import { useLatestCallback } from './use-latest-callback';
 import { syncRevision } from './sync-status.mts';
 import { checklistCommand, journalIdentity } from './retry-journal-rules.mts';
-import { recoverRetry, saveRetry, removeRetry } from './retry-journal.mts';
+import { recoverRetry, saveRetry, removeRetry, markRetryReview } from './retry-journal.mts';
 const tabs = [
   'Overview',
   'Handovers',
@@ -371,7 +371,7 @@ function App() {
           if(result.saved){
             if(items.some(x=>x.id===result.saved?.command.group)){
               restored=result.saved.command;
-              expired=result.saved.expired;
+              expired=result.saved.expired||result.saved.review;
             }else{
               await removeRetry(identity,result.saved.command.key);
               toast('info','A saved request lost access. Review authorized records; it was not replayed.');
@@ -659,7 +659,7 @@ function App() {
         setNeedsReview(false);
         await loadSnapshot(command.group);
       } else if (e instanceof ApiError && [400, 403, 404, 409, 410, 422].includes(e.status)) {
-        if(durable){setNeedsReview(true);setTab('Sync');}
+        if(durable){await markRetryReview(identity,command.key).catch(()=>{setError('Unable to persist review state. Do not retry after closing this tab.');});setNeedsReview(true);setTab('Sync');}
         else setPending(null);
         setError('Action not accepted: ' + name(e.code) + '. Review the current record.');
         await loadSnapshot(command.group);
