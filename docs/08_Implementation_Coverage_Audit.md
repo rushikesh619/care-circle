@@ -362,7 +362,7 @@ Remaining: complete applicable business/write-role and CC acceptance cases, work
 references, broader accessibility/offline, application-level failover and disaster recovery,
 extended load/stress/spike/soak. No production or real patient data acceptance.
 
-## P. Consolidated identity, privacy and reconnect acceptance candidate
+## P. Consolidated identity, privacy and reconnect acceptance increment
 
 Base: verified 7a7cec7 (384 tests, 74 stages), audit 92d212c. Add three identity lifecycle
 cases (operator-seeded synthetic verification/reset challenges; concurrent refresh, reuse and
@@ -373,7 +373,7 @@ real committed mutation whose response is intentionally lost, exact same-key ret
 browser offline lock and authoritative reconnect after a separate authorized update.
 No durable offline queue, SMS/email provider, socket delivery or production recovery is claimed.
 Add 18 scoped CC mappings (50/78 authored, 28 unmapped), including existing verified schedule
-and outbox unit coverage; full acceptance remains distinct. New tests await execution.
+and outbox unit coverage; full acceptance remains distinct. New tests passed in isolated preparation run 49225208253.
 Independent identity suite has a fresh auth-rate window; do not reset or weaken the limiter.
 Remaining: wider write/CC acceptance, reviewed workspace visual baselines, manual accessibility,
 durable offline storage, app-level failover/DR, extended performance and provider acceptance.
@@ -393,3 +393,29 @@ only the six changed source files, then requires the entire repository formattin
 full preflight, contract checks and full synthetic QA before publishing a result.
 No formatter version, lint rule, test assertion or quality gate is relaxed. The last
 all-green candidate is still 7a7cec7 (384 tests); production remains unchanged.
+
+## Latest isolated preparation and runtime verification — 14 December 2026 IST
+
+Prepared commit b56c55b passed [preparation/full synthetic QA 49225208253](https://github.com/rushikesh619/care-circle/actions/runs/49225208253).
+[Evidence artifact 16723457680](https://github.com/rushikesh619/care-circle/actions/runs/49225208253/artifacts/16723457680).
+391/391 reported tests, 76/76 stages, zero failures or blocked stages. Identity lifecycle 3/3,
+business journeys 25/25, vault HTTP 7/7, live browsers 12/12 including desktop and mobile
+lost-response replay, offline lock, reconnect, keyboard retry and automated accessibility.
+Six recovery screenshots retained as review evidence, not approved pixel baselines.
+50/78 scoped audit mappings confirmed in the artifact inventory; 28 unmapped, not full acceptance.
+Loaded-module coverage 53.67% lines, 87.66% branches, 65.54% functions; all floors passed.
+Bounded 100-request test at concurrency 10: zero errors, p95 90 ms.
+Mixed k6 smoke: 5 VUs, 150 iterations, 181 HTTP requests, 360/360 checks, zero errors,
+p95 32.405349 ms. Mongo replica election and majority write 21.127 s; reconnection 10.272 s
+and 0.018 s. No blocking security findings. Extended profiles remain not run.
+The first-pass formatting failure was corrected by bounded stabilization and mandatory full checks.
+The prepared candidate was fast-forwarded to qa/preflight-qa-foundation after full verification.
+Standard push workflows [preflight](https://github.com/rushikesh619/care-circle/actions/runs/49227576870),
+[quality](https://github.com/rushikesh619/care-circle/actions/runs/49227577032),
+[targeted](https://github.com/rushikesh619/care-circle/actions/runs/49227576993),
+and [full QA](https://github.com/rushikesh619/care-circle/actions/runs/49227576910)
+are in progress at this documentation checkpoint. 7a7cec7 remains the previous all-four-green
+checkpoint; b56c55b is fully verified in isolated preparation. No production promotion.
+Remaining: full CC acceptance, remaining applicable business/write authorization and rollback,
+reviewed workspace visual baselines, durable offline storage, application-level distributed
+recovery, extended performance profiles and provider/production acceptance.
