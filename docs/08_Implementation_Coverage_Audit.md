@@ -691,3 +691,29 @@ full 49274022741 running; integration post-sync quality 49274036578, targeted
 remaining real-time/socket, verified phone, durable offline sync/offline emergency data,
 workspace visual baseline approval, audit DB privileges, full disaster recovery and
 provider/production acceptance. No release or real patient data; no new paid provider.
+
+## Existing-development QA closure increment — 14 December 2026 IST
+
+Policy: freeze verified application functionality at bcc4cd2 while closing QA debt.
+Do not count undeveloped features as failed existing-functionality QA; never equate
+pass rate, code coverage, scoped CC mappings or operation inventory with acceptance coverage.
+All four bcc4cd2 standard workflows passed (49274022750/49274022825/49274022791/49274022741).
+production-foundation fast-forwarded from a530cef to bcc4cd2, exact SHA gates and no force push.
+Main remains unchanged. Separate offline candidate 49276361964 failed ESLint no-unsafe-return;
+no runtime results and no promotion. Offline work remains isolated.
+
+Add ten explicit role/ownership mutation matrices on nine already implemented REST operations:
+QA-EXIST-01 edit task; 02 assign; 03/04 cancel (creator-specific family policy); 05 note;
+06 checklist; 07 stop regimen; 08 dose correction; 09 dose acknowledgement; 10 emergency note.
+Positive role/ownership fixtures, cross-group and prohibited roles, stale version where
+applicable, exact replay and no unauthorized database side effects; non-admin actor revocation
+after commit. Five QA-TX-EMERGENCY collection failure cases: note, timeline, audit, outbox,
+idempotency. Each requires rollback of entire group scope and successful exact retry.
+Expected 426 tests on unchanged application code (411 + 15). No new clinical feature.
+Traceability JSON adds implementedScope and coverageSummary: 78 contract operations,
+two known undeveloped device operations, nine explicitly reviewed mutation scopes, 67
+remaining operation reviews. Existing auth/schema case inventories retained. These counts
+do NOT establish complete operation acceptance or a project/QA completion percentage.
+Full per-role, positive/negative/boundary, concurrency, fault, UI and security acceptance
+still requires a granular applicable scenario denominator. All 74 scoped CC mappings retained.
+No external service, no waiver, no release. Runtime evidence pending.
