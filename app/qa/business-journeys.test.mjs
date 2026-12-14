@@ -244,278 +244,595 @@ test('QA-BIZ-02 legacy null outcome is omitted in task read and checklist respon
   assert.equal((await db.collection('tasks').findOne({ _id: f.task })).version, 2);
 });
 
-
 async function addRecipient(f) {
   const recipient = f.actors.outsider;
   const now = new Date();
   await db.collection('group_memberships').insertOne({
-    groupId: f.group, userId: recipient.userId, role: 'CARE_RECIPIENT',
-    relationLabel: 'Synthetic recipient', joinedAt: now, createdAt: now, updatedAt: now, version: 1,
+    groupId: f.group,
+    userId: recipient.userId,
+    role: 'CARE_RECIPIENT',
+    relationLabel: 'Synthetic recipient',
+    joinedAt: now,
+    createdAt: now,
+    updatedAt: now,
+    version: 1,
   });
-  await db.collection('care_groups').updateOne({_id:f.group},{$inc:{activeMemberCount:1}});
+  await db
+    .collection('care_groups')
+    .updateOne({ _id: f.group }, { $inc: { activeMemberCount: 1 } });
   return recipient;
 }
 function denied(result, status, code) {
-  assert.equal(result.status,status);
-  if(code) assert.equal(result.data.error.code,code);
-  assert.deepEqual(Object.keys(result.data),['error']);
+  assert.equal(result.status, status);
+  if (code) assert.equal(result.data.error.code, code);
+  assert.deepEqual(Object.keys(result.data), ['error']);
 }
 const oid = (value) => new mongoose.Types.ObjectId(value);
-async function rejectActors(path, actors, options, status=403) {
-  for(const actor of actors) denied(await call(path,actor,options),status);
+async function rejectActors(path, actors, options, status = 403) {
+  for (const actor of actors) denied(await call(path, actor, options), status);
 }
 async function groupCounts(group) {
-  const collections=['audit_logs','outbox_events','idempotency_records'];
-  return Promise.all(collections.map(c=>db.collection(c).countDocuments({groupId:group})));
+  const collections = ['audit_logs', 'outbox_events', 'idempotency_records'];
+  return Promise.all(collections.map((c) => db.collection(c).countDocuments({ groupId: group })));
 }
 async function faultFor(collection, group, action) {
-  const info=await db.listCollections({name:collection}).next();
-  assert.ok(info,'Expected initialized collection '+collection);
-  const previous=info.options??{};
-  await db.command({collMod:collection,validator:{groupId:{$ne:group}},validationAction:'error',validationLevel:'strict'});
-  try { await action(); } finally {
-    await db.command({collMod:collection,validator:previous.validator??{},validationAction:previous.validationAction??'error',validationLevel:previous.validationLevel??'strict'});
+  const info = await db.listCollections({ name: collection }).next();
+  assert.ok(info, 'Expected initialized collection ' + collection);
+  const previous = info.options ?? {};
+  await db.command({
+    collMod: collection,
+    validator: { groupId: { $ne: group } },
+    validationAction: 'error',
+    validationLevel: 'strict',
+  });
+  try {
+    await action();
+  } finally {
+    await db.command({
+      collMod: collection,
+      validator: previous.validator ?? {},
+      validationAction: previous.validationAction ?? 'error',
+      validationLevel: previous.validationLevel ?? 'strict',
+    });
   }
 }
 
-test('QA-BIZ-03 decline, reassign, stale assignee rejection and cancellation',async()=>{
-  const f=await fixture(db), other=await fixture(db);
-  const recipient=await addRecipient(f);
-  const {admin,family,caregiver}=f.actors;
-  const path='/tasks/'+f.task;
-  const assign={method:'PATCH',version:1,body:{assigneeId:String(caregiver.userId)}};
-  await rejectActors(path+'/assign',[caregiver,recipient,other.actors.admin],assign);
-  denied(await call(path+'/assign',admin,{...assign,body:{assigneeId:String(other.actors.caregiver.userId)}}),422,'INVALID_ASSIGNEE');
-  let row=ok(await call(path+'/assign',admin,assign),200,'Task');
-  assert.equal(row.assignmentStatus,'PENDING_ACCEPTANCE');
-  assert.equal(row.assignmentVersion,2);
-  const decline={method:'POST',version:row.version,body:{assignmentVersion:row.assignmentVersion,action:'DECLINE',declineReason:'Synthetic scheduling conflict'}};
-  await rejectActors(path+'/respond',[admin,family,recipient,other.actors.caregiver],decline);
-  row=ok(await call(path+'/respond',caregiver,decline),200,'Task');
-  assert.equal(row.assignmentStatus,'UNASSIGNED');
-  assert.equal(row.assigneeId,null);
-  assert.equal(row.assignmentVersion,3);
-  const history=await db.collection('task_assignment_history').findOne({taskId:f.task,action:'DECLINED'});
-  assert.equal(history.reason,decline.body.declineReason);
-  row=ok(await call(path+'/assign',family,{method:'PATCH',version:row.version,body:{assigneeId:String(family.userId)}}),200,'Task');
-  const accept={method:'POST',version:row.version,body:{assignmentVersion:row.assignmentVersion,action:'ACCEPT'}};
-  await rejectActors(path+'/respond',[caregiver,recipient,admin],accept);
-  denied(await call(path+'/respond',family,{...accept,body:{...accept.body,assignmentVersion:2}}),409,'ASSIGNMENT_CHANGED');
-  row=ok(await call(path+'/respond',family,accept),200,'Task');
-  assert.equal(row.assignmentStatus,'ACCEPTED');
-  const cancel={method:'POST',version:row.version,body:{reason:'Synthetic cancellation'}};
-  await rejectActors(path+'/cancel',[caregiver,recipient,other.actors.admin],cancel);
-  row=ok(await call(path+'/cancel',admin,cancel),200,'Task');
-  assert.equal(row.executionStatus,'CANCELLED');
-  denied(await call(path+'/assign',admin,{...assign,version:row.version}),409,'INVALID_TRANSITION');
+test('QA-BIZ-03 decline, reassign, stale assignee rejection and cancellation', async () => {
+  const f = await fixture(db),
+    other = await fixture(db);
+  const recipient = await addRecipient(f);
+  const { admin, family, caregiver } = f.actors;
+  const path = '/tasks/' + f.task;
+  const assign = { method: 'PATCH', version: 1, body: { assigneeId: String(caregiver.userId) } };
+  await rejectActors(path + '/assign', [caregiver, recipient, other.actors.admin], assign);
+  denied(
+    await call(path + '/assign', admin, {
+      ...assign,
+      body: { assigneeId: String(other.actors.caregiver.userId) },
+    }),
+    422,
+    'INVALID_ASSIGNEE',
+  );
+  let row = ok(await call(path + '/assign', admin, assign), 200, 'Task');
+  assert.equal(row.assignmentStatus, 'PENDING_ACCEPTANCE');
+  assert.equal(row.assignmentVersion, 2);
+  const decline = {
+    method: 'POST',
+    version: row.version,
+    body: {
+      assignmentVersion: row.assignmentVersion,
+      action: 'DECLINE',
+      declineReason: 'Synthetic scheduling conflict',
+    },
+  };
+  await rejectActors(
+    path + '/respond',
+    [admin, family, recipient, other.actors.caregiver],
+    decline,
+  );
+  row = ok(await call(path + '/respond', caregiver, decline), 200, 'Task');
+  assert.equal(row.assignmentStatus, 'UNASSIGNED');
+  assert.equal(row.assigneeId, null);
+  assert.equal(row.assignmentVersion, 3);
+  const history = await db
+    .collection('task_assignment_history')
+    .findOne({ taskId: f.task, action: 'DECLINED' });
+  assert.equal(history.reason, decline.body.declineReason);
+  row = ok(
+    await call(path + '/assign', family, {
+      method: 'PATCH',
+      version: row.version,
+      body: { assigneeId: String(family.userId) },
+    }),
+    200,
+    'Task',
+  );
+  const accept = {
+    method: 'POST',
+    version: row.version,
+    body: { assignmentVersion: row.assignmentVersion, action: 'ACCEPT' },
+  };
+  await rejectActors(path + '/respond', [caregiver, recipient, admin], accept);
+  denied(
+    await call(path + '/respond', family, {
+      ...accept,
+      body: { ...accept.body, assignmentVersion: 2 },
+    }),
+    409,
+    'ASSIGNMENT_CHANGED',
+  );
+  row = ok(await call(path + '/respond', family, accept), 200, 'Task');
+  assert.equal(row.assignmentStatus, 'ACCEPTED');
+  const cancel = {
+    method: 'POST',
+    version: row.version,
+    body: { reason: 'Synthetic cancellation' },
+  };
+  await rejectActors(path + '/cancel', [caregiver, recipient, other.actors.admin], cancel);
+  row = ok(await call(path + '/cancel', admin, cancel), 200, 'Task');
+  assert.equal(row.executionStatus, 'CANCELLED');
+  denied(
+    await call(path + '/assign', admin, { ...assign, version: row.version }),
+    409,
+    'INVALID_TRANSITION',
+  );
 });
 
-test('QA-BIZ-04 invitation approval, secret-free listing, identity binding and replay',async()=>{
-  const f=await fixture(db), other=await fixture(db);
-  const {admin,family,caregiver,outsider}=f.actors;
-  const path='/groups/'+f.group;
-  const create={method:'POST',body:{role:'CAREGIVER',relationLabel:'Synthetic invitation',maxUses:2},key:randomUUID()};
-  await rejectActors(path+'/invites',[family,caregiver,outsider,other.actors.admin],create);
-  const created=ok(await call(path+'/invites',admin,create),201,'InviteCreated');
-  assert.match(created.token,/^[A-Za-z0-9_-]{43}$/);
-  const stored=await db.collection('group_invites').findOne({_id:oid(created.invite.id)});
-  assert.notEqual(stored.tokenHash,created.token);
-  assert.equal(Object.hasOwn(stored,'token'),false);
-  const list=ok(await call(path+'/invites',admin),200,'InvitePage');
-  assert.equal(list.items.length,1);
-  assert.equal(JSON.stringify(list).includes(created.token),false);
-  assert.equal(JSON.stringify(list).includes(stored.tokenHash),false);
-  denied(await call(path+'/invites',admin,create),409,'INVITE_SECRET_NOT_REPLAYABLE');
-  const accept={method:'POST',body:{token:created.token},key:randomUUID()};
-  let redemption=ok(await call('/invites/accept',outsider,accept),202,'Redemption');
-  assert.equal(redemption.status,'PENDING_APPROVAL');
-  assert.equal(ok(await call('/invites/accept',outsider,accept),202,'Redemption').id,redemption.id);
-  denied(await call(path+'/snapshot',outsider),403);
-  const decision={method:'POST',version:redemption.version,body:{approve:true},key:randomUUID()};
-  const decisionPath=path+'/redemptions/'+redemption.id+'/decision';
-  await rejectActors(decisionPath,[family,caregiver,outsider,other.actors.admin],decision);
-  redemption=ok(await call(decisionPath,admin,decision),200,'Redemption');
-  assert.equal(redemption.status,'APPROVED');
-  assert.equal(ok(await call(decisionPath,admin,decision),200,'Redemption').id,redemption.id);
-  assert.equal(await db.collection('group_memberships').countDocuments({groupId:f.group,userId:outsider.userId,removedAt:null}),1);
-  assert.equal((await db.collection('group_invites').findOne({_id:oid(created.invite.id)})).usedCount,1);
-  assert.equal((await call(path+'/snapshot',outsider)).status,200);
-  const bound=ok(await call(path+'/invites',admin,{method:'POST',body:{role:'FAMILY_MEMBER',relationLabel:'Synthetic bound',maxUses:1,intendedIdentifier:other.actors.outsider.email}}),201,'InviteCreated');
-  denied(await call('/invites/accept',other.actors.family,{method:'POST',body:{token:bound.token}}),404,'INVITE_NOT_FOUND');
-  const options={method:'POST',body:{token:bound.token}};
-  const results=await Promise.all([call('/invites/accept',other.actors.outsider,options),call('/invites/accept',other.actors.outsider,options)]);
-  assert.deepEqual(results.map(x=>x.status),[202,202]);
-  assert.equal(results[0].data.id,results[1].data.id);
-  assert.equal(await db.collection('group_memberships').countDocuments({groupId:f.group,userId:other.actors.outsider.userId,removedAt:null}),1);
-  assert.equal((await db.collection('group_invites').findOne({_id:oid(bound.invite.id)})).usedCount,1);
+test('QA-BIZ-04 invitation approval, secret-free listing, identity binding and replay', async () => {
+  const f = await fixture(db),
+    other = await fixture(db);
+  const { admin, family, caregiver, outsider } = f.actors;
+  const path = '/groups/' + f.group;
+  const create = {
+    method: 'POST',
+    body: { role: 'CAREGIVER', relationLabel: 'Synthetic invitation', maxUses: 2 },
+    key: randomUUID(),
+  };
+  await rejectActors(path + '/invites', [family, caregiver, outsider, other.actors.admin], create);
+  const created = ok(await call(path + '/invites', admin, create), 201, 'InviteCreated');
+  assert.match(created.token, /^[A-Za-z0-9_-]{43}$/);
+  const stored = await db.collection('group_invites').findOne({ _id: oid(created.invite.id) });
+  assert.notEqual(stored.tokenHash, created.token);
+  assert.equal(Object.hasOwn(stored, 'token'), false);
+  const list = ok(await call(path + '/invites', admin), 200, 'InvitePage');
+  assert.equal(list.items.length, 1);
+  assert.equal(JSON.stringify(list).includes(created.token), false);
+  assert.equal(JSON.stringify(list).includes(stored.tokenHash), false);
+  denied(await call(path + '/invites', admin, create), 409, 'INVITE_SECRET_NOT_REPLAYABLE');
+  const accept = { method: 'POST', body: { token: created.token }, key: randomUUID() };
+  let redemption = ok(await call('/invites/accept', outsider, accept), 202, 'Redemption');
+  assert.equal(redemption.status, 'PENDING_APPROVAL');
+  assert.equal(
+    ok(await call('/invites/accept', outsider, accept), 202, 'Redemption').id,
+    redemption.id,
+  );
+  denied(await call(path + '/snapshot', outsider), 403);
+  const decision = {
+    method: 'POST',
+    version: redemption.version,
+    body: { approve: true },
+    key: randomUUID(),
+  };
+  const decisionPath = path + '/redemptions/' + redemption.id + '/decision';
+  await rejectActors(decisionPath, [family, caregiver, outsider, other.actors.admin], decision);
+  redemption = ok(await call(decisionPath, admin, decision), 200, 'Redemption');
+  assert.equal(redemption.status, 'APPROVED');
+  assert.equal(ok(await call(decisionPath, admin, decision), 200, 'Redemption').id, redemption.id);
+  assert.equal(
+    await db
+      .collection('group_memberships')
+      .countDocuments({ groupId: f.group, userId: outsider.userId, removedAt: null }),
+    1,
+  );
+  assert.equal(
+    (await db.collection('group_invites').findOne({ _id: oid(created.invite.id) })).usedCount,
+    1,
+  );
+  assert.equal((await call(path + '/snapshot', outsider)).status, 200);
+  const bound = ok(
+    await call(path + '/invites', admin, {
+      method: 'POST',
+      body: {
+        role: 'FAMILY_MEMBER',
+        relationLabel: 'Synthetic bound',
+        maxUses: 1,
+        intendedIdentifier: other.actors.outsider.email,
+      },
+    }),
+    201,
+    'InviteCreated',
+  );
+  denied(
+    await call('/invites/accept', other.actors.family, {
+      method: 'POST',
+      body: { token: bound.token },
+    }),
+    404,
+    'INVITE_NOT_FOUND',
+  );
+  const options = { method: 'POST', body: { token: bound.token } };
+  const results = await Promise.all([
+    call('/invites/accept', other.actors.outsider, options),
+    call('/invites/accept', other.actors.outsider, options),
+  ]);
+  assert.deepEqual(
+    results.map((x) => x.status),
+    [202, 202],
+  );
+  assert.equal(results[0].data.id, results[1].data.id);
+  assert.equal(
+    await db
+      .collection('group_memberships')
+      .countDocuments({ groupId: f.group, userId: other.actors.outsider.userId, removedAt: null }),
+    1,
+  );
+  assert.equal(
+    (await db.collection('group_invites').findOne({ _id: oid(bound.invite.id) })).usedCount,
+    1,
+  );
 });
 
-test('QA-BIZ-05 last admin cannot leave; removal revokes access and unassigns work',async()=>{
-  const f=await fixture(db),other=await fixture(db);
-  const {admin,family,caregiver,outsider}=f.actors;
-  const path='/groups/'+f.group;
-  denied(await call(path+'/leave',admin,{method:'POST',version:1}),409,'LAST_ADMIN_REQUIRED');
-  const remove={method:'DELETE',version:1,key:randomUUID()};
-  await rejectActors(path+'/members/'+caregiver.userId,[family,outsider,other.actors.admin],remove);
-  assert.equal((await call(path+'/members/'+caregiver.userId,admin,remove)).status,204);
-  const task=await db.collection('tasks').findOne({_id:f.task});
-  assert.equal(task.assigneeId,null);
-  assert.equal(task.assignmentStatus,'UNASSIGNED');
-  assert.equal(task.assignmentVersion,2);
-  assert.equal(await db.collection('task_assignment_history').countDocuments({taskId:f.task,action:'UNASSIGNED'}),1);
-  denied(await call(path+'/snapshot',caregiver),403);
-  denied(await call(checklist(f),caregiver,{method:'PATCH',version:task.version,body:{assignmentVersion:task.assignmentVersion,isDone:true,clientOccurredAt:new Date().toISOString()}}),403);
-  assert.equal(await db.collection('group_memberships').countDocuments({groupId:f.group,role:'PRIMARY_ADMIN',removedAt:null}),1);
+test('QA-BIZ-05 last admin cannot leave; removal revokes access and unassigns work', async () => {
+  const f = await fixture(db),
+    other = await fixture(db);
+  const { admin, family, caregiver, outsider } = f.actors;
+  const path = '/groups/' + f.group;
+  denied(
+    await call(path + '/leave', admin, { method: 'POST', version: 1 }),
+    409,
+    'LAST_ADMIN_REQUIRED',
+  );
+  const remove = { method: 'DELETE', version: 1, key: randomUUID() };
+  await rejectActors(
+    path + '/members/' + caregiver.userId,
+    [family, outsider, other.actors.admin],
+    remove,
+  );
+  assert.equal((await call(path + '/members/' + caregiver.userId, admin, remove)).status, 204);
+  const task = await db.collection('tasks').findOne({ _id: f.task });
+  assert.equal(task.assigneeId, null);
+  assert.equal(task.assignmentStatus, 'UNASSIGNED');
+  assert.equal(task.assignmentVersion, 2);
+  assert.equal(
+    await db
+      .collection('task_assignment_history')
+      .countDocuments({ taskId: f.task, action: 'UNASSIGNED' }),
+    1,
+  );
+  denied(await call(path + '/snapshot', caregiver), 403);
+  denied(
+    await call(checklist(f), caregiver, {
+      method: 'PATCH',
+      version: task.version,
+      body: {
+        assignmentVersion: task.assignmentVersion,
+        isDone: true,
+        clientOccurredAt: new Date().toISOString(),
+      },
+    }),
+    403,
+  );
+  assert.equal(
+    await db
+      .collection('group_memberships')
+      .countDocuments({ groupId: f.group, role: 'PRIMARY_ADMIN', removedAt: null }),
+    1,
+  );
 });
 
 function regimen() {
-  return {name:'Synthetic PRN regimen',dosage:'Example only',instructions:'No clinical instructions',source:'QA fixture',startAt:new Date(Date.now()-60000).toISOString(),frequencyType:'PRN',minIntervalHours:2};
+  return {
+    name: 'Synthetic PRN regimen',
+    dosage: 'Example only',
+    instructions: 'No clinical instructions',
+    source: 'QA fixture',
+    startAt: new Date(Date.now() - 60000).toISOString(),
+    frequencyType: 'PRN',
+    minIntervalHours: 2,
+  };
 }
-test('QA-BIZ-06 medication create, PRN warning, revision and stop with write roles',async()=>{
-  const f=await fixture(db),other=await fixture(db);
-  const recipient=await addRecipient(f);
-  const {admin,family,caregiver}=f.actors;
-  const path='/groups/'+f.group+'/medications';
-  const body=regimen();
-  await rejectActors(path,[caregiver,recipient,other.actors.admin],{method:'POST',body});
-  let med=ok(await call(path,family,{method:'POST',body}),201,'Medication');
-  const target='/medications/'+med.id;
-  const filter={medicationId:oid(med.id)};
-  assert.equal(await db.collection('medication_logs').countDocuments(filter),0);
-  const log={method:'POST',version:med.version,body:{actedAt:new Date().toISOString(),warningAcknowledged:false},key:randomUUID()};
-  await rejectActors(target+'/prn-logs',[other.actors.admin],log);
-  const first=ok(await call(target+'/prn-logs',caregiver,log),201,'Dose');
-  assert.equal(first.doseType,'PRN');
-  assert.equal(first.reminderState,'NOT_APPLICABLE');
-  assert.equal(ok(await call(target+'/prn-logs',caregiver,log),201,'Dose').id,first.id);
-  const second={...log,key:randomUUID(),body:{...log.body,actedAt:new Date().toISOString()}};
-  denied(await call(target+'/prn-logs',family,second),409,'PRN_INTERVAL_WARNING');
-  ok(await call(target+'/prn-logs',family,{...second,body:{...second.body,warningAcknowledged:true}}),201,'Dose');
-  assert.equal(await db.collection('medication_logs').countDocuments(filter),2);
-  const edit={method:'PATCH',version:med.version,body:{...body,name:'Synthetic revised regimen'}};
-  await rejectActors(target,[caregiver,recipient,other.actors.admin],edit);
-  med=ok(await call(target,admin,edit),200,'Medication');
-  assert.equal(med.scheduleVersion,2);
-  const stop={method:'PATCH',version:med.version,body:{reason:'Synthetic end of regimen'}};
-  await rejectActors(target+'/stop',[caregiver,recipient,other.actors.admin],stop);
-  med=ok(await call(target+'/stop',family,stop),200,'Medication');
-  assert.equal(med.isActive,false);
-  assert.equal(med.scheduleVersion,3);
-  denied(await call(target+'/prn-logs',caregiver,{...log,version:med.version,key:randomUUID()}),409,'INVALID_TRANSITION');
-  assert.equal(await db.collection('medication_revisions').countDocuments(filter),3);
-  assert.equal((await db.collection('medication_logs').findOne({_id:oid(first.id)})).medicationName,body.name);
+test('QA-BIZ-06 medication create, PRN warning, revision and stop with write roles', async () => {
+  const f = await fixture(db),
+    other = await fixture(db);
+  const recipient = await addRecipient(f);
+  const { admin, family, caregiver } = f.actors;
+  const path = '/groups/' + f.group + '/medications';
+  const body = regimen();
+  await rejectActors(path, [caregiver, recipient, other.actors.admin], { method: 'POST', body });
+  let med = ok(await call(path, family, { method: 'POST', body }), 201, 'Medication');
+  const target = '/medications/' + med.id;
+  const filter = { medicationId: oid(med.id) };
+  assert.equal(await db.collection('medication_logs').countDocuments(filter), 0);
+  const log = {
+    method: 'POST',
+    version: med.version,
+    body: { actedAt: new Date().toISOString(), warningAcknowledged: false },
+    key: randomUUID(),
+  };
+  await rejectActors(target + '/prn-logs', [other.actors.admin], log);
+  const first = ok(await call(target + '/prn-logs', caregiver, log), 201, 'Dose');
+  assert.equal(first.doseType, 'PRN');
+  assert.equal(first.reminderState, 'NOT_APPLICABLE');
+  assert.equal(ok(await call(target + '/prn-logs', caregiver, log), 201, 'Dose').id, first.id);
+  const second = {
+    ...log,
+    key: randomUUID(),
+    body: { ...log.body, actedAt: new Date().toISOString() },
+  };
+  denied(await call(target + '/prn-logs', family, second), 409, 'PRN_INTERVAL_WARNING');
+  ok(
+    await call(target + '/prn-logs', family, {
+      ...second,
+      body: { ...second.body, warningAcknowledged: true },
+    }),
+    201,
+    'Dose',
+  );
+  assert.equal(await db.collection('medication_logs').countDocuments(filter), 2);
+  const edit = {
+    method: 'PATCH',
+    version: med.version,
+    body: { ...body, name: 'Synthetic revised regimen' },
+  };
+  await rejectActors(target, [caregiver, recipient, other.actors.admin], edit);
+  med = ok(await call(target, admin, edit), 200, 'Medication');
+  assert.equal(med.scheduleVersion, 2);
+  const stop = {
+    method: 'PATCH',
+    version: med.version,
+    body: { reason: 'Synthetic end of regimen' },
+  };
+  await rejectActors(target + '/stop', [caregiver, recipient, other.actors.admin], stop);
+  med = ok(await call(target + '/stop', family, stop), 200, 'Medication');
+  assert.equal(med.isActive, false);
+  assert.equal(med.scheduleVersion, 3);
+  denied(
+    await call(target + '/prn-logs', caregiver, {
+      ...log,
+      version: med.version,
+      key: randomUUID(),
+    }),
+    409,
+    'INVALID_TRANSITION',
+  );
+  assert.equal(await db.collection('medication_revisions').countDocuments(filter), 3);
+  assert.equal(
+    (await db.collection('medication_logs').findOne({ _id: oid(first.id) })).medicationName,
+    body.name,
+  );
 });
 
-test('QA-BIZ-07 claim ownership, conflicting ack, skip reason and correction history',async()=>{
-  const f=await fixture(db),other=await fixture(db);
-  const recipient=await addRecipient(f);
-  const {admin,family,caregiver}=f.actors;
-  const path='/medication-logs/'+f.dose;
-  await rejectActors(path+'/claim',[other.actors.admin],{method:'POST',version:1});
-  let dose=ok(await call(path+'/claim',caregiver,{method:'POST',version:1}),200,'Dose');
-  assert.equal(dose.claim.userId,String(caregiver.userId));
-  denied(await call(path+'/claim',family,{method:'POST',version:dose.version}),409,'DOSE_CLAIMED');
-  denied(await call(path+'/release',family,{method:'POST',version:dose.version}),403,'FORBIDDEN_RESOURCE_OWNER');
-  const ack={method:'POST',version:dose.version,body:{status:'SKIPPED',actedAt:new Date().toISOString(),skipReason:' '},key:randomUUID()};
-  denied(await call(path+'/ack',caregiver,ack),422,'SKIP_REASON_REQUIRED');
-  denied(await call(path+'/ack',family,{...ack,body:{...ack.body,skipReason:'Synthetic skip'}}),409,'DOSE_CLAIMED');
-  dose=ok(await call(path+'/release',caregiver,{method:'POST',version:dose.version}),200,'Dose');
-  assert.equal(dose.claim,null);
-  dose=ok(await call(path+'/ack',family,{...ack,version:dose.version,body:{...ack.body,skipReason:'Synthetic skip'}}),200,'Dose');
-  assert.equal(dose.status,'SKIPPED');
-  const correct={method:'POST',version:dose.version,body:{status:'TAKEN',actedAt:new Date().toISOString(),reason:'Synthetic correction'}};
-  await rejectActors(path+'/correct',[caregiver,recipient,other.actors.admin],correct);
-  dose=ok(await call(path+'/correct',admin,correct),200,'Dose');
-  assert.equal(dose.status,'TAKEN');
-  const history=await db.collection('dose_history').find({logId:f.dose}).sort({previousVersion:1}).toArray();
-  assert.equal(history.length,2);
-  assert.equal(history[0].newStatus,'SKIPPED');
-  assert.equal(history[1].previousStatus,'SKIPPED');
-  assert.equal(history[1].reason,correct.body.reason);
+test('QA-BIZ-07 claim ownership, conflicting ack, skip reason and correction history', async () => {
+  const f = await fixture(db),
+    other = await fixture(db);
+  const recipient = await addRecipient(f);
+  const { admin, family, caregiver } = f.actors;
+  const path = '/medication-logs/' + f.dose;
+  await rejectActors(path + '/claim', [other.actors.admin], { method: 'POST', version: 1 });
+  let dose = ok(
+    await call(path + '/claim', caregiver, { method: 'POST', version: 1 }),
+    200,
+    'Dose',
+  );
+  assert.equal(dose.claim.userId, String(caregiver.userId));
+  denied(
+    await call(path + '/claim', family, { method: 'POST', version: dose.version }),
+    409,
+    'DOSE_CLAIMED',
+  );
+  denied(
+    await call(path + '/release', family, { method: 'POST', version: dose.version }),
+    403,
+    'FORBIDDEN_RESOURCE_OWNER',
+  );
+  const ack = {
+    method: 'POST',
+    version: dose.version,
+    body: { status: 'SKIPPED', actedAt: new Date().toISOString(), skipReason: ' ' },
+    key: randomUUID(),
+  };
+  denied(await call(path + '/ack', caregiver, ack), 422, 'SKIP_REASON_REQUIRED');
+  denied(
+    await call(path + '/ack', family, {
+      ...ack,
+      body: { ...ack.body, skipReason: 'Synthetic skip' },
+    }),
+    409,
+    'DOSE_CLAIMED',
+  );
+  dose = ok(
+    await call(path + '/release', caregiver, { method: 'POST', version: dose.version }),
+    200,
+    'Dose',
+  );
+  assert.equal(dose.claim, null);
+  dose = ok(
+    await call(path + '/ack', family, {
+      ...ack,
+      version: dose.version,
+      body: { ...ack.body, skipReason: 'Synthetic skip' },
+    }),
+    200,
+    'Dose',
+  );
+  assert.equal(dose.status, 'SKIPPED');
+  const correct = {
+    method: 'POST',
+    version: dose.version,
+    body: { status: 'TAKEN', actedAt: new Date().toISOString(), reason: 'Synthetic correction' },
+  };
+  await rejectActors(path + '/correct', [caregiver, recipient, other.actors.admin], correct);
+  dose = ok(await call(path + '/correct', admin, correct), 200, 'Dose');
+  assert.equal(dose.status, 'TAKEN');
+  const history = await db
+    .collection('dose_history')
+    .find({ logId: f.dose })
+    .sort({ previousVersion: 1 })
+    .toArray();
+  assert.equal(history.length, 2);
+  assert.equal(history[0].newStatus, 'SKIPPED');
+  assert.equal(history[1].previousStatus, 'SKIPPED');
+  assert.equal(history[1].reason, correct.body.reason);
 });
 
-test('QA-BIZ-08 privacy intake idempotency, ownership and group isolation',async()=>{
-  const f=await fixture(db),other=await fixture(db);
-  const {admin,caregiver,outsider}=f.actors;
-  const opts={method:'POST',body:{type:'ACCESS',groupId:String(f.group)},key:randomUUID()};
-  await rejectActors('/privacy-requests',[outsider,other.actors.admin],opts);
-  const row=ok(await call('/privacy-requests',caregiver,opts),201,'PrivacyRequest');
-  assert.equal(row.status,'PENDING');
-  assert.equal(ok(await call('/privacy-requests',caregiver,opts),201,'PrivacyRequest').id,row.id);
-  denied(await call('/privacy-requests',caregiver,{...opts,body:{...opts.body,type:'EXPORT'}}),409,'IDEMPOTENCY_KEY_REUSED');
-  denied(await call('/privacy-requests/'+row.id,admin),404);
-  assert.equal(ok(await call('/privacy-requests/'+row.id,caregiver),200,'PrivacyRequest').id,row.id);
-  const list=ok(await call('/privacy-requests',caregiver),200,'PrivacyRequestPage');
-  assert.equal(list.items.length,1);
-  assert.equal(ok(await call('/privacy-requests',admin),200,'PrivacyRequestPage').items.length,0);
-  assert.equal(await db.collection('privacy_requests').countDocuments({userId:caregiver.userId}),1);
+test('QA-BIZ-08 privacy intake idempotency, ownership and group isolation', async () => {
+  const f = await fixture(db),
+    other = await fixture(db);
+  const { admin, caregiver, outsider } = f.actors;
+  const opts = {
+    method: 'POST',
+    body: { type: 'ACCESS', groupId: String(f.group) },
+    key: randomUUID(),
+  };
+  await rejectActors('/privacy-requests', [outsider, other.actors.admin], opts);
+  const row = ok(await call('/privacy-requests', caregiver, opts), 201, 'PrivacyRequest');
+  assert.equal(row.status, 'PENDING');
+  assert.equal(
+    ok(await call('/privacy-requests', caregiver, opts), 201, 'PrivacyRequest').id,
+    row.id,
+  );
+  denied(
+    await call('/privacy-requests', caregiver, { ...opts, body: { ...opts.body, type: 'EXPORT' } }),
+    409,
+    'IDEMPOTENCY_KEY_REUSED',
+  );
+  denied(await call('/privacy-requests/' + row.id, admin), 404);
+  assert.equal(
+    ok(await call('/privacy-requests/' + row.id, caregiver), 200, 'PrivacyRequest').id,
+    row.id,
+  );
+  const list = ok(await call('/privacy-requests', caregiver), 200, 'PrivacyRequestPage');
+  assert.equal(list.items.length, 1);
+  assert.equal(
+    ok(await call('/privacy-requests', admin), 200, 'PrivacyRequestPage').items.length,
+    0,
+  );
+  assert.equal(
+    await db.collection('privacy_requests').countDocuments({ userId: caregiver.userId }),
+    1,
+  );
 });
 
-for(const collection of ['task_outcome_revisions','timeline_entries','audit_logs','outbox_events','idempotency_records']){
-  test('QA-TX-COMPLETE '+collection+' failure rolls back completed task and permits exact retry',async()=>{
-    const f=await fixture(db);
-    const group=await db.collection('care_groups').findOne({_id:f.group});
-    const path='/tasks/'+f.task+'/complete';
-    const opts={method:'POST',version:1,key:randomUUID(),body:{assignmentVersion:1,summaryNote:'Synthetic completion',uploadedDocIds:[],incompleteChecklistReason:'Synthetic incomplete checklist reason'}};
-    await faultFor(collection,f.group,async()=>{
-      denied(await call(path,f.actors.caregiver,opts),503);
-      const task=await db.collection('tasks').findOne({_id:f.task});
-      assert.equal(task.version,1);
-      assert.equal(task.executionStatus,'NOT_STARTED');
-      assert.equal(task.outcome,undefined);
-      assert.deepEqual(await groupCounts(f.group),[0,0,0]);
-      assert.equal(await db.collection('task_outcome_revisions').countDocuments({taskId:f.task}),0);
-      assert.equal(await db.collection('timeline_entries').countDocuments({groupId:f.group}),0);
-      assert.equal((await db.collection('care_groups').findOne({_id:f.group})).authFence,group.authFence);
-    });
-    const completed=ok(await call(path,f.actors.caregiver,opts),200,'Task');
-    assert.equal(completed.executionStatus,'COMPLETED');
-    assert.equal(ok(await call(path,f.actors.caregiver,opts),200,'Task').version,completed.version);
-    assert.deepEqual(await groupCounts(f.group),[1,1,1]);
-    assert.equal(await db.collection('task_outcome_revisions').countDocuments({taskId:f.task}),1);
-    assert.equal(await db.collection('timeline_entries').countDocuments({groupId:f.group}),1);
-  });
+for (const collection of [
+  'task_outcome_revisions',
+  'timeline_entries',
+  'audit_logs',
+  'outbox_events',
+  'idempotency_records',
+]) {
+  test(
+    'QA-TX-COMPLETE ' + collection + ' failure rolls back completed task and permits exact retry',
+    async () => {
+      const f = await fixture(db);
+      const group = await db.collection('care_groups').findOne({ _id: f.group });
+      const path = '/tasks/' + f.task + '/complete';
+      const opts = {
+        method: 'POST',
+        version: 1,
+        key: randomUUID(),
+        body: {
+          assignmentVersion: 1,
+          summaryNote: 'Synthetic completion',
+          uploadedDocIds: [],
+          incompleteChecklistReason: 'Synthetic incomplete checklist reason',
+        },
+      };
+      await faultFor(collection, f.group, async () => {
+        denied(await call(path, f.actors.caregiver, opts), 503);
+        const task = await db.collection('tasks').findOne({ _id: f.task });
+        assert.equal(task.version, 1);
+        assert.equal(task.executionStatus, 'NOT_STARTED');
+        assert.equal(task.outcome, undefined);
+        assert.deepEqual(await groupCounts(f.group), [0, 0, 0]);
+        assert.equal(
+          await db.collection('task_outcome_revisions').countDocuments({ taskId: f.task }),
+          0,
+        );
+        assert.equal(
+          await db.collection('timeline_entries').countDocuments({ groupId: f.group }),
+          0,
+        );
+        assert.equal(
+          (await db.collection('care_groups').findOne({ _id: f.group })).authFence,
+          group.authFence,
+        );
+      });
+      const completed = ok(await call(path, f.actors.caregiver, opts), 200, 'Task');
+      assert.equal(completed.executionStatus, 'COMPLETED');
+      assert.equal(
+        ok(await call(path, f.actors.caregiver, opts), 200, 'Task').version,
+        completed.version,
+      );
+      assert.deepEqual(await groupCounts(f.group), [1, 1, 1]);
+      assert.equal(
+        await db.collection('task_outcome_revisions').countDocuments({ taskId: f.task }),
+        1,
+      );
+      assert.equal(await db.collection('timeline_entries').countDocuments({ groupId: f.group }), 1);
+    },
+  );
 }
-for(const collection of ['medication_revisions','timeline_entries','outbox_events']){
-  test('QA-TX-REGIMEN '+collection+' failure rolls back medication edit and permits retry',async()=>{
-    const f=await fixture(db);
-    const before=await db.collection('medications').findOne({_id:f.med});
-    const group=await db.collection('care_groups').findOne({_id:f.group});
-    const path='/medications/'+f.med;
-    const opts={method:'PATCH',version:1,key:randomUUID(),body:regimen()};
-    await faultFor(collection,f.group,async()=>{
-      denied(await call(path,f.actors.admin,opts),503);
-      assert.deepEqual(await db.collection('medications').findOne({_id:f.med}),before);
-      assert.deepEqual(await groupCounts(f.group),[0,0,0]);
-      assert.equal(await db.collection('medication_revisions').countDocuments({medicationId:f.med}),0);
-      assert.equal(await db.collection('timeline_entries').countDocuments({groupId:f.group}),0);
-      assert.equal((await db.collection('care_groups').findOne({_id:f.group})).authFence,group.authFence);
-    });
-    const changed=ok(await call(path,f.actors.admin,opts),200,'Medication');
-    assert.equal(changed.scheduleVersion,2);
-    assert.equal(ok(await call(path,f.actors.admin,opts),200,'Medication').version,changed.version);
-    assert.deepEqual(await groupCounts(f.group),[1,1,1]);
-    assert.equal(await db.collection('medication_revisions').countDocuments({medicationId:f.med}),1);
-  });
+for (const collection of ['medication_revisions', 'timeline_entries', 'outbox_events']) {
+  test(
+    'QA-TX-REGIMEN ' + collection + ' failure rolls back medication edit and permits retry',
+    async () => {
+      const f = await fixture(db);
+      const before = await db.collection('medications').findOne({ _id: f.med });
+      const group = await db.collection('care_groups').findOne({ _id: f.group });
+      const path = '/medications/' + f.med;
+      const opts = { method: 'PATCH', version: 1, key: randomUUID(), body: regimen() };
+      await faultFor(collection, f.group, async () => {
+        denied(await call(path, f.actors.admin, opts), 503);
+        assert.deepEqual(await db.collection('medications').findOne({ _id: f.med }), before);
+        assert.deepEqual(await groupCounts(f.group), [0, 0, 0]);
+        assert.equal(
+          await db.collection('medication_revisions').countDocuments({ medicationId: f.med }),
+          0,
+        );
+        assert.equal(
+          await db.collection('timeline_entries').countDocuments({ groupId: f.group }),
+          0,
+        );
+        assert.equal(
+          (await db.collection('care_groups').findOne({ _id: f.group })).authFence,
+          group.authFence,
+        );
+      });
+      const changed = ok(await call(path, f.actors.admin, opts), 200, 'Medication');
+      assert.equal(changed.scheduleVersion, 2);
+      assert.equal(
+        ok(await call(path, f.actors.admin, opts), 200, 'Medication').version,
+        changed.version,
+      );
+      assert.deepEqual(await groupCounts(f.group), [1, 1, 1]);
+      assert.equal(
+        await db.collection('medication_revisions').countDocuments({ medicationId: f.med }),
+        1,
+      );
+    },
+  );
 }
 
-test('QA-TX-MEMBER failure unassigning task rolls back removal, fence and task state',async()=>{
-  const f=await fixture(db);
-  const group=await db.collection('care_groups').findOne({_id:f.group});
-  const task=await db.collection('tasks').findOne({_id:f.task});
-  const filter={groupId:f.group,userId:f.actors.caregiver.userId};
-  const member=await db.collection('group_memberships').findOne(filter);
-  const path='/groups/'+f.group+'/members/'+f.actors.caregiver.userId;
-  const opts={method:'DELETE',version:1,key:randomUUID()};
-  await faultFor('task_assignment_history',f.group,async()=>{
-    denied(await call(path,f.actors.admin,opts),503);
-    assert.deepEqual(await db.collection('tasks').findOne({_id:f.task}),task);
-    assert.deepEqual(await db.collection('group_memberships').findOne(filter),member);
-    assert.deepEqual(await db.collection('care_groups').findOne({_id:f.group}),group);
-    assert.deepEqual(await groupCounts(f.group),[0,0,0]);
+test('QA-TX-MEMBER failure unassigning task rolls back removal, fence and task state', async () => {
+  const f = await fixture(db);
+  const group = await db.collection('care_groups').findOne({ _id: f.group });
+  const task = await db.collection('tasks').findOne({ _id: f.task });
+  const filter = { groupId: f.group, userId: f.actors.caregiver.userId };
+  const member = await db.collection('group_memberships').findOne(filter);
+  const path = '/groups/' + f.group + '/members/' + f.actors.caregiver.userId;
+  const opts = { method: 'DELETE', version: 1, key: randomUUID() };
+  await faultFor('task_assignment_history', f.group, async () => {
+    denied(await call(path, f.actors.admin, opts), 503);
+    assert.deepEqual(await db.collection('tasks').findOne({ _id: f.task }), task);
+    assert.deepEqual(await db.collection('group_memberships').findOne(filter), member);
+    assert.deepEqual(await db.collection('care_groups').findOne({ _id: f.group }), group);
+    assert.deepEqual(await groupCounts(f.group), [0, 0, 0]);
   });
-  assert.equal((await call(path,f.actors.admin,opts)).status,204);
-  assert.equal((await call(path,f.actors.admin,opts)).status,204);
-  assert.equal((await db.collection('tasks').findOne({_id:f.task})).assignmentVersion,2);
-  assert.equal(await db.collection('task_assignment_history').countDocuments({taskId:f.task}),1);
+  assert.equal((await call(path, f.actors.admin, opts)).status, 204);
+  assert.equal((await call(path, f.actors.admin, opts)).status, 204);
+  assert.equal((await db.collection('tasks').findOne({ _id: f.task })).assignmentVersion, 2);
+  assert.equal(
+    await db.collection('task_assignment_history').countDocuments({ taskId: f.task }),
+    1,
+  );
 });
