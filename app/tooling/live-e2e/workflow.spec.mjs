@@ -199,7 +199,7 @@ test('QA-ORDER-01 delayed older snapshot cannot replace newer authorized state',
       await oldGate;
       await route.fulfill({response,headers:{...response.headers(),'x-qa-delayed-snapshot':'true'}});
     },{times:1});
-    await page.evaluate(()=>globalThis.dispatchEvent(new Event('focus')));
+    await page.evaluate(()=>globalThis.dispatchEvent(new globalThis.Event('focus')));
     await expect.poll(()=>captured).toEqual({status:200,version:1});
     const mutation=await fetch(baseUrl()+'/api/v2/tasks/'+f.task+'/checklist/'+f.check,{
       method:'PATCH',signal:AbortSignal.timeout(30000),redirect:'error',
@@ -207,14 +207,14 @@ test('QA-ORDER-01 delayed older snapshot cannot replace newer authorized state',
       body:JSON.stringify({assignmentVersion:1,isDone:true,clientOccurredAt:new Date().toISOString()}),
     });
     expect(mutation.status).toBe(200);
-    await page.evaluate(()=>globalThis.dispatchEvent(new Event('focus')));
+    await page.evaluate(()=>globalThis.dispatchEvent(new globalThis.Event('focus')));
     await expect(item).toBeChecked();
     const oldResponse=page.waitForResponse(r=>r.url().endsWith(snapshotPath)&&r.headers()['x-qa-delayed-snapshot']==='true');
     releaseOld();
     const delivered=await oldResponse;
     expect(delivered.status()).toBe(200);
     await delivered.finished();
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await page.evaluate(()=>new Promise(resolve=>globalThis.requestAnimationFrame(()=>globalThis.requestAnimationFrame(resolve))));
     await expect(item).toBeChecked();
     expect((await db.collection('tasks').findOne({_id:f.task})).version).toBe(2);
     await context.setOffline(true);

@@ -295,9 +295,9 @@ function App() {
     return result;
   }
   async function loadSnapshot(g: string, allowRecovery = true, interactive = false) {
-    const identity = sessionIdentity(current.current.token),
-      seq = ++generation.current;
+    const identity = sessionIdentity(current.current.token);
     if (!g || !identity || !navigator.onLine || current.current.gid !== g) return;
+    const seq = ++generation.current;
     try {
       const next = parseResponse(
         'Snapshot',
@@ -335,9 +335,9 @@ function App() {
     return loadSnapshot(g, true, true);
   }
   async function reloadGroups(excluded = '', interactive = true) {
-    const identity = sessionIdentity(current.current.token),
-      seq = ++generation.current;
+    const identity = sessionIdentity(current.current.token);
     if (!identity || !navigator.onLine) return;
+    const seq = ++generation.current;
     try {
       const list = parseResponse('GroupPage', await request('/groups', {}, interactive));
       if (seq !== generation.current || sessionIdentity(current.current.token) !== identity || !navigator.onLine) return;
