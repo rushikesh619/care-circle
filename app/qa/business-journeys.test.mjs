@@ -1188,89 +1188,306 @@ test('QA-AUDIT-01 application mutations preserve earlier audit rows and exclude 
     assert.equal(publicAudit.includes(sensitive), false);
 });
 
-
 // Freeze the implemented mutation scope: test permitted roles, forbidden roles,
 // an unrelated account, stale versions, exact replays and absence of denied writes.
-const managers=['admin','family'];
-const assignees=['admin','family','caregiver'];
-const members=['admin','family','caregiver','recipient'];
-const scopeCollections=['tasks','task_notes','task_assignment_history','task_outcome_revisions','medications','medication_revisions','medication_logs','dose_history','emergency_notes','timeline_entries','notifications','job_execution_records','audit_logs','outbox_events','idempotency_records'];
-async function scopeState(f,includeGroup=true){
-  const rows=await Promise.all(scopeCollections.map(async name=>[name,await db.collection(name).find({groupId:f.group}).sort({_id:1}).toArray()]));
-  return Object.fromEntries(includeGroup?[...rows,['group',await db.collection('care_groups').findOne({_id:f.group})]]:rows);
-}
-const taskResource=f=>'/tasks/'+f.task;
-const doseResource=f=>'/medication-logs/'+f.dose;
-const ownerSetup=async(f,role)=>{
-  await db.collection('tasks').updateOne({_id:f.task},{$set:{assigneeId:f.actors[role].userId}});
-};
-const mutationCoverage=[
-  {id:'QA-EXIST-01',operation:'patch_tasks_taskId',allowed:managers,schema:'Task',method:'PATCH',path:taskResource,body:()=>({title:'Fictional revised handover'}),check:(x)=>assert.equal(x.title,'Fictional revised handover')},
-  {id:'QA-EXIST-02',operation:'patch_tasks_taskId_assign',allowed:managers,schema:'Task',method:'PATCH',path:f=>taskResource(f)+'/assign',body:f=>({assigneeId:String(f.actors.family.userId)}),check:x=>assert.equal(x.assignmentStatus,'PENDING_ACCEPTANCE')},
-  {id:'QA-EXIST-03',operation:'post_tasks_taskId_cancel',allowed:['admin'],schema:'Task',method:'POST',path:f=>taskResource(f)+'/cancel',body:()=>({reason:'Fictional cancellation'}),check:x=>assert.equal(x.executionStatus,'CANCELLED')},
-  {id:'QA-EXIST-04',operation:'post_tasks_taskId_cancel',allowed:['admin','family'],schema:'Task',method:'POST',path:f=>taskResource(f)+'/cancel',setup:async f=>{await db.collection('tasks').updateOne({_id:f.task},{$set:{createdBy:f.actors.family.userId}});},body:()=>({reason:'Fictional creator cancellation'}),check:x=>assert.equal(x.executionStatus,'CANCELLED')},
-  {id:'QA-EXIST-05',operation:'post_tasks_taskId_notes',allowed:assignees,ownerOnly:true,setup:ownerSetup,schema:'Task',method:'POST',path:f=>taskResource(f)+'/notes',body:()=>({assignmentVersion:1,text:'Fictional note for role test',clientOccurredAt:new Date().toISOString()}),check:async(_x,f,role)=>{const n=await db.collection('task_notes').findOne({groupId:f.group,taskId:f.task});assert.equal(String(n.authorId),String(f.actors[role].userId));}},
-  {id:'QA-EXIST-06',operation:'patch_tasks_taskId_checklist_itemId',allowed:assignees,ownerOnly:true,setup:ownerSetup,schema:'Task',method:'PATCH',path:checklist,body:()=>({assignmentVersion:1,isDone:true,clientOccurredAt:new Date().toISOString()}),check:x=>assert.equal(x.checklist[0].isDone,true)},
-  {id:'QA-EXIST-07',operation:'patch_medications_medId_stop',allowed:managers,schema:'Medication',method:'PATCH',path:f=>'/medications/'+f.med+'/stop',body:()=>({reason:'Fictional regimen stop'}),check:x=>assert.equal(x.isActive,false)},
-  {id:'QA-EXIST-08',operation:'post_medication_logs_logId_correct',allowed:managers,schema:'Dose',method:'POST',path:f=>doseResource(f)+'/correct',setup:async f=>{ok(await call(doseResource(f)+'/ack',f.actors.caregiver,{method:'POST',version:1,body:{status:'TAKEN',actedAt:new Date().toISOString()}}),200,'Dose');},version:2,body:()=>({status:'SKIPPED',skipReason:'Fictional corrected state',reason:'Fictional correction',actedAt:new Date().toISOString()}),check:x=>assert.equal(x.status,'SKIPPED')},
-  {id:'QA-EXIST-09',operation:'post_medication_logs_logId_ack',allowed:members,schema:'Dose',method:'POST',path:f=>doseResource(f)+'/ack',body:()=>({status:'TAKEN',actedAt:new Date().toISOString()}),check:x=>assert.equal(x.status,'TAKEN')},
-  {id:'QA-EXIST-10',operation:'post_groups_groupId_emergency_notes',allowed:managers,schema:'Timeline',method:'POST',path:f=>'/groups/'+f.group+'/emergency-notes',body:()=>({text:'Fictional emergency coordination note'}),status:201,unversioned:true,check:async(x,f)=>{assert.equal(x.entryType,'EMERGENCY_NOTE');assert.equal(await db.collection('emergency_notes').countDocuments({groupId:f.group}),1);}},
+const managers = ['admin', 'family'];
+const assignees = ['admin', 'family', 'caregiver'];
+const members = ['admin', 'family', 'caregiver', 'recipient'];
+const scopeCollections = [
+  'tasks',
+  'task_notes',
+  'task_assignment_history',
+  'task_outcome_revisions',
+  'medications',
+  'medication_revisions',
+  'medication_logs',
+  'dose_history',
+  'emergency_notes',
+  'timeline_entries',
+  'notifications',
+  'job_execution_records',
+  'audit_logs',
+  'outbox_events',
+  'idempotency_records',
 ];
-for(const entry of mutationCoverage){
-  test(entry.id+' '+entry.operation+' role, ownership, denied side effects and exact replay',async()=>{
-    const unrelated=await fixture(db);
-    for(const role of entry.allowed){
-      const f=await fixture(db);
-      f.actors.recipient=await addRecipient(f);
-      if(entry.setup)await entry.setup(f,role);
-      const path=entry.path(f),opts={method:entry.method,body:entry.body(f),key:randomUUID(),...(entry.unversioned?{}:{version:entry.version??1})};
-      const deniedRoles=members.filter(x=>entry.ownerOnly?x!==role:!entry.allowed.includes(x));
-      const before=await scopeState(f);
-      for(const forbidden of [...deniedRoles.map(x=>f.actors[x]),unrelated.actors.admin]){
-        denied(await call(path,forbidden,opts),403);
-        assert.deepEqual(await scopeState(f),before,'Denied write changed persisted group scope');
-      }
-      if(!entry.unversioned){
-        denied(await call(path,f.actors[role],{...opts,version:opts.version+100,key:randomUUID()}),409,'VERSION_CONFLICT');
-        assert.deepEqual(await scopeState(f),before,'Stale write changed persisted group scope');
-      }
-      const prior=await groupCounts(f.group);
-      const result=ok(await call(path,f.actors[role],opts),entry.status??200,entry.schema);
-      if(!entry.unversioned)assert.equal(result.version,opts.version+1);
-      await entry.check(result,f,role);
-      assert.deepEqual(await groupCounts(f.group),prior.map(x=>x+1));
-      const committed=await scopeState(f,false);
-      const replay=ok(await call(path,f.actors[role],opts),entry.status??200,entry.schema);
-      assert.deepEqual(replay,result);
-      assert.deepEqual(await scopeState(f,false),committed,'Replay must not create another mutation');
-      // Same key after removal of membership must not disclose the prior result.
-      if(role!=='admin'){
-        await db.collection('group_memberships').updateOne({groupId:f.group,userId:f.actors[role].userId},{$set:{removedAt:new Date()},$inc:{version:1}});
-        await db.collection('care_groups').updateOne({_id:f.group},{$inc:{membershipVersion:1,activeMemberCount:-1}});
-        const revoked=await scopeState(f);
-        denied(await call(path,f.actors[role],opts),403,'NOT_GROUP_MEMBER');
-        assert.deepEqual(await scopeState(f),revoked);
-      }
-    }
-  });
+async function scopeState(f, includeGroup = true) {
+  const rows = await Promise.all(
+    scopeCollections.map(async (name) => [
+      name,
+      await db.collection(name).find({ groupId: f.group }).sort({ _id: 1 }).toArray(),
+    ]),
+  );
+  return Object.fromEntries(
+    includeGroup
+      ? [...rows, ['group', await db.collection('care_groups').findOne({ _id: f.group })]]
+      : rows,
+  );
 }
-for(const collection of ['emergency_notes','timeline_entries','audit_logs','outbox_events','idempotency_records']){
-  test('QA-TX-EMERGENCY '+collection+' rejection rolls back note, timeline and exact retry',async()=>{
-    const f=await fixture(db),path='/groups/'+f.group+'/emergency-notes';
-    const opts={method:'POST',body:{text:'Fictional rollback note'},key:randomUUID()};
-    const before=await scopeState(f);
-    await faultFor(collection,f.group,async()=>{
-      denied(await call(path,f.actors.admin,opts),503);
-      assert.deepEqual(await scopeState(f),before);
-    });
-    const created=ok(await call(path,f.actors.admin,opts),201,'Timeline');
-    const note=await db.collection('emergency_notes').findOne({groupId:f.group});
-    assert.ok(note);
-    assert.equal(String(note._id),created.referenceId);
-    assert.equal(await db.collection('timeline_entries').countDocuments({groupId:f.group}),1);
-    assert.deepEqual(await groupCounts(f.group),[1,1,1]);
-    const committed=await scopeState(f,false);
-    assert.deepEqual(ok(await call(path,f.actors.admin,opts),201,'Timeline'),created);
-    assert.deepEqual(await scopeState(f,false),committed);
-  });
+const taskResource = (f) => '/tasks/' + f.task;
+const doseResource = (f) => '/medication-logs/' + f.dose;
+const ownerSetup = async (f, role) => {
+  await db
+    .collection('tasks')
+    .updateOne({ _id: f.task }, { $set: { assigneeId: f.actors[role].userId } });
+};
+const mutationCoverage = [
+  {
+    id: 'QA-EXIST-01',
+    operation: 'patch_tasks_taskId',
+    allowed: managers,
+    schema: 'Task',
+    method: 'PATCH',
+    path: taskResource,
+    body: () => ({ title: 'Fictional revised handover' }),
+    check: (x) => assert.equal(x.title, 'Fictional revised handover'),
+  },
+  {
+    id: 'QA-EXIST-02',
+    operation: 'patch_tasks_taskId_assign',
+    allowed: managers,
+    schema: 'Task',
+    method: 'PATCH',
+    path: (f) => taskResource(f) + '/assign',
+    body: (f) => ({ assigneeId: String(f.actors.family.userId) }),
+    check: (x) => assert.equal(x.assignmentStatus, 'PENDING_ACCEPTANCE'),
+  },
+  {
+    id: 'QA-EXIST-03',
+    operation: 'post_tasks_taskId_cancel',
+    allowed: ['admin'],
+    schema: 'Task',
+    method: 'POST',
+    path: (f) => taskResource(f) + '/cancel',
+    body: () => ({ reason: 'Fictional cancellation' }),
+    check: (x) => assert.equal(x.executionStatus, 'CANCELLED'),
+  },
+  {
+    id: 'QA-EXIST-04',
+    operation: 'post_tasks_taskId_cancel',
+    allowed: ['admin', 'family'],
+    schema: 'Task',
+    method: 'POST',
+    path: (f) => taskResource(f) + '/cancel',
+    setup: async (f) => {
+      await db
+        .collection('tasks')
+        .updateOne({ _id: f.task }, { $set: { createdBy: f.actors.family.userId } });
+    },
+    body: () => ({ reason: 'Fictional creator cancellation' }),
+    check: (x) => assert.equal(x.executionStatus, 'CANCELLED'),
+  },
+  {
+    id: 'QA-EXIST-05',
+    operation: 'post_tasks_taskId_notes',
+    allowed: assignees,
+    ownerOnly: true,
+    setup: ownerSetup,
+    schema: 'Task',
+    method: 'POST',
+    path: (f) => taskResource(f) + '/notes',
+    body: () => ({
+      assignmentVersion: 1,
+      text: 'Fictional note for role test',
+      clientOccurredAt: new Date().toISOString(),
+    }),
+    check: async (_x, f, role) => {
+      const n = await db.collection('task_notes').findOne({ groupId: f.group, taskId: f.task });
+      assert.equal(String(n.authorId), String(f.actors[role].userId));
+    },
+  },
+  {
+    id: 'QA-EXIST-06',
+    operation: 'patch_tasks_taskId_checklist_itemId',
+    allowed: assignees,
+    ownerOnly: true,
+    setup: ownerSetup,
+    schema: 'Task',
+    method: 'PATCH',
+    path: checklist,
+    body: () => ({
+      assignmentVersion: 1,
+      isDone: true,
+      clientOccurredAt: new Date().toISOString(),
+    }),
+    check: (x) => assert.equal(x.checklist[0].isDone, true),
+  },
+  {
+    id: 'QA-EXIST-07',
+    operation: 'patch_medications_medId_stop',
+    allowed: managers,
+    schema: 'Medication',
+    method: 'PATCH',
+    path: (f) => '/medications/' + f.med + '/stop',
+    body: () => ({ reason: 'Fictional regimen stop' }),
+    check: (x) => assert.equal(x.isActive, false),
+  },
+  {
+    id: 'QA-EXIST-08',
+    operation: 'post_medication_logs_logId_correct',
+    allowed: managers,
+    schema: 'Dose',
+    method: 'POST',
+    path: (f) => doseResource(f) + '/correct',
+    setup: async (f) => {
+      ok(
+        await call(doseResource(f) + '/ack', f.actors.caregiver, {
+          method: 'POST',
+          version: 1,
+          body: { status: 'TAKEN', actedAt: new Date().toISOString() },
+        }),
+        200,
+        'Dose',
+      );
+    },
+    version: 2,
+    body: () => ({
+      status: 'SKIPPED',
+      skipReason: 'Fictional corrected state',
+      reason: 'Fictional correction',
+      actedAt: new Date().toISOString(),
+    }),
+    check: (x) => assert.equal(x.status, 'SKIPPED'),
+  },
+  {
+    id: 'QA-EXIST-09',
+    operation: 'post_medication_logs_logId_ack',
+    allowed: members,
+    schema: 'Dose',
+    method: 'POST',
+    path: (f) => doseResource(f) + '/ack',
+    body: () => ({ status: 'TAKEN', actedAt: new Date().toISOString() }),
+    check: (x) => assert.equal(x.status, 'TAKEN'),
+  },
+  {
+    id: 'QA-EXIST-10',
+    operation: 'post_groups_groupId_emergency_notes',
+    allowed: managers,
+    schema: 'Timeline',
+    method: 'POST',
+    path: (f) => '/groups/' + f.group + '/emergency-notes',
+    body: () => ({ text: 'Fictional emergency coordination note' }),
+    status: 201,
+    unversioned: true,
+    check: async (x, f) => {
+      assert.equal(x.entryType, 'EMERGENCY_NOTE');
+      assert.equal(await db.collection('emergency_notes').countDocuments({ groupId: f.group }), 1);
+    },
+  },
+];
+for (const entry of mutationCoverage) {
+  test(
+    entry.id + ' ' + entry.operation + ' role, ownership, denied side effects and exact replay',
+    async () => {
+      const unrelated = await fixture(db);
+      for (const role of entry.allowed) {
+        const f = await fixture(db);
+        f.actors.recipient = await addRecipient(f);
+        if (entry.setup) await entry.setup(f, role);
+        const path = entry.path(f),
+          opts = {
+            method: entry.method,
+            body: entry.body(f),
+            key: randomUUID(),
+            ...(entry.unversioned ? {} : { version: entry.version ?? 1 }),
+          };
+        const deniedRoles = members.filter((x) =>
+          entry.ownerOnly ? x !== role : !entry.allowed.includes(x),
+        );
+        const before = await scopeState(f);
+        for (const forbidden of [...deniedRoles.map((x) => f.actors[x]), unrelated.actors.admin]) {
+          denied(await call(path, forbidden, opts), 403);
+          assert.deepEqual(
+            await scopeState(f),
+            before,
+            'Denied write changed persisted group scope',
+          );
+        }
+        if (!entry.unversioned) {
+          denied(
+            await call(path, f.actors[role], {
+              ...opts,
+              version: opts.version + 100,
+              key: randomUUID(),
+            }),
+            409,
+            'VERSION_CONFLICT',
+          );
+          assert.deepEqual(
+            await scopeState(f),
+            before,
+            'Stale write changed persisted group scope',
+          );
+        }
+        const prior = await groupCounts(f.group);
+        const result = ok(
+          await call(path, f.actors[role], opts),
+          entry.status ?? 200,
+          entry.schema,
+        );
+        if (!entry.unversioned) assert.equal(result.version, opts.version + 1);
+        await entry.check(result, f, role);
+        assert.deepEqual(
+          await groupCounts(f.group),
+          prior.map((x) => x + 1),
+        );
+        const committed = await scopeState(f, false);
+        const replay = ok(
+          await call(path, f.actors[role], opts),
+          entry.status ?? 200,
+          entry.schema,
+        );
+        assert.deepEqual(replay, result);
+        assert.deepEqual(
+          await scopeState(f, false),
+          committed,
+          'Replay must not create another mutation',
+        );
+        // Same key after removal of membership must not disclose the prior result.
+        if (role !== 'admin') {
+          await db
+            .collection('group_memberships')
+            .updateOne(
+              { groupId: f.group, userId: f.actors[role].userId },
+              { $set: { removedAt: new Date() }, $inc: { version: 1 } },
+            );
+          await db
+            .collection('care_groups')
+            .updateOne({ _id: f.group }, { $inc: { membershipVersion: 1, activeMemberCount: -1 } });
+          const revoked = await scopeState(f);
+          denied(await call(path, f.actors[role], opts), 403, 'NOT_GROUP_MEMBER');
+          assert.deepEqual(await scopeState(f), revoked);
+        }
+      }
+    },
+  );
+}
+for (const collection of [
+  'emergency_notes',
+  'timeline_entries',
+  'audit_logs',
+  'outbox_events',
+  'idempotency_records',
+]) {
+  test(
+    'QA-TX-EMERGENCY ' + collection + ' rejection rolls back note, timeline and exact retry',
+    async () => {
+      const f = await fixture(db),
+        path = '/groups/' + f.group + '/emergency-notes';
+      const opts = { method: 'POST', body: { text: 'Fictional rollback note' }, key: randomUUID() };
+      const before = await scopeState(f);
+      await faultFor(collection, f.group, async () => {
+        denied(await call(path, f.actors.admin, opts), 503);
+        assert.deepEqual(await scopeState(f), before);
+      });
+      const created = ok(await call(path, f.actors.admin, opts), 201, 'Timeline');
+      const note = await db.collection('emergency_notes').findOne({ groupId: f.group });
+      assert.ok(note);
+      assert.equal(String(note._id), created.referenceId);
+      assert.equal(await db.collection('timeline_entries').countDocuments({ groupId: f.group }), 1);
+      assert.deepEqual(await groupCounts(f.group), [1, 1, 1]);
+      const committed = await scopeState(f, false);
+      assert.deepEqual(ok(await call(path, f.actors.admin, opts), 201, 'Timeline'), created);
+      assert.deepEqual(await scopeState(f, false), committed);
+    },
+  );
 }
