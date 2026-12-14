@@ -408,3 +408,21 @@ checkpoint. Production remains 577680b; no real patient data or production accep
 Remaining: full business/CC acceptance, approved workspace visual baselines, durable offline
 storage, automatic API routing and app connectivity across database election, complete DR,
 extended load/stress/spike/soak and provider/production acceptance.
+
+## Further isolated acceptance and load verification increment
+
+Base: 9cbad0e (395 tests passed isolated QA), audit 7ca9c68. Add five executable cases:
+QA-BIZ-12 real final membership-slot concurrency (one grant, one capacity rejection), QA-BIZ-13
+stale client-clock mutation denial, QA-VAULT-08 recipient private document access, explicit
+summary provenance, assignment write denial and linked-document sharing projection,
+QA-WORKER-04 competing acknowledgment and missed-dose reconciliation with alert resolution,
+QA-DB-01 actual initialized indexes, TTL definitions, unique active dose slot and hinted task
+lookup explain. Add nine scoped mappings including prior vault rollback/replay evidence (70/78
+mapped; eight unmapped). Scope does not equal acceptance. Expected 400 reported tests.
+Preparation uses the existing 50-VU, ten-minute load profile instead of smoke, with unchanged
+zero-error, 100% checks, p95 <=2s and post-run integrity gates. This is synthetic local load,
+not production capacity. Stress, spike and two-hour soak remain pending. No new paid service
+or production change; runner quota/cost not independently known. Full isolated verification
+required before publishing. Remaining unmapped findings depend on event ordering, archive
+purge, audit-writer privileges, phone identity, durable partial sync, offline SOS, socket expiry
+and telemetry/push redaction. No unsupported full-coverage claims.
