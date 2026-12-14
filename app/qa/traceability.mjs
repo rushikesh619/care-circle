@@ -110,7 +110,7 @@ const scopedAuditCases = {
   'CC-012': ['QA-BIZ-10: synthetic contact and member attestation only'],
   'CC-016': ['tests/outbox-rules.test.mjs: restricted refresh audience only; no socket acceptance'],
   'CC-017': ['QA-OFFLINE-02: authoritative reconnect in browser'],
-  'CC-020': ['QA-TX-COMPLETE: persisted outbox only; no event delivery acceptance'],
+  'CC-020': ['QA-TX-COMPLETE: persisted outbox', 'QA-SIGNAL-01', 'QA-SIGNAL-02: polling signal materialization; no socket delivery acceptance'],
   'CC-026': ['QA-OFFLINE-01: lost response and in-memory same-key retry'],
   'CC-048': ['QA-BIZ-11: expired invite tombstone 410'],
   'CC-056': ['QA-ID-03: unknown recipient defaults'],
@@ -143,6 +143,7 @@ const scopedAuditCases = {
   'CC-041': ['QA-WORKER-04: competing worker/acknowledgment and alert resolution'],
   'CC-051': ['qa/vault-http.test.mjs: upload and commit replay, rollback; orphan cleanup pending'],
   'CC-060': ['QA-VAULT-08: linked prerequisite projection after sharing changes'],
+  'CC-019': ['QA-SIGNAL-01: out-of-order persisted invalidations', 'QA-ORDER-01: delayed snapshot; Socket.IO pending'],
   'CC-078': ['qa/security-tools.mjs'],
 };
 const inventory = {

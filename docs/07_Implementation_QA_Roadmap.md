@@ -489,3 +489,21 @@ were in progress when recorded. Keep new development isolated from this baseline
 Production/real patient data remains NO-GO; no deployment or main merge authorized.
 Next: stress and spike then continuous soak, remaining applicable QA/feature gaps,
 visual baselines and disaster recovery; retain acceptance and provider gates.
+
+## Parallel polling invalidation and stale-response safety increment
+
+Independent draft from synchronized 9ffca19 / audit d13324a, while retention/stress candidate
+and baseline spike/soak run. Do not merge competing candidates until both verified and their
+changes reconciled and retested together. Adds QA-SIGNAL-01 (real outbox newer/older
+publication, competing publishers, opaque signal and authoritative state), QA-SIGNAL-02
+(real Mongo signal write rejection, retry, revoked membership and current audience), and
+QA-ORDER-01 desktop/mobile browser (hold real older snapshot bytes, newer state first,
+then older response, disconnect and reconnect). Harden snapshot/group read guards against
+wrong context or offline completion, including stale polling errors. No durable cache or
+queue of sensitive records introduced. No socket delivery claim. 404 reported tests expected
+on this independent branch (400 + two worker and two browser cases), 71/78 scoped mappings
+here; combined with independent retention candidate would be 407 tests, 74 mappings if
+integration and full QA succeed. CC-035/053/057/066 remain unmapped in combined scope;
+production-level socket, phone proof and durable offline functionality still require feature
+implementation and acceptance. Preserve existing lock and reauthorization policy. No paid
+service, release promotion or gate relaxation. Independent full QA required before integration.

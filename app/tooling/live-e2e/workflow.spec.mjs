@@ -169,3 +169,64 @@ test('real login, handover mutation, persisted state, reload and logout', async 
     await mongoose.disconnect();
   }
 });
+
+
+test('QA-ORDER-01 delayed older snapshot cannot replace newer authorized state',async({page,context})=>{
+  test.setTimeout(60000);
+  const db=await qaDatabase();
+  let releaseOld;
+  const oldGate=new Promise(resolve=>{releaseOld=resolve;});
+  try{
+    const f=await fixture(db);
+    await page.goto('/');
+    await page.getByLabel('Test email').fill(f.actors.caregiver.email);
+    await page.getByLabel('Password').fill(f.actors.caregiver.password);
+    const [login]=await Promise.all([
+      page.waitForResponse(r=>r.url().endsWith('/api/v2/auth/login')&&r.request().method()==='POST'),
+      page.locator('form').getByRole('button',{name:'Sign in',exact:true}).click(),
+    ]);
+    expect(login.status()).toBe(200);
+    await expect(page.getByRole('heading',{name:'Care overview'})).toBeVisible();
+    await page.getByRole('button',{name:'Handovers',exact:true}).click();
+    const item=page.getByRole('checkbox',{name:'Review fictional checklist'});
+    await expect(item).not.toBeChecked();
+    const snapshotPath='/api/v2/groups/'+f.group+'/snapshot';
+    let captured;
+    await page.route('**'+snapshotPath,async route=>{
+      const response=await route.fetch({maxRetries:0,maxRedirects:0});
+      const json=await response.json();
+      captured={status:response.status(),version:json.tasks.find(t=>t.id===String(f.task)).version};
+      await oldGate;
+      await route.fulfill({response,headers:{...response.headers(),'x-qa-delayed-snapshot':'true'}});
+    },{times:1});
+    await page.evaluate(()=>globalThis.dispatchEvent(new Event('focus')));
+    await expect.poll(()=>captured).toEqual({status:200,version:1});
+    const mutation=await fetch(baseUrl()+'/api/v2/tasks/'+f.task+'/checklist/'+f.check,{
+      method:'PATCH',signal:AbortSignal.timeout(30000),redirect:'error',
+      headers:{Origin:baseUrl(),Authorization:'Bearer '+f.actors.caregiver.token,'Content-Type':'application/json','Idempotency-Key':randomUUID(),'If-Match':'"1"'},
+      body:JSON.stringify({assignmentVersion:1,isDone:true,clientOccurredAt:new Date().toISOString()}),
+    });
+    expect(mutation.status).toBe(200);
+    await page.evaluate(()=>globalThis.dispatchEvent(new Event('focus')));
+    await expect(item).toBeChecked();
+    const oldResponse=page.waitForResponse(r=>r.url().endsWith(snapshotPath)&&r.headers()['x-qa-delayed-snapshot']==='true');
+    releaseOld();
+    const delivered=await oldResponse;
+    expect(delivered.status()).toBe(200);
+    await delivered.finished();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await expect(item).toBeChecked();
+    expect((await db.collection('tasks').findOne({_id:f.task})).version).toBe(2);
+    await context.setOffline(true);
+    await expect(page.getByRole('heading',{name:'Workspace unavailable'})).toBeVisible();
+    await expect(item).toHaveCount(0);
+    await context.setOffline(false);
+    await expect(item).toBeChecked({timeout:15000});
+    await page.getByRole('button',{name:'Sign out',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Welcome back'})).toBeVisible();
+  }finally{
+    releaseOld();
+    await context.setOffline(false);
+    await mongoose.disconnect();
+  }
+});
