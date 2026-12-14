@@ -120,6 +120,14 @@ function npmStage(name, args, env = childEnv, timeout) {
 function nodeStage(name, args, env = childEnv, timeout) {
   return stage(name, process.execPath, args, env, timeout);
 }
+// All local synthetic clients share a loopback source IP. Preserve the real 30/60s
+// auth limit and let its complete window expire between independent auth-heavy suites.
+// Do not clear server counters, bypass auth, retry failed assertions or modify app settings.
+function authWindow(name) {
+  return nodeStage(name, ['--input-type=module', '-e',
+    "import { setTimeout } from 'node:timers/promises'; await setTimeout(61000); console.log('AUTH_WINDOW_ELAPSED_MS 61000');"
+  ], childEnv, 75000);
+}
 function unavailable(name, reason) {
   const log = name + '.log';
   writeFileSync(join(report, log), reason + '\n');
@@ -526,6 +534,7 @@ try {
           'business-journeys',
           'auth-role-matrix',
         ]) {
+          if (suite === 'auth-role-matrix') authWindow('auth-window-before-role-matrix');
           nodeStage(
             suite,
             [
@@ -550,7 +559,8 @@ try {
           },
           8500000,
         );
-        if (browsers)
+        if (browsers) {
+          authWindow('auth-window-before-live-browser');
           nodeStage(
             'live-browser',
             [
@@ -562,7 +572,7 @@ try {
             qaEnv,
             420000,
           );
-        else unavailable('live-browser', 'Browser installation failed.');
+        } else unavailable('live-browser', 'Browser installation failed.');
         await scanLiveSecurity({ stage, report, url: qaEnv.QA_BASE_URL, run, unavailable });
       } catch (e) {
         if (serviceEnv.QA_VAULT_HTTP === 'true')

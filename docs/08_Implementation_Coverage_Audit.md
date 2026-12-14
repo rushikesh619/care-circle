@@ -16,6 +16,7 @@ Execution priorities remain in [document 07](07_Implementation_QA_Roadmap.md).
 | Historical expansion failure | [ab2597e](https://github.com/rushikesh619/care-circle/commit/ab2597e035c98a12a5cc4044e88508a43d00b339) | Three standard workflows passed; full QA failed four cases |
 | Previous all-green QA checkpoint | [e3e9269](https://github.com/rushikesh619/care-circle/commit/e3e9269d8a16834d96a0983725c034dbab5b1483) | Four standard workflows, 295 tests and 71 full QA stages passed; not promoted |
 | Latest all-green QA checkpoint | [bb2c994](https://github.com/rushikesh619/care-circle/commit/bb2c9941f8701c58cdc7fba120ddc0a2d61307c3) | Four standard workflows, 369 reported tests and 72 full QA stages passed; not promoted |
+| Business-write QA candidate | [aaf4100](https://github.com/rushikesh619/care-circle/commit/aaf41003371aca8f484c4542cd5569a5f84b1e8c) | 3/4 workflows, 383/384 reported tests, 71/72 stages; one mobile login rate-limit failure; not promoted |
 
 Use these checkpoint SHAs rather than a moving branch as historical evidence.
 Do not report candidate-only code as present on production-foundation.
@@ -312,7 +313,7 @@ Next: remaining business-write role and rollback journeys, CC acceptance mapping
 visual review, offline and multi-instance recovery, extended performance execution. No change to
 production-foundation or production release decision.
 
-## M. Consolidated business-write and rollback increment — candidate, not yet executed
+## M. Consolidated business-write and rollback increment — executed, one unrelated browser failure
 
 Base: verified bb2c994 (369 tests, 72 stages) and reconciled audit 4d53a3f.
 Added six real API business scenarios: decline/reassignment/cancellation; invite creation,
@@ -323,7 +324,27 @@ Nine targeted transactional failure cases cover completion (five collections), r
 (three collections) and membership removal/unassignment (one collection). Verify durable
 state, fences, audit/outbox/idempotency, retry and relevant history; no test waiver.
 Existing business suite and centralized runner are retained. Twelve new scoped CC mappings
-bring authored mapping count to 32/78; acceptance remains separate and unverified.
-All 15 new cases need exact-SHA preflight and full isolated QA. Complete write role matrix,
+bring authored mapping count to 32/78; acceptance remains separate and partial.
+All 15 new cases passed in full QA 49219303410 (22/22 business cases). Complete write role matrix,
 remaining operations, remaining CC evidence, UI/visual/offline, extended performance and
 application-level failover remain open. No production promotion.
+
+## N. Business-write verification and auth-window correction
+
+Exact aaf4100: [preflight](https://github.com/rushikesh619/care-circle/actions/runs/49219303307),
+[quality](https://github.com/rushikesh619/care-circle/actions/runs/49219303369),
+[targeted](https://github.com/rushikesh619/care-circle/actions/runs/49219303418) passed;
+[full QA](https://github.com/rushikesh619/care-circle/actions/runs/49219303410) failed.
+[Evidence artifact 16721215069](https://github.com/rushikesh619/care-circle/actions/runs/49219303410/artifacts/16721215069).
+383/384 tests passed; 71/72 stages passed, no blocked stages. All 22 business cases passed,
+including six new journeys and nine new rollback cases. Auth/role 67/67, schema boundaries
+71/71, unit 91/91, mocked browser 32/32, live browser 11/12; all other stages passed.
+The one failure was QA-UI-02 live-mobile login: captured screenshot shows RATE LIMITED
+and the heading did not appear. Source auth.mts enforces 30 auth requests per IP per 60 seconds;
+independent synthetic suites share a loopback IP, so accumulated traffic can exhaust that window.
+Correction: the isolated runner records two bounded 61-second expiry stages before the auth-role
+matrix and live browser suite (after k6), without resetting counters or changing the application.
+Browser login assertions now check the real POST /api/v2/auth/login status before the workspace.
+No assertion, security rule, test retry, snapshot baseline or production rate limit is weakened.
+Correction requires exact-SHA full execution; do not report aaf4100 as an all-green checkpoint.
+Keep bb2c994 as the last all-green QA checkpoint and production-foundation unchanged.

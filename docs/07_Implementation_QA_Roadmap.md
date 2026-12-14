@@ -290,6 +290,14 @@ Production remains at 577680b; no production promotion or release acceptance.
 From verified bb2c994, add six lifecycle/role cases and nine collection-fault cases covering
 handover decline/reassign/cancel and completion, invite approval/concurrent bound redemption,
 last-admin/removal/unassignment, medication PRN/revision/stop and claim/correction,
-privacy intake ownership/idempotency. Expand scoped CC mapping to 32/78. All new tests
-await exact-SHA preparation and full synthetic execution; remaining write matrix, visual,
+privacy intake ownership/idempotency. Expand scoped CC mapping to 32/78. All 15 new tests passed on aaf4100 in full QA 49219303410; remaining write matrix, visual,
 offline, DR and extended load remain open. No production release or new feature acceptance.
+
+## O. Business-write execution and browser login isolation correction
+
+Candidate aaf4100 passed three workflows; full QA 49219303410 (artifact 16721215069)
+reported 383/384 tests and 71/72 stages. All 22 business cases passed; one mobile workspace
+login failed with RATE LIMITED visible in the captured screenshot. Preserve the real 30/60s
+IP limit: isolate auth-heavy suites using logged 61-second expiry stages; assert real login HTTP
+status before UI checks. Full QA must pass on the correction before promotion or new scope.
+See document 08. Last all-green checkpoint remains bb2c994. No production change.

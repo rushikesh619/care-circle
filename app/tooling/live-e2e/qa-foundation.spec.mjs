@@ -48,7 +48,11 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
     await page.goto('/');
     await page.getByLabel('Test email').fill(f.actors.caregiver.email);
     await page.getByLabel('Password').fill(f.actors.caregiver.password);
-    await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+    const [login] = await Promise.all([
+      page.waitForResponse((response) => response.url().endsWith('/api/v2/auth/login') && response.request().method() === 'POST'),
+      page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
+    ]);
+    expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
     await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
     const nav = page.getByRole('navigation', { name: 'Care workspace' });
     for (const tab of [
@@ -91,7 +95,11 @@ test('QA-UI-03 real medication acknowledgement persists and survives reload', as
     await page.goto('/');
     await page.getByLabel('Test email').fill(f.actors.caregiver.email);
     await page.getByLabel('Password').fill(f.actors.caregiver.password);
-    await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+    const [login] = await Promise.all([
+      page.waitForResponse((response) => response.url().endsWith('/api/v2/auth/login') && response.request().method() === 'POST'),
+      page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
+    ]);
+    expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
     await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
     await page.getByRole('button', { name: 'Medications', exact: true }).click();
     const confirmed = page.waitForEvent('dialog').then(async (dialog) => {
@@ -137,7 +145,11 @@ test('QA-UI-04 live account privacy intake persists with keyboard accessibility'
     await page.goto('/');
     await page.getByLabel('Test email').fill(f.actors.caregiver.email);
     await page.getByLabel('Password').fill(f.actors.caregiver.password);
-    await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+    const [login] = await Promise.all([
+      page.waitForResponse((response) => response.url().endsWith('/api/v2/auth/login') && response.request().method() === 'POST'),
+      page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
+    ]);
+    expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
     await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
     await page.getByRole('button', { name: 'Account security', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Privacy requests' })).toBeVisible();
