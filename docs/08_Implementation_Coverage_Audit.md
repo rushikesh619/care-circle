@@ -483,3 +483,30 @@ or production change; runner quota/cost not independently known. Full isolated v
 required before publishing. Remaining unmapped findings depend on event ordering, archive
 purge, audit-writer privileges, phone identity, durable partial sync, offline SOS, socket expiry
 and telemetry/push redaction. No unsupported full-coverage claims.
+
+## Extended acceptance and 50-VU load verification — 14 December 2026 IST
+
+Exact prepared commit 9ffca19 passed [isolated preparation and full QA 49236398836](https://github.com/rushikesh619/care-circle/actions/runs/49236398836).
+[Full evidence artifact 16728128264](https://github.com/rushikesh619/care-circle/actions/runs/49236398836/artifacts/16728128264).
+Artifact summary verifies 400/400 reported tests, 77/77 PASS stages, zero failed or blocked stages.
+All five new cases passed: QA-BIZ-12/13, QA-VAULT-08, QA-WORKER-04, QA-DB-01.
+Business journeys 27/27, vault HTTP 8/8, distributed recovery 6/6, live browser 12/12.
+Inventory confirms 70/78 scoped audit mappings; eight unmapped. Full acceptance remains distinct.
+Loaded-module coverage 53.67% lines, 87.66% branches, 65.54% functions; floors passed.
+Bounded 100-request test, concurrency 10, zero errors, p95 74 ms.
+Ten-minute mixed load: actual 600.072 s, peak 50 VUs, 26669 iterations, 32023 HTTP requests,
+53.365 requests/s overall, 64044/64044 functional checks, zero HTTP errors,
+mean 11.486 ms, p95 18.618 ms, maximum 59.545 ms. Thresholds and post-load integrity passed.
+40 resource samples: API RSS 161088–208120 KB; Mongo connections 15 throughout; first/last
+Mongo memory 353.1/399.9 MiB. Memory growth is not sufficient to establish leak or no leak;
+continuous soak remains outstanding. Process stop-to-replay 92 ms; replica election and
+majority write 10.573 s; Mongo reconnect 10.276 s and 0.048 s.
+No blocking ZAP findings. No production capacity claim from isolated local workloads.
+Previous 9cbad0e passed all four standard workflows. 9ffca19 fast-forwarded without force push.
+Standard workflows [preflight](https://github.com/rushikesh619/care-circle/actions/runs/49245156460),
+[quality](https://github.com/rushikesh619/care-circle/actions/runs/49245156451),
+[targeted](https://github.com/rushikesh619/care-circle/actions/runs/49245156454),
+[full QA](https://github.com/rushikesh619/care-circle/actions/runs/49245156408) running at this checkpoint.
+Remaining stress/spike/soak, archive cleanup, audit privileges, missing identity/socket/offline
+features, workspace visual baselines, full DR, production/provider acceptance. Production
+remains 577680b. No real patient data. No paid external service introduced; hosted CI quota unknown.
