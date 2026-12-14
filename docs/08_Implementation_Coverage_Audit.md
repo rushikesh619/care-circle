@@ -311,3 +311,19 @@ Mongo election/majority-write 18.500 s; reconnection 10.272 s and 0.015 s.
 Next: remaining business-write role and rollback journeys, CC acceptance mapping, workspace
 visual review, offline and multi-instance recovery, extended performance execution. No change to
 production-foundation or production release decision.
+
+## M. Consolidated business-write and rollback increment — candidate, not yet executed
+
+Base: verified bb2c994 (369 tests, 72 stages) and reconciled audit 4d53a3f.
+Added six real API business scenarios: decline/reassignment/cancellation; invite creation,
+approval, bound single-use concurrent redemption and secret-free listing; last-admin denial,
+member removal/unassignment; regimen create/PRN/edit/stop with immutable dose snapshot;
+claim/release/skip/correction history; privacy intake ownership, idempotency and group isolation.
+Nine targeted transactional failure cases cover completion (five collections), regimen edit
+(three collections) and membership removal/unassignment (one collection). Verify durable
+state, fences, audit/outbox/idempotency, retry and relevant history; no test waiver.
+Existing business suite and centralized runner are retained. Twelve new scoped CC mappings
+bring authored mapping count to 32/78; acceptance remains separate and unverified.
+All 15 new cases need exact-SHA preflight and full isolated QA. Complete write role matrix,
+remaining operations, remaining CC evidence, UI/visual/offline, extended performance and
+application-level failover remain open. No production promotion.

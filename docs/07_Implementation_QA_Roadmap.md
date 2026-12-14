@@ -284,3 +284,12 @@ Remaining: complete write role and business journeys, CC acceptance evidence, wo
 accessibility and offline recovery, broader DR and extended performance profiles. Device
 registration/deletion remain unimplemented; verified unavailability is not feature acceptance.
 Production remains at 577680b; no production promotion or release acceptance.
+
+## N. Consolidated business-write and rollback candidate
+
+From verified bb2c994, add six lifecycle/role cases and nine collection-fault cases covering
+handover decline/reassign/cancel and completion, invite approval/concurrent bound redemption,
+last-admin/removal/unassignment, medication PRN/revision/stop and claim/correction,
+privacy intake ownership/idempotency. Expand scoped CC mapping to 32/78. All new tests
+await exact-SHA preparation and full synthetic execution; remaining write matrix, visual,
+offline, DR and extended load remain open. No production release or new feature acceptance.
