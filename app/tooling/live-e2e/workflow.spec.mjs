@@ -98,14 +98,32 @@ test('real login, handover mutation, persisted state, reload and logout', async 
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Unconfirmed request' })).toBeVisible();
     expect((await db.collection('tasks').findOne({ _id: f.task })).version).toBe(3);
-    const journal=await page.evaluate(async()=>{
-      const db=await new Promise((resolve,reject)=>{const req=globalThis.indexedDB.open('carecircle-retry-journal-v1',1);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
-      try{
-        const value=await new Promise((resolve,reject)=>{const req=db.transaction('journal','readonly').objectStore('journal').get('pending');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
-        return {keys:Object.keys(value).sort(),encrypted:value.ciphertext instanceof globalThis.ArrayBuffer,nonextractable:value.key.extractable===false};
-      }finally{db.close();}
+    const journal = await page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const req = globalThis.indexedDB.open('carecircle-retry-journal-v1', 1);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      try {
+        const value = await new Promise((resolve, reject) => {
+          const req = db.transaction('journal', 'readonly').objectStore('journal').get('pending');
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        return {
+          keys: Object.keys(value).sort(),
+          encrypted: value.ciphertext instanceof globalThis.ArrayBuffer,
+          nonextractable: value.key.extractable === false,
+        };
+      } finally {
+        db.close();
+      }
     });
-    expect(journal).toEqual({keys:['ciphertext','iv','key','owner'],encrypted:true,nonextractable:true});
+    expect(journal).toEqual({
+      keys: ['ciphertext', 'iv', 'key', 'owner'],
+      encrypted: true,
+      nonextractable: true,
+    });
     const retryButton = page.getByRole('button', { name: 'Retry same request' });
     await expect(retryButton).toBeEnabled();
     await accessibleRecovery(page, 'unconfirmed request');
@@ -128,10 +146,24 @@ test('real login, handover mutation, persisted state, reload and logout', async 
     await expect(
       page.getByText('No unconfirmed request in this session.', { exact: true }),
     ).toBeVisible();
-    expect(await page.evaluate(async()=>{
-      const db=await new Promise((resolve,reject)=>{const req=globalThis.indexedDB.open('carecircle-retry-journal-v1',1);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
-      try{return await new Promise((resolve,reject)=>{const req=db.transaction('journal','readonly').objectStore('journal').count();req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}finally{db.close();}
-    })).toBe(0);
+    expect(
+      await page.evaluate(async () => {
+        const db = await new Promise((resolve, reject) => {
+          const req = globalThis.indexedDB.open('carecircle-retry-journal-v1', 1);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        try {
+          return await new Promise((resolve, reject) => {
+            const req = db.transaction('journal', 'readonly').objectStore('journal').count();
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+        } finally {
+          db.close();
+        }
+      }),
+    ).toBe(0);
     expect((await db.collection('tasks').findOne({ _id: f.task })).version).toBe(3);
     expect(
       await db
