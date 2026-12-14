@@ -301,3 +301,13 @@ login failed with RATE LIMITED visible in the captured screenshot. Preserve the 
 IP limit: isolate auth-heavy suites using logged 61-second expiry stages; assert real login HTTP
 status before UI checks. Full QA must pass on the correction before promotion or new scope.
 See document 08. Last all-green checkpoint remains bb2c994. No production change.
+
+## P. Corrective business-write checkpoint verified — 14 December 2026 IST
+
+7a7cec7 passed 49221441207 (preflight), 49221441586 (quality), 49221441298 (targeted),
+49221441188 (full QA), artifact 16720873872. 384/384 reported tests, 74/74 stages; both auth
+windows and 12/12 live browser tests passed, including QA-UI-02 mobile. 22/22 business tests.
+Mixed k6 smoke 181 requests, 360 checks, zero errors, p95 35.883228 ms. 32/78 scoped CC mappings;
+46 unmapped. See document 08. Remaining full write matrix, CC acceptance, workspace visuals,
+accessibility/offline, application-level recovery and extended performance remain open.
+No production promotion; production-foundation remains 577680b.
