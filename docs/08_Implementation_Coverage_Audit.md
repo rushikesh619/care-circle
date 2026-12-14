@@ -557,3 +557,30 @@ Mongo and run-named loopback S3. Existing 250-VU stress profile is selected for 
 QA on the new candidate. Separate spike and continuous two-hour soak execute on exact verified
 9ffca19 in isolated runners. All thresholds remain mandatory, no gate relaxed. Results pending;
 runner allowance/cost not independently known. No main or integration branch change.
+
+## Retention and stress verified; parallel polling-order increment — 14 December 2026 IST
+
+Prepared SHA 7080495 passed [retention/audit and stress run 49249606974](https://github.com/rushikesh619/care-circle/actions/runs/49249606974).
+[Evidence artifact 16735021293](https://github.com/rushikesh619/care-circle/actions/runs/49249606974/artifacts/16735021293).
+Full QA logs show all 403 reported tests passed, including QA-VAULT-09/10 and QA-AUDIT-01.
+Stress: 250 peak VUs, 83,426 iterations, 100,213 HTTP requests, 200,424/200,424 checks,
+zero errors, p95 51.016 ms, max 116.266 ms; complete synthetic QA passed.
+Independent baseline 9ffca19 spike job passed in [run 49249606698](https://github.com/rushikesh619/care-circle/actions/runs/49249606698):
+[spike evidence 16733209433](https://github.com/rushikesh619/care-circle/actions/runs/49249606698/artifacts/16733209433),
+250 peak VUs, 18,617 iterations, 22,442 requests, 44,882/44,882 checks, zero errors,
+p95 61.996 ms, max 110.217 ms. The independent two-hour soak job remains in progress.
+Post-sync baseline regression 49248332915 also succeeded, with quality and targeted green.
+73/78 scoped mappings authored on verified retention candidate; scope is not full acceptance.
+7080495 fast-forwarded into qa/preflight-qa-foundation after exact five-file comparison.
+Standard regression runs: Candidate preflight 49255787018 (in_progress); Phase 2 targeted verification 49255786816 (in_progress); CareCircle full synthetic QA 49255786765 (in_progress); CareCircle quality 49255786763 (in_progress).
+Integration branch remains 9ffca19 and main remains 60bae996; no production release.
+
+Parallel polling-order draft 0757e34 based on d13324a is running in
+[isolated preparation 49255617075](https://github.com/rushikesh619/care-circle/actions/runs/49255617075).
+Adds two real publisher cases and a desktop/mobile delayed snapshot case; hardens browser
+snapshot/group guards and stale polling error handling. Expected independent count 404.
+The branches diverged intentionally; integrate source and traceability/documentation changes
+onto verified retention baseline, rerun all quality gates before publishing a combined candidate.
+Expected combined count 407; combined scoped mappings 74/78 if verified. No durable offline
+cache, phone verification or socket delivery acceptance claimed; four unmapped findings
+after successful combination (CC-035, CC-053, CC-057, CC-066). No test waivers.
