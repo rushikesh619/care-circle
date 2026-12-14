@@ -520,7 +520,12 @@ try {
           qaEnv,
           240000,
         );
-        for (const suite of ['expanded-api', 'transaction-recovery', 'business-journeys', 'auth-role-matrix']) {
+        for (const suite of [
+          'expanded-api',
+          'transaction-recovery',
+          'business-journeys',
+          'auth-role-matrix',
+        ]) {
           nodeStage(
             suite,
             [

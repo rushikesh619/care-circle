@@ -24,11 +24,18 @@ for (const [path, methods] of Object.entries(rest.paths)) {
     if (op.requestBody?.content?.['application/json']?.schema) {
       cases.push({ id: 'QA-SCHEMA ' + op.operationId, suite: 'qa/contract-boundaries.test.mjs' });
     }
-    if (method !== 'get' && (op.security ?? rest.security).some((s) => Object.hasOwn(s, 'bearerAuth'))) {
+    if (
+      method !== 'get' &&
+      (op.security ?? rest.security).some((s) => Object.hasOwn(s, 'bearerAuth'))
+    ) {
       const pending = ['post_devices', 'delete_devices_deviceId'].includes(op.operationId);
-      cases.push({id: pending ? 'QA-AUTH-PENDING' : 'QA-AUTH-WRITE ' + op.operationId,suite:'qa/auth-role-matrix.test.mjs'});
+      cases.push({
+        id: pending ? 'QA-AUTH-PENDING' : 'QA-AUTH-WRITE ' + op.operationId,
+        suite: 'qa/auth-role-matrix.test.mjs',
+      });
     }
-    if (op.operationId === 'post_auth_refresh') cases.push({ id: 'QA-AUTH-REFRESH', suite: 'qa/auth-role-matrix.test.mjs' });
+    if (op.operationId === 'post_auth_refresh')
+      cases.push({ id: 'QA-AUTH-REFRESH', suite: 'qa/auth-role-matrix.test.mjs' });
     operations.push({
       id: op.operationId,
       method,

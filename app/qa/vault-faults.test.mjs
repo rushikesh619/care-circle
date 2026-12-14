@@ -153,28 +153,29 @@ test('silent TCP peer exercises the real scanner deadline and connection cleanup
   await scan(png);
 });
 
-test('QA-NET-03 simultaneous storage and scanner outages fail closed and recover in stages',async()=>{
-  const f=await fixture(db),{admin}=f.actors;
-  const u=success(await begin(f,admin),201,'Upload');
+test('QA-NET-03 simultaneous storage and scanner outages fail closed and recover in stages', async () => {
+  const f = await fixture(db),
+    { admin } = f.actors;
+  const u = success(await begin(f, admin), 201, 'Upload');
   await upload(u);
-  const key=randomUUID();
-  await proxy.enabled('storage',false);
-  try{
-    await proxy.enabled('scanner',false);
-    const both=await validate(u,admin,key);
-    assert.equal(both.status,503);
-    assert.equal(both.data.error.code,'DEPENDENCY_UNAVAILABLE');
-    await pending(f,u);
-    await proxy.enabled('storage',true);
-    const scannerOnly=await validate(u,admin,key);
-    assert.equal(scannerOnly.status,503);
-    assert.equal(scannerOnly.data.error.code,'FILE_SCANNER_UNAVAILABLE');
-    await pending(f,u);
-  }finally{
-    await Promise.all([proxy.enabled('storage',true),proxy.enabled('scanner',true)]);
+  const key = randomUUID();
+  await proxy.enabled('storage', false);
+  try {
+    await proxy.enabled('scanner', false);
+    const both = await validate(u, admin, key);
+    assert.equal(both.status, 503);
+    assert.equal(both.data.error.code, 'DEPENDENCY_UNAVAILABLE');
+    await pending(f, u);
+    await proxy.enabled('storage', true);
+    const scannerOnly = await validate(u, admin, key);
+    assert.equal(scannerOnly.status, 503);
+    assert.equal(scannerOnly.data.error.code, 'FILE_SCANNER_UNAVAILABLE');
+    await pending(f, u);
+  } finally {
+    await Promise.all([proxy.enabled('storage', true), proxy.enabled('scanner', true)]);
   }
-  const validated=success(await validate(u,admin,key),202,'Upload');
-  const doc=success(await commit(f,validated,admin),201,'Document');
-  assert.deepEqual((await api('/documents/'+doc.id+'/content',admin)).data,png);
-  assert.equal(await db.collection('medical_documents').countDocuments({groupId:f.group}),1);
+  const validated = success(await validate(u, admin, key), 202, 'Upload');
+  const doc = success(await commit(f, validated, admin), 201, 'Document');
+  assert.deepEqual((await api('/documents/' + doc.id + '/content', admin)).data, png);
+  assert.equal(await db.collection('medical_documents').countDocuments({ groupId: f.group }), 1);
 });

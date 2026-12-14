@@ -12,165 +12,165 @@ const rest = JSON.parse(readFileSync(new URL('../../contracts/openapi.json', imp
 const ajv = new Ajv2020({ strict: false });
 addFormats(ajv);
 const mutationBodies = {
-  "post_auth_mfa_confirm": {
-    "enrollmentId": "000000000000000000000000",
-    "code": "aaaaaa"
+  post_auth_mfa_confirm: {
+    enrollmentId: '000000000000000000000000',
+    code: 'aaaaaa',
   },
-  "post_groups": {
-    "name": "a",
-    "timezone": "Asia/Kolkata",
-    "recipient": {
-      "name": "a"
+  post_groups: {
+    name: 'a',
+    timezone: 'Asia/Kolkata',
+    recipient: {
+      name: 'a',
     },
-    "consent": {
-      "authorityType": "SELF",
-      "noticeVersion": "a",
-      "scope": "a"
-    }
+    consent: {
+      authorityType: 'SELF',
+      noticeVersion: 'a',
+      scope: 'a',
+    },
   },
-  "patch_groups_groupId": {
-    "name": "a"
+  patch_groups_groupId: {
+    name: 'a',
   },
-  "put_groups_groupId_emergency_contacts": {
-    "contacts": []
+  put_groups_groupId_emergency_contacts: {
+    contacts: [],
   },
-  "post_groups_groupId_invites": {
-    "role": "FAMILY_MEMBER",
-    "relationLabel": "a",
-    "maxUses": 2
+  post_groups_groupId_invites: {
+    role: 'FAMILY_MEMBER',
+    relationLabel: 'a',
+    maxUses: 2,
   },
-  "post_invites_accept": {
-    "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  post_invites_accept: {
+    token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   },
-  "post_groups_groupId_redemptions_redemptionId_decision": {
-    "approve": false
+  post_groups_groupId_redemptions_redemptionId_decision: {
+    approve: false,
   },
-  "patch_groups_groupId_members_userId": {
-    "role": "PRIMARY_ADMIN"
+  patch_groups_groupId_members_userId: {
+    role: 'PRIMARY_ADMIN',
   },
-  "post_groups_groupId_transfer_admin": {
-    "userId": "000000000000000000000000"
+  post_groups_groupId_transfer_admin: {
+    userId: '000000000000000000000000',
   },
-  "post_groups_groupId_tasks": {
-    "type": "APPOINTMENT",
-    "title": "a",
-    "scheduledAt": "2026-01-01T08:00:00Z",
-    "requiresDocumentUpload": false
+  post_groups_groupId_tasks: {
+    type: 'APPOINTMENT',
+    title: 'a',
+    scheduledAt: '2026-01-01T08:00:00Z',
+    requiresDocumentUpload: false,
   },
-  "patch_tasks_taskId": {
-    "type": "APPOINTMENT"
+  patch_tasks_taskId: {
+    type: 'APPOINTMENT',
   },
-  "patch_tasks_taskId_assign": {
-    "assigneeId": "000000000000000000000000"
+  patch_tasks_taskId_assign: {
+    assigneeId: '000000000000000000000000',
   },
-  "post_tasks_taskId_respond": {
-    "assignmentVersion": 1,
-    "action": "ACCEPT"
+  post_tasks_taskId_respond: {
+    assignmentVersion: 1,
+    action: 'ACCEPT',
   },
-  "patch_tasks_taskId_checklist_itemId": {
-    "assignmentVersion": 1,
-    "isDone": false,
-    "clientOccurredAt": "2026-01-01T08:00:00Z"
+  patch_tasks_taskId_checklist_itemId: {
+    assignmentVersion: 1,
+    isDone: false,
+    clientOccurredAt: '2026-01-01T08:00:00Z',
   },
-  "post_tasks_taskId_notes": {
-    "assignmentVersion": 1,
-    "text": "a",
-    "clientOccurredAt": "2026-01-01T08:00:00Z"
+  post_tasks_taskId_notes: {
+    assignmentVersion: 1,
+    text: 'a',
+    clientOccurredAt: '2026-01-01T08:00:00Z',
   },
-  "post_tasks_taskId_complete": {
-    "assignmentVersion": 1,
-    "summaryNote": "aaaaaaaa",
-    "uploadedDocIds": []
+  post_tasks_taskId_complete: {
+    assignmentVersion: 1,
+    summaryNote: 'aaaaaaaa',
+    uploadedDocIds: [],
   },
-  "post_tasks_taskId_cancel": {
-    "reason": "a"
+  post_tasks_taskId_cancel: {
+    reason: 'a',
   },
-  "post_tasks_taskId_correct": {
-    "assignmentVersion": 1,
-    "summaryNote": "aaaaaaaa",
-    "uploadedDocIds": [],
-    "reason": "a"
+  post_tasks_taskId_correct: {
+    assignmentVersion: 1,
+    summaryNote: 'aaaaaaaa',
+    uploadedDocIds: [],
+    reason: 'a',
   },
-  "post_groups_groupId_medications": {
-    "name": "a",
-    "dosage": "a",
-    "instructions": "a",
-    "source": "a",
-    "startAt": "2026-01-01T08:00:00Z",
-    "frequencyType": "FIXED_TIMES",
-    "fixedTimes": [
-      "08:00"
-    ]
+  post_groups_groupId_medications: {
+    name: 'a',
+    dosage: 'a',
+    instructions: 'a',
+    source: 'a',
+    startAt: '2026-01-01T08:00:00Z',
+    frequencyType: 'FIXED_TIMES',
+    fixedTimes: ['08:00'],
   },
-  "patch_medications_medId": {
-    "name": "a",
-    "dosage": "a",
-    "instructions": "a",
-    "source": "a",
-    "startAt": "2026-01-01T08:00:00Z",
-    "frequencyType": "FIXED_TIMES",
-    "fixedTimes": [
-      "08:00"
-    ]
+  patch_medications_medId: {
+    name: 'a',
+    dosage: 'a',
+    instructions: 'a',
+    source: 'a',
+    startAt: '2026-01-01T08:00:00Z',
+    frequencyType: 'FIXED_TIMES',
+    fixedTimes: ['08:00'],
   },
-  "patch_medications_medId_stop": {
-    "reason": "a"
+  patch_medications_medId_stop: {
+    reason: 'a',
   },
-  "post_medications_medId_prn_logs": {
-    "actedAt": "2026-01-01T08:00:00Z",
-    "warningAcknowledged": false
+  post_medications_medId_prn_logs: {
+    actedAt: '2026-01-01T08:00:00Z',
+    warningAcknowledged: false,
   },
-  "post_medication_logs_logId_ack": {
-    "status": "TAKEN",
-    "actedAt": "2026-01-01T08:00:00Z"
+  post_medication_logs_logId_ack: {
+    status: 'TAKEN',
+    actedAt: '2026-01-01T08:00:00Z',
   },
-  "post_medication_logs_logId_correct": {
-    "status": "TAKEN",
-    "actedAt": "2026-01-01T08:00:00Z",
-    "reason": "a"
+  post_medication_logs_logId_correct: {
+    status: 'TAKEN',
+    actedAt: '2026-01-01T08:00:00Z',
+    reason: 'a',
   },
-  "post_groups_groupId_documents_presign_upload": {
-    "fileName": "a",
-    "mimeType": "application/pdf",
-    "sizeBytes": 1,
-    "checksum": "0000000000000000000000000000000000000000000000000000000000000000"
+  post_groups_groupId_documents_presign_upload: {
+    fileName: 'a',
+    mimeType: 'application/pdf',
+    sizeBytes: 1,
+    checksum: '0000000000000000000000000000000000000000000000000000000000000000',
   },
-  "post_groups_groupId_documents": {
-    "uploadId": "000000000000000000000000",
-    "title": "a",
-    "category": "PRESCRIPTION",
-    "documentDate": "2026-01-01"
+  post_groups_groupId_documents: {
+    uploadId: '000000000000000000000000',
+    title: 'a',
+    category: 'PRESCRIPTION',
+    documentDate: '2026-01-01',
   },
-  "patch_documents_docId_sharing": {
-    "sharedWithCaregivers": false
+  patch_documents_docId_sharing: {
+    sharedWithCaregivers: false,
   },
-  "post_groups_groupId_emergency_notes": {
-    "text": "a"
+  post_groups_groupId_emergency_notes: {
+    text: 'a',
   },
-  "post_devices": {
-    "token": "a",
-    "platform": "WEB"
+  post_devices: {
+    token: 'a',
+    platform: 'WEB',
   },
-  "post_privacy_requests": {
-    "type": "ACCESS"
+  post_privacy_requests: {
+    type: 'ACCESS',
   },
-  "post_auth_mfa_step_up": {
-    "code": "000000"
+  post_auth_mfa_step_up: {
+    code: '000000',
   },
-  "post_groups_groupId_invites_inviteId_remember": {
-    "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-  }
+  post_groups_groupId_invites_inviteId_remember: {
+    token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  },
 };
 let db;
 before(async () => {
   db = await qaDatabase();
   assert.equal(db.databaseName, 'carecircle_qa_' + process.env.CARE_CIRCLE_QA_RUN);
 });
-after(async () => { await mongoose.disconnect(); });
+after(async () => {
+  await mongoose.disconnect();
+});
 
 async function request(path, { method = 'GET', token, body, cookie } = {}) {
   const response = await fetch(baseUrl() + '/api/v2' + path, {
-    method, redirect: 'error', signal: AbortSignal.timeout(30000),
+    method,
+    redirect: 'error',
+    signal: AbortSignal.timeout(30000),
     headers: {
       Origin: baseUrl(),
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
@@ -208,7 +208,11 @@ for (const [path, methods] of Object.entries(rest.paths)) {
       } else assert.equal(body, undefined);
       const concrete = path.replace(/\{[^}]+\}/g, '000000000000000000000001');
       for (const token of [undefined, 'invalid']) {
-        deny(await request(concrete, {method:method.toUpperCase(), token, body}), 401, 'INVALID_TOKEN');
+        deny(
+          await request(concrete, { method: method.toUpperCase(), token, body }),
+          401,
+          'INVALID_TOKEN',
+        );
       }
     });
   }
@@ -220,17 +224,32 @@ test('QA-AUTH-INVENTORY every protected mutation has an explicit authentication 
 test('QA-AUTH-PENDING devices remain unavailable until delivery integration is implemented', async () => {
   const f = await fixture(db);
   for (const token of [undefined, 'invalid', f.actors.admin.token]) {
-    deny(await request('/devices', {method:'POST',token,body:mutationBodies.post_devices}),503,'DEPENDENCY_UNAVAILABLE');
-    deny(await request('/devices/000000000000000000000001',{method:'DELETE',token}),503,'DEPENDENCY_UNAVAILABLE');
+    deny(
+      await request('/devices', { method: 'POST', token, body: mutationBodies.post_devices }),
+      503,
+      'DEPENDENCY_UNAVAILABLE',
+    );
+    deny(
+      await request('/devices/000000000000000000000001', { method: 'DELETE', token }),
+      503,
+      'DEPENDENCY_UNAVAILABLE',
+    );
   }
 });
 test('QA-AUTH-REFRESH missing, malformed and unknown refresh cookies fail closed', async () => {
   for (const cookie of [undefined, 'cc_refresh_token=invalid']) {
-    deny(await request('/auth/refresh', {method:'POST',cookie}),401,'INVALID_TOKEN');
+    deny(await request('/auth/refresh', { method: 'POST', cookie }), 401, 'INVALID_TOKEN');
   }
-  deny(await request('/auth/refresh',{method:'POST',cookie:'cc_refresh_token='+'A'.repeat(43)}),401,'SESSION_REVOKED');
+  deny(
+    await request('/auth/refresh', {
+      method: 'POST',
+      cookie: 'cc_refresh_token=' + 'A'.repeat(43),
+    }),
+    401,
+    'SESSION_REVOKED',
+  );
 });
-const readers = ['admin','family','caregiver','recipient'];
+const readers = ['admin', 'family', 'caregiver', 'recipient'];
 const readMatrix = [
   ['/groups/{groupId}', readers],
   ['/groups/{groupId}/members', readers],
@@ -245,40 +264,56 @@ const readMatrix = [
   ['/groups/{groupId}/medication-logs', readers],
   ['/groups/{groupId}/documents', readers],
   ['/groups/{groupId}/timeline', readers],
-  ['/groups/{groupId}/audit-logs', ['admin','family']],
+  ['/groups/{groupId}/audit-logs', ['admin', 'family']],
   ['/groups/{groupId}/snapshot', readers],
   ['/groups/{groupId}/vault-status', readers],
   ['/groups/{groupId}/sync-status', readers],
 ];
 test('QA-RBAC-READ role matrix, cross-group isolation and membership revocation', async (t) => {
-  const f = await fixture(db), other = await fixture(db);
+  const f = await fixture(db),
+    other = await fixture(db);
   const recipient = f.actors.outsider;
   await db.collection('group_memberships').insertOne({
-    groupId:f.group,userId:recipient.userId,role:'CARE_RECIPIENT',relationLabel:'Synthetic recipient',
-    joinedAt:new Date(),createdAt:new Date(),updatedAt:new Date(),version:1,
+    groupId: f.group,
+    userId: recipient.userId,
+    role: 'CARE_RECIPIENT',
+    relationLabel: 'Synthetic recipient',
+    joinedAt: new Date(),
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    version: 1,
   });
-  await db.collection('care_groups').updateOne({_id:f.group},{$inc:{activeMemberCount:1}});
-  const actors={...f.actors,recipient};
-  const parameters={groupId:f.group,taskId:f.task,medId:f.med};
+  await db
+    .collection('care_groups')
+    .updateOne({ _id: f.group }, { $inc: { activeMemberCount: 1 } });
+  const actors = { ...f.actors, recipient };
+  const parameters = { groupId: f.group, taskId: f.task, medId: f.med };
   for (const [path, allowed] of readMatrix) {
-    await t.test(rest.paths[path].get.operationId,async()=>{
-      const concrete=path.replace(/\{([^}]+)\}/g,(_m,k)=>String(parameters[k]));
-      const schema=rest.paths[path].get.responses['200'].content['application/json'].schema;
-      const validate=ajv.compile({...schema,components:rest.components});
-      for(const role of readers){
-        const result=await request(concrete,{token:actors[role].token});
-        if(allowed.includes(role)){
-          assert.equal(result.status,200,role);
-          assert.ok(validate(result.data),ajv.errorsText(validate.errors));
-        } else deny(result,403);
+    await t.test(rest.paths[path].get.operationId, async () => {
+      const concrete = path.replace(/\{([^}]+)\}/g, (_m, k) => String(parameters[k]));
+      const schema = rest.paths[path].get.responses['200'].content['application/json'].schema;
+      const validate = ajv.compile({ ...schema, components: rest.components });
+      for (const role of readers) {
+        const result = await request(concrete, { token: actors[role].token });
+        if (allowed.includes(role)) {
+          assert.equal(result.status, 200, role);
+          assert.ok(validate(result.data), ajv.errorsText(validate.errors));
+        } else deny(result, 403);
       }
-      deny(await request(concrete,{token:other.actors.admin.token}),403);
+      deny(await request(concrete, { token: other.actors.admin.token }), 403);
     });
   }
-  await db.collection('group_memberships').updateOne({groupId:f.group,userId:recipient.userId},{$set:{removedAt:new Date()},$inc:{version:1}});
-  await db.collection('care_groups').updateOne({_id:f.group},{$inc:{activeMemberCount:-1,membershipVersion:1}});
-  for(const [path] of readMatrix){
-    const concrete=path.replace(/\{([^}]+)\}/g,(_m,k)=>String(parameters[k]));
-    deny(await request(concrete,{token:recipient.token}),403);
+  await db
+    .collection('group_memberships')
+    .updateOne(
+      { groupId: f.group, userId: recipient.userId },
+      { $set: { removedAt: new Date() }, $inc: { version: 1 } },
+    );
+  await db
+    .collection('care_groups')
+    .updateOne({ _id: f.group }, { $inc: { activeMemberCount: -1, membershipVersion: 1 } });
+  for (const [path] of readMatrix) {
+    const concrete = path.replace(/\{([^}]+)\}/g, (_m, k) => String(parameters[k]));
+    deny(await request(concrete, { token: recipient.token }), 403);
   }
 });
