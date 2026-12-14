@@ -49,10 +49,13 @@ async function ownerOf(identity:string){
 async function exclusive<T>(identity:string,fn:(db:IDBDatabase,owner:string)=>Promise<T>):Promise<T>{
  if(!navigator.locks||!globalThis.indexedDB||!crypto.subtle)throw new Error('Durable retry unavailable');
  const owner=await ownerOf(identity);
- return navigator.locks.request('carecircle-retry-journal',async()=>{
+ // lib.dom declares LockManager.request as Promise<any>. The callback is the
+ // sole source of the resolved value, and is explicitly constrained to T.
+ const result: unknown = await navigator.locks.request('carecircle-retry-journal',async():Promise<T>=>{
    const db=await openDb();
    try{return await fn(db,owner);}finally{db.close();}
  });
+ return result as T;
 }
 async function decode(value:Envelope):Promise<Saved>{
  const raw:unknown=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:value.iv,additionalData:encoder.encode(value.owner)},value.key,value.ciphertext)));
