@@ -361,3 +361,24 @@ historical failure in N; the correction is now verified. Production remains at 5
 Remaining: complete applicable business/write-role and CC acceptance cases, workspace visual
 references, broader accessibility/offline, application-level failover and disaster recovery,
 extended load/stress/spike/soak. No production or real patient data acceptance.
+
+## P. Consolidated identity, privacy and reconnect acceptance candidate
+
+Base: verified 7a7cec7 (384 tests, 74 stages), audit 92d212c. Add three identity lifecycle
+cases (operator-seeded synthetic verification/reset challenges; concurrent refresh, reuse and
+logout; actual MFA enrollment and consent-bound group creation), three group/business cases
+(cross-circle roles, emergency contact attestation and invite rotation/revocation/expiry),
+and one vault privacy/cross-group upload case. Extend both live workflow projects with a
+real committed mutation whose response is intentionally lost, exact same-key retry, actual
+browser offline lock and authoritative reconnect after a separate authorized update.
+No durable offline queue, SMS/email provider, socket delivery or production recovery is claimed.
+Add 18 scoped CC mappings (50/78 authored, 28 unmapped), including existing verified schedule
+and outbox unit coverage; full acceptance remains distinct. New tests await execution.
+Independent identity suite has a fresh auth-rate window; do not reset or weaken the limiter.
+Remaining: wider write/CC acceptance, reviewed workspace visual baselines, manual accessibility,
+durable offline storage, app-level failover/DR, extended performance and provider acceptance.
+No production promotion.
+
+Browser recovery cases additionally check automated axe rules on the unconfirmed, locked and
+reconnected screens, keyboard activation of exact replay, and retain three screenshot artifacts
+per viewport for review; these are review captures, not approved pixel-comparison baselines.

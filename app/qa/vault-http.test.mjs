@@ -291,3 +291,28 @@ test('QA-DR-S3-01 backup and restore exact immutable object bytes into a separat
     }
   }
 });
+
+
+test('QA-VAULT-07 private document metadata, timeline visibility and cross-group upload isolation',async()=>{
+  const f=await fixture(db),other=await fixture(db);
+  const {admin,caregiver,family}=f.actors;
+  const u=success(await begin(f,admin),201,'Upload');
+  await upload(u);
+  const validated=success(await validate(u,admin),202,'Upload');
+  assert.equal((await commit(other,validated,other.actors.admin)).status,404);
+  assert.equal((await commit(f,validated,family)).status,404);
+  const body={uploadId:validated.id,title:'Synthetic private document',category:'OTHER',documentDate:'2026-01-01'};
+  const doc=success(await api(prefix(f),admin,{method:'POST',body}),201,'Document');
+  assert.equal(doc.sharedWithCaregivers,false);
+  const path='/documents/'+doc.id,timeline='/groups/'+f.group+'/timeline?entryType=DOCUMENT_UPLOADED';
+  assert.equal((await api(path,caregiver)).status,404);
+  assert.equal((await api(path+'/content',other.actors.admin)).status,403);
+  assert.equal(success(await api(timeline,admin),200,'TimelinePage').items.length,1);
+  assert.equal(success(await api(timeline,caregiver),200,'TimelinePage').items.length,0);
+  const shared=success(await share(path,admin,doc.version,true),200,'Document');
+  assert.equal(success(await api(timeline,caregiver),200,'TimelinePage').items[0].referenceId,doc.id);
+  const archived=success(await api(path,admin,{method:'DELETE',version:shared.version}),200,'Document');
+  assert.equal(archived.isArchived,true);
+  assert.equal(success(await api(timeline,caregiver),200,'TimelinePage').items.length,0);
+  assert.equal((await api(path+'/content',caregiver)).status,404);
+});

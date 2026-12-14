@@ -1,8 +1,21 @@
 import { expect, test } from '@playwright/test';
+import axe from 'axe-core';
 import mongoose from 'mongoose';
-import { qaDatabase, fixture } from '../../qa/fixtures.mjs';
+import { randomUUID } from 'node:crypto';
+import { qaDatabase, fixture, baseUrl } from '../../qa/fixtures.mjs';
 
-test('real login, handover mutation, persisted state, reload and logout', async ({ page }) => {
+async function accessibleRecovery(page, label) {
+  await page.evaluate(axe.source);
+  const violations = await page.evaluate(async () => {
+    const result = await globalThis.axe.run({
+      runOnly: { type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa'] },
+    });
+    return result.violations.map(({id,impact,nodes})=>({id,impact,targets:nodes.map(node=>node.target)}));
+  });
+  expect.soft(violations,label+' accessibility violations').toEqual([]);
+}
+test('real login, handover mutation, persisted state, reload and logout', async ({ page, context }, testInfo) => {
+  test.setTimeout(60000);
   const db = await qaDatabase();
   try {
     const f = await fixture(db);
@@ -41,10 +54,68 @@ test('real login, handover mutation, persisted state, reload and logout', async 
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
     await page.getByRole('button', { name: 'Handovers', exact: true }).click();
-    await expect(page.getByRole('checkbox', { name: 'Review fictional checklist' })).toBeChecked();
+    const reloaded = page.getByRole('checkbox', { name: 'Review fictional checklist' });
+    await expect(reloaded).toBeChecked();
+    // QA-OFFLINE-01: server commits but the browser loses the response.
+    const mutationPath = '/api/v2/tasks/' + f.task + '/checklist/' + f.check;
+    const pattern = '**' + mutationPath;
+    let lost;
+    await page.route(pattern, async (route) => {
+      const req=route.request();
+      const response=await route.fetch({maxRetries:0,maxRedirects:0});
+      lost={status:response.status(),key:req.headers()['idempotency-key'],version:req.headers()['if-match'],body:req.postData()};
+      await route.abort('failed');
+    },{times:1});
+    await reloaded.click();
+    await expect(page.getByText('No confirmation received. Retry the same action from Sync; do not record it again.',{exact:true})).toBeVisible();
+    expect(lost?.status).toBe(200);
+    expect(lost?.key).toBeTruthy();
+    const stored=await db.collection('tasks').findOne({_id:f.task});
+    expect(stored.version).toBe(3);
+    expect(stored.checklist[0].isDone).toBe(false);
+    await page.getByRole('button',{name:'Sync',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Unconfirmed request'})).toBeVisible();
+    const retryButton=page.getByRole('button',{name:'Retry same request'});
+    await expect(retryButton).toBeEnabled();
+    await accessibleRecovery(page,'unconfirmed request');
+    await page.screenshot({path:testInfo.outputPath('unconfirmed-request.png'),animations:'disabled'});
+    await retryButton.focus();
+    await expect(retryButton).toBeFocused();
+    const [retry]=await Promise.all([
+      page.waitForResponse(r=>r.url().endsWith(mutationPath)&&r.request().method()==='PATCH'),
+      page.keyboard.press('Enter'),
+    ]);
+    expect(retry.status()).toBe(200);
+    expect(retry.request().headers()['idempotency-key']===lost.key).toBe(true);
+    expect(retry.request().headers()['if-match']).toBe(lost.version);
+    expect(retry.request().postData()===lost.body).toBe(true);
+    await expect(page.getByText('No unconfirmed request in this session.',{exact:true})).toBeVisible();
+    expect((await db.collection('tasks').findOne({_id:f.task})).version).toBe(3);
+    expect(await db.collection('idempotency_records').countDocuments({groupId:f.group,key:lost.key})).toBe(1);
+    await page.getByRole('button',{name:'Handovers',exact:true}).click();
+    await expect(reloaded).not.toBeChecked();
+    // QA-OFFLINE-02: real network loss locks records; external authorized update is recovered.
+    await context.setOffline(true);
+    await expect(page.getByRole('heading',{name:'Workspace unavailable'})).toBeVisible();
+    await expect(reloaded).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Refresh',exact:true})).toBeDisabled();
+    await accessibleRecovery(page,'offline workspace lock');
+    await page.screenshot({path:testInfo.outputPath('offline-workspace.png'),animations:'disabled'});
+    const response=await fetch(baseUrl()+mutationPath,{
+      method:'PATCH',signal:AbortSignal.timeout(30000),redirect:'error',
+      headers:{Origin:baseUrl(),Authorization:'Bearer '+f.actors.caregiver.token,'Content-Type':'application/json','Idempotency-Key':randomUUID(),'If-Match':'"3"'},
+      body:JSON.stringify({assignmentVersion:1,isDone:true,clientOccurredAt:new Date().toISOString()}),
+    });
+    expect(response.status).toBe(200);
+    await context.setOffline(false);
+    await expect(reloaded).toBeChecked({timeout:15000});
+    expect((await db.collection('tasks').findOne({_id:f.task})).version).toBe(4);
+    await accessibleRecovery(page,'reconnected workspace');
+    await page.screenshot({path:testInfo.outputPath('reconnected-workspace.png'),animations:'disabled'});
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   } finally {
+    await context.setOffline(false);
     await mongoose.disconnect();
   }
 });

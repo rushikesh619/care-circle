@@ -311,3 +311,17 @@ Mixed k6 smoke 181 requests, 360 checks, zero errors, p95 35.883228 ms. 32/78 sc
 46 unmapped. See document 08. Remaining full write matrix, CC acceptance, workspace visuals,
 accessibility/offline, application-level recovery and extended performance remain open.
 No production promotion; production-foundation remains 577680b.
+
+## Q. Identity, privacy and reconnect increment — candidate
+
+From verified 7a7cec7, add seven real API tests and extend the two live workflow cases with
+lost-response replay, offline lock and authorized reconnect. Include identity verification/reset,
+refresh rotation, MFA/consent, cross-circle roles, contact attestation, invite expiry and
+private document timeline/cross-group upload isolation. Expand scoped CC mappings to 50/78.
+No new provider subscriptions or real data. All new checks await exact-SHA full QA.
+Remaining visual references, broader accessibility, offline persistence, distributed recovery,
+extended profiles and final acceptance remain open.
+
+Browser recovery cases additionally check automated axe rules on the unconfirmed, locked and
+reconnected screens, keyboard activation of exact replay, and retain three screenshot artifacts
+per viewport for review; these are review captures, not approved pixel-comparison baselines.

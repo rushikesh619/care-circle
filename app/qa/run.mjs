@@ -297,6 +297,7 @@ function summary() {
     'transaction-recovery',
     'business-journeys',
     'auth-role-matrix',
+    'identity-lifecycle',
     'contract-boundaries',
     'replica-failover',
   ]) {
@@ -540,8 +541,10 @@ try {
           'transaction-recovery',
           'business-journeys',
           'auth-role-matrix',
+          'identity-lifecycle',
         ]) {
           if (suite === 'auth-role-matrix') authWindow('auth-window-before-role-matrix');
+          if (suite === 'identity-lifecycle') authWindow('auth-window-before-identity-lifecycle');
           nodeStage(
             suite,
             [
@@ -591,6 +594,7 @@ try {
         unavailable('transaction-recovery', 'Isolated environment unavailable.');
         unavailable('business-journeys', 'Isolated environment unavailable.');
         unavailable('auth-role-matrix', 'Isolated environment unavailable.');
+        unavailable('identity-lifecycle', 'Isolated environment unavailable.');
         unavailable('k6-performance', 'Isolated environment unavailable.');
         unavailable('live-browser', 'Isolated environment unavailable.');
         unavailable('dast-zap', 'Isolated environment unavailable.');

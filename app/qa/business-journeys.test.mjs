@@ -836,3 +836,70 @@ test('QA-TX-MEMBER failure unassigning task rolls back removal, fence and task s
     1,
   );
 });
+
+
+test('QA-BIZ-09 one identity has different roles across circles and no cross-circle write rights',async()=>{
+  const a=await fixture(db),b=await fixture(db), actor=a.actors.admin;
+  const now=new Date();
+  await db.collection('group_memberships').insertOne({groupId:b.group,userId:actor.userId,role:'CAREGIVER',relationLabel:'Synthetic cross-circle caregiver',joinedAt:now,createdAt:now,updatedAt:now,version:1});
+  await db.collection('care_groups').updateOne({_id:b.group},{$inc:{activeMemberCount:1,membershipVersion:1}});
+  const groups=ok(await call('/groups',actor),200,'GroupPage').items;
+  assert.equal(groups.find(g=>g.id===String(a.group)).role,'PRIMARY_ADMIN');
+  assert.equal(groups.find(g=>g.id===String(b.group)).role,'CAREGIVER');
+  const change={method:'PATCH',version:1,body:{name:'Fictional changed group'}};
+  denied(await call('/groups/'+b.group,actor,change),403);
+  assert.equal(ok(await call('/groups/'+a.group,actor,change),200,'Group').name,change.body.name);
+  const tasks=ok(await call('/groups/'+b.group+'/tasks',actor),200,'TaskPage');
+  assert.equal(tasks.items.length,0);
+  denied(await call('/tasks/'+b.task,actor),404);
+  assert.equal((await db.collection('care_groups').findOne({_id:b.group})).version,1);
+});
+test('QA-BIZ-10 emergency contacts validation, attestation, revision and write authorization',async()=>{
+  const f=await fixture(db),other=await fixture(db),recipient=await addRecipient(f);
+  const {admin,family,caregiver}=f.actors,path='/groups/'+f.group+'/emergency-contacts';
+  const contact={name:'Synthetic contact',category:'FAMILY',phone:'+12025550101',priority:1};
+  const opts={method:'PUT',version:1,body:{contacts:[contact]}};
+  await rejectActors(path,[caregiver,recipient,other.actors.admin],opts);
+  denied(await call(path,admin,{...opts,body:{contacts:[contact,{...contact,name:'Duplicate priority'}]}}),422,'VALIDATION_FAILED');
+  let group=ok(await call(path,family,opts),200,'Group');
+  let saved=group.emergencyContacts[0];
+  assert.equal(saved.verifiedAt,null);
+  const confirm={method:'POST',version:group.version};
+  await rejectActors(path+'/'+saved.id+'/confirm',[caregiver,recipient,other.actors.admin],confirm);
+  group=ok(await call(path+'/'+saved.id+'/confirm',admin,confirm),200,'Group');
+  saved=group.emergencyContacts[0];
+  assert.ok(saved.verifiedAt);
+  const verifiedAt=saved.verifiedAt;
+  const update={...contact,id:saved.id};
+  group=ok(await call(path,family,{method:'PUT',version:group.version,body:{contacts:[{...update,priority:2}]}}),200,'Group');
+  assert.equal(group.emergencyContacts[0].verifiedAt,verifiedAt);
+  group=ok(await call(path,family,{method:'PUT',version:group.version,body:{contacts:[{...update,phone:'+12025550102'}]}}),200,'Group');
+  assert.equal(group.emergencyContacts[0].verifiedAt,null);
+  const read=await call(path,caregiver);
+  assert.equal(read.status,200);
+  assert.equal(read.data[0].phone,'+12025550102');
+});
+test('QA-BIZ-11 invite reveal, rotation, revocation and expiry tombstone',async()=>{
+  const f=await fixture(db),other=await fixture(db);
+  const {admin,family,caregiver,outsider}=f.actors;
+  const path='/groups/'+f.group+'/invites';
+  const body={role:'CAREGIVER',relationLabel:'Synthetic invitation',maxUses:2};
+  const invite=ok(await call(path,admin,{method:'POST',body}),201,'InviteCreated');
+  const target=path+'/'+invite.invite.id;
+  await rejectActors(target+'/reveal',[family,caregiver,other.actors.admin],{method:'POST'});
+  assert.ok(ok(await call(target+'/reveal',admin,{method:'POST'}),200,'InviteCreated').token===invite.token,'Reveal did not return the current code');
+  const rotate={method:'POST',version:invite.invite.version};
+  await rejectActors(target+'/rotate',[family,caregiver,other.actors.admin],rotate);
+  const rotated=ok(await call(target+'/rotate',admin,rotate),200,'InviteCreated');
+  assert.ok(rotated.token!==invite.token,'Invite code did not rotate');
+  denied(await call('/invites/accept',outsider,{method:'POST',body:{token:invite.token}}),404,'INVITE_NOT_FOUND');
+  const pending=ok(await call('/invites/accept',outsider,{method:'POST',body:{token:rotated.token}}),202,'Redemption');
+  assert.equal(pending.status,'PENDING_APPROVAL');
+  assert.equal((await call(target,admin,{method:'DELETE',version:rotated.invite.version})).status,204);
+  assert.equal((await db.collection('invite_redemptions').findOne({_id:oid(pending.id)})).status,'REJECTED');
+  denied(await call(target+'/reveal',admin,{method:'POST'}),409,'INVALID_TRANSITION');
+  const exp=ok(await call(path,admin,{method:'POST',body}),201,'InviteCreated');
+  await db.collection('group_invites').updateOne({_id:oid(exp.invite.id)},{$set:{expiresAt:new Date(Date.now()-1000),purgeAfter:new Date(Date.now()+86400000)}});
+  for(let i=0;i<2;i++) denied(await call('/invites/accept',other.actors.outsider,{method:'POST',body:{token:exp.token}}),410,'INVITE_EXPIRED');
+  assert.equal(await db.collection('group_invites').countDocuments({_id:oid(exp.invite.id)}),1);
+});
