@@ -329,6 +329,7 @@ bucket with versioning and all four Block Public Access settings, least privileg
 the runner at production. The stage, bucket and region are explicitly allowlisted.
 
 From app/ after npm ci, with Node >=22.18 within major 22:
+
 ```bash
 node --env-file=.env.provider qa/provider-acceptance.mjs
 ```
@@ -363,8 +364,8 @@ synthetic account/group fixtures and cloud-safe cleanup. No real patient data.
 Requested direction: real Atlas/S3 as the cloud acceptance target for all applicable
 scenarios, including destructive and fault testing. Do not substitute a cloud probe for
 the existing full suite or report unported cases as passed. The opt-in provider runner
-now accepts QA_PROVIDER_DESTRUCTIVE=CONFIRM_RUN_OWNED_DELETION in addition to the original
-synthetic cloud confirmation. It creates a unique qa_fault_<run> collection with a
+now accepts QA*PROVIDER_DESTRUCTIVE=CONFIRM_RUN_OWNED_DELETION in addition to the original
+synthetic cloud confirmation. It creates a unique qa_fault*<run> collection with a
 validator and tests real MongoDB error 121 after a preceding transactional write,
 checks complete rollback, deletes/restores a run-owned record and checks a neighbor.
 On actual AWS S3 it checks a missing staging object, checksum rejection for a deliberately
