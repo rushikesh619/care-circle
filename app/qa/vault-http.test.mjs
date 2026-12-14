@@ -365,7 +365,7 @@ test('QA-VAULT-08 recipient read-only assignment permissions, explicit provenanc
   const taskPath='/tasks/'+task.id;
   assert.deepEqual(success(await api(taskPath,caregiver),200,'Task').prerequisiteDocIds,[]);
   assert.deepEqual(success(await api(taskPath,recipient),200,'Task').prerequisiteDocIds,[doc.id]);
-  assert.equal((await api(taskPath+'/respond',recipient,{method:'POST',version:task.version,body:{assignmentVersion:task.assignmentVersion,accept:true}})).status,403);
+  assert.equal((await api(taskPath+'/respond',recipient,{method:'POST',version:task.version,body:{assignmentVersion:task.assignmentVersion,action:'ACCEPT'}})).status,403);
   const shared=success(await share(docPath,admin,doc.version,true),200,'Document');
   assert.deepEqual(success(await api(taskPath,caregiver),200,'Task').prerequisiteDocIds,[doc.id]);
   success(await share(docPath,admin,shared.version,false),200,'Document');
