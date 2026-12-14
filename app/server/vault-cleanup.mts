@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { tx, type Database } from './db.mts';
+import { qaGroupScope } from './qa-scope.mts';
 import { vaultEnabled, removeVersion, removeUploadVersions } from './vault-storage.mts';
 import type mongoose from 'mongoose';
 import { idText } from './domain-types.mts';
@@ -20,6 +21,7 @@ type ArchivedDocument = {
 };
 type CleanupUpload = {
   _id: Id;
+  groupId: Id;
   expiresAt: Date;
   cleanupAt?: Date | null;
   state: string;
@@ -39,14 +41,15 @@ type PurgeAudit = {
   occurredAt: Date;
   createdAt: Date;
 };
-export async function cleanupVault(db: Database, now = new Date()) {
+export async function cleanupVault(db: Database, now = new Date(), groupId?: Id) {
   if (!vaultEnabled() || process.env.VAULT_CLEANUP_ENABLED !== 'true') return;
+  const scope = await qaGroupScope(db, groupId);
   const docs = db.collection<ArchivedDocument>('medical_documents'),
     uploads = db.collection<CleanupUpload>('upload_sessions'),
     audit = db.collection<PurgeAudit>('audit_logs');
   // Claim before external deletion. Restore/share cannot succeed once purgingAt is set.
   for await (const candidate of docs.find(
-    { isArchived: true, legalHold: false, purgeAfter: { $lte: now }, purgedAt: null },
+    { ...scope, isArchived: true, legalHold: false, purgeAfter: { $lte: now }, purgedAt: null },
     { projection: { _id: 1 } },
   )) {
     const row = await docs.findOneAndUpdate(
@@ -100,7 +103,7 @@ export async function cleanupVault(db: Database, now = new Date()) {
   }
   const cutoff = new Date(+now - 3600000);
   for await (const candidate of uploads.find(
-    { expiresAt: { $lt: cutoff }, cleanupAt: null },
+    { ...scope, expiresAt: { $lt: cutoff }, cleanupAt: null },
     { projection: { _id: 1 } },
   )) {
     const u = await tx(async (s) => {

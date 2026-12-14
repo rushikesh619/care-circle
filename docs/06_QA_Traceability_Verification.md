@@ -333,3 +333,16 @@ gates for the exact pinned Moto, ClamAV and Toxiproxy images before starting
 the external QA services. Preserve scan logs and fail closed on findings or
 scanner errors. CI execution and any necessary remediation remain pending.
 No production acceptance closure is claimed.
+
+## Real infrastructure candidate evidence
+
+Real-mode execution is not yet verified. Existing synthetic traceability remains unchanged;
+cloud provider network interruption uses isolated TLS-transparent routing and is pending live
+verification. Provider primary election is explicitly blocked until supported and authorized.
+All performance profiles are deferred, including the bounded integration sample; correctness
+concurrency remains in scope. No cloud acceptance is claimed until actual provider execution
+and repeat-run evidence pass.
+
+Persistent-slot candidate: existing manual indexes are verified read-only in Atlas diagnostics;
+new QA databases are bounded by module, with scoped cleanup/reconciliation and retained history.
+Provider index-creation error 8000 is not yet classified. Live repeat-run evidence remains required.

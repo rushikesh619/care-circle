@@ -32,3 +32,12 @@ jobs:
         run: npm run preflight
       - name: Confirm tracked files were not modified
         run: git diff --exit-code
+      - name: Show exact formatter patch when formatting fails
+        if: ${{ failure() }}
+        run: |
+          if [ -x node_modules/.bin/prettier ]; then
+            git diff --quiet || exit 1
+            npm run format
+            git diff -- .
+            git restore --worktree -- .
+          fi

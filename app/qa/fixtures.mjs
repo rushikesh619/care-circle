@@ -1,13 +1,19 @@
 import { randomBytes } from 'node:crypto';
+import { appendFileSync } from 'node:fs';
+import { join } from 'node:path';
 import mongoose from 'mongoose';
 import { SignJWT } from 'jose';
 import { connect } from '../server/db.mts';
+import { databaseConfig } from '../server/config.mts';
 import { passwordHash } from '../server/identity.mts';
 
 export async function qaDatabase() {
   if (process.env.CARE_CIRCLE_STAGE !== 'synthetic-qa' || process.env.NODE_ENV !== 'test')
     throw new Error('Integration tests require npm run qa:full; refusing non-QA database.');
   return connect();
+}
+export function expectedDatabase() {
+  return databaseConfig().options.dbName;
 }
 const id = () => new mongoose.Types.ObjectId();
 
@@ -35,6 +41,7 @@ export async function fixture(db) {
       _id: userId,
       synthetic: true,
       name: 'Fictional ' + label,
+      qaRun: process.env.CARE_CIRCLE_QA_RUN,
       timezone: 'Asia/Kolkata',
       emailNormalized: email,
       emailVerifiedAt: now,
@@ -87,6 +94,7 @@ export async function fixture(db) {
     _id: group,
     synthetic: true,
     name: 'Synthetic QA circle',
+    qaRun: process.env.CARE_CIRCLE_QA_RUN,
     timezone: 'Asia/Kolkata',
     recipient: {
       name: 'Fictional recipient',
@@ -151,6 +159,23 @@ export async function fixture(db) {
     instructions: 'No medication instructions',
     ...common,
   });
+  if (process.env.QA_INFRA_MODE === 'real' && process.env.QA_REPORT_DIR) {
+    appendFileSync(
+      join(process.env.QA_REPORT_DIR, 'test-credentials.jsonl'),
+      JSON.stringify({
+        run: process.env.CARE_CIRCLE_QA_RUN,
+        database: db.databaseName,
+        group: String(group),
+        accounts: Object.entries(actors).map(([role, a]) => ({
+          role,
+          email: a.email,
+          password: a.password,
+          userId: String(a.userId),
+        })),
+      }) + '\n',
+      { mode: 0o600 },
+    );
+  }
   return { group, consent, task, check, med, dose, actors };
 }
 

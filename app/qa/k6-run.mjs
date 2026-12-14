@@ -10,6 +10,8 @@ import { baseUrl, fixture, qaDatabase } from './fixtures.mjs';
 
 const profile = process.env.QA_PERFORMANCE_PROFILE ?? 'smoke';
 const sizes = { smoke: 5, load: 50, stress: 250, spike: 250, soak: 50 };
+if (process.env.QA_INFRA_MODE === 'real' && profile !== 'smoke')
+  throw new Error('Real QA initially permits only the bounded smoke workload.');
 assert.ok(Object.hasOwn(sizes, profile));
 const url = baseUrl(),
   run = process.env.CARE_CIRCLE_QA_RUN;

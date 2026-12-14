@@ -1,7 +1,5 @@
-name: Phase 2 targeted verification
+name: Offline Phase 2 legacy verification (explicit only)
 on:
-  push:
-    branches: [production-foundation, 'qa/preflight-*']
   workflow_dispatch:
 permissions:
   contents: read

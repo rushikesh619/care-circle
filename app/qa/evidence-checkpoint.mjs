@@ -8,11 +8,8 @@ export function evidenceDirectory(db) {
   const run = process.env.CARE_CIRCLE_QA_RUN;
   const report = process.env.QA_REPORT_DIR;
   if (!report) return null;
-  databaseConfig();
-  if (
-    process.env.CARE_CIRCLE_STAGE !== 'synthetic-qa' ||
-    db.databaseName !== 'carecircle_qa_' + run
-  )
+  const config = databaseConfig();
+  if (process.env.CARE_CIRCLE_STAGE !== 'synthetic-qa' || db.databaseName !== config.options.dbName)
     throw new Error('Evidence requires isolated synthetic database');
   const root = fileURLToPath(new URL('../qa-results/', import.meta.url));
   const destination = resolve(report);

@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import mongoose from 'mongoose';
-import { baseUrl, fixture, qaDatabase } from './fixtures.mjs';
+import { baseUrl, fixture, qaDatabase, expectedDatabase } from './fixtures.mjs';
 import { hash, keyedHash, resetCodeHash, totp, unseal } from '../server/identity.mts';
 import { output } from '../server/contracts.mts';
 
 let db;
 before(async () => {
   db = await qaDatabase();
-  assert.equal(db.databaseName, 'carecircle_qa_' + process.env.CARE_CIRCLE_QA_RUN);
+  assert.equal(db.databaseName, expectedDatabase());
 });
 after(async () => {
   await mongoose.disconnect();

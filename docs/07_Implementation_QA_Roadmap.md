@@ -598,3 +598,59 @@ allowance unknown. Base combined a530cef; standard regressions and two-hour soak
 running when implementation started. Production/main remain unchanged pending approved gates.
 
 Evidence checks also correlate each document with its actual committed upload record (group, document ID, object key/version, SHA-256 and size). Exported records and counts are bounded, sanitized snapshots rather than complete recoverable database dumps. Historical fault fixture with intentionally deleted archived bytes must match the captured test checkpoint.
+
+## Real infrastructure QA increment — candidate, not accepted
+
+| Workstream | Candidate status |
+| --- | --- |
+| Infrastructure configuration and protected workflow | Implemented; cloud verification pending |
+| Real Atlas and AWS S3 orchestration | Implemented; live validation pending |
+| Retained run fixtures and normal-stage manual accounts | Implemented; acceptance pending |
+| Existing API, vault, browser and recovery suites | Adapted; regression results pending |
+| Real cloud network interruption | Implemented with isolated TLS routing; live verification pending |
+| Atlas provider election | BLOCKED pending supported tier and approved control |
+| Performance | DEFERRED; all five profiles and embedded load sample |
+| Evidence and private manifests | Candidate; access and redaction verification pending |
+| Preflight, repeatability and final promotion | Pending |
+
+See app/QA_AUTOMATION.md for configuration, safety constraints and acceptance gaps.
+
+## Parallel targeted QA acceptance
+
+Baseline: 8c41dc4 passed the local regression, not cloud acceptance. Implementation candidate
+adds targeted selection and a fail-fast quality gate ahead of independent matrix jobs. Cloud
+jobs require the protected real-qa environment; matrix concurrency is bounded at three cloud
+jobs and three non-cloud jobs. The dedicated DEV deployment remains on hold.
+
+| Module | Acceptance evidence | Status |
+| --- | --- | --- |
+| quality | Exact locked candidate preflight | Pending verification |
+| atlas | TLS replica-set connectivity, retained write and rollback | Pending live verification |
+| atlas-election | Actual authorized provider election | BLOCKED |
+| api | Integration, expanded API and business journeys | Pending live verification |
+| auth | Role matrix and identity lifecycle | Pending live verification |
+| recovery | Transaction rollback, scoped restore and API process recovery | Pending live verification |
+| vault | Real S3, ClamAV, invalid credential rejection, vault lifecycle, data evidence | Pending live verification |
+| fixtures | Normal-stage manual accounts and actual upload/download | Pending live verification |
+| browser | Actual desktop/mobile browser regression | Pending live verification |
+| dast | Loopback candidate ZAP baseline | Pending live verification |
+| faults | Actual Atlas/S3 TCP interruption, scanner faults and recovery | Pending live verification |
+| redis | Isolated actual Redis and image scan | Pending verification |
+| source-security | Gitleaks, Semgrep and Trivy source checks | Pending verification |
+| mocked-browser | Existing frontend regression, not real cloud acceptance | Pending verification |
+| performance | Smoke, load, stress, spike, soak and bounded sample | DEFERRED |
+| final combined regression | Explicit real acceptance run after module verification | Pending |
+
+No acceptance evidence is inferred from implementation. Only a successful run against the
+exact reviewed commit closes its applicable gate. The final consolidated commit remains
+unpromoted until required real acceptance passes.
+
+## Persistent database slot optimization
+
+The Atlas diagnostic on 5701566 connected and verified replica-set availability but received
+provider error 8000 during index creation. The exact provider reason is unconfirmed. Replace
+run-named databases with bounded persistent module slots and read-only manual index verification.
+Create only missing indexes, refuse incompatible definitions, preserve previous data, and
+scope cleanup/reconciliation and evidence to run-owned groups. Exclusive slot leases guard
+overlapping executions. Atlas-only, repeat-run and module regression acceptance remain pending;
+no existing databases are automatically deleted. See app/QA_AUTOMATION.md for the slot allowlist.

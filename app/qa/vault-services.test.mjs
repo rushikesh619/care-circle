@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import {
   S3Client,
+  GetObjectCommand,
   CreateBucketCommand,
   PutBucketVersioningCommand,
   GetBucketVersioningCommand,
@@ -12,31 +13,31 @@ import {
   ListObjectVersionsCommand,
 } from '@aws-sdk/client-s3';
 import { createObjectStore } from '../server/vault-object-store.mts';
-import { scan } from '../server/vault-storage.mts';
+import { scan, storage } from '../server/vault-storage.mts';
+import { qaVaultConfig } from '../server/config.mts';
+import { qaS3Client, isReal } from './infrastructure.mjs';
 
 const run = process.env.CARE_CIRCLE_QA_RUN;
+const real = isReal();
 const endpoint = process.env.QA_S3_ENDPOINT;
 const scannerPort = process.env.VAULT_CLAMD_PORT;
 if (
   process.env.NODE_ENV !== 'test' ||
   process.env.CARE_CIRCLE_STAGE !== 'synthetic-qa' ||
   !/^[a-f0-9]{32}$/.test(run ?? '') ||
-  !/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(endpoint ?? '') ||
+  (!real && !/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(endpoint ?? '')) ||
   !/^[1-9][0-9]{0,4}$/.test(scannerPort ?? '') ||
-  Number(new URL(endpoint).port) > 65535 ||
+  (!real && Number(new URL(endpoint).port) > 65535) ||
   Number(scannerPort) > 65535 ||
   process.env.VAULT_ENABLED !== 'false'
 )
   throw new Error('Vault integration requires the disposable QA environment.');
 
-const Bucket = 'carecircle-qa-' + run;
-const client = new S3Client({
-  endpoint,
-  region: 'us-east-1',
-  forcePathStyle: true,
-  credentials: { accessKeyId: 'qa-only', secretAccessKey: 'fictional-local-only' },
-  maxAttempts: 1,
-});
+const config = real
+  ? qaVaultConfig()
+  : { endpoint, bucket: 'carecircle-qa-' + run, region: 'us-east-1' };
+const Bucket = config.bucket;
+const client = qaS3Client(config);
 const store = createObjectStore(Bucket, async () => client, scan);
 const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOs7lnAwMDAwMDAxAADAB3VAau5NBHJAAAAAElFTkSuQmCC',
@@ -73,6 +74,10 @@ const versions = (key) =>
     abortSignal: AbortSignal.timeout(15000),
   });
 before(async () => {
+  if (real) {
+    await storage();
+    return;
+  }
   await client.send(new CreateBucketCommand({ Bucket }), {
     abortSignal: AbortSignal.timeout(15000),
   });
@@ -206,3 +211,30 @@ test('cleanup deletes all versions only for the exact object key', async () => {
     /VAULT_OBJECT_REFERENCE_INVALID/,
   );
 });
+
+test(
+  'real AWS rejects invalid credentials and valid access remains available',
+  { skip: !real },
+  async () => {
+    const u = descriptor();
+    const staged = await put(u.stagingKey, png);
+    const denied = new S3Client({
+      region: config.region,
+      credentials: { accessKeyId: 'invalid-qa-identity', secretAccessKey: 'invalid-qa-secret' },
+      maxAttempts: 1,
+    });
+    const request = { Bucket, Key: u.stagingKey, VersionId: staged.VersionId };
+    try {
+      await assert.rejects(
+        denied.send(new GetObjectCommand(request), { abortSignal: AbortSignal.timeout(15000) }),
+        (error) => error?.$metadata?.httpStatusCode === 403,
+      );
+      const result = await client.send(new GetObjectCommand(request), {
+        abortSignal: AbortSignal.timeout(15000),
+      });
+      assert.deepEqual(Buffer.from(await result.Body.transformToByteArray()), png);
+    } finally {
+      denied.destroy();
+    }
+  },
+);

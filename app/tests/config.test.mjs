@@ -128,3 +128,44 @@ test('QA vault is opt-in and rejects cloud endpoints and non-QA databases', () =
   ])
     assert.throws(() => qaVaultConfig({ ...env, ...change }));
 });
+
+test('real QA requires a retained database slot and explicit cloud allowlists', () => {
+  const run = 'a'.repeat(32);
+  const env = {
+    ...base,
+    NODE_ENV: 'test',
+    CARE_CIRCLE_STAGE: 'synthetic-qa',
+    CARE_CIRCLE_QA_RUN: run,
+    QA_INFRA_MODE: 'real',
+    QA_DB_SLOT: 'functional',
+    QA_RETAIN_DATA: 'true',
+    QA_ATLAS_HOST: 'cluster0.example.mongodb.net',
+    VAULT_ENABLED: 'false',
+    VAULT_CLEANUP_ENABLED: 'false',
+    QA_VAULT_HTTP: 'true',
+    VAULT_BUCKET: 'synthetic-fixture-bucket',
+    QA_EXPECTED_BUCKET: 'synthetic-fixture-bucket',
+    AWS_REGION: 'ap-south-1',
+    VAULT_CLAMD_PORT: '3310',
+  };
+  assert.equal(databaseConfig(env).options.dbName, 'carecircle_qa_functional');
+  assert.equal(
+    databaseConfig({ ...env, CARE_CIRCLE_QA_RUN: 'b'.repeat(32) }).options.dbName,
+    'carecircle_qa_functional',
+  );
+  assert.equal(databaseConfig(env).options.tls, true);
+  assert.equal(qaVaultConfig(env).bucket, env.VAULT_BUCKET);
+  assert.equal(qaVaultConfig(env).endpoint, undefined);
+  for (const change of [
+    { QA_ATLAS_HOST: 'wrong.mongodb.net' },
+    { QA_DB_SLOT: 'synthetic' },
+    { QA_DB_SLOT: '../carecircle_synthetic' },
+    { QA_DB_SLOT: undefined },
+    { QA_RETAIN_DATA: 'false' },
+    { CARE_CIRCLE_QA_RUN: '../carecircle_synthetic' },
+    { VAULT_CLEANUP_ENABLED: 'true' },
+    { QA_S3_ENDPOINT: 'http://127.0.0.1:5000' },
+  ])
+    assert.throws(() => databaseConfig({ ...env, ...change }));
+  assert.throws(() => qaVaultConfig({ ...env, QA_EXPECTED_BUCKET: 'another-bucket' }));
+});

@@ -38,8 +38,8 @@ jobs:
         run: npm run preflight
       - name: Verify tracked source unchanged
         run: git diff --exit-code
-      - name: Full synthetic QA against exact candidate
-        run: npm run qa:full
+      - name: Targeted Redis QA against exact candidate
+        run: npm run qa:target -- --module=redis
       - name: Confirm final tracked source unchanged
         run: git diff --exit-code
       - name: Export candidate identity

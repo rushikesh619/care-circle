@@ -5,14 +5,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import mongoose from 'mongoose';
-import { baseUrl, fixture, qaDatabase } from './fixtures.mjs';
+import { baseUrl, fixture, qaDatabase, expectedDatabase } from './fixtures.mjs';
 import { output } from '../server/contracts.mts';
 import { checkpoint } from './evidence-checkpoint.mjs';
 
 let db;
 before(async () => {
   db = await qaDatabase();
-  assert.equal(db.databaseName, 'carecircle_qa_' + process.env.CARE_CIRCLE_QA_RUN);
+  assert.equal(db.databaseName, expectedDatabase());
 });
 after(async () => {
   await mongoose.disconnect();
@@ -92,7 +92,9 @@ for (const collection of ['dose_history', 'audit_logs', 'outbox_events', 'idempo
 test('QA-DR-01 scoped BSON backup restores synthetic records in a separate database', async (t) => {
   const f = await fixture(db);
   const backupDir = mkdtempSync(join(tmpdir(), 'carecircle-qa-backup-'));
-  const restored = mongoose.connection.getClient().db(db.databaseName + '_restore');
+  const name =
+    process.env.QA_INFRA_MODE === 'real' ? 'carecircle_qa_restore' : db.databaseName + '_restore';
+  const restored = mongoose.connection.getClient().db(name);
   const started = performance.now();
   const collections = [
     'care_groups',
@@ -112,13 +114,13 @@ test('QA-DR-01 scoped BSON backup restores synthetic records in a separate datab
       writeFileSync(path, BSON.serialize({ rows }), { mode: 0o600 });
       const backup = BSON.deserialize(readFileSync(path));
       await restored.collection(name).insertMany(backup.rows);
-      const restoredRows = await restored.collection(name).find().sort({ _id: 1 }).toArray();
+      const restoredRows = await restored.collection(name).find(filter).sort({ _id: 1 }).toArray();
       assert.deepEqual(restoredRows, rows);
     }
     t.diagnostic('SCOPED_RESTORE_MS ' + Math.round(performance.now() - started));
   } finally {
     try {
-      await restored.dropDatabase();
+      if (process.env.QA_INFRA_MODE !== 'real') await restored.dropDatabase();
     } finally {
       rmSync(backupDir, { recursive: true, force: true });
     }
