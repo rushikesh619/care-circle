@@ -260,7 +260,7 @@ previous failed cases now pass; the new legacy-null regression also passes. Mixe
 18.498 s; Mongo reconnect 10.018 s and 0.017 s. See [living audit](08_Implementation_Coverage_Audit.md).
 This is a verified scoped synthetic checkpoint, not full requirements or production acceptance.
 Next: consolidate remaining coverage and execute extended load/stress/spike/soak; preserve
-production-foundation at 577680b until agreed QA acceptance and promotion. No feature work yet.
+production-foundation at 577680b until agreed QA acceptance and promotion (historical checkpoint; see latest synchronization below). No feature work yet.
 
 ## L. Auth and dependency coverage increment — verified
 
@@ -453,3 +453,39 @@ Standard workflows [preflight](https://github.com/rushikesh619/care-circle/actio
 Remaining stress/spike/soak, archive cleanup, audit privileges, missing identity/socket/offline
 features, workspace visual baselines, full DR, production/provider acceptance. Production
 remains 577680b. No real patient data. No paid external service introduced; hosted CI quota unknown.
+
+## Verified integration branch synchronization — 14 December 2026 IST
+
+At the user's request to synchronize the required branch structure before proceeding,
+the exact tested SHA 9ffca19 was fast-forwarded to production-foundation from 577680b
+(28 commits ahead, zero behind, expected-head check, no force push). All four standard
+workflows passed on 9ffca19: [preflight](https://github.com/rushikesh619/care-circle/actions/runs/49245156460),
+[quality](https://github.com/rushikesh619/care-circle/actions/runs/49245156451),
+[targeted](https://github.com/rushikesh619/care-circle/actions/runs/49245156454),
+[full QA](https://github.com/rushikesh619/care-circle/actions/runs/49245156408).
+Full QA logs confirm 400/400 reported tests, no failures, no blocking ZAP findings.
+[Standard regression evidence](https://github.com/rushikesh619/care-circle/actions/runs/49245156408/artifacts/16731898618).
+The earlier extended load run 49236398836 on the same prepared SHA also passed.
+This is synchronization of the synthetic integration baseline, NOT production release approval.
+
+| Branch | Role / exact checkpoint |
+| --- | --- |
+| main | Unchanged at 60bae996; release merge remains pending |
+| production-foundation | Verified synthetic integration baseline 9ffca19 |
+| qa/preflight-qa-foundation | Verified active QA candidate 9ffca19 |
+| qa/acceptance-load-qa-result | Immutable-in-practice historical result 9ffca19 |
+| qa/coverage-audit-checkpoint | Living evidence documentation, based on 9ffca19 |
+| Older prepare/result/review/phase2 refs | Historical evidence; retained unchanged |
+
+PR #1 production-foundation -> main remains open and unmerged, with updated head 9ffca19.
+No branch deleted or rewritten. Branch list reports protected=false for main and integration
+branch; server-enforced protection has not been configured by this change. The existing
+non-force promotion procedure and exact-SHA quality gates remain mandatory.
+Post-sync workflows on production-foundation:
+[quality 49248332955](https://github.com/rushikesh619/care-circle/actions/runs/49248332955),
+[targeted 49248332842](https://github.com/rushikesh619/care-circle/actions/runs/49248332842),
+[full QA 49248332915](https://github.com/rushikesh619/care-circle/actions/runs/49248332915)
+were in progress when recorded. Keep new development isolated from this baseline.
+Production/real patient data remains NO-GO; no deployment or main merge authorized.
+Next: stress and spike then continuous soak, remaining applicable QA/feature gaps,
+visual baselines and disaster recovery; retain acceptance and provider gates.

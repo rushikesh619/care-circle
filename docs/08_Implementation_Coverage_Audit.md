@@ -11,13 +11,15 @@ Execution priorities remain in [document 07](07_Implementation_QA_Roadmap.md).
 
 | Branch / checkpoint | Exact source | State |
 | --- | --- | --- |
-| production-foundation | [577680b](https://github.com/rushikesh619/care-circle/commit/577680bc6dfb40160c79a095458d14bad9750fab) | Promoted, Redis foundation scope verified |
+| production-foundation | [9ffca19](https://github.com/rushikesh619/care-circle/commit/9ffca19c836f766c0921a1458349f7be20b6faf6) | Synchronized synthetic integration baseline; 400 tests and extended load verified; no release |
+| Active QA candidate | [9ffca19](https://github.com/rushikesh619/care-circle/commit/9ffca19c836f766c0921a1458349f7be20b6faf6) | All four standard workflows passed |
+| Previous integration baseline | [577680b](https://github.com/rushikesh619/care-circle/commit/577680bc6dfb40160c79a095458d14bad9750fab) | Historical Redis foundation checkpoint |
 | Previous all-green QA checkpoint | [f5264ce](https://github.com/rushikesh619/care-circle/commit/f5264ceb3947a5a63a6fe2a0105fa6081cebbf48) | All four standard workflows passed; not promoted |
 | Historical expansion failure | [ab2597e](https://github.com/rushikesh619/care-circle/commit/ab2597e035c98a12a5cc4044e88508a43d00b339) | Three standard workflows passed; full QA failed four cases |
 | Previous all-green QA checkpoint | [e3e9269](https://github.com/rushikesh619/care-circle/commit/e3e9269d8a16834d96a0983725c034dbab5b1483) | Four standard workflows, 295 tests and 71 full QA stages passed; not promoted |
 | Previous all-green QA checkpoint | [bb2c994](https://github.com/rushikesh619/care-circle/commit/bb2c9941f8701c58cdc7fba120ddc0a2d61307c3) | Four standard workflows, 369 reported tests and 72 full QA stages passed; not promoted |
 | Business-write QA candidate | [aaf4100](https://github.com/rushikesh619/care-circle/commit/aaf41003371aca8f484c4542cd5569a5f84b1e8c) | 3/4 workflows, 383/384 reported tests, 71/72 stages; one mobile login rate-limit failure; not promoted |
-| Latest all-green QA checkpoint | [7a7cec7](https://github.com/rushikesh619/care-circle/commit/7a7cec76a3edcc60a205a4e258a3cfaadd8222f0) | 4/4 workflows, 384/384 reported tests, 74/74 stages; not promoted |
+| Previous all-green QA checkpoint | [7a7cec7](https://github.com/rushikesh619/care-circle/commit/7a7cec76a3edcc60a205a4e258a3cfaadd8222f0) | 4/4 workflows, 384/384 reported tests, 74/74 stages; not promoted |
 
 Use these checkpoint SHAs rather than a moving branch as historical evidence.
 Do not report candidate-only code as present on production-foundation.
@@ -45,7 +47,7 @@ close an entire requirement or audit finding. No production acceptance is record
 All 15 requested categories have some implemented test code or profile configuration.
 None of the broad categories is claimed exhaustively covered. Baseline verification below
 refers to f5264ce. Section I preserves historical failure evidence; section J records successful
-regression results on e3e9269. Latest scoped verification is 7a7cec7 (sections D and O).
+regression results on e3e9269. Latest scoped verification is 9ffca19 (section D and extended load verification below).
 
 | ID | Requirement | Verified baseline scope | Expansion scope and latest result | Remaining coverage / acceptance | Priority |
 | --- | --- | --- | --- | --- | --- |
@@ -56,7 +58,7 @@ regression results on e3e9269. Latest scoped verification is 7a7cec7 (sections D
 | QA-05 | All user journeys | Live login, registration navigation, caregiver workspace and existing functional cases | Handover lifecycle, persisted dose and privacy intake | Complete real browser mutations, vault upload/preview, invitations, consent, account recovery, offline/reconnect | High |
 | QA-06 | Role-based authorization | Group/task isolation, assignment access, removal and expired sessions | 17-operation four-role read matrix, cross-group and revoked recipient checks; expanded write-role checks across handovers, invitations, medication and membership operations passed | Complete write role matrix, remaining resource/account reads and concurrent permission changes | Critical |
 | QA-07 | Positive/negative/boundary scenarios | Invalid token/body, pagination/cursor and selected state/business rules | 71 schema cases including six additional conditional-schema tests passed | Remaining conditional variants, live API boundaries and business decision tables | High |
-| QA-08 | k6 integration | Authenticated snapshot smoke, 0% request error, p95 20.52 ms | Mixed smoke passed: 181 requests, 360 checks, p95 35.88 ms; resource samples and persistence checks | Execute extended mixed workloads; calibrate realistic workloads and thresholds | High |
+| QA-08 | k6 integration | Authenticated snapshot smoke, 0% request error, p95 20.52 ms | Extended 50-VU load passed: 32,023 requests, 64,044 checks, p95 18.62 ms; resource and integrity checks | Execute stress, spike and soak; calibrate production workloads | High |
 | QA-09 | Network failures | Mongo, Redis, S3, ClamAV disconnects, latency/timeouts and recovery | Bandwidth throttle, reconnection (10.272 s and 0.015 s), combined storage/scanner outage and staged recovery passed | Packet loss/reset, other combined dependency failures, browser/offline and provider failures | High |
 | QA-10 | Concurrent workloads | Bounded snapshots, dose/document concurrency, concurrent outage reads | Concurrent checklist/dose and independent mixed smoke passed | Multi-role mixed operations, conflict matrix, multi-instance/workers | High |
 | QA-11 | Load | Bounded smoke only; load profile configured, not run | Up to 50 independent VUs for 10 minutes | Execute and record resource/latency/error/integrity results | High |
@@ -70,7 +72,7 @@ regression results on e3e9269. Latest scoped verification is 7a7cec7 (sections D
 | ID | Layer | Status / scope | Remaining |
 | --- | --- | --- | --- |
 | QA-INF-01 | Centralized disposable QA | Verified: npm run qa:full, real API, synthetic Mongo replica set, Redis, Moto, ClamAV, Toxiproxy | Multi-instance API and worker topology |
-| QA-INF-02 | Test inventory and traceability | Partial: 78 operations, 78 CC IDs inventoried; 32 findings have scoped mappings (not full acceptance), 46 require mapping | Explicit acceptance evidence for each applicable case; inventory is not test coverage |
+| QA-INF-02 | Test inventory and traceability | Partial: 78 operations, 78 CC IDs inventoried; 70 findings have scoped mappings (not full acceptance), eight require mapping | Explicit acceptance evidence for each applicable case; inventory is not test coverage |
 | QA-INF-03 | Static quality | Verified: contracts, syntax, ESLint, Prettier, TypeScript, build on f5264ce | Maintain gates for next increment; all four workflows passed on 7a7cec7 |
 | QA-INF-04 | Unit and integration | Verified scoped suites | Increase measured domain/branch coverage; no artificial test counts |
 | QA-INF-05 | API/event contract | Verified 78 REST operations and 1,000 schemas/reference checks | Full live request/response, AsyncAPI event behavior and compatibility |
@@ -89,18 +91,14 @@ regression results on e3e9269. Latest scoped verification is 7a7cec7 (sections D
 | 1 | Failure remediation / security baseline | Initial scope verified; ongoing security gates |
 | 2 | External service integration | Partial: local Mongo/S3 emulator/ClamAV/Toxiproxy/Redis verified; remaining providers and distributed services pending |
 | 3 | Functional and UI | Partial: initial live and mocked suites verified; complete coverage pending |
-| 4 | Performance and resilience | Partial: mixed smoke, resource samples and scoped resilience verified; extended profile runs pending |
+| 4 | Performance and resilience | Partial: smoke, 50-VU extended load, resource samples and scoped resilience verified; stress/spike/soak pending |
 | 5 | Production acceptance | Pending; NO-GO |
 
 ### D. Latest successful exact-SHA evidence
 
-Verified 7a7cec7 on 14 December 2026 IST:
-[preflight 49221441207](https://github.com/rushikesh619/care-circle/actions/runs/49221441207),
-[quality 49221441586](https://github.com/rushikesh619/care-circle/actions/runs/49221441586),
-[targeted 49221441298](https://github.com/rushikesh619/care-circle/actions/runs/49221441298),
-[full QA 49221441188](https://github.com/rushikesh619/care-circle/actions/runs/49221441188).
-[Full evidence artifact 16720873872](https://github.com/rushikesh619/care-circle/actions/runs/49221441188/artifacts/16720873872).
-Summary: 74 PASS stages, no FAIL or BLOCKED stages (including two auth-window isolation stages).
+9ffca19 passed isolated extended load run 49236398836 and all four standard workflows
+49245156460, 49245156451, 49245156454, 49245156408. See the detailed extended load and
+branch synchronization records below for links. Full QA reports 400 tests passed, zero failures.
 
 | Suite | Passed | Failed |
 | --- | ---: | ---: |
@@ -109,28 +107,24 @@ Summary: 74 PASS stages, no FAIL or BLOCKED stages (including two auth-window is
 | Mocked cross-browser | 32 | 0 |
 | Live browser | 12 | 0 |
 | Vault services | 6 | 0 |
-| Vault HTTP | 6 | 0 |
+| Vault HTTP | 8 | 0 |
 | Vault faults | 6 | 0 |
 | Mongo faults | 4 | 0 |
 | Redis integration | 2 | 0 |
 | Expanded API | 48 | 0 |
 | Transaction and recovery | 5 | 0 |
-| Business journeys | 22 | 0 |
+| Business journeys | 27 | 0 |
 | Contract boundaries | 71 | 0 |
 | Authentication and role matrix | 67 | 0 |
+| Identity lifecycle | 3 | 0 |
+| Distributed recovery | 6 | 0 |
 | Replica failover | 1 | 0 |
-| Total reported tests | 384 | 0 |
+| Total reported tests | 400 | 0 |
 
-Counts are reported suite tests, not full requirement coverage. k6 and separate gates are excluded.
-Loaded-module coverage: lines 53.67%, branches 87.66%, functions 65.54%; floors 47%, 85%, 60%.
-Core bounded load: 100 requests, concurrency 10, zero errors, p95 65 ms.
-Mixed k6 smoke: 5 VUs, 150 iterations, 181 HTTP requests, 360/360 checks, zero HTTP errors,
-p95 35.883228 ms; configured thresholds and post-load integrity checks passed.
-Two resource samples: API RSS 159480–172476 KB, Mongo memory 336.9–337.2 MiB, 15 connections.
-Three-node election and majority write 18.498 s; Mongo reconnect 10.272 s and 0.049 s.
-32/78 findings have scoped mappings in the inventory; 46 unmapped. No full finding acceptance
-is implied. Extended load, stress, spike and continuous soak remain NOT RUN.
-Previous all-green checkpoint bb2c994 had 369 tests; aaf4100 had 383/384; see N and O.
+Counts exclude k6 and separate gates. 70/78 findings have scoped mappings, eight unmapped.
+Extended 50-VU load passed 32,023 HTTP requests, 64,044 checks, zero errors, p95 18.618 ms.
+Stress, spike and continuous soak remain NOT RUN. See historical sections for earlier results.
+Production acceptance remains NO-GO.
 
 ### E. Source and test traceability
 
@@ -282,7 +276,7 @@ workspace visual and accessibility acceptance, offline/reconnect and simultaneou
 faults, app-level failover and broader recovery. Run extended k6 profiles against an identified
 candidate, retain resource and integrity evidence, and update this document with actual results.
 No new paid service or production-data use is authorized by this checkpoint. Maintain existing
-quality and security gates. Keep production-foundation unchanged pending agreed QA acceptance.
+quality and security gates. Advance production-foundation only at agreed verified integration checkpoints; production acceptance remains separate.
 
 ## L. Authentication and dependency coverage increment verified
 
@@ -510,3 +504,39 @@ Standard workflows [preflight](https://github.com/rushikesh619/care-circle/actio
 Remaining stress/spike/soak, archive cleanup, audit privileges, missing identity/socket/offline
 features, workspace visual baselines, full DR, production/provider acceptance. Production
 remains 577680b. No real patient data. No paid external service introduced; hosted CI quota unknown.
+
+## Verified integration branch synchronization — 14 December 2026 IST
+
+At the user's request to synchronize the required branch structure before proceeding,
+the exact tested SHA 9ffca19 was fast-forwarded to production-foundation from 577680b
+(28 commits ahead, zero behind, expected-head check, no force push). All four standard
+workflows passed on 9ffca19: [preflight](https://github.com/rushikesh619/care-circle/actions/runs/49245156460),
+[quality](https://github.com/rushikesh619/care-circle/actions/runs/49245156451),
+[targeted](https://github.com/rushikesh619/care-circle/actions/runs/49245156454),
+[full QA](https://github.com/rushikesh619/care-circle/actions/runs/49245156408).
+Full QA logs confirm 400/400 reported tests, no failures, no blocking ZAP findings.
+[Standard regression evidence](https://github.com/rushikesh619/care-circle/actions/runs/49245156408/artifacts/16731898618).
+The earlier extended load run 49236398836 on the same prepared SHA also passed.
+This is synchronization of the synthetic integration baseline, NOT production release approval.
+
+| Branch | Role / exact checkpoint |
+| --- | --- |
+| main | Unchanged at 60bae996; release merge remains pending |
+| production-foundation | Verified synthetic integration baseline 9ffca19 |
+| qa/preflight-qa-foundation | Verified active QA candidate 9ffca19 |
+| qa/acceptance-load-qa-result | Immutable-in-practice historical result 9ffca19 |
+| qa/coverage-audit-checkpoint | Living evidence documentation, based on 9ffca19 |
+| Older prepare/result/review/phase2 refs | Historical evidence; retained unchanged |
+
+PR #1 production-foundation -> main remains open and unmerged, with updated head 9ffca19.
+No branch deleted or rewritten. Branch list reports protected=false for main and integration
+branch; server-enforced protection has not been configured by this change. The existing
+non-force promotion procedure and exact-SHA quality gates remain mandatory.
+Post-sync workflows on production-foundation:
+[quality 49248332955](https://github.com/rushikesh619/care-circle/actions/runs/49248332955),
+[targeted 49248332842](https://github.com/rushikesh619/care-circle/actions/runs/49248332842),
+[full QA 49248332915](https://github.com/rushikesh619/care-circle/actions/runs/49248332915)
+were in progress when recorded. Keep new development isolated from this baseline.
+Production/real patient data remains NO-GO; no deployment or main merge authorized.
+Next: stress and spike then continuous soak, remaining applicable QA/feature gaps,
+visual baselines and disaster recovery; retain acceptance and provider gates.
