@@ -598,3 +598,45 @@ allowance unknown. Base combined a530cef; standard regressions and two-hour soak
 running when implementation started. Production/main remain unchanged pending approved gates.
 
 Evidence checks also correlate each document with its actual committed upload record (group, document ID, object key/version, SHA-256 and size). Exported records and counts are bounded, sanitized snapshots rather than complete recoverable database dumps. Historical fault fixture with intentionally deleted archived bytes must match the captured test checkpoint.
+
+## Opt-in real Atlas and AWS provider acceptance (separate from routine QA)
+
+New isolated provider runner: app/qa/provider-acceptance.mjs. Source-only candidate; cloud
+acceptance NOT RUN. No cloud credentials embedded in repository, workflow, or evidence.
+Rotate any credentials shared in chat or elsewhere. Set new secrets in an ignored
+app/.env.provider locally or securely injected environment. Configure a dedicated Atlas
+database user for carecircle_synthetic, narrow temporary IP allowlist, dedicated stage
+bucket with versioning and all four Block Public Access settings, least privilege IAM
+(or short-lived role credentials). ClamAV must actually listen on loopback port 3310
+(or explicitly configured local port). Do not enable automatic vault cleanup or point
+the runner at production. The stage, bucket and region are explicitly allowlisted.
+
+From app/ after npm ci, with Node >=22.18 within major 22:
+```bash
+node --env-file=.env.provider qa/provider-acceptance.mjs
+```
+
+Required nonsecret settings in that ignored file: NODE_ENV=stage,
+CARE_CIRCLE_STAGE=synthetic-atlas, QA_PROVIDER_ACCEPTANCE=CONFIRM_SYNTHETIC_CLOUD,
+AWS_REGION=ap-south-1, VAULT_ENABLED=true, VAULT_BUCKET=carecircle-vault-assets-stage,
+VAULT_CLAMD_PORT=3310, VAULT_CLEANUP_ENABLED=false. Supply rotated MONGO_URI
+and AWS credentials privately; prefer short-lived AWS role credentials.
+JWT secret is ephemeral when absent in this provider-only runner; no app tokens are issued.
+
+Validates actual scanner, bucket safeguards, TLS Atlas connection/replica set, transaction
+rollback, real presigned POST, validated immutable S3 object, exact version/SHA-256/size,
+AES256 and unsigned-read denial, then majority-commits a matching proof record.
+One unique synthetic record in qa_provider_acceptance and two unique staging/validated
+keys per run; retains these for manual inspection, even if later checks fail.
+No broad deletes, fixture seeding, app collection mutation, full QA override, or cloud
+fault injection. Reports in ignored app/qa-results/provider-<uuid>/summary.json plus
+verified-record.json and synthetic.png on successful commit. No secrets or signed forms
+logged; failure reports identify the failing stage. The user can inspect Atlas and
+S3 console using exact recorded ID/keys. Delete only those test records/object versions
+when finished, or dismantle dedicated resources. Deleting an IAM user does not delete
+S3 objects/versions or stop bucket charges. Actual provider charges depend on usage.
+
+Existing Docker QA remains mandatory, including failure injection, load and destructive
+recovery. This small provider probe does NOT establish full real-provider API/UI, IAM
+policy or production acceptance. Future real API vault journeys require separate isolated
+synthetic account/group fixtures and cloud-safe cleanup. No real patient data.
