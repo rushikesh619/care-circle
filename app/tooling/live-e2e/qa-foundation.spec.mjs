@@ -49,7 +49,10 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
     await page.getByLabel('Test email').fill(f.actors.caregiver.email);
     await page.getByLabel('Password').fill(f.actors.caregiver.password);
     const [login] = await Promise.all([
-      page.waitForResponse((response) => response.url().endsWith('/api/v2/auth/login') && response.request().method() === 'POST'),
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/api/v2/auth/login') && response.request().method() === 'POST',
+      ),
       page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
     ]);
     expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
@@ -96,7 +99,10 @@ test('QA-UI-03 real medication acknowledgement persists and survives reload', as
     await page.getByLabel('Test email').fill(f.actors.caregiver.email);
     await page.getByLabel('Password').fill(f.actors.caregiver.password);
     const [login] = await Promise.all([
-      page.waitForResponse((response) => response.url().endsWith('/api/v2/auth/login') && response.request().method() === 'POST'),
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/api/v2/auth/login') && response.request().method() === 'POST',
+      ),
       page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
     ]);
     expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
@@ -146,7 +152,10 @@ test('QA-UI-04 live account privacy intake persists with keyboard accessibility'
     await page.getByLabel('Test email').fill(f.actors.caregiver.email);
     await page.getByLabel('Password').fill(f.actors.caregiver.password);
     const [login] = await Promise.all([
-      page.waitForResponse((response) => response.url().endsWith('/api/v2/auth/login') && response.request().method() === 'POST'),
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/api/v2/auth/login') && response.request().method() === 'POST',
+      ),
       page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
     ]);
     expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);

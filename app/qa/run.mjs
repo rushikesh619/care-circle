@@ -124,9 +124,16 @@ function nodeStage(name, args, env = childEnv, timeout) {
 // auth limit and let its complete window expire between independent auth-heavy suites.
 // Do not clear server counters, bypass auth, retry failed assertions or modify app settings.
 function authWindow(name) {
-  return nodeStage(name, ['--input-type=module', '-e',
-    "import { setTimeout } from 'node:timers/promises'; await setTimeout(61000); console.log('AUTH_WINDOW_ELAPSED_MS 61000');"
-  ], childEnv, 75000);
+  return nodeStage(
+    name,
+    [
+      '--input-type=module',
+      '-e',
+      "import { setTimeout } from 'node:timers/promises'; await setTimeout(61000); console.log('AUTH_WINDOW_ELAPSED_MS 61000');",
+    ],
+    childEnv,
+    75000,
+  );
 }
 function unavailable(name, reason) {
   const log = name + '.log';

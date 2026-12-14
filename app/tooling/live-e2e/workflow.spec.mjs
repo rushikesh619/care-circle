@@ -11,7 +11,10 @@ test('real login, handover mutation, persisted state, reload and logout', async 
     await page.getByLabel('Test email').fill(f.actors.caregiver.email);
     await page.getByLabel('Password').fill(f.actors.caregiver.password);
     const [login] = await Promise.all([
-      page.waitForResponse((response) => response.url().endsWith('/api/v2/auth/login') && response.request().method() === 'POST'),
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/api/v2/auth/login') && response.request().method() === 'POST',
+      ),
       page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
     ]);
     expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
