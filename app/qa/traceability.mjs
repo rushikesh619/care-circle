@@ -141,11 +141,18 @@ const scopedAuditCases = {
   'CC-031': ['QA-DB-01: indexed task explain; target-load comparison still pending'],
   'CC-039': ['QA-DB-01: initialized infrastructure indexes and duplicate slot rejection'],
   'CC-041': ['QA-WORKER-04: competing worker/acknowledgment and alert resolution'],
-  'CC-051': ['qa/vault-http.test.mjs: upload and commit replay, rollback', 'QA-VAULT-10: orphan versions, committed object and prefix neighbor isolation'],
+  'CC-051': [
+    'qa/vault-http.test.mjs: upload and commit replay, rollback',
+    'QA-VAULT-10: orphan versions, committed object and prefix neighbor isolation',
+  ],
   'CC-060': ['QA-VAULT-08: linked prerequisite projection after sharing changes'],
   'CC-032': ['QA-VAULT-09: retention cutoff, legal hold, purge fault and retry'],
-  'CC-034': ['QA-AUDIT-01: application append behavior and read authorization; DB writer privileges pending'],
-  'CC-075': ['QA-AUDIT-01: scoped audit/outbox metadata redaction only; telemetry and push pending'],
+  'CC-034': [
+    'QA-AUDIT-01: application append behavior and read authorization; DB writer privileges pending',
+  ],
+  'CC-075': [
+    'QA-AUDIT-01: scoped audit/outbox metadata redaction only; telemetry and push pending',
+  ],
   'CC-078': ['qa/security-tools.mjs'],
 };
 const inventory = {
