@@ -7,7 +7,9 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
+  ListObjectVersionsCommand,
 } from '@aws-sdk/client-s3';
+import { cleanupVault } from '../server/vault-cleanup.mts';
 import { qaDatabase, fixture } from './fixtures.mjs';
 import {
   config,
@@ -415,4 +417,136 @@ test('QA-VAULT-08 recipient read-only assignment permissions, explicit provenanc
   success(await share(docPath, admin, shared.version, false), 200, 'Document');
   assert.deepEqual(success(await api(taskPath, caregiver), 200, 'Task').prerequisiteDocIds, []);
   assert.equal((await api(docPath + '/content', caregiver)).status, 404);
+});
+
+
+function cleanupClient(){
+  assert.equal(db.databaseName,'carecircle_qa_'+process.env.CARE_CIRCLE_QA_RUN);
+  assert.equal(config.bucket,'carecircle-qa-'+process.env.CARE_CIRCLE_QA_RUN);
+  return new S3Client({endpoint:config.endpoint,region:config.region,forcePathStyle:true,credentials:{accessKeyId:'qa-only',secretAccessKey:'fictional-local-only'},maxAttempts:1});
+}
+async function storedVersions(client,key){
+  const response=await client.send(new ListObjectVersionsCommand({Bucket:config.bucket,Prefix:key}),{abortSignal:AbortSignal.timeout(15000)});
+  assert.equal(response.IsTruncated??false,false,'Small synthetic fixture must fit in one page');
+  return [...(response.Versions??[]),...(response.DeleteMarkers??[])].filter(x=>x.Key===key).map(x=>x.VersionId);
+}
+async function committedDocument(f){
+  const u=success(await begin(f,f.actors.admin),201,'Upload');
+  await upload(u);
+  const validated=success(await validate(u,f.actors.admin),202,'Upload');
+  const doc=success(await commit(f,validated,f.actors.admin),201,'Document');
+  const row=await db.collection('medical_documents').findOne({_id:new mongoose.Types.ObjectId(doc.id)});
+  const uploadRow=await db.collection('upload_sessions').findOne({_id:new mongoose.Types.ObjectId(u.id)});
+  assert.ok(row&&uploadRow);
+  return {doc,row,uploadRow};
+}
+async function cleanupAt(now){
+  const previous=process.env.VAULT_CLEANUP_ENABLED;
+  process.env.VAULT_CLEANUP_ENABLED='true';
+  try{await cleanupVault(db,now);}
+  finally{
+    if(previous===undefined)delete process.env.VAULT_CLEANUP_ENABLED;
+    else process.env.VAULT_CLEANUP_ENABLED=previous;
+  }
+}
+test('QA-VAULT-09 retention cutoff, legal hold and purge recovery after audit write fault',async()=>{
+  const f=await fixture(db),admin=f.actors.admin;
+  const first=await committedDocument(f),held=await committedDocument(f),active=await committedDocument(f);
+  const docs=db.collection('medical_documents'),audits=db.collection('audit_logs');
+  for(const target of [first,held]){
+    const archived=success(await api('/documents/'+target.doc.id,admin,{method:'DELETE',version:target.doc.version}),200,'Document');
+    assert.equal(+new Date(archived.purgeAfter)-+new Date(archived.archivedAt),30*86400000);
+    target.archived=archived;
+  }
+  // Age only the synthetic fixtures, preserving the 30-day retention interval.
+  const cutoff=new Date(Date.now()-1000);
+  await docs.updateOne({_id:first.row._id},{$set:{archivedAt:new Date(+cutoff-30*86400000),purgeAfter:cutoff}});
+  await docs.updateOne({_id:held.row._id},{$set:{archivedAt:new Date(+cutoff-30*86400000),purgeAfter:cutoff,legalHold:true}});
+  const client=cleanupClient();
+  try{
+    await cleanupAt(new Date(+cutoff-1));
+    assert.ok((await storedVersions(client,first.row.objectKey)).includes(first.row.objectVersion));
+    assert.equal((await docs.findOne({_id:first.row._id})).purgedAt??null,null);
+    assert.equal((await api('/documents/'+first.doc.id+'/restore',admin,{method:'POST',version:first.archived.version})).status,410);
+    const info=await db.listCollections({name:'audit_logs'}).next();
+    assert.ok(info);
+    const previous=info.options??{};
+    await db.command({collMod:'audit_logs',validator:{groupId:{$ne:f.group}},validationAction:'error',validationLevel:'strict'});
+    try{
+      await assert.rejects(cleanupAt(cutoff),{code:121});
+      const pending=await docs.findOne({_id:first.row._id});
+      assert.ok(pending.purgingAt instanceof Date);
+      assert.equal(pending.purgedAt??null,null);
+      assert.equal(pending.version,first.archived.version);
+      assert.equal((await storedVersions(client,first.row.objectKey)).includes(first.row.objectVersion),false);
+      assert.equal(await audits.countDocuments({entityId:first.row._id,action:'DOCUMENT_PURGED'}),0);
+      assert.equal((await api('/documents/'+first.doc.id+'/restore',admin,{method:'POST',version:first.archived.version})).status,404);
+    }finally{
+      await db.command({collMod:'audit_logs',validator:previous.validator??{},validationAction:previous.validationAction??'error',validationLevel:previous.validationLevel??'strict'});
+    }
+    await cleanupAt(cutoff);
+    await cleanupAt(cutoff);
+    const purged=await docs.findOne({_id:first.row._id});
+    assert.ok(purged.purgedAt instanceof Date&&purged.storageDeletedAt instanceof Date);
+    assert.equal(purged.purgingAt??null,null);
+    assert.equal(purged.version,first.archived.version+1);
+    const records=await audits.find({entityId:first.row._id,action:'DOCUMENT_PURGED'}).toArray();
+    assert.equal(records.length,1);
+    assert.equal(records[0].actorType,'SYSTEM');
+    assert.equal(records[0].metadata.reasonCode,'ARCHIVE_RETENTION');
+    assert.equal((await api('/documents/'+first.doc.id+'/content',admin)).status,404);
+    assert.equal((await api('/documents/'+first.doc.id+'/restore',admin,{method:'POST',version:purged.version})).status,404);
+    assert.ok((await storedVersions(client,held.row.objectKey)).includes(held.row.objectVersion));
+    assert.equal((await docs.findOne({_id:held.row._id})).purgedAt??null,null);
+    assert.equal(await audits.countDocuments({entityId:held.row._id,action:'DOCUMENT_PURGED'}),0);
+    assert.deepEqual((await api('/documents/'+active.doc.id+'/content',admin)).data,png);
+  }finally{client.destroy();}
+});
+
+test('QA-VAULT-10 expired orphan versions removed without deleting committed objects or prefix neighbors',async()=>{
+  const f=await fixture(db),admin=f.actors.admin;
+  const committed=await committedDocument(f);
+  const u=success(await begin(f,admin),201,'Upload');
+  await upload(u);
+  const validated=success(await validate(u,admin),202,'Upload');
+  assert.equal(validated.state,'VALIDATED');
+  const uploads=db.collection('upload_sessions');
+  const orphan=await uploads.findOne({_id:new mongoose.Types.ObjectId(u.id)});
+  assert.ok(orphan.objectVersion);
+  const client=cleanupClient();
+  const neighbors=[orphan.stagingKey+'-neighbor',orphan.objectKey+'-neighbor'];
+  const extra=[];
+  try{
+    for(const Key of [orphan.stagingKey,...neighbors]){
+      const result=await client.send(new PutObjectCommand({Bucket:config.bucket,Key,Body:png,ContentType:'image/png'}),{abortSignal:AbortSignal.timeout(15000)});
+      assert.ok(result.VersionId);
+      if(neighbors.includes(Key))extra.push({Key,VersionId:result.VersionId});
+    }
+    assert.ok((await storedVersions(client,orphan.stagingKey)).length>=2);
+    const now=new Date();
+    const cutoff=new Date(+now-3600000);
+    await uploads.updateOne({_id:orphan._id},{$set:{expiresAt:cutoff}});
+    await cleanupAt(now);
+    assert.equal((await uploads.findOne({_id:orphan._id})).cleanupAt??null,null);
+    await uploads.updateMany({_id:{$in:[orphan._id,committed.uploadRow._id]}},{$set:{expiresAt:new Date(+cutoff-1)}});
+    await cleanupAt(now);
+    const expired=await uploads.findOne({_id:orphan._id});
+    assert.equal(expired.state,'EXPIRED');
+    assert.ok(expired.cleanupAt instanceof Date&&expired.purgeAfter instanceof Date);
+    assert.equal(await db.collection('medical_documents').countDocuments({uploadId:orphan._id}),0);
+    assert.deepEqual(await storedVersions(client,orphan.stagingKey),[]);
+    assert.deepEqual(await storedVersions(client,orphan.objectKey),[]);
+    assert.deepEqual(await storedVersions(client,committed.uploadRow.stagingKey),[]);
+    const preserved=await uploads.findOne({_id:committed.uploadRow._id});
+    assert.equal(preserved.state,'COMMITTED');
+    assert.ok(preserved.cleanupAt instanceof Date);
+    assert.deepEqual((await api('/documents/'+committed.doc.id+'/content',admin)).data,png);
+    for(const n of extra)assert.ok((await storedVersions(client,n.Key)).includes(n.VersionId));
+    await cleanupAt(now);
+    assert.equal((await uploads.findOne({_id:orphan._id})).version,expired.version);
+    assert.equal((await commit(f,validated,admin)).status,410);
+  }finally{
+    try{for(const n of extra)await client.send(new DeleteObjectCommand({Bucket:config.bucket,...n}),{abortSignal:AbortSignal.timeout(15000)});}
+    finally{client.destroy();}
+  }
 });

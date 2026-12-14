@@ -1128,3 +1128,37 @@ test('QA-BIZ-13 stale checklist cannot override authoritative state using manipu
   assert.equal(unchanged.checklist[0].isDone, true);
   assert.equal(+unchanged.checklist[0].modifiedAt, +row.checklist[0].modifiedAt);
 });
+
+
+test('QA-AUDIT-01 application mutations preserve earlier audit rows and exclude note payloads and credentials from audit/outbox metadata',async()=>{
+  const f=await fixture(db),actor=f.actors.caregiver;
+  const audit=db.collection('audit_logs');
+  const marker='fictional-private-note-'+randomUUID();
+  const tokenMarker='fictional-token-marker-'+randomUUID();
+  const first={method:'POST',version:1,key:randomUUID(),body:{assignmentVersion:1,text:marker+' '+tokenMarker,clientOccurredAt:new Date().toISOString()}};
+  const path='/tasks/'+f.task+'/notes';
+  const changed=ok(await call(path,actor,first),200,'Task');
+  assert.equal(changed.version,2);
+  const initial=await audit.find({groupId:f.group,entityId:f.task}).toArray();
+  assert.equal(initial.length,1);
+  assert.equal(initial[0].action,'TASK_NOTE_ADDED');
+  const replay=ok(await call(path,actor,first),200,'Task');
+  assert.equal(replay.version,2);
+  assert.equal(await audit.countDocuments({groupId:f.group,entityId:f.task}),1);
+  assert.equal((await call(checklist(f),actor,{method:'PATCH',version:2,body:{assignmentVersion:1,isDone:true,clientOccurredAt:new Date().toISOString()}})).status,200);
+  assert.deepEqual(await audit.findOne({_id:initial[0]._id}),initial[0]);
+  assert.equal(await audit.countDocuments({groupId:f.group,entityId:f.task}),2);
+  const target='/groups/'+f.group+'/audit-logs';
+  for(const allowed of [f.actors.admin,f.actors.family]){
+    const page=ok(await call(target,allowed),200,'AuditPage');
+    assert.ok(page.items.some(x=>x.id===String(initial[0]._id)));
+  }
+  for(const forbidden of [actor,f.actors.outsider])denied(await call(target,forbidden),403);
+  assert.equal((await db.collection('task_notes').findOne({taskId:f.task})).text,first.body.text);
+  for(const collection of ['audit_logs','outbox_events']){
+    const content=JSON.stringify(await db.collection(collection).find({groupId:f.group}).toArray());
+    for(const sensitive of [marker,tokenMarker,actor.token,actor.password])assert.equal(content.includes(sensitive),false,'Sensitive fixture value in metadata');
+  }
+  const publicAudit=JSON.stringify(ok(await call(target,f.actors.admin),200,'AuditPage'));
+  for(const sensitive of [marker,tokenMarker,actor.token,actor.password])assert.equal(publicAudit.includes(sensitive),false);
+});

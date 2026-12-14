@@ -489,3 +489,20 @@ were in progress when recorded. Keep new development isolated from this baseline
 Production/real patient data remains NO-GO; no deployment or main merge authorized.
 Next: stress and spike then continuous soak, remaining applicable QA/feature gaps,
 visual baselines and disaster recovery; retain acceptance and provider gates.
+
+## Archive, audit and remaining performance verification increment
+
+Base synchronized integration 9ffca19 / documentation d13324a. Three new executable cases:
+QA-VAULT-09 checks exact 30-day retention, aged synthetic cutoff, legal hold preservation,
+external byte deletion followed by injected audit-write failure, blocked restore, purge retry
+and single system audit. QA-VAULT-10 checks strict one-hour expired-upload cleanup boundary,
+multiple orphan object versions, committed object preservation, exact prefix-neighbor isolation
+and idempotent cleanup. QA-AUDIT-01 checks earlier audit rows remain unchanged after mutations,
+replay dedupe, manager-only audit access and absence of synthetic note/credential markers from
+audit and outbox metadata. Database-level restricted writer privileges, telemetry and push
+remain unaccepted. Three new scoped mappings authored, 73/78 total; five unmapped. Expected
+403 reported tests. No production data or storage credentials; cleanup only in disposable QA
+Mongo and run-named loopback S3. Existing 250-VU stress profile is selected for isolated full
+QA on the new candidate. Separate spike and continuous two-hour soak execute on exact verified
+9ffca19 in isolated runners. All thresholds remain mandatory, no gate relaxed. Results pending;
+runner allowance/cost not independently known. No main or integration branch change.
