@@ -262,14 +262,25 @@ This is a verified scoped synthetic checkpoint, not full requirements or product
 Next: consolidate remaining coverage and execute extended load/stress/spike/soak; preserve
 production-foundation at 577680b until agreed QA acceptance and promotion. No feature work yet.
 
-## L. Auth and dependency coverage increment — candidate
+## L. Auth and dependency coverage increment — verified
 
 Extend authentication rejection to 46 mounted bearer-protected write operations, separate fail-closed checks for two unimplemented device operations, plus refresh
 cookie cases, explicit read role matrix for 17 operations, revocation and simultaneous storage/
 scanner failure recovery. Preserve existing assertions and verified checkpoint. The new suites
-require exact-SHA preflight and full execution. Complete operation/role/CC acceptance remains open.
+passed exact-SHA preflight and full execution on bb2c994. Complete operation/role/CC acceptance remains open.
 
 The contract boundary suite also adds explicit FIXED_TIMES, INTERVAL_HOURS and PRN variants,
 conditional invitation identity, declined-assignment reason and skipped-dose reason cases. These
 are request-schema tests rather than complete business acceptance. The two device operations
 remain pending feature implementation; unavailability checks do not establish authentication coverage.
+
+## M. Latest verified checkpoint — 14 December 2026 IST
+
+bb2c994 passed preflight 49216277161, quality 49216277238, targeted 49216277100 and full QA
+49216277132 (artifact 16718788048). 369/369 reported tests, 72/72 stages passed. 67 auth/role
+cases, 71 schema cases, six vault fault cases. Mixed k6 smoke: 181 requests, 360 checks,
+zero errors, p95 26.981482 ms. 20/78 findings have scoped case mappings, 58 unmapped.
+Remaining: complete write role and business journeys, CC acceptance evidence, workspace visual/
+accessibility and offline recovery, broader DR and extended performance profiles. Device
+registration/deletion remain unimplemented; verified unavailability is not feature acceptance.
+Production remains at 577680b; no production promotion or release acceptance.

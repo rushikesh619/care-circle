@@ -14,7 +14,8 @@ Execution priorities remain in [document 07](07_Implementation_QA_Roadmap.md).
 | production-foundation | [577680b](https://github.com/rushikesh619/care-circle/commit/577680bc6dfb40160c79a095458d14bad9750fab) | Promoted, Redis foundation scope verified |
 | Previous all-green QA checkpoint | [f5264ce](https://github.com/rushikesh619/care-circle/commit/f5264ceb3947a5a63a6fe2a0105fa6081cebbf48) | All four standard workflows passed; not promoted |
 | Historical expansion failure | [ab2597e](https://github.com/rushikesh619/care-circle/commit/ab2597e035c98a12a5cc4044e88508a43d00b339) | Three standard workflows passed; full QA failed four cases |
-| Latest all-green QA checkpoint | [e3e9269](https://github.com/rushikesh619/care-circle/commit/e3e9269d8a16834d96a0983725c034dbab5b1483) | Four standard workflows, 295 tests and 71 full QA stages passed; not promoted |
+| Previous all-green QA checkpoint | [e3e9269](https://github.com/rushikesh619/care-circle/commit/e3e9269d8a16834d96a0983725c034dbab5b1483) | Four standard workflows, 295 tests and 71 full QA stages passed; not promoted |
+| Latest all-green QA checkpoint | [bb2c994](https://github.com/rushikesh619/care-circle/commit/bb2c9941f8701c58cdc7fba120ddc0a2d61307c3) | Four standard workflows, 369 reported tests and 72 full QA stages passed; not promoted |
 
 Use these checkpoint SHAs rather than a moving branch as historical evidence.
 Do not report candidate-only code as present on production-foundation.
@@ -41,20 +42,20 @@ close an entire requirement or audit finding. No production acceptance is record
 
 All 15 requested categories have some implemented test code or profile configuration.
 None of the broad categories is claimed exhaustively covered. Baseline verification below
-refers to f5264ce. Expansion and corrective verification refer to e3e9269; section I preserves
-historical failure evidence and section J records successful regression results.
+refers to f5264ce. Section I preserves historical failure evidence; section J records successful
+regression results on e3e9269. Latest scoped verification is bb2c994 (sections D and L).
 
 | ID | Requirement | Verified baseline scope | Expansion scope and latest result | Remaining coverage / acceptance | Priority |
 | --- | --- | --- | --- | --- | --- |
 | QA-01 | Transaction failure injection | Dose rollback at four collections; vault rollback; exact retry | Checklist rollback at audit/outbox/idempotency writes passed | All critical mutations, commit/worker crashes and multi-node transactions | Critical |
-| QA-02 | Expanded API integration tests | 48 expanded tests; 78 REST operations inventoried; selected GET response schemas, auth, pagination and isolation | Group edit, 65 schema cases, real handover lifecycle and legacy-null regression passed | All applicable methods, live response/errors and business rules per operation | Critical |
+| QA-02 | Expanded API integration tests | 48 expanded tests; 78 REST operations inventoried; selected GET response schemas, auth, pagination and isolation | 46 mounted write and 24 GET operations reject missing/invalid bearer; 71 schema cases, handover lifecycle and legacy-null regression passed | All applicable methods, live response/errors and business rules per operation | Critical |
 | QA-03 | Accessibility | Eight live browser cases pass in total; signed-out and caregiver screen axe/keyboard checks | Privacy intake and medication acknowledgement axe/keyboard journey passed on desktop/mobile | Full role/screen/state coverage, focus, screen readers, reflow and manual WCAG 2.2 AA | High |
 | QA-04 | Visual regression | Four reviewed signed-out desktop/mobile viewport comparisons passed | Baselines retained | Reviewed workspace, components, tablet, loading/empty/error/modal and theme references | High |
 | QA-05 | All user journeys | Live login, registration navigation, caregiver workspace and existing functional cases | Handover lifecycle, persisted dose and privacy intake | Complete real browser mutations, vault upload/preview, invitations, consent, account recovery, offline/reconnect | High |
-| QA-06 | Role-based authorization | Group/task isolation, assignment access, removal and expired sessions | Group edit role checks and handover authorization | Complete operation-by-role matrix including recipient, cross-group, revoked access and concurrent permission changes | Critical |
-| QA-07 | Positive/negative/boundary scenarios | Invalid token/body, pagination/cursor and selected state/business rules | Actual input validator, simple schema field bounds/required/type/enum rejection | Complex conditional schemas, valid edge examples, all live API boundaries and decision tables | High |
-| QA-08 | k6 integration | Authenticated snapshot smoke, 0% request error, p95 20.52 ms | Mixed smoke passed: 181 requests, 360 checks, p95 29.66 ms; resource samples and persistence checks | Execute extended mixed workloads; calibrate realistic workloads and thresholds | High |
-| QA-09 | Network failures | Mongo, Redis, S3, ClamAV disconnects, latency/timeouts and recovery | Bandwidth throttle and both reconnection cycles passed (10.018 s and 0.017 s) | Packet loss/reset, simultaneous service outage, browser/offline and provider failures | High |
+| QA-06 | Role-based authorization | Group/task isolation, assignment access, removal and expired sessions | 17-operation four-role read matrix, cross-group and revoked recipient checks; group edit and handover authorization passed | Complete write role matrix, remaining resource/account reads and concurrent permission changes | Critical |
+| QA-07 | Positive/negative/boundary scenarios | Invalid token/body, pagination/cursor and selected state/business rules | 71 schema cases including six additional conditional-schema tests passed | Remaining conditional variants, live API boundaries and business decision tables | High |
+| QA-08 | k6 integration | Authenticated snapshot smoke, 0% request error, p95 20.52 ms | Mixed smoke passed: 181 requests, 360 checks, p95 26.98 ms; resource samples and persistence checks | Execute extended mixed workloads; calibrate realistic workloads and thresholds | High |
+| QA-09 | Network failures | Mongo, Redis, S3, ClamAV disconnects, latency/timeouts and recovery | Bandwidth throttle, reconnection (10.272 s and 0.015 s), combined storage/scanner outage and staged recovery passed | Packet loss/reset, other combined dependency failures, browser/offline and provider failures | High |
 | QA-10 | Concurrent workloads | Bounded snapshots, dose/document concurrency, concurrent outage reads | Concurrent checklist/dose and independent mixed smoke passed | Multi-role mixed operations, conflict matrix, multi-instance/workers | High |
 | QA-11 | Load | Bounded smoke only; load profile configured, not run | Up to 50 independent VUs for 10 minutes | Execute and record resource/latency/error/integrity results | High |
 | QA-12 | Stress | Profile configured, not run | Up to 250 independent VUs for 10 minutes | Execute; characterize saturation and recovery, not production capacity | High |
@@ -67,8 +68,8 @@ historical failure evidence and section J records successful regression results.
 | ID | Layer | Status / scope | Remaining |
 | --- | --- | --- | --- |
 | QA-INF-01 | Centralized disposable QA | Verified: npm run qa:full, real API, synthetic Mongo replica set, Redis, Moto, ClamAV, Toxiproxy | Multi-instance API and worker topology |
-| QA-INF-02 | Test inventory and traceability | Partial: 78 operations, 78 CC IDs inventoried; expanded inventory adds selected case mappings | Explicit acceptance evidence for each applicable case; inventory is not test coverage |
-| QA-INF-03 | Static quality | Verified: contracts, syntax, ESLint, Prettier, TypeScript, build on f5264ce | Maintain gates for next increment; all four workflows passed on e3e9269 |
+| QA-INF-02 | Test inventory and traceability | Partial: 78 operations, 78 CC IDs inventoried; 20 findings have scoped mappings (not full acceptance), 58 require mapping | Explicit acceptance evidence for each applicable case; inventory is not test coverage |
+| QA-INF-03 | Static quality | Verified: contracts, syntax, ESLint, Prettier, TypeScript, build on f5264ce | Maintain gates for next increment; all four workflows passed on bb2c994 |
 | QA-INF-04 | Unit and integration | Verified scoped suites | Increase measured domain/branch coverage; no artificial test counts |
 | QA-INF-05 | API/event contract | Verified 78 REST operations and 1,000 schemas/reference checks | Full live request/response, AsyncAPI event behavior and compatibility |
 | QA-INF-06 | Cross-browser/responsive | Verified 32 mocked browser tests and 12 live cases; desktop/mobile live | Real Firefox/WebKit journeys, tablet and broader device matrix |
@@ -91,13 +92,13 @@ historical failure evidence and section J records successful regression results.
 
 ### D. Latest successful exact-SHA evidence
 
-Verified e3e9269 on 14 December 2026 IST:
-[preflight 49155499955](https://github.com/rushikesh619/care-circle/actions/runs/49155499955),
-[quality 49155499992](https://github.com/rushikesh619/care-circle/actions/runs/49155499992),
-[targeted 49155500066](https://github.com/rushikesh619/care-circle/actions/runs/49155500066),
-[full QA 49155499985](https://github.com/rushikesh619/care-circle/actions/runs/49155499985).
-[Full evidence artifact 16693499902](https://github.com/rushikesh619/care-circle/actions/runs/49155499985/artifacts/16693499902).
-Summary: 71 PASS stages, no FAIL or BLOCKED stages.
+Verified bb2c994 on 14 December 2026 IST:
+[preflight 49216277161](https://github.com/rushikesh619/care-circle/actions/runs/49216277161),
+[quality 49216277238](https://github.com/rushikesh619/care-circle/actions/runs/49216277238),
+[targeted 49216277100](https://github.com/rushikesh619/care-circle/actions/runs/49216277100),
+[full QA 49216277132](https://github.com/rushikesh619/care-circle/actions/runs/49216277132).
+[Full evidence artifact 16718788048](https://github.com/rushikesh619/care-circle/actions/runs/49216277132/artifacts/16718788048).
+Summary: 72 PASS stages, no FAIL or BLOCKED stages.
 
 | Suite | Passed | Failed |
 | --- | ---: | ---: |
@@ -107,23 +108,24 @@ Summary: 71 PASS stages, no FAIL or BLOCKED stages.
 | Live browser | 12 | 0 |
 | Vault services | 6 | 0 |
 | Vault HTTP | 6 | 0 |
-| Vault faults | 5 | 0 |
+| Vault faults | 6 | 0 |
 | Mongo faults | 4 | 0 |
 | Redis integration | 2 | 0 |
 | Expanded API | 48 | 0 |
 | Transaction and recovery | 5 | 0 |
 | Business journeys | 7 | 0 |
-| Contract boundaries | 65 | 0 |
+| Contract boundaries | 71 | 0 |
+| Authentication and role matrix | 67 | 0 |
 | Replica failover | 1 | 0 |
-| Total reported tests | 295 | 0 |
+| Total reported tests | 369 | 0 |
 
 Totals reflect reported suite counts; they do not measure requirement or line coverage.
-k6 and separate gates are excluded. Loaded-module coverage: lines 53.67%, branches 87.65%,
+k6 and separate gates are excluded. Loaded-module coverage: lines 53.67%, branches 87.66%,
 functions 65.54%; existing floors 47%, 85%, 60%. These are not whole-app coverage targets.
-Core bounded load: 100 requests, concurrency 10, zero errors, p95 88 ms.
+Core bounded load: 100 requests, concurrency 10, zero errors, p95 68 ms.
 Mixed k6 smoke: 5 VUs, 150 iterations, 181 HTTP requests, 360/360 checks, zero HTTP errors,
-p95 29.662317 ms; all configured thresholds and post-load database invariants passed.
-Two resource samples: API RSS 187788–188072 KB, Mongo memory 335.3–335.4 MiB, 15 connections.
+p95 26.981482 ms; all configured thresholds and post-load database invariants passed.
+Two resource samples: API RSS 187064–187352 KB, Mongo memory 335.3–335.7 MiB, 15 connections.
 Extended load, stress, spike and continuous soak are configured but NOT RUN.
 Previous all-green baseline f5264ce had 216 reported passing tests. Expansion ab2597e had
 290/294; see section I. No promotion or production acceptance is implied.
@@ -159,7 +161,7 @@ requirements are complete.
 | APP-01 | Account identity | Synthetic registration, verification, login, logout, refresh, reset, TOTP MFA and step-up | Partial | Initial identity regression; real contact proof, secure production cookie/TLS, MFA recovery and complete abuse/race tests pending |
 | APP-02 | Care circles and recipient profile | Create/edit, membership-scoped overview, recipient details, fictional emergency contacts | Partial | Snapshot and isolation verified; complete form, consent and profile journeys pending |
 | APP-03 | Team and invitations | Invite creation/rotation, redemption/decision, role changes, removal, leave/admin transfer | Partial | Group and membership rules exist; full live lifecycle/race and last-admin acceptance pending |
-| APP-04 | Authorization and consent | Group-scoped roles, authoritative session/membership checks, transaction fence, consent checks | Partial | Scoped RBAC and withdrawn-consent cases verified; complete role matrix and policy workflow pending |
+| APP-04 | Authorization and consent | Group-scoped roles, authoritative session/membership checks, transaction fence, consent checks | Partial | Scoped RBAC, withdrawn consent, 17-operation read role matrix and revocation verified; remaining write role matrix and policy workflow pending |
 | APP-05 | Handovers | Create/edit, assign/respond, checklist, notes, complete/correct/cancel, reminders intent | Partial | Real create/accept/note/checklist/complete lifecycle and legacy-null regression passed; remaining full browser and escalation cases pending |
 | APP-06 | Medications | Regimen and schedule management, dose claim/release/ack/correct, PRN and recurrence rules | Partial | Scoped API ack/rollback and desktop/mobile acknowledgement with persisted state after reload passed; remaining schedule/worker journeys pending |
 | APP-07 | Medical vault | Upload session, presigned upload, byte validation, scanning, versioned storage, private sharing, gateway content, archive/restore | Partial | Local storage/ClamAV/HTTP verified; real AWS, browser upload, secure PDF preview and retention acceptance pending |
@@ -237,6 +239,7 @@ agent or a replacement for GitHub Actions.
 | 2026-12-14 | Create combined living QA and application audit; reconcile verified correction and expanded draft | f5264ce all four workflows passed; f801e95 expansion preflight blocked by formatting |
 | 2026-12-14 | Reconcile synchronized expansion and prepare three consolidated corrections | ab2597e: 3/4 workflows; 290/294 tests; historical failure |
 | 2026-12-14 | Verify all corrective regressions and reconcile audit | e3e9269: 4/4 workflows; 295/295 tests; 71/71 QA stages |
+| 2026-12-14 | Verify authentication, read roles, conditional schemas and combined dependency failure | bb2c994: 4/4 workflows; 369/369 tests; 72/72 QA stages |
 
 ## I. Expansion execution and consolidated corrective increment
 
@@ -279,7 +282,7 @@ candidate, retain resource and integrity evidence, and update this document with
 No new paid service or production-data use is authorized by this checkpoint. Maintain existing
 quality and security gates. Keep production-foundation unchanged pending agreed QA acceptance.
 
-## L. Next consolidated QA increment (candidate, not yet executed)
+## L. Authentication and dependency coverage increment verified
 
 Starting from the verified e3e9269 code and documentation checkpoint b015471, add explicit
 missing/invalid bearer tests for 46 mounted bearer-protected write operations, separate explicit unavailability checks for the two unimplemented device operations, invalid refresh
@@ -287,8 +290,7 @@ cookie cases, and a 17-operation group/resource read role matrix (four roles, cr
 and revoked recipient). Retain 24 protected GET auth tests. Five public auth operations
 still require complete positive/negative lifecycle acceptance; authentication rejection does not
 establish all positive, boundary or role-based mutation coverage. Add simultaneous S3/scanner
-outage and staged recovery with exact object bytes and one committed document. All new cases
-are unverified until the exact candidate passes full QA. No production promotion.
+outage and staged recovery with exact object bytes and one committed document. All new cases passed on bb2c994 in full QA run 49216277132. No production promotion.
 
 Remaining: complete write role matrix, real positive/negative flows per operation, full CC
 acceptance, full workspace visuals, offline and multi-instance recovery, extended profiles.
@@ -297,3 +299,15 @@ The contract boundary suite also adds explicit FIXED_TIMES, INTERVAL_HOURS and P
 conditional invitation identity, declined-assignment reason and skipped-dose reason cases. These
 are request-schema tests rather than complete business acceptance. The two device operations
 remain pending feature implementation; unavailability checks do not establish authentication coverage.
+
+Exact evidence: 67/67 authentication/role tests (46 protected write cases, inventory case,
+two-device unavailability case, refresh-cookie case, read-role parent and 17 nested read cases).
+Each mounted protected write rejects missing and invalid bearer; 24 GET cases remain green.
+The two unmounted device routes fail closed with 503; feature implementation remains pending.
+71/71 contract-boundary tests, including six new conditional cases; six vault fault tests passed,
+including QA-NET-03 simultaneous storage/scanner outage and recovery. Inventory artifact contains
+20 scoped CC mappings and 58 unmapped findings; none are accepted solely because mapped.
+Mongo election/majority-write 18.500 s; reconnection 10.272 s and 0.015 s.
+Next: remaining business-write role and rollback journeys, CC acceptance mapping, workspace
+visual review, offline and multi-instance recovery, extended performance execution. No change to
+production-foundation or production release decision.
