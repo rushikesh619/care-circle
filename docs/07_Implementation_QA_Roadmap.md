@@ -640,3 +640,32 @@ Existing Docker QA remains mandatory, including failure injection, load and dest
 recovery. This small provider probe does NOT establish full real-provider API/UI, IAM
 policy or production acceptance. Future real API vault journeys require separate isolated
 synthetic account/group fixtures and cloud-safe cleanup. No real patient data.
+
+## Real-cloud destructive and failure testing extension
+
+Requested direction: real Atlas/S3 as the cloud acceptance target for all applicable
+scenarios, including destructive and fault testing. Do not substitute a cloud probe for
+the existing full suite or report unported cases as passed. The opt-in provider runner
+now accepts QA_PROVIDER_DESTRUCTIVE=CONFIRM_RUN_OWNED_DELETION in addition to the original
+synthetic cloud confirmation. It creates a unique qa_fault_<run> collection with a
+validator and tests real MongoDB error 121 after a preceding transactional write,
+checks complete rollback, deletes/restores a run-owned record and checks a neighbor.
+On actual AWS S3 it checks a missing staging object, checksum rejection for a deliberately
+altered synthetic PNG, corrected upload, exact-version permanent deletion, and deletion
+of all versions of ONLY the newly generated fault staging key. A separate retained
+verified document must still be readable. No database drop, bucket deletion, arbitrary
+key deletion, IAM policy change or cluster-wide disruption. Both scratch record IDs
+and the generated S3 keys/versions can be inspected using the run report. The primary
+proof remains retained. Failure resources may remain for manual inspection.
+
+Provider permissions required for these extra cases include scoped collection creation
+and writes, S3 ListBucket/ListBucketVersions, GetObject/GetObjectVersion, PutObject,
+DeleteObjectVersion for disposable test keys. Do not use an account with production access.
+Real Atlas primary election testing requires supported cluster tier and administrative
+control; physical host pause/kill, provider outage, and application-wide transaction
+fault matrix are not implemented by this runner. Port each existing case to a dedicated
+run-owned environment, retaining its original assertion. Actual cloud acceptance remains
+NOT RUN; rotate shared credentials including JWT signing secret. Supply new JWT_SECRET
+privately in ignored .env.provider or secure secret manager; do not commit it.
+Previous source preflight failed only QA_AUTOMATION.md formatting; corrected workflow
+formats both touched app files before mandatory repository preflight.

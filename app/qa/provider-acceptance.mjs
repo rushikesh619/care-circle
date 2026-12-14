@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
-import { HeadObjectCommand } from '@aws-sdk/client-s3';
+import { HeadObjectCommand, PutObjectCommand, ListObjectVersionsCommand } from '@aws-sdk/client-s3';
 import { databaseConfig } from '../server/config.mts';
 
 const env=process.env;
@@ -35,13 +35,16 @@ try{
   env.AWS_IGNORE_CONFIGURED_ENDPOINT_URLS='true';
   // This provider-only runner does not issue any application access tokens.
   env.JWT_SECRET??=randomBytes(48).toString('base64url');
+  const destructive=env.QA_PROVIDER_DESTRUCTIVE==='CONFIRM_RUN_OWNED_DELETION';
+  if(env.QA_PROVIDER_DESTRUCTIVE&&!destructive)throw new Error('Invalid destructive test opt-in');
+  report.destructive=destructive;
   const config=databaseConfig(env);
   const bucket=env.VAULT_BUCKET;
   directory=join(fileURLToPath(new URL('../qa-results/',import.meta.url)),'provider-'+run);
   mkdirSync(directory,{recursive:true});
   pass(step);
   step='scanner-and-private-versioned-bucket';
-  const {storage,scan,presign,validateObject,content,exists}=await import('../server/vault-storage.mts');
+  const {storage,scan,presign,validateObject,content,exists,removeVersion,removeUploadVersions}=await import('../server/vault-storage.mts');
   await scan(png);
   client=await storage();
   pass(step);
@@ -126,6 +129,72 @@ try{
   writeFileSync(join(directory,'synthetic.png'),bytes);
   writeFileSync(join(directory,'verified-record.json'),JSON.stringify(stored,null,2));
   pass(step);
+  if(destructive){
+    step='atlas-real-validation-fault';
+    const scratchName='qa_fault_'+run.replaceAll('-','');
+    const scratch=await db.createCollection(scratchName,{validator:{state:{$in:['VALID','RESTORED']}},validationAction:'error',validationLevel:'strict'});
+    report.resources.faultCollection=scratchName;
+    const targetId=run+'-target',neighborId=run+'-neighbor';
+    const transaction=await mongoose.startSession();
+    try{
+      await assert.rejects(transaction.withTransaction(async()=>{
+        await scratch.insertOne({_id:targetId,synthetic:true,state:'VALID'},{session:transaction});
+        await scratch.insertOne({_id:neighborId,synthetic:true,state:'REJECTED'},{session:transaction});
+      },{readConcern:{level:'snapshot'},writeConcern:{w:'majority'}}),{code:121});
+      assert.equal(await scratch.countDocuments({_id:{$in:[targetId,neighborId]}}),0);
+    }finally{await transaction.endSession();}
+    await scratch.insertMany([{_id:targetId,synthetic:true,state:'VALID',checksum},{_id:neighborId,synthetic:true,state:'VALID',checksum}]);
+    const prior=await scratch.findOne({_id:targetId});
+    const neighbor=await scratch.findOne({_id:neighborId});
+    assert.ok(prior&&neighbor);
+    pass(step);
+    step='atlas-real-delete-and-restore';
+    // Only this run's freshly created collection and exact synthetic IDs.
+    assert.equal((await scratch.deleteOne({_id:targetId,synthetic:true,state:'VALID'})).deletedCount,1);
+    assert.equal(await scratch.findOne({_id:targetId}),null);
+    assert.deepEqual(await scratch.findOne({_id:neighborId}),neighbor);
+    await scratch.insertOne(prior);
+    assert.deepEqual(await scratch.findOne({_id:targetId}),prior);
+    assert.deepEqual(await scratch.findOne({_id:neighborId}),neighbor);
+    pass(step);
+    step='s3-real-missing-upload';
+    const faultId=new mongoose.Types.ObjectId();
+    const faultKey='staging/'+faultId;
+    const faultValidatedKey='validated/'+faultId;
+    const faultDescriptor={...descriptor,_id:faultId,stagingKey:faultKey,expiresAt:new Date(Date.now()+300000)};
+    Object.assign(report.resources,{faultStagingKey:faultKey,faultValidatedKey});
+    // A real AWS read of a run-owned key that has not yet been uploaded.
+    await assert.rejects(validateObject(faultDescriptor),{code:'UPLOAD_NOT_RECEIVED'});
+    pass(step);
+    step='s3-real-checksum-rejection';
+    const corrupt=Buffer.from(png);
+    corrupt[20]^=1;
+    const put=async(bytes)=>client.send(new PutObjectCommand({Bucket:bucket,Key:faultKey,Body:bytes,ContentLength:bytes.length,ContentType:'image/png',ServerSideEncryption:'AES256'}),options());
+    const bad=await put(corrupt);
+    assert.ok(bad.VersionId&&bad.VersionId!=='null');
+    report.resources.corruptStagingVersion=bad.VersionId;
+    await assert.rejects(validateObject(faultDescriptor),{code:'FILE_CHECKSUM_MISMATCH'});
+    const rejected=await client.send(new ListObjectVersionsCommand({Bucket:bucket,Prefix:faultValidatedKey}),options());
+    assert.ok(!(rejected.Versions??[]).some(v=>v.Key===faultValidatedKey));
+    pass(step);
+    step='s3-real-corrected-upload-and-exact-version-deletion';
+    const corrected=await put(png);
+    assert.ok(corrected.VersionId&&corrected.VersionId!==bad.VersionId);
+    const recovered=await validateObject(faultDescriptor);
+    assert.equal(recovered.objectKey,faultValidatedKey);
+    assert.equal(recovered.stagingVersion,corrected.VersionId);
+    assert.ok(recovered.objectVersion&&recovered.objectVersion!=='null');
+    report.resources.deletedValidatedVersion=recovered.objectVersion;
+    const faultFile={...faultDescriptor,...recovered};
+    assert.deepEqual(await content(faultFile),png);
+    await removeVersion(faultValidatedKey,recovered.objectVersion);
+    assert.equal(await exists(faultFile),false);
+    await removeUploadVersions(faultKey);
+    const deleted=await client.send(new ListObjectVersionsCommand({Bucket:bucket,Prefix:faultKey}),options());
+    assert.ok(![...(deleted.Versions??[]),...(deleted.DeleteMarkers??[])].some(v=>v.Key===faultKey));
+    assert.deepEqual(await content(file),png,'Unrelated retained proof must remain accessible');
+    pass(step);
+  }
   report.status='PASS';
 }catch{
   // Never print a driver error, connection string, signed form or stack.
