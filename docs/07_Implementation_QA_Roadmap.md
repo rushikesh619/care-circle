@@ -640,3 +640,23 @@ full 49274022741 running; integration post-sync quality 49274036578, targeted
 remaining real-time/socket, verified phone, durable offline sync/offline emergency data,
 workspace visual baseline approval, audit DB privileges, full disaster recovery and
 provider/production acceptance. No release or real patient data; no new paid provider.
+
+## Durable checklist retry journal increment (synthetic staging only)
+
+Adds one encrypted IndexedDB slot for an already-authorized online checklist request.
+Persist exact key, expected version, assignment revision, target and original boolean/timestamp
+before sending; Web Locks serialize journal operations across tabs. Bind to SHA-256 of account
+and session identity; same-origin nonextractable AES-GCM key stored alongside ciphertext.
+This is not platform-protected key custody, protection against XSS or stolen profile, nor
+a general offline queue. No credentials, notes, cached snapshots, document bytes, or medication
+commands persisted. After successful online session and group discovery, restore only an
+authorized group request; no automatic replay. Seven-day expiry blocks retry pending explicit
+review/discard. Server reauthorizes each replay; confirmed action or revoked scope removes
+local entry; terminal conflict/validation needs review. Explicit discard never undoes a
+server action. Other commands retain existing in-memory handling. Offline recipient header
+locked, protected account/onboarding panels hidden. No new offline writes, SOS, read cache,
+FIFO batch replay, dose overlays or multi-tab UI invalidation claim. CC-053 remains unmapped;
+CC-026/074 scoped coverage extended. Three new unit cases; existing real desktop/mobile lost
+response test now reloads before retry, inspects encrypted envelope and confirms deletion.
+Expected 414 tests if full isolated QA passes. Base bcc4cd2 / c125033; existing regression
+workflows not interrupted. No new dependency, cloud provider, release or real patient data.

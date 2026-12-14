@@ -14,6 +14,8 @@ import type { Group, Snapshot } from './api-types';
 import { human, isRecord, parseResponse, tokenClaims } from './api-response';
 import { useLatestCallback } from './use-latest-callback';
 import { syncRevision } from './sync-status.mts';
+import { checklistCommand, journalIdentity } from './retry-journal-rules.mts';
+import { recoverRetry, saveRetry, removeRetry } from './retry-journal.mts';
 const tabs = [
   'Overview',
   'Handovers',
@@ -77,6 +79,7 @@ function App() {
     [busy, setBusy] = useState(false),
     [online, setOnline] = useState(navigator.onLine);
   const [pending, setPending] = useState<CareCommand | null>(null);
+  const [needsReview,setNeedsReview]=useState(false);
   const generation = useRef(0),
     lock = useRef(false),
     current = useRef({ token: '', gid: '' }),
@@ -114,6 +117,8 @@ function App() {
     pending?.reject(new ApiError(403, 'MFA_CONFIRMATION_CANCELLED'));
   }
   function clear() {
+    const identity=sessionIdentity(current.current.token);
+    if(journalIdentity(identity)&&!fixtureMode.current)void removeRetry(identity).catch(()=>{});
     generation.current++;
     cancelStepUp();
     current.current = { token: '', gid: '' };
@@ -123,6 +128,7 @@ function App() {
     setGid('');
     setSnap(null);
     setPending(null);
+    setNeedsReview(false);
     setAccount(null);
     setOnboard(false);
     setJoining(false);
@@ -323,7 +329,9 @@ function App() {
         setGroups((xs) => xs.filter((x) => x.id !== g));
         current.current = { ...current.current, gid: '' };
         setGid('');
+        if(journalIdentity(identity)&&!fixtureMode.current)await removeRetry(identity).catch(()=>{});
         setPending(null);
+        setNeedsReview(false);
         toast('info', 'Access to this care circle changed. Selecting another authorized circle.');
         await reloadGroups(g, false);
       } else if (e instanceof ApiError && e.code === 'MFA_REQUIRED') {
@@ -340,7 +348,7 @@ function App() {
   async function refresh(_t = token, g = gid) {
     return loadSnapshot(g, true, true);
   }
-  async function reloadGroups(excluded = '', interactive = true) {
+  async function reloadGroups(excluded = '', interactive = true, restore = false) {
     const identity = sessionIdentity(current.current.token);
     if (!identity || !navigator.onLine) return;
     const seq = ++generation.current;
@@ -353,8 +361,26 @@ function App() {
       )
         return;
       const items = list.items.filter((x) => x.id !== excluded);
-      const old = current.current.gid,
-        g = selectGroup(items, old);
+      const old = current.current.gid;
+      let restored: CareCommand|null=null, expired=false;
+      if(restore&&journalIdentity(identity)&&!fixtureMode.current){
+        try{
+          const result=await recoverRetry(identity);
+          if(seq!==generation.current||sessionIdentity(current.current.token)!==identity||!navigator.onLine)return;
+          if(result.discardedOther)toast('info','A previous session request was removed. Review authoritative records.');
+          if(result.saved){
+            if(items.some(x=>x.id===result.saved?.command.group)){
+              restored=result.saved.command;
+              expired=result.saved.expired;
+            }else{
+              await removeRetry(identity,result.saved.command.key);
+              toast('info','A saved request lost access. Review authorized records; it was not replayed.');
+            }
+          }
+        }catch{setError('Saved retry storage unavailable. Review current records before recording another checklist action.');}
+      }
+      if(seq!==generation.current||sessionIdentity(current.current.token)!==identity||!navigator.onLine)return;
+      const g=selectGroup(items,restored?.group??old);
       setGroups(items);
       if (g !== old) {
         setSnap(null);
@@ -366,6 +392,7 @@ function App() {
         setSecurity(false);
         setFirstChoice(null);
       }
+      if(restored){setPending(restored);setNeedsReview(expired);setTab('Sync');}
       if (g) await loadSnapshot(g, false, interactive);
       else {
         setOnboard(true);
@@ -394,7 +421,7 @@ function App() {
     setJoining(false);
     setSecurity(false);
     setFirstChoice(null);
-    await reloadGroups();
+    await reloadGroups('',true,true);
   }
   const restoreSession = useLatestCallback(async () => {
     const a = await authRefresh();
@@ -590,11 +617,23 @@ function App() {
     }
   }, [token, account, busy, clearLatest, renewLatest, errorLatest]);
   async function send(command: CareCommand): Promise<boolean> {
-    if (lock.current || !online || command.group !== gid) return false;
+    if (lock.current || !online || !navigator.onLine || !snap || command.group !== gid || needsReview) return false;
+    const identity=sessionIdentity(current.current.token);
+    const durable=journalIdentity(identity)&&!fixtureMode.current&&!!checklistCommand(command);
     lock.current = true;
     setBusy(true);
-    setPending(command);
     try {
+      if(durable){
+        try{await saveRetry(identity,command,!!pending);}
+        catch{
+          setError('Saved retry could not be prepared. Reload and review Sync before recording again.');
+          if(pending)setNeedsReview(true);
+          return false;
+        }
+        if(sessionIdentity(current.current.token)!==identity||current.current.gid!==command.group){await removeRetry(identity,command.key).catch(()=>{});return false;}
+        if(!navigator.onLine){setPending(command);setTab('Sync');return false;}
+      }
+      setPending(command);
       await request(command.path, {
         method: command.method,
         headers: {
@@ -603,18 +642,25 @@ function App() {
         },
         ...(command.body !== undefined ? { body: JSON.stringify(command.body) } : {}),
       });
+      if(durable)await removeRetry(identity,command.key);
       setPending(null);
+      setNeedsReview(false);
       await loadSnapshot(command.group);
       return true;
     } catch (e) {
       if (isSessionError(e)) {
+        if(durable)await removeRetry(identity,command.key).catch(()=>{});
         setPending(null);
+        setNeedsReview(false);
         setError('Session ended. Review the previous action after signing in.');
       } else if (isRevokedGroup(e)) {
+        if(durable)await removeRetry(identity,command.key).catch(()=>{});
         setPending(null);
+        setNeedsReview(false);
         await loadSnapshot(command.group);
       } else if (e instanceof ApiError && [400, 403, 404, 409, 410, 422].includes(e.status)) {
-        setPending(null);
+        if(durable){setNeedsReview(true);setTab('Sync');}
+        else setPending(null);
         setError('Action not accepted: ' + name(e.code) + '. Review the current record.');
         await loadSnapshot(command.group);
       } else {
@@ -628,6 +674,17 @@ function App() {
       lock.current = false;
       setBusy(false);
     }
+  }
+  async function discardPending(){
+    if(!pending||busy||lock.current||!window.confirm('Discard this local request? This does not undo a server action. Review the authoritative record.'))return;
+    const identity=sessionIdentity(current.current.token);
+    lock.current=true;setBusy(true);
+    try{
+      if(journalIdentity(identity)&&!fixtureMode.current&&checklistCommand(pending))await removeRetry(identity,pending.key);
+      setPending(null);setNeedsReview(false);
+      await loadSnapshot(gid);
+    }catch{setError('Unable to discard saved request. Reconnect and review Sync.');}
+    finally{lock.current=false;setBusy(false);}
   }
   const role = snap?.group.role ?? '',
     me = (() => {
@@ -825,7 +882,7 @@ function App() {
         <header>
           <div>
             <small>CARE RECIPIENT</small>
-            {token ? (
+            {token && online ? (
               <select
                 aria-label="Select care recipient"
                 value={gid}
@@ -839,7 +896,7 @@ function App() {
                 ))}
               </select>
             ) : (
-              <strong>Connect a synthetic session</strong>
+              <strong>{online?'Connect a synthetic session':'Workspace locked'}</strong>
             )}
           </div>
           {token && (
@@ -900,7 +957,7 @@ function App() {
           <div className="notice">
             Synthetic staging • No real patient data • No emergency dispatch or clinical advice
           </div>
-          {security && account ? (
+          {online && security && account ? (
             <div className="stack">
               <article className="card">
                 <h1>Account security</h1>
@@ -924,9 +981,9 @@ function App() {
                 onError={setError}
               />
             </div>
-          ) : joining && account ? (
+          ) : online && joining && account ? (
             <RedeemInvite {...groupProps} />
-          ) : onboard && account ? (
+          ) : online && onboard && account ? (
             <Onboarding
               request={request}
               busy={disabled}
@@ -1071,18 +1128,19 @@ function App() {
                       </p>
                       <button
                         className="primary"
-                        disabled={busy || !online}
+                        disabled={busy || !online || needsReview}
                         onClick={safeHandler(setError, () => send(pending))}
                       >
                         Retry same request
                       </button>
+                      {needsReview&&<p role="status">Request needs review. It will not be retried. Review the authoritative record before taking another action.</p>}
+                      <button disabled={busy} onClick={safeHandler(setError,discardPending)}>Discard local request</button>
                     </>
                   ) : (
                     <p>No unconfirmed request in this session.</p>
                   )}
                   <p>
-                    Durable offline storage is not implemented; do not close the tab with an
-                    unconfirmed action.
+                    Unconfirmed checklist requests are saved for the same authenticated session for up to seven days before review is required. Other actions are held only in this tab. Offline records and new offline actions remain locked.
                   </p>
                 </article>
               )}
