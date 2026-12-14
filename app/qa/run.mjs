@@ -298,6 +298,7 @@ function summary() {
     'business-journeys',
     'auth-role-matrix',
     'identity-lifecycle',
+    'distributed-recovery',
     'contract-boundaries',
     'replica-failover',
   ]) {
@@ -560,6 +561,12 @@ try {
           );
         }
         nodeStage(
+          'distributed-recovery',
+          ['--test','--test-reporter=tap','--test-reporter-destination=stdout','--test-reporter=junit','--test-reporter-destination='+join(report,'distributed-recovery-junit.xml'),'qa/distributed-recovery.test.mjs'],
+          qaEnv,
+          360000,
+        );
+        nodeStage(
           'k6-performance',
           ['qa/k6-run.mjs'],
           {
@@ -595,6 +602,7 @@ try {
         unavailable('business-journeys', 'Isolated environment unavailable.');
         unavailable('auth-role-matrix', 'Isolated environment unavailable.');
         unavailable('identity-lifecycle', 'Isolated environment unavailable.');
+        unavailable('distributed-recovery', 'Isolated environment unavailable.');
         unavailable('k6-performance', 'Isolated environment unavailable.');
         unavailable('live-browser', 'Isolated environment unavailable.');
         unavailable('dast-zap', 'Isolated environment unavailable.');

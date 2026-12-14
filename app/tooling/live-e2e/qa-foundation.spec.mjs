@@ -58,6 +58,10 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
     expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
     await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
     const nav = page.getByRole('navigation', { name: 'Care workspace' });
+    // Capture content without temporary sign-in toasts obscuring the mobile header.
+    const dismiss = page.getByRole('button', { name: 'Dismiss notification' });
+    if (await dismiss.count()) await dismiss.first().click();
+    await expect(dismiss).toHaveCount(0);
     for (const tab of [
       'Overview',
       'Handovers',
@@ -82,7 +86,7 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
         () => globalThis.document.documentElement.scrollWidth > globalThis.innerWidth + 1,
       );
       expect.soft(overflow, tab + ' horizontal overflow').toBe(false);
-      await page.screenshot({ path: testInfo.outputPath(tab + '.png'), animations: 'disabled' });
+      await page.screenshot({ path: testInfo.outputPath(tab + '.png'), animations: 'disabled', fullPage: true });
     }
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
