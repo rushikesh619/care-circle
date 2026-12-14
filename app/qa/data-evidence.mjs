@@ -63,8 +63,9 @@ try{
  }
  const docs=await db.collection('medical_documents').find({}, {projection:Object.fromEntries(fieldSets.medical_documents.split(' ').map(k=>[k,1]))}).sort({_id:1}).limit(CAP+1).toArray();
  if(docs.length>CAP)throw new Error('Document verification exceeded safety bound');
- const uploads=await db.collection('upload_sessions').find({}, {projection:{_id:1,stagingKey:1,objectKey:1}}).limit(CAP+1).toArray();
+ const uploads=await db.collection('upload_sessions').find({}, {projection:{_id:1,groupId:1,committedDocId:1,state:1,stagingKey:1,objectKey:1,objectVersion:1,checksum:1,sizeBytes:1}}).limit(CAP+1).toArray();
  if(uploads.length>CAP)throw new Error('Upload verification exceeded safety bound');
+ const uploadById=new Map(uploads.map(x=>[String(x._id),projectRecord('upload_sessions',x)]));
  const references=new Map();
  for(const doc of docs){
    const key=safeObjectKey(doc.objectKey),version=safeVersion(doc.objectVersion);
@@ -84,7 +85,9 @@ try{
    const doc=projectRecord('medical_documents',raw);
    const present=inventory.some(x=>x.kind==='OBJECT'&&x.key===doc.objectKey&&x.version===doc.objectVersion);
    const status=referenceStatus(doc,present,knownMissing.includes(doc._id));
-   const result={documentId:doc._id,groupId:doc.groupId,objectKey:doc.objectKey,objectVersion:doc.objectVersion,expectedChecksum:doc.checksum,expectedSizeBytes:doc.sizeBytes,status,actualChecksum:null,actualSizeBytes:null,download:null,verified:false};
+   const upload=uploadById.get(doc.uploadId);
+   const uploadMatches=!!upload&&upload.state==='COMMITTED'&&upload.committedDocId===doc._id&&upload.groupId===doc.groupId&&upload.objectKey===doc.objectKey&&upload.objectVersion===doc.objectVersion&&upload.checksum===doc.checksum&&upload.sizeBytes===doc.sizeBytes;
+   const result={documentId:doc._id,groupId:doc.groupId,uploadId:doc.uploadId,uploadMatches,objectKey:doc.objectKey,objectVersion:doc.objectVersion,expectedChecksum:doc.checksum,expectedSizeBytes:doc.sizeBytes,status,actualChecksum:null,actualSizeBytes:null,download:null,verified:false};
    if(status==='PURGED_OBJECT_ABSENT'||status==='EXPECTED_MISSING_ARCHIVE')result.verified=true;
    if(status==='PRESENT'&&doc.scanState==='CLEAN'&&doc.mimeType==='image/png'&&doc.sizeBytes===png.length&&doc.checksum===hash(png)){
      // Only the exact known benign synthetic image is eligible for binary export.
@@ -101,6 +104,7 @@ try{
        }
      }else response.Body?.destroy?.();
    }
+   result.verified=result.verified&&uploadMatches;
    checks.push(result);
  }
  save(storage,'checksum-verification.json',checks);
@@ -110,7 +114,7 @@ try{
  save(root,'db-s3-consistency.json',summary);
  // Escape all dynamic values in HTML, and only link to generated ObjectId filenames.
  const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
- const html='<!doctype html><html lang="en"><meta charset="utf-8"><title>CareCircle synthetic data evidence</title><style>body{font:15px system-ui;max-width:1100px;margin:32px auto;padding:20px}table{border-collapse:collapse;width:100%;margin:20px 0}td,th{border-bottom:1px solid #ddd;padding:8px;text-align:left}code{overflow-wrap:anywhere}</style><h1>Synthetic database and storage evidence</h1><p>Captured before automatic cleanup. Inspect sanitized records and known clean uploaded PNGs. Counts are not a full backup.</p><p><a href="db-s3-consistency.json">Consistency summary</a> · <a href="mongodb/indexes.json">Database indexes</a> · <a href="s3/object-versions.json">S3 object versions</a> · <a href="s3/checksum-verification.json">Checksum verification</a></p><h2>Database</h2><table><tr><th>Collection</th><th>Total rows</th><th>Exported rows</th><th>Scope</th></tr>'+counts.map(x=>'<tr><td>'+(x.mode==='COUNT_ONLY'?esc(x.collection):'<a href="mongodb/'+esc(x.collection)+'.json">'+esc(x.collection)+'</a>')+'</td><td>'+x.count+'</td><td>'+x.exported+'</td><td>'+x.mode+'</td></tr>').join('')+'</table><h2>Stored documents</h2><table><tr><th>Document ID</th><th>Storage status</th><th>Verified</th><th>File</th></tr>'+checks.map(x=>'<tr><td><code>'+esc(x.documentId)+'</code></td><td>'+esc(x.status)+'</td><td>'+x.verified+'</td><td>'+(x.download?'<a href="s3/'+esc(x.download)+'">Open PNG</a>':'Not retained')+'</td></tr>').join('')+'</table><h2>Intermediate evidence</h2><p>See checkpoints/ for actual sampled rollback, archive and purge states.</p></html>';
+ const html='<!doctype html><html lang="en"><meta charset="utf-8"><title>CareCircle synthetic data evidence</title><style>body{font:15px system-ui;max-width:1100px;margin:32px auto;padding:20px}table{border-collapse:collapse;width:100%;margin:20px 0}td,th{border-bottom:1px solid #ddd;padding:8px;text-align:left}code{overflow-wrap:anywhere}</style><h1>Synthetic database and storage evidence</h1><p>Captured before automatic cleanup. Inspect sanitized records and known clean uploaded PNGs. Counts are not a full backup.</p><p><a href="db-s3-consistency.json">Consistency summary</a> · <a href="mongodb/indexes.json">Database indexes</a> · <a href="s3/object-versions.json">S3 object versions</a> · <a href="s3/checksum-verification.json">Checksum verification</a></p><h2>Database</h2><table><tr><th>Collection</th><th>Total rows</th><th>Exported rows</th><th>Scope</th></tr>'+counts.map(x=>'<tr><td>'+(x.mode==='COUNT_ONLY'?esc(x.collection):'<a href="mongodb/'+esc(x.collection)+'.json">'+esc(x.collection)+'</a>')+'</td><td>'+x.count+'</td><td>'+x.exported+'</td><td>'+x.mode+'</td></tr>').join('')+'</table><h2>Stored documents</h2><table><tr><th>Document ID</th><th>Storage status</th><th>Verified</th><th>File</th></tr>'+checks.map(x=>'<tr><td><code>'+esc(x.documentId)+'</code></td><td>'+esc(x.status)+'</td><td>'+x.verified+'</td><td>'+(x.download?'<a href="s3/'+esc(x.download)+'">Open PNG</a>':'Not retained')+'</td></tr>').join('')+'</table><h2>Intermediate evidence</h2><p>See checkpoints/ for actual sampled rollback, archive and purge states. Uploaded files are exact known clean synthetic PNGs; this is not a complete storage dump.</p></html>';
  writeFileSync(join(root,'index.html'),html);
  console.log('QA_DATA_EVIDENCE '+JSON.stringify(summary));
  if(!checks.length||!exported||verified!==checks.length)throw new Error('Synthetic document consistency verification failed; inspect sanitized report');

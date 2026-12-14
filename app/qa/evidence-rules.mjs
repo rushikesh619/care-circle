@@ -51,7 +51,7 @@ export function safeVersion(value){
 }
 export function projectRecord(name,row){
  const fields=fieldSets[name];
- if(!fields)throw new Error('Evidence collection is not allowlisted');
+ if(!Object.hasOwn(fieldSets,name))throw new Error('Evidence collection is not allowlisted');
  const projected={};
  for(const key of fields.split(' ')){
    if(key==='checklist'){

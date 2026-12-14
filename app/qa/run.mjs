@@ -667,6 +667,7 @@ try {
       'Fresh application and QA MongoDB builds required.',
     );
     unavailable('dast-zap', 'Fresh application and QA MongoDB builds required.');
+    unavailable('data-evidence', 'Fresh application and QA MongoDB builds required.');
   }
 } catch (e) {
   unavailable('runner', e instanceof Error ? e.message : 'QA runner failed.');

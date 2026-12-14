@@ -313,3 +313,5 @@ unit cases plus a mandatory real export stage. Expected 411 reported tests and 8
 on successful isolated verification. No paid services, no production data; GitHub runner
 allowance unknown. Base combined a530cef; standard regressions and two-hour soak were still
 running when implementation started. Production/main remain unchanged pending approved gates.
+
+Evidence checks also correlate each document with its actual committed upload record (group, document ID, object key/version, SHA-256 and size). Exported records and counts are bounded, sanitized snapshots rather than complete recoverable database dumps. Historical fault fixture with intentionally deleted archived bytes must match the captured test checkpoint.
