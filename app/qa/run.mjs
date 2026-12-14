@@ -562,7 +562,14 @@ try {
         }
         nodeStage(
           'distributed-recovery',
-          ['--test','--test-reporter=tap','--test-reporter-destination=stdout','--test-reporter=junit','--test-reporter-destination='+join(report,'distributed-recovery-junit.xml'),'qa/distributed-recovery.test.mjs'],
+          [
+            '--test',
+            '--test-reporter=tap',
+            '--test-reporter-destination=stdout',
+            '--test-reporter=junit',
+            '--test-reporter-destination=' + join(report, 'distributed-recovery-junit.xml'),
+            'qa/distributed-recovery.test.mjs',
+          ],
           qaEnv,
           360000,
         );

@@ -14,238 +14,398 @@ const exec = promisify(execFile);
 let db, run, env;
 const children = new Set();
 async function port() {
-  const socket=createServer();
-  await new Promise((resolve,reject)=>{
-    socket.once('error',reject);
-    socket.listen(0,'127.0.0.1',resolve);
+  const socket = createServer();
+  await new Promise((resolve, reject) => {
+    socket.once('error', reject);
+    socket.listen(0, '127.0.0.1', resolve);
   });
-  const value=socket.address().port;
-  await new Promise((resolve,reject)=>socket.close(err=>err?reject(err):resolve()));
+  const value = socket.address().port;
+  await new Promise((resolve, reject) => socket.close((err) => (err ? reject(err) : resolve())));
   return value;
 }
-async function eventually(fn, timeout=30000) {
-  const end=Date.now()+timeout;
-  while(Date.now()<end){
-    if(await fn())return;
+async function eventually(fn, timeout = 30000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    if (await fn()) return;
     await delay(250);
   }
   throw new Error('Isolated API readiness deadline exceeded');
 }
-async function startApi(p=undefined){
-  p??=await port();
-  const url='http://127.0.0.1:'+p;
-  const child=spawn(process.execPath,['server/index.mjs'],{
-    env:{...env,PORT:String(p),QA_BASE_URL:url},stdio:['ignore','ignore','ignore'],
+async function startApi(p = undefined) {
+  p ??= await port();
+  const url = 'http://127.0.0.1:' + p;
+  const child = spawn(process.execPath, ['server/index.mjs'], {
+    env: { ...env, PORT: String(p), QA_BASE_URL: url },
+    stdio: ['ignore', 'ignore', 'ignore'],
   });
   children.add(child);
-  child.on('error',()=>{});
-  await eventually(async()=>{
-    if(child.exitCode!==null||child.signalCode!==null)throw new Error('Recovery API exited');
-    try{
-      const r=await fetch(url+'/health/live',{signal:AbortSignal.timeout(1000),redirect:'error'});
-      return r.ok&&r.headers.get('x-carecircle-qa-run')===run&&(await r.json()).stage==='synthetic-qa';
-    }catch{return false;}
+  child.on('error', () => {});
+  await eventually(async () => {
+    if (child.exitCode !== null || child.signalCode !== null)
+      throw new Error('Recovery API exited');
+    try {
+      const r = await fetch(url + '/health/live', {
+        signal: AbortSignal.timeout(1000),
+        redirect: 'error',
+      });
+      return (
+        r.ok &&
+        r.headers.get('x-carecircle-qa-run') === run &&
+        (await r.json()).stage === 'synthetic-qa'
+      );
+    } catch {
+      return false;
+    }
   });
-  return {child,url,port:p};
+  return { child, url, port: p };
 }
-async function stopApi(child){
-  if(child.exitCode===null&&child.signalCode===null&&child.pid){
-    const exited=once(child,'exit');
+async function stopApi(child) {
+  if (child.exitCode === null && child.signalCode === null && child.pid) {
+    const exited = once(child, 'exit');
     child.kill('SIGKILL');
     await exited;
   }
   children.delete(child);
 }
-async function call(node,path,actor,{method='GET',body,version,key=randomUUID()}={}){
-  const r=await fetch(node.url+'/api/v2'+path,{
-    method,redirect:'error',signal:AbortSignal.timeout(30000),
-    headers:{Origin:node.url,Authorization:'Bearer '+actor.token,
-      ...(method==='GET'?{}:{'Idempotency-Key':key}),
-      ...(version===undefined?{}:{'If-Match':'"'+version+'"'}),
-      ...(body===undefined?{}:{'Content-Type':'application/json'})},
-    ...(body===undefined?{}:{body:JSON.stringify(body)}),
+async function call(node, path, actor, { method = 'GET', body, version, key = randomUUID() } = {}) {
+  const r = await fetch(node.url + '/api/v2' + path, {
+    method,
+    redirect: 'error',
+    signal: AbortSignal.timeout(30000),
+    headers: {
+      Origin: node.url,
+      Authorization: 'Bearer ' + actor.token,
+      ...(method === 'GET' ? {} : { 'Idempotency-Key': key }),
+      ...(version === undefined ? {} : { 'If-Match': '"' + version + '"' }),
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  const data=r.status===204?null:await r.json();
-  if(r.status>=400)output('Error',data);
-  return {status:r.status,data};
+  const data = r.status === 204 ? null : await r.json();
+  if (r.status >= 400) output('Error', data);
+  return { status: r.status, data };
 }
-function ok(r,status,schema){
-  assert.equal(r.status,status);
-  return output(schema,r.data);
+function ok(r, status, schema) {
+  assert.equal(r.status, status);
+  return output(schema, r.data);
 }
-async function worker(expected=0){
-  let status=0;
-  try{
-    await exec(process.execPath,['server/reconcile.mjs'],{env,timeout:90000,maxBuffer:1024*1024});
-  }catch(e){
-    if(typeof e.code!=='number')throw new Error('Recovery worker did not exit normally');
-    status=e.code;
+async function worker(expected = 0) {
+  let status = 0;
+  try {
+    await exec(process.execPath, ['server/reconcile.mjs'], {
+      env,
+      timeout: 90000,
+      maxBuffer: 1024 * 1024,
+    });
+  } catch (e) {
+    if (typeof e.code !== 'number') throw new Error('Recovery worker did not exit normally');
+    status = e.code;
   }
-  assert.equal(status,expected);
+  assert.equal(status, expected);
 }
-const taskPath=f=>'/tasks/'+f.task+'/checklist/'+f.check;
-const mutation=(version,isDone,key=randomUUID())=>({method:'PATCH',version,key,body:{assignmentVersion:1,isDone,clientOccurredAt:new Date().toISOString()}});
-before(async()=>{
-  assert.equal(process.env.NODE_ENV,'test');
-  assert.equal(process.env.CARE_CIRCLE_STAGE,'synthetic-qa');
-  const oldRun=process.env.CARE_CIRCLE_QA_RUN;
-  assert.match(oldRun,/^[a-f0-9]{32}$/);
-  const health=await fetch(baseUrl()+'/health/live',{signal:AbortSignal.timeout(2000),redirect:'error'});
-  assert.equal(health.headers.get('x-carecircle-qa-run'),oldRun);
-  const match=/^mongodb:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/carecircle_qa_([a-f0-9]{32})\?replicaSet=qa&directConnection=true$/.exec(process.env.MONGO_URI);
-  assert.ok(match&&match[2]===oldRun);
-  run=randomBytes(16).toString('hex');
-  // Separate scratch database on the same disposable local replica. No changes to the main suite's data.
-  process.env.CARE_CIRCLE_QA_RUN=run;
-  process.env.MONGO_URI='mongodb://127.0.0.1:'+match[1]+'/carecircle_qa_'+run+'?replicaSet=qa&directConnection=true';
-  process.env.VAULT_ENABLED='false';
-  process.env.VAULT_CLEANUP_ENABLED='false';
-  delete process.env.QA_VAULT_HTTP;
-  env={...process.env};
-  db=await qaDatabase();
-  assert.equal(db.databaseName,'carecircle_qa_'+run);
+const taskPath = (f) => '/tasks/' + f.task + '/checklist/' + f.check;
+const mutation = (version, isDone, key = randomUUID()) => ({
+  method: 'PATCH',
+  version,
+  key,
+  body: { assignmentVersion: 1, isDone, clientOccurredAt: new Date().toISOString() },
 });
-after(async()=>{
-  try{
-    for(const child of children)await stopApi(child);
-    if(db){
-      assert.equal(db.databaseName,'carecircle_qa_'+run);
+before(async () => {
+  assert.equal(process.env.NODE_ENV, 'test');
+  assert.equal(process.env.CARE_CIRCLE_STAGE, 'synthetic-qa');
+  const oldRun = process.env.CARE_CIRCLE_QA_RUN;
+  assert.match(oldRun, /^[a-f0-9]{32}$/);
+  const health = await fetch(baseUrl() + '/health/live', {
+    signal: AbortSignal.timeout(2000),
+    redirect: 'error',
+  });
+  assert.equal(health.headers.get('x-carecircle-qa-run'), oldRun);
+  const match =
+    /^mongodb:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/carecircle_qa_([a-f0-9]{32})\?replicaSet=qa&directConnection=true$/.exec(
+      process.env.MONGO_URI,
+    );
+  assert.ok(match && match[2] === oldRun);
+  run = randomBytes(16).toString('hex');
+  // Separate scratch database on the same disposable local replica. No changes to the main suite's data.
+  process.env.CARE_CIRCLE_QA_RUN = run;
+  process.env.MONGO_URI =
+    'mongodb://127.0.0.1:' +
+    match[1] +
+    '/carecircle_qa_' +
+    run +
+    '?replicaSet=qa&directConnection=true';
+  process.env.VAULT_ENABLED = 'false';
+  process.env.VAULT_CLEANUP_ENABLED = 'false';
+  delete process.env.QA_VAULT_HTTP;
+  env = { ...process.env };
+  db = await qaDatabase();
+  assert.equal(db.databaseName, 'carecircle_qa_' + run);
+});
+after(async () => {
+  try {
+    for (const child of children) await stopApi(child);
+    if (db) {
+      assert.equal(db.databaseName, 'carecircle_qa_' + run);
       await db.dropDatabase();
     }
-  }finally{await mongoose.disconnect();}
-});
-
-test('QA-DR-03 two real API processes, abrupt stop, exact replay and revocation across nodes',async(t)=>{
-  const f=await fixture(db),actor=f.actors.caregiver;
-  let a=await startApi();
-  const b=await startApi();
-  try{
-    const opts=mutation(1,true);
-    const initial=ok(await call(a,taskPath(f),actor,opts),200,'Task');
-    assert.equal(initial.version,2);
-    const started=performance.now();
-    await stopApi(a.child);
-    const replay=ok(await call(b,taskPath(f),actor,opts),200,'Task');
-    assert.equal(replay.version,2);
-    assert.equal(replay.checklist[0].isDone,true);
-    t.diagnostic('API_FAILOVER_REPLAY_MS '+Math.round(performance.now()-started));
-    assert.equal(await db.collection('idempotency_records').countDocuments({groupId:f.group,key:opts.key}),1);
-    a=await startApi(a.port);
-    assert.equal(ok(await call(a,'/tasks/'+f.task,actor),200,'Task').version,2);
-    const competitors=await Promise.all([call(a,taskPath(f),actor,mutation(2,false)),call(b,taskPath(f),actor,mutation(2,false))]);
-    assert.deepEqual(competitors.map(r=>r.status).sort(),[200,409]);
-    assert.equal((await db.collection('tasks').findOne({_id:f.task})).version,3);
-    assert.equal((await call(b,'/groups/'+f.group+'/members/'+actor.userId,f.actors.admin,{method:'DELETE',version:1})).status,204);
-    for(const node of [a,b]){
-      assert.equal((await call(node,'/groups/'+f.group+'/snapshot',actor)).status,403);
-      assert.equal((await call(node,taskPath(f),actor,opts)).status,403);
-    }
-  }finally{await stopApi(a.child);await stopApi(b.child);}
-});
-
-test('QA-WORKER-01 reminder transaction fault, missed deadline, audience and concurrent reconciliation',async()=>{
-  const f=await fixture(db);
-  const doses=db.collection('medication_logs'),notifications=db.collection('notifications');
-  await doses.updateOne({_id:f.dose},{$set:{scheduledAt:new Date(Date.now()-60000)}});
-  const info=await db.listCollections({name:'notifications'}).next();
-  assert.ok(info);
-  const previous=info.options??{};
-  await db.command({collMod:'notifications',validator:{groupId:{$ne:f.group}},validationAction:'error',validationLevel:'strict'});
-  try{
-    await worker(1);
-    const dose=await doses.findOne({_id:f.dose});
-    assert.equal(dose.status,'SCHEDULED');
-    assert.equal(dose.reminderState,'PENDING');
-    assert.equal(dose.version,1);
-    assert.equal(await notifications.countDocuments({sourceId:f.dose}),0);
-  }finally{
-    await db.command({collMod:'notifications',validator:previous.validator??{},validationAction:previous.validationAction??'error',validationLevel:previous.validationLevel??'strict'});
+  } finally {
+    await mongoose.disconnect();
   }
-  await doses.updateOne({_id:f.dose},{$set:{scheduledAt:new Date(Date.now()-46*60000)}});
-  await Promise.all([worker(),worker()]);
-  const missed=await doses.findOne({_id:f.dose});
-  assert.equal(missed.status,'MISSED');
-  assert.equal(missed.version,2);
-  const alerts=await notifications.find({sourceId:f.dose,type:'DOSE_MISSED_ALERT'}).toArray();
-  assert.deepEqual(alerts.map(n=>String(n.userId)).sort(),[String(f.actors.admin.userId),String(f.actors.family.userId)].sort());
-  assert.equal(await db.collection('dose_history').countDocuments({logId:f.dose,newStatus:'MISSED'}),1);
-  await worker();
-  assert.equal(await notifications.countDocuments({sourceId:f.dose,type:'DOSE_MISSED_ALERT'}),2);
-  assert.equal(await db.collection('dose_history').countDocuments({logId:f.dose,newStatus:'MISSED'}),1);
-  const api=await startApi();
-  try{
-    const inbox=ok(await call(api,'/notifications',f.actors.admin),200,'NotificationPage');
-    const adminRow=alerts.find(n=>String(n.userId)===String(f.actors.admin.userId));
-    const familyRow=alerts.find(n=>String(n.userId)===String(f.actors.family.userId));
-    assert.ok(adminRow&&familyRow);
-    const alert=inbox.items.find(x=>x.id===String(adminRow._id));
-    assert.ok(alert,'Persisted administrator alert must appear in the public inbox');
-    assert.equal(alert.type,'DOSE_MISSED_ALERT');
-    assert.equal(alert.groupId,String(f.group));
-    assert.equal(alert.state,'UNREAD');
-    assert.equal(alert.priority,'HIGH');
-    assert.equal(Object.hasOwn(alert,'sourceId'),false);
-    assert.equal(Object.hasOwn(alert,'userId'),false);
-    const family=ok(await call(api,'/notifications',f.actors.family),200,'NotificationPage');
-    assert.ok(family.items.some(x=>x.id===String(familyRow._id)&&x.type==='DOSE_MISSED_ALERT'&&x.groupId===String(f.group)));
-    const caregiver=ok(await call(api,'/notifications',f.actors.caregiver),200,'NotificationPage');
-    assert.equal(caregiver.items.some(x=>x.groupId===String(f.group)&&x.type==='DOSE_MISSED_ALERT'),false);
-    const denied=await call(api,'/notifications/'+alert.id+'/read',f.actors.caregiver,{method:'POST',version:alert.version});
-    assert.equal(denied.status,404);
-    const read=ok(await call(api,'/notifications/'+alert.id+'/read',f.actors.admin,{method:'POST',version:alert.version}),200,'Notification');
-    assert.equal(read.id,alert.id);
-    assert.equal(read.state,'READ');
-    assert.equal(Object.hasOwn(read,'sourceId'),false);
-    assert.equal((await notifications.findOne({_id:adminRow._id})).state,'READ');
-    assert.equal((await notifications.findOne({_id:familyRow._id})).state,'UNREAD');
-  }finally{await stopApi(api.child);}
 });
 
-test('QA-WORKER-02 concurrent slot generation is unique and stop prevents valid future slots',async()=>{
-  const f=await fixture(db);
-  const meds=db.collection('medications'),doses=db.collection('medication_logs');
-  await meds.updateOne({_id:f.med},{$set:{frequencyType:'INTERVAL_HOURS',intervalHours:6,startAt:new Date(Date.now()+2*3600000)},$unset:{fixedTimes:'',generationThrough:''}});
+test('QA-DR-03 two real API processes, abrupt stop, exact replay and revocation across nodes', async (t) => {
+  const f = await fixture(db),
+    actor = f.actors.caregiver;
+  let a = await startApi();
+  const b = await startApi();
+  try {
+    const opts = mutation(1, true);
+    const initial = ok(await call(a, taskPath(f), actor, opts), 200, 'Task');
+    assert.equal(initial.version, 2);
+    const started = performance.now();
+    await stopApi(a.child);
+    const replay = ok(await call(b, taskPath(f), actor, opts), 200, 'Task');
+    assert.equal(replay.version, 2);
+    assert.equal(replay.checklist[0].isDone, true);
+    t.diagnostic('API_FAILOVER_REPLAY_MS ' + Math.round(performance.now() - started));
+    assert.equal(
+      await db
+        .collection('idempotency_records')
+        .countDocuments({ groupId: f.group, key: opts.key }),
+      1,
+    );
+    a = await startApi(a.port);
+    assert.equal(ok(await call(a, '/tasks/' + f.task, actor), 200, 'Task').version, 2);
+    const competitors = await Promise.all([
+      call(a, taskPath(f), actor, mutation(2, false)),
+      call(b, taskPath(f), actor, mutation(2, false)),
+    ]);
+    assert.deepEqual(competitors.map((r) => r.status).sort(), [200, 409]);
+    assert.equal((await db.collection('tasks').findOne({ _id: f.task })).version, 3);
+    assert.equal(
+      (
+        await call(b, '/groups/' + f.group + '/members/' + actor.userId, f.actors.admin, {
+          method: 'DELETE',
+          version: 1,
+        })
+      ).status,
+      204,
+    );
+    for (const node of [a, b]) {
+      assert.equal((await call(node, '/groups/' + f.group + '/snapshot', actor)).status, 403);
+      assert.equal((await call(node, taskPath(f), actor, opts)).status, 403);
+    }
+  } finally {
+    await stopApi(a.child);
+    await stopApi(b.child);
+  }
+});
+
+test('QA-WORKER-01 reminder transaction fault, missed deadline, audience and concurrent reconciliation', async () => {
+  const f = await fixture(db);
+  const doses = db.collection('medication_logs'),
+    notifications = db.collection('notifications');
+  await doses.updateOne({ _id: f.dose }, { $set: { scheduledAt: new Date(Date.now() - 60000) } });
+  const info = await db.listCollections({ name: 'notifications' }).next();
+  assert.ok(info);
+  const previous = info.options ?? {};
+  await db.command({
+    collMod: 'notifications',
+    validator: { groupId: { $ne: f.group } },
+    validationAction: 'error',
+    validationLevel: 'strict',
+  });
+  try {
+    await worker(1);
+    const dose = await doses.findOne({ _id: f.dose });
+    assert.equal(dose.status, 'SCHEDULED');
+    assert.equal(dose.reminderState, 'PENDING');
+    assert.equal(dose.version, 1);
+    assert.equal(await notifications.countDocuments({ sourceId: f.dose }), 0);
+  } finally {
+    await db.command({
+      collMod: 'notifications',
+      validator: previous.validator ?? {},
+      validationAction: previous.validationAction ?? 'error',
+      validationLevel: previous.validationLevel ?? 'strict',
+    });
+  }
+  await doses.updateOne(
+    { _id: f.dose },
+    { $set: { scheduledAt: new Date(Date.now() - 46 * 60000) } },
+  );
+  await Promise.all([worker(), worker()]);
+  const missed = await doses.findOne({ _id: f.dose });
+  assert.equal(missed.status, 'MISSED');
+  assert.equal(missed.version, 2);
+  const alerts = await notifications
+    .find({ sourceId: f.dose, type: 'DOSE_MISSED_ALERT' })
+    .toArray();
+  assert.deepEqual(
+    alerts.map((n) => String(n.userId)).sort(),
+    [String(f.actors.admin.userId), String(f.actors.family.userId)].sort(),
+  );
+  assert.equal(
+    await db.collection('dose_history').countDocuments({ logId: f.dose, newStatus: 'MISSED' }),
+    1,
+  );
+  await worker();
+  assert.equal(
+    await notifications.countDocuments({ sourceId: f.dose, type: 'DOSE_MISSED_ALERT' }),
+    2,
+  );
+  assert.equal(
+    await db.collection('dose_history').countDocuments({ logId: f.dose, newStatus: 'MISSED' }),
+    1,
+  );
+  const api = await startApi();
+  try {
+    const inbox = ok(await call(api, '/notifications', f.actors.admin), 200, 'NotificationPage');
+    const adminRow = alerts.find((n) => String(n.userId) === String(f.actors.admin.userId));
+    const familyRow = alerts.find((n) => String(n.userId) === String(f.actors.family.userId));
+    assert.ok(adminRow && familyRow);
+    const alert = inbox.items.find((x) => x.id === String(adminRow._id));
+    assert.ok(alert, 'Persisted administrator alert must appear in the public inbox');
+    assert.equal(alert.type, 'DOSE_MISSED_ALERT');
+    assert.equal(alert.groupId, String(f.group));
+    assert.equal(alert.state, 'UNREAD');
+    assert.equal(alert.priority, 'HIGH');
+    assert.equal(Object.hasOwn(alert, 'sourceId'), false);
+    assert.equal(Object.hasOwn(alert, 'userId'), false);
+    const family = ok(await call(api, '/notifications', f.actors.family), 200, 'NotificationPage');
+    assert.ok(
+      family.items.some(
+        (x) =>
+          x.id === String(familyRow._id) &&
+          x.type === 'DOSE_MISSED_ALERT' &&
+          x.groupId === String(f.group),
+      ),
+    );
+    const caregiver = ok(
+      await call(api, '/notifications', f.actors.caregiver),
+      200,
+      'NotificationPage',
+    );
+    assert.equal(
+      caregiver.items.some((x) => x.groupId === String(f.group) && x.type === 'DOSE_MISSED_ALERT'),
+      false,
+    );
+    const denied = await call(api, '/notifications/' + alert.id + '/read', f.actors.caregiver, {
+      method: 'POST',
+      version: alert.version,
+    });
+    assert.equal(denied.status, 404);
+    const read = ok(
+      await call(api, '/notifications/' + alert.id + '/read', f.actors.admin, {
+        method: 'POST',
+        version: alert.version,
+      }),
+      200,
+      'Notification',
+    );
+    assert.equal(read.id, alert.id);
+    assert.equal(read.state, 'READ');
+    assert.equal(Object.hasOwn(read, 'sourceId'), false);
+    assert.equal((await notifications.findOne({ _id: adminRow._id })).state, 'READ');
+    assert.equal((await notifications.findOne({ _id: familyRow._id })).state, 'UNREAD');
+  } finally {
+    await stopApi(api.child);
+  }
+});
+
+test('QA-WORKER-02 concurrent slot generation is unique and stop prevents valid future slots', async () => {
+  const f = await fixture(db);
+  const meds = db.collection('medications'),
+    doses = db.collection('medication_logs');
+  await meds.updateOne(
+    { _id: f.med },
+    {
+      $set: {
+        frequencyType: 'INTERVAL_HOURS',
+        intervalHours: 6,
+        startAt: new Date(Date.now() + 2 * 3600000),
+      },
+      $unset: { fixedTimes: '', generationThrough: '' },
+    },
+  );
   // The fixture dose is historical test data, not one of the new recurring slots.
-  await doses.updateOne({_id:f.dose},{$set:{activeSlot:false,status:'TAKEN'}});
-  await Promise.all([worker(),worker()]);
-  const filter={medicationId:f.med,doseType:'SCHEDULED',activeSlot:true};
-  const slots=await doses.find(filter).toArray();
-  assert.ok(slots.length>=7);
-  assert.equal(new Set(slots.map(x=>x.slotKey)).size,slots.length);
-  for(const slot of slots)assert.equal(slot.slotKey,slot.scheduledAt.toISOString());
+  await doses.updateOne({ _id: f.dose }, { $set: { activeSlot: false, status: 'TAKEN' } });
+  await Promise.all([worker(), worker()]);
+  const filter = { medicationId: f.med, doseType: 'SCHEDULED', activeSlot: true };
+  const slots = await doses.find(filter).toArray();
+  assert.ok(slots.length >= 7);
+  assert.equal(new Set(slots.map((x) => x.slotKey)).size, slots.length);
+  for (const slot of slots) assert.equal(slot.slotKey, slot.scheduledAt.toISOString());
   await worker();
-  assert.equal(await doses.countDocuments(filter),slots.length);
-  const node=await startApi();
-  try{
-    const row=await meds.findOne({_id:f.med});
-    const stopped=ok(await call(node,'/medications/'+f.med+'/stop',f.actors.admin,{method:'PATCH',version:row.version,body:{reason:'Synthetic stop'}}),200,'Medication');
-    assert.equal(stopped.isActive,false);
-    const count=await doses.countDocuments({medicationId:f.med});
-    await Promise.all([worker(),worker()]);
-    assert.equal(await doses.countDocuments({medicationId:f.med}),count);
-    assert.equal(await doses.countDocuments({...filter,status:'SCHEDULED'}),0);
-  }finally{await stopApi(node.child);}
+  assert.equal(await doses.countDocuments(filter), slots.length);
+  const node = await startApi();
+  try {
+    const row = await meds.findOne({ _id: f.med });
+    const stopped = ok(
+      await call(node, '/medications/' + f.med + '/stop', f.actors.admin, {
+        method: 'PATCH',
+        version: row.version,
+        body: { reason: 'Synthetic stop' },
+      }),
+      200,
+      'Medication',
+    );
+    assert.equal(stopped.isActive, false);
+    const count = await doses.countDocuments({ medicationId: f.med });
+    await Promise.all([worker(), worker()]);
+    assert.equal(await doses.countDocuments({ medicationId: f.med }), count);
+    assert.equal(await doses.countDocuments({ ...filter, status: 'SCHEDULED' }), 0);
+  } finally {
+    await stopApi(node.child);
+  }
 });
 
-test('QA-WORKER-03 stale assignment alert is invisible after reassignment',async()=>{
-  const f=await fixture(db);
-  const now=Date.now();
-  await db.collection('tasks').updateOne({_id:f.task},{$set:{scheduledAt:new Date(now+3600000),reminderEligibleFrom:new Date(now-7200000)}});
-  await Promise.all([worker(),worker()]);
-  const rows=await db.collection('notifications').find({sourceId:f.task,type:'TASK_REMINDER_2H'}).toArray();
-  assert.equal(rows.length,1);
-  assert.equal(String(rows[0].userId),String(f.actors.caregiver.userId));
-  const node=await startApi();
-  try{
-    const actor=f.actors.caregiver;
-    const before=ok(await call(node,'/notifications',actor),200,'NotificationPage');
-    assert.ok(before.items.some(x=>x.id===String(rows[0]._id)));
-    const current=await db.collection('tasks').findOne({_id:f.task});
-    const changed=ok(await call(node,'/tasks/'+f.task+'/assign',f.actors.admin,{method:'PATCH',version:current.version,body:{assigneeId:String(f.actors.family.userId)}}),200,'Task');
-    assert.equal(changed.assignmentVersion,current.assignmentVersion+1);
-    const after=ok(await call(node,'/notifications',actor),200,'NotificationPage');
-    assert.equal(after.items.some(x=>x.id===String(rows[0]._id)),false);
-    const stale=await call(node,'/notifications/'+rows[0]._id+'/read',actor,{method:'POST',version:rows[0].version});
-    assert.equal(stale.status,404);
-  }finally{await stopApi(node.child);}
+test('QA-WORKER-03 stale assignment alert is invisible after reassignment', async () => {
+  const f = await fixture(db);
+  const now = Date.now();
+  await db.collection('tasks').updateOne(
+    { _id: f.task },
+    {
+      $set: {
+        scheduledAt: new Date(now + 3600000),
+        reminderEligibleFrom: new Date(now - 7200000),
+      },
+    },
+  );
+  await Promise.all([worker(), worker()]);
+  const rows = await db
+    .collection('notifications')
+    .find({ sourceId: f.task, type: 'TASK_REMINDER_2H' })
+    .toArray();
+  assert.equal(rows.length, 1);
+  assert.equal(String(rows[0].userId), String(f.actors.caregiver.userId));
+  const node = await startApi();
+  try {
+    const actor = f.actors.caregiver;
+    const before = ok(await call(node, '/notifications', actor), 200, 'NotificationPage');
+    assert.ok(before.items.some((x) => x.id === String(rows[0]._id)));
+    const current = await db.collection('tasks').findOne({ _id: f.task });
+    const changed = ok(
+      await call(node, '/tasks/' + f.task + '/assign', f.actors.admin, {
+        method: 'PATCH',
+        version: current.version,
+        body: { assigneeId: String(f.actors.family.userId) },
+      }),
+      200,
+      'Task',
+    );
+    assert.equal(changed.assignmentVersion, current.assignmentVersion + 1);
+    const after = ok(await call(node, '/notifications', actor), 200, 'NotificationPage');
+    assert.equal(
+      after.items.some((x) => x.id === String(rows[0]._id)),
+      false,
+    );
+    const stale = await call(node, '/notifications/' + rows[0]._id + '/read', actor, {
+      method: 'POST',
+      version: rows[0].version,
+    });
+    assert.equal(stale.status, 404);
+  } finally {
+    await stopApi(node.child);
+  }
 });

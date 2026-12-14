@@ -86,7 +86,11 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
         () => globalThis.document.documentElement.scrollWidth > globalThis.innerWidth + 1,
       );
       expect.soft(overflow, tab + ' horizontal overflow').toBe(false);
-      await page.screenshot({ path: testInfo.outputPath(tab + '.png'), animations: 'disabled', fullPage: true });
+      await page.screenshot({
+        path: testInfo.outputPath(tab + '.png'),
+        animations: 'disabled',
+        fullPage: true,
+      });
     }
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
