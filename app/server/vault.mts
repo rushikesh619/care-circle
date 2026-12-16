@@ -11,6 +11,7 @@ import {
 } from './domain-types.mts';
 import { oid, tx, type Database } from './db.mts';
 import { ensure } from './rules.mts';
+import { dateOrders, listOrder, textSearch } from './list-order.mts';
 import { activeScanner, acceptedScanFilter, scanAccepted } from './vault-scanner.mts';
 import { dto, output } from './contracts.mts';
 import {
@@ -416,18 +417,18 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
       );
       filter.category = req.query.category;
     }
-    if (req.query.q) {
-      ensure(typeof req.query.q === 'string' && req.query.q.length <= 100, 400, 'INVALID_REQUEST');
-      filter.title = { $regex: req.query.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
-    }
+    const title = textSearch(req.query.q);
+    if (title) filter.title = title;
+    const sort = listOrder(req.query.sort, dateOrders('createdAt'), 'newest');
     return page(
       req,
       { a, g, s, ...z, req },
       'medical_documents',
       filter,
-      'createdAt',
+      sort.field,
       (r) => (canReadDocument(z.member.role, a.userId, documentRow(r), archived) ? doc(r) : null),
       'DocumentPage',
+      sort.order,
     );
   });
   async function scopedDoc(req: Request, a: Authenticated, s: Session, archived = false) {

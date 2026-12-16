@@ -32,6 +32,15 @@ import {
   relationShown,
 } from './group-rules.mts';
 import { protectInvite, recoverInvite } from './invite-crypto.mts';
+import {
+  dateOrders,
+  enumParam,
+  inviteStatuses,
+  inviteStatusFilter,
+  listOrder,
+  queryFingerprint,
+  redemptionStatuses,
+} from './list-order.mts';
 const id = () => new mongoose.Types.ObjectId(),
   day = 86400000;
 const same = sameId;
@@ -602,13 +611,13 @@ export function mountGroups(
       else res.status(status).json(result);
     });
   }
-  function signedCursor(g: Id, a: Authenticated, collection: string, last: Id) {
+  function signedCursor(g: Id, a: Authenticated, collection: string, query: string, last: Id) {
     const p = Buffer.from(
-      JSON.stringify({ g: idText(g), u: idText(a.userId), collection, last: idText(last) }),
+      JSON.stringify({ g: idText(g), u: idText(a.userId), collection, query, last: idText(last) }),
     ).toString('base64url');
     return p + '.' + createHmac('sha256', key()).update(p).digest('base64url');
   }
-  function decodeCursor(raw: unknown, g: Id, a: Authenticated, n: string) {
+  function decodeCursor(raw: unknown, g: Id, a: Authenticated, n: string, query: string) {
     try {
       ensure(typeof raw === 'string' && raw.length <= 2000, 400, 'INVALID_CURSOR');
       const [p, sig, extra] = raw.split('.');
@@ -623,7 +632,11 @@ export function mountGroups(
       );
       const x: unknown = JSON.parse(Buffer.from(p, 'base64url').toString());
       ensure(
-        isRecord(x) && x.g === idText(g) && x.u === idText(a.userId) && x.collection === n,
+        isRecord(x) &&
+          x.g === idText(g) &&
+          x.u === idText(a.userId) &&
+          x.collection === n &&
+          x.query === query,
         400,
         'INVALID_CURSOR',
       );
@@ -642,24 +655,39 @@ export function mountGroups(
       res.json(
         await tx(async (s) => {
           await adminScope(a, g, s);
-          const filter: { _id?: { $lt: Id }; groupId: Id } = { groupId: g };
-          if (req.query.cursor) filter._id = { $lt: decodeCursor(req.query.cursor, g, a, n) };
+          // Newest/oldest by creation (_id); the status filter and sort are signed into cursors.
+          const order = listOrder(req.query.sort, dateOrders('_id'), 'newest').order,
+            query = queryFingerprint(req.query),
+            filter: Record<string, unknown> = { groupId: g };
+          if (path === 'invites') {
+            const status = enumParam(req.query.status, inviteStatuses);
+            if (status) Object.assign(filter, inviteStatusFilter(status, new Date()));
+          } else {
+            const status = enumParam(req.query.status, redemptionStatuses);
+            if (status) filter.status = status;
+          }
+          if (req.query.cursor)
+            filter._id = {
+              [order === -1 ? '$lt' : '$gt']: decodeCursor(req.query.cursor, g, a, n, query),
+            };
           if (path === 'invites') {
             const rows = await c('group_invites')
               .find(filter, opt(s))
-              .sort({ _id: -1 })
+              .sort({ _id: order })
               .limit(limit + 1)
               .toArray();
             const page = rows.slice(0, limit);
             return output('InvitePage', {
               items: page.map((i) => inviteDto(i, a)),
               nextCursor:
-                rows.length > limit ? signedCursor(g, a, n, page[page.length - 1]._id) : null,
+                rows.length > limit
+                  ? signedCursor(g, a, n, query, page[page.length - 1]._id)
+                  : null,
             });
           }
           const rows = await c('invite_redemptions')
             .find(filter, opt(s))
-            .sort({ _id: -1 })
+            .sort({ _id: order })
             .limit(limit + 1)
             .toArray();
           const page = rows.slice(0, limit);
@@ -685,7 +713,7 @@ export function mountGroups(
           return output('AdminRedemptionPage', {
             items,
             nextCursor:
-              rows.length > limit ? signedCursor(g, a, n, page[page.length - 1]._id) : null,
+              rows.length > limit ? signedCursor(g, a, n, query, page[page.length - 1]._id) : null,
           });
         }),
       );

@@ -6,6 +6,7 @@ import type { Auth, Scope, Id, RequestContext } from './http-types.mts';
 import { isRecord, type DocumentAccess } from './domain-types.mts';
 import { oid, type Database } from './db.mts';
 import { ensure } from './rules.mts';
+import { dateOrders, listOrder, textSearch } from './list-order.mts';
 import { dto } from './contracts.mts';
 import {
   careService,
@@ -485,14 +486,18 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
       );
       filter.isActive = req.query.isActive === 'true';
     }
+    const name = textSearch(req.query.q);
+    if (name) filter.name = name;
+    const sort = listOrder(req.query.sort, dateOrders('createdAt'), 'newest');
     return page(
       req,
       { a, g, s, member, req },
       'medications',
       filter,
-      'createdAt',
+      sort.field,
       med,
       'MedicationPage',
+      sort.order,
     );
   });
   read('/medications/:medId', async (req, a, s) => {
@@ -529,14 +534,16 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
         { doseType: 'PRN', actedAt: span },
       ];
     }
+    const sort = listOrder(req.query.sort, dateOrders('createdAt'), 'newest');
     return page(
       req,
       { a, g, s, member, req },
       'medication_logs',
       filter,
-      'createdAt',
+      sort.field,
       dose,
       'DosePage',
+      sort.order,
     );
   });
 }

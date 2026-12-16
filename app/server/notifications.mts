@@ -22,6 +22,13 @@ import {
   type ReminderRegimen,
 } from './dose-reminders.mts';
 import { dto, output } from './contracts.mts';
+import {
+  dateOrders,
+  enumParam,
+  listOrder,
+  notificationStates,
+  queryFingerprint,
+} from './list-order.mts';
 import { careService, manager, same, type VersionedResource } from './care-service.mts';
 type NotificationRow = VersionedResource & {
   userId: Id;
@@ -113,13 +120,18 @@ export function mountNotifications(
     }
     return false;
   }
-  function encode(a: Authenticated, r: NotificationRow) {
+  function encode(a: Authenticated, query: string, r: NotificationRow) {
     const data = Buffer.from(
-      JSON.stringify({ u: idText(a.userId), at: r.createdAt.toISOString(), id: idText(r._id) }),
+      JSON.stringify({
+        u: idText(a.userId),
+        q: query,
+        at: r.createdAt.toISOString(),
+        id: idText(r._id),
+      }),
     ).toString('base64url');
     return data + '.' + createHmac('sha256', key).update(data).digest('base64url');
   }
-  function decode(a: Authenticated, raw: unknown) {
+  function decode(a: Authenticated, query: string, raw: unknown) {
     try {
       ensure(typeof raw === 'string' && raw.length <= 2000, 400, 'INVALID_CURSOR');
       const [p, sig, extra] = raw.split('.'),
@@ -134,7 +146,7 @@ export function mountNotifications(
       );
       const x: unknown = JSON.parse(Buffer.from(p, 'base64url').toString());
       ensure(
-        isRecord(x) && x.u === idText(a.userId) && typeof x.at === 'string',
+        isRecord(x) && x.u === idText(a.userId) && x.q === query && typeof x.at === 'string',
         400,
         'INVALID_CURSOR',
       );
@@ -152,10 +164,15 @@ export function mountNotifications(
     res.json(
       await tx(async (s) => {
         await sessionCheck(a, s);
-        const q: Filter<NotificationRow> = { userId: a.userId };
+        const q: Filter<NotificationRow> = { userId: a.userId },
+          { order } = listOrder(req.query.sort, dateOrders('createdAt'), 'newest'),
+          state = enumParam(req.query.state, notificationStates),
+          query = queryFingerprint(req.query),
+          past = order === -1 ? '$lt' : '$gt';
+        if (state) q.state = state;
         if (req.query.cursor) {
-          const x = decode(a, req.query.cursor);
-          q.$or = [{ createdAt: { $lt: x.at } }, { createdAt: x.at, _id: { $lt: x.id } }];
+          const x = decode(a, query, req.query.cursor);
+          q.$or = [{ createdAt: { [past]: x.at } }, { createdAt: x.at, _id: { [past]: x.id } }];
         }
         const memberships = await c<MemberRow>('group_memberships')
           .find({ userId: a.userId, removedAt: null }, opt(s))
@@ -165,7 +182,7 @@ export function mountNotifications(
         q.groupId = { $in: memberships.map((m) => m.groupId) };
         const rows = await c<NotificationRow>('notifications')
             .find(q, opt(s))
-            .sort({ createdAt: -1, _id: -1 })
+            .sort({ createdAt: order, _id: order })
             .limit(limit + 1)
             .toArray(),
           slice = rows.slice(0, limit),
@@ -188,7 +205,7 @@ export function mountNotifications(
         return output('NotificationPage', {
           items,
           nextCursor:
-            rows.length > limit && slice.length ? encode(a, slice[slice.length - 1]) : null,
+            rows.length > limit && slice.length ? encode(a, query, slice[slice.length - 1]) : null,
         });
       }),
     );

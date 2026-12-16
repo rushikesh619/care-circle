@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.9.0",
+    "version": "2.10.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -2830,6 +2830,34 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by creation time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Read-model status; PENDING excludes expired invites.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "ACCEPTED",
+                "EXPIRED",
+                "REVOKED"
+              ]
+            }
           }
         ],
         "responses": {
@@ -3531,6 +3559,33 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by creation time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Only join requests in this state.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING_APPROVAL",
+                "APPROVED",
+                "REJECTED"
+              ]
             }
           }
         ],
@@ -6187,6 +6242,19 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by note time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
+            }
           }
         ],
         "responses": {
@@ -7190,6 +7258,30 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by creation time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Case-insensitive medication name search.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
             }
           }
         ],
@@ -8233,6 +8325,19 @@
               "minLength": 24,
               "maxLength": 24,
               "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by creation time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
             }
           }
         ],
@@ -9933,6 +10038,19 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by upload time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
+            }
           }
         ],
         "responses": {
@@ -10945,6 +11063,19 @@
                 "EMERGENCY_NOTE"
               ]
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by occurrence time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
+            }
           }
         ],
         "responses": {
@@ -11125,6 +11256,39 @@
             "schema": {
               "type": "string",
               "format": "date-time"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by occurrence time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
+            }
+          },
+          {
+            "name": "entityType",
+            "in": "query",
+            "required": false,
+            "description": "Only entries about this kind of record.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GROUP",
+                "MEMBERSHIP",
+                "INVITE",
+                "TASK",
+                "MEDICATION",
+                "DOSE",
+                "DOCUMENT",
+                "TIMELINE",
+                "NOTIFICATION"
+              ]
             }
           }
         ],
@@ -11450,6 +11614,33 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by creation time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "Only notifications in this state.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "UNREAD",
+                "READ",
+                "RESOLVED"
+              ]
             }
           }
         ],
@@ -12411,6 +12602,50 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by request time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Only requests in this state.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "IN_REVIEW",
+                "RESOLVED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Only requests of this type.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACCESS",
+                "EXPORT",
+                "RECTIFY",
+                "DELETE",
+                "WITHDRAW"
+              ]
             }
           }
         ],

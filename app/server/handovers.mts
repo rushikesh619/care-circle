@@ -5,7 +5,7 @@ import type { Auth, Scope, Id, Session, RequestContext, MemberRow } from './http
 import { isRecord, idText, type EvidenceDocument } from './domain-types.mts';
 import { oid, type Database } from './db.mts';
 import { ensure, taskReadable, taskWritable } from './rules.mts';
-import { listOrder, taskOrders } from './list-order.mts';
+import { dateOrders, listOrder, taskOrders } from './list-order.mts';
 import { dto } from './contracts.mts';
 import { canReadDocument, validEvidence } from './vault-rules.mts';
 import {
@@ -583,6 +583,7 @@ export function mountHandovers(
       'occurredAt',
       (r) => dto('TaskNote', r),
       'TaskNotePage',
+      listOrder(req.query.sort, dateOrders('occurredAt'), 'newest').order,
     );
   });
 }

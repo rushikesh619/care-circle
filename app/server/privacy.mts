@@ -7,6 +7,14 @@ import { oid, tx, type Database } from './db.mts';
 import { canonical, ensure, Fault } from './rules.mts';
 import { input, dto, output } from './contracts.mts';
 import { isRecord, idText } from './domain-types.mts';
+import {
+  dateOrders,
+  enumParam,
+  listOrder,
+  privacyStatuses,
+  privacyTypes,
+  queryFingerprint,
+} from './list-order.mts';
 
 type PrivacyRow = {
   _id: Id;
@@ -20,9 +28,14 @@ type PrivacyRow = {
   requestHash: string;
   details?: string;
 };
-export function privacyCursor(key: string, userId: string, row: { requestedAt: Date; _id: Id }) {
+export function privacyCursor(
+  key: string,
+  userId: string,
+  query: string,
+  row: { requestedAt: Date; _id: Id },
+) {
   const payload = Buffer.from(
-    JSON.stringify({ userId, at: row.requestedAt.toISOString(), id: idText(row._id) }),
+    JSON.stringify({ userId, query, at: row.requestedAt.toISOString(), id: idText(row._id) }),
   ).toString('base64url');
   return (
     payload +
@@ -32,7 +45,7 @@ export function privacyCursor(key: string, userId: string, row: { requestedAt: D
       .digest('base64url')
   );
 }
-export function readPrivacyCursor(key: string, userId: string, cursor: unknown) {
+export function readPrivacyCursor(key: string, userId: string, query: string, cursor: unknown) {
   try {
     ensure(typeof cursor === 'string' && cursor.length <= 2000, 400, 'INVALID_CURSOR');
     const [payload, signature, extra] = cursor.split('.');
@@ -49,7 +62,10 @@ export function readPrivacyCursor(key: string, userId: string, cursor: unknown) 
     );
     const data: unknown = JSON.parse(Buffer.from(payload, 'base64url').toString());
     ensure(
-      isRecord(data) && data.userId === userId && typeof data.at === 'string',
+      isRecord(data) &&
+        data.userId === userId &&
+        data.query === query &&
+        typeof data.at === 'string',
       400,
       'INVALID_CURSOR',
     );
@@ -138,12 +154,19 @@ export function mountPrivacy(
     const a = await auth(req);
     const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
     ensure(Number.isInteger(limit) && limit >= 1 && limit <= 100, 400, 'INVALID_REQUEST');
-    const filter: Filter<PrivacyRow> = { userId: a.userId };
+    const filter: Filter<PrivacyRow> = { userId: a.userId },
+      { order } = listOrder(req.query.sort, dateOrders('requestedAt'), 'newest'),
+      status = enumParam(req.query.status, privacyStatuses),
+      type = enumParam(req.query.type, privacyTypes),
+      query = queryFingerprint(req.query),
+      past = order === -1 ? '$lt' : '$gt';
+    if (status) filter.status = status;
+    if (type) filter.type = type;
     if (req.query.cursor !== undefined) {
-      const cursor = readPrivacyCursor(key, idText(a.userId), req.query.cursor);
+      const cursor = readPrivacyCursor(key, idText(a.userId), query, req.query.cursor);
       filter.$or = [
-        { requestedAt: { $lt: cursor.at } },
-        { requestedAt: cursor.at, _id: { $lt: cursor.id } },
+        { requestedAt: { [past]: cursor.at } },
+        { requestedAt: cursor.at, _id: { [past]: cursor.id } },
       ];
     }
     res.json(
@@ -152,7 +175,7 @@ export function mountPrivacy(
         const rows = await db
           .collection<PrivacyRow>('privacy_requests')
           .find(filter, { session: s })
-          .sort({ requestedAt: -1, _id: -1 })
+          .sort({ requestedAt: order, _id: order })
           .limit(limit + 1)
           .toArray();
         const page = rows.slice(0, limit);
@@ -160,7 +183,7 @@ export function mountPrivacy(
           items: page.map((row) => dto('PrivacyRequest', row)),
           nextCursor:
             rows.length > limit && page.length
-              ? privacyCursor(key, idText(a.userId), page[page.length - 1])
+              ? privacyCursor(key, idText(a.userId), query, page[page.length - 1])
               : null,
         });
       }),

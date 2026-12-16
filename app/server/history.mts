@@ -5,6 +5,7 @@ import { oid, type Database } from './db.mts';
 import type { Auth, Scope, Id, MemberRow, UserRow } from './http-types.mts';
 import { isRecord, idText, type TaskAccess, type DocumentAccess } from './domain-types.mts';
 import { ensure, taskReadable } from './rules.mts';
+import { auditEntityTypes, dateOrders, enumParam, listOrder } from './list-order.mts';
 import { dto } from './contracts.mts';
 import { careService, manager, id, clean, type GroupResource } from './care-service.mts';
 import { eventDetails } from './timeline-details.mts';
@@ -126,12 +127,13 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
         return null;
       return rows[0];
     }
+    const sort = listOrder(req.query.sort, dateOrders('occurredAt'), 'newest');
     return page(
       req,
       { a, g, s, member, req },
       'timeline_entries',
       filter,
-      'occurredAt',
+      sort.field,
       async (row) => {
         if (
           typeof row.entryType !== 'string' ||
@@ -260,6 +262,7 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
         });
       },
       'TimelinePage',
+      sort.order,
     );
   });
   route({
@@ -305,13 +308,16 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
     const g = oid(req.params.groupId),
       { member } = await scope(a, g, s);
     ensure(manager(member), 403, 'INSUFFICIENT_GROUP_ROLE');
-    const filter = {};
+    const filter = dateFilter(req);
+    const entityType = enumParam(req.query.entityType, auditEntityTypes);
+    if (entityType) filter.entityType = entityType;
+    const sort = listOrder(req.query.sort, dateOrders('occurredAt'), 'newest');
     return page(
       req,
       { a, g, s, member, req },
       'audit_logs',
       filter,
-      'occurredAt',
+      sort.field,
       async (r) => {
         const actorId = optionalId(r.actorId);
         const m = actorId
@@ -326,6 +332,7 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
         return dto('Audit', { ...r, actorName: u?.name, metadata: r.metadata || {} });
       },
       'AuditPage',
+      sort.order,
     );
   });
 }
