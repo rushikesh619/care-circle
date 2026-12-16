@@ -1071,7 +1071,7 @@ field count as not deleted; unique-key collisions are handled case by case.
   verification increment already on `production-foundation`. Not caused by this change; the four
   PNGs need owner review and regeneration (see doc 08).
 
-## Sort and filters on every list — candidate, 16 December 2026 IST
+## Sort and filters on every list — promoted, 17 December 2026 IST
 
 Owner request: filtering and sorting in every listing. REST 2.10.0.
 
@@ -1089,5 +1089,10 @@ Owner request: filtering and sorting in every listing. REST 2.10.0.
   requests are byte-for-byte unchanged.
 - Tests: 15 unit cases (`tests/list-filters.test.mjs`, `tests/list-query.test.mjs`, privacy cursor
   binding), integration case QA-API-04 (search, order, enum validation, cursor binding across ten
-  lists) and the mocked inbox case now drives the toolbar.
+  lists) and the mocked inbox case now drives the toolbar.- Evidence: offline full regression run 49872156910 on `e035aed`: lint, Prettier, typechecks,
+  171 unit cases, coverage, build, mocked browser 48 passed, every MongoDB integration suite
+  0 failures (including QA-API-04), ZAP 0 failures, live browser 6 of 7 on desktop and mobile.
+  The only failure is the known QA-VIS-01 baseline review. An earlier run found the toolbar
+  widening the two-column Medications page on desktop (QA-UI-02 overflow); fixed by letting
+  columns and toolbar fields shrink (`.columns > *`, `.list-toolbar` selects and inputs).
 
