@@ -1096,7 +1096,7 @@ Owner request: filtering and sorting in every listing. REST 2.10.0.
   widening the two-column Medications page on desktop (QA-UI-02 overflow); fixed by letting
   columns and toolbar fields shrink (`.columns > *`, `.list-toolbar` selects and inputs).
 
-## Email notifications (A07 pilot scope) — candidate, 17 December 2026 IST
+## Email notifications (A07 pilot scope) — promoted, 17 December 2026 IST
 
 Owner-approved phase 1 of the remaining roadmap: email delivery for in-app notifications on the
 free pilot. Push (A07 device delivery), BullMQ and Socket.IO stay out of pilot scope.
@@ -1117,5 +1117,9 @@ free pilot. Push (A07 device delivery), BullMQ and Socket.IO stay out of pilot s
   QA-EXIST-12 (preferences API) and QA-NOTIFY-01 (opt-in, visibility, membership removal,
   expiry, exactly-once, retry limit, budget cap) against MongoDB; one mocked browser case.
 - Observation: the scheduled `pilot-reconcile` workflow had no runs since it was added; schedules
-  need the `pilot` environment secrets and may take time to start. A manual run verifies setup.
+  need the `pilot` environment secrets and may take time to start. A manual run verifies setup.- Evidence: targeted QA on `c2e986e` (contract drift, lint, Prettier, both typechecks, 177 unit
+  cases, coverage gate, build; mocked browser) and offline full regression run 49878598997: every
+  MongoDB suite 0 failures including QA-EXIST-12 and QA-NOTIFY-01, mocked browser 52 passed,
+  ZAP 0 failures, live browser 6 of 7 per viewport. Only the known QA-VIS-01 baseline review
+  fails.
 
