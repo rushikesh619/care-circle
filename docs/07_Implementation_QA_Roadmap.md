@@ -1003,7 +1003,7 @@ No server or contract change. The mocked browser checklist case now also complet
 asserts the exact request body. Runs 49811086665 (source-security) and
 49811091354 (mocked-browser) passed on 8a2ed3c.
 
-## Handover list sort and filters, document picker, save bar — candidate, 16 December 2026 IST
+## Handover list sort and filters, document picker, save bar — verified scope, 16 December 2026 IST
 
 Owner requests. REST 2.9.0.
 
@@ -1019,6 +1019,8 @@ Owner requests. REST 2.9.0.
 - Checklist save bar restyled as one highlighted row; changed items get a left accent.
 - Tests: 3 unit cases (sort parsing and rejection, query building); mocked browser case asserts
   the default `sort=newest`, a filter reaching the request and Clear filters.
+- Evidence for 5d17c2e: runs 49817530483 (source-security) and 49817538257 (mocked-browser)
+  passed.
 
 Other listings (members, invites, requests, notes, medications, dose logs, documents, timeline,
 audit, notifications, privacy requests) are proposed as follow-up increments and not changed here.
