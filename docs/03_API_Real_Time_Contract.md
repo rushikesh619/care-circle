@@ -134,3 +134,8 @@ stored-pending invites past expiry); redemptions `status`; notifications `state`
 request's sort and filters and returns 400 `INVALID_CURSOR` if reused with different ones. Response
 schemas are unchanged. Members and the circle list are bounded and unpaginated; the UI filters and
 sorts them in the browser.
+
+REST 2.11.0: `GET /account/notification-preferences` returns `{emailEnabled, emailScope,
+emailDeliverable}` for the caller; `PUT` replaces `{emailEnabled, emailScope}` (`ALL` or
+`HIGH_PRIORITY`), idempotent, no If-Match. Defaults: off, `ALL`. `emailDeliverable` is true only
+when the deployment sends email and the verified address is invited and not `@example.test`.

@@ -8,6 +8,9 @@ import { idText } from './domain-types.mts';
 import { publishOutbox } from './outbox.mts';
 import { handoverAlerts, alertAudience, type HandoverAlertKind } from './handover-alerts.mts';
 import { reminderDue, reminderRoles, reminderWindowMs } from './dose-reminders.mts';
+import { createMailer, emailConfig } from './email.mts';
+import { environmentPolicy } from './pilot-identifiers.mts';
+import { deliverNotificationEmails } from './notification-email.mts';
 type Id = mongoose.Types.ObjectId;
 type GroupRow = {
   _id: Id;
@@ -113,6 +116,9 @@ type Collections = {
   notifications: WorkerNotification;
   handover_alert_receipts: AlertReceipt;
 };
+// Read before connecting so a misconfigured provider fails fast without touching Atlas.
+const emailSettings = emailConfig();
+const notificationMailer = emailSettings.enabled ? createMailer(emailSettings) : null;
 const db = await connect(),
   c = <K extends keyof Collections>(n: K) => db.collection<Collections[K]>(n);
 const group = process.env.QA_WORKER_GROUP;
@@ -485,12 +491,38 @@ function publishTick() {
 const publishing = process.argv.includes('--watch') ? setInterval(publishTick, 2000) : undefined;
 try {
   console.log(
-    'CareCircle synthetic reconciliation process started. No external notifications are sent.',
+    notificationMailer
+      ? 'CareCircle synthetic reconciliation process started. Opted-in users receive digest emails.'
+      : 'CareCircle synthetic reconciliation process started. No external notifications are sent.',
   );
   if (publishing) publishTick();
   do {
     try {
       await pass();
+      if (notificationMailer && emailSettings.enabled) {
+        // Counts only: no recipients, addresses or notification content are logged.
+        const sent = await deliverNotificationEmails({
+          db,
+          mailer: notificationMailer,
+          appOrigin: emailSettings.appOrigin,
+          dailyLimit: emailSettings.dailyLimit,
+          policy: environmentPolicy(),
+          groupId: scope.groupId,
+        });
+        console.log(
+          'Notification email: sent ' +
+            sent.sent +
+            ', skipped ' +
+            sent.skipped +
+            ', deferred ' +
+            sent.deferred +
+            ', failed ' +
+            sent.failed +
+            ', expired ' +
+            sent.expired +
+            '.',
+        );
+      }
       await cleanupVault(db);
       if (!publishing) {
         const result = await publishOutbox(db, 50, scope.groupId);

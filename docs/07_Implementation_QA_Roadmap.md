@@ -1096,3 +1096,26 @@ Owner request: filtering and sorting in every listing. REST 2.10.0.
   widening the two-column Medications page on desktop (QA-UI-02 overflow); fixed by letting
   columns and toolbar fields shrink (`.columns > *`, `.list-toolbar` selects and inputs).
 
+## Email notifications (A07 pilot scope) — candidate, 17 December 2026 IST
+
+Owner-approved phase 1 of the remaining roadmap: email delivery for in-app notifications on the
+free pilot. Push (A07 device delivery), BullMQ and Socket.IO stay out of pilot scope.
+
+- `server/notification-visibility.mts`: the inbox visibility rules, extracted unchanged and now
+  shared by the inbox read model and email delivery.
+- `server/notification-email.mts`: preferences, reachability (verified, invited, not
+  `@example.test`), budget cap (three quarters of `EMAIL_DAILY_LIMIT`, conditional increment of
+  the shared counter), privacy-safe digest, and the delivery pass with atomic claims, expiry
+  (3 hours), stale-claim UNKNOWN (15 minutes), bounded retries (3) and per-pass limits.
+- `server/reconcile.mts` runs the delivery pass after reconciliation when a provider is set and
+  logs counts only. `.github/workflows/pilot-reconcile.yml` passes email settings from the
+  `pilot` environment and generates a throwaway JWT_SECRET per run (nothing is signed).
+- `server/account.mts`: `GET`/`PUT /account/notification-preferences` (REST 2.11.0);
+  `src/NotificationSettings.tsx` on Account security.
+- Fixed: an empty `EMAIL_FROM_NAME` (as CI passes unset variables) now means the default name.
+- Tests: 6 unit cases (`tests/notification-email.test.mjs`) and one email config case;
+  QA-EXIST-12 (preferences API) and QA-NOTIFY-01 (opt-in, visibility, membership removal,
+  expiry, exactly-once, retry limit, budget cap) against MongoDB; one mocked browser case.
+- Observation: the scheduled `pilot-reconcile` workflow had no runs since it was added; schedules
+  need the `pilot` environment secrets and may take time to start. A manual run verifies setup.
+

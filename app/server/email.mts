@@ -59,7 +59,7 @@ export function emailConfig(env: NodeJS.ProcessEnv = process.env): EmailConfig {
   const fromAddress = (env.EMAIL_FROM ?? '').trim().toLowerCase();
   if (!isMailbox(fromAddress))
     throw new Error('Set EMAIL_FROM to a sender address verified with the email provider.');
-  const fromName = (env.EMAIL_FROM_NAME ?? 'CareCircle').trim();
+  const fromName = (env.EMAIL_FROM_NAME || 'CareCircle').trim();
   if (!/^[\p{L}\p{N} .'-]{1,64}$/u.test(fromName))
     throw new Error("EMAIL_FROM_NAME must be 1-64 letters, digits, spaces or . ' -");
   return {

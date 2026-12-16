@@ -621,3 +621,85 @@ test('changed opaque sync revision refreshes the authorized workspace', async ({
   await expect.poll(() => snapshots, { timeout: 15000 }).toBeGreaterThan(before);
   await expect(page.getByRole('heading', { name: 'Updated fictional recipient' })).toBeVisible();
 });
+
+test('account email notification settings load, explain delivery and save one PUT', async ({
+  page,
+}) => {
+  const userId = '000000000000000000000001',
+    groupId = '000000000000000000000002',
+    timestamp = '2026-12-09T12:00:00Z';
+  const token =
+    'test.' +
+    Buffer.from(
+      JSON.stringify({ sub: userId, sid: userId, exp: Math.floor(Date.now() / 1000) + 900 }),
+    ).toString('base64url') +
+    '.test';
+  const group = {
+    id: groupId,
+    version: 1,
+    membershipVersion: 1,
+    name: 'Synthetic QA circle',
+    timezone: 'Asia/Kolkata',
+    recipient: { name: 'Fictional recipient' },
+    emergencyContacts: [],
+    role: 'FAMILY_MEMBER',
+    updatedAt: timestamp,
+  };
+  let prefs = { emailEnabled: false, emailScope: 'ALL', emailDeliverable: false };
+  const puts = [];
+  await page.route('**/api/v2/**', async (route) => {
+    const request = route.request(),
+      path = new URL(request.url()).pathname;
+    if (path === '/api/v2/auth/login')
+      return route.fulfill({
+        json: {
+          accessToken: token,
+          expiresIn: 900,
+          user: { id: userId, name: 'QA user', timezone: 'Asia/Kolkata', mfaEnabled: false },
+        },
+      });
+    if (path === '/api/v2/groups')
+      return route.fulfill({ json: { items: [group], nextCursor: null } });
+    if (path === '/api/v2/groups/' + groupId + '/snapshot')
+      return route.fulfill({
+        json: {
+          snapshotId: '11111111-1111-4111-8111-111111111111',
+          serverTime: timestamp,
+          group,
+          tasks: [],
+          medications: [],
+          doseLogs: [],
+          truncated: false,
+          members: [],
+        },
+      });
+    if (path === '/api/v2/privacy-requests')
+      return route.fulfill({ json: { items: [], nextCursor: null } });
+    if (path === '/api/v2/account/notification-preferences') {
+      if (request.method() === 'PUT') {
+        puts.push(request.postDataJSON());
+        prefs = { ...request.postDataJSON(), emailDeliverable: false };
+      }
+      return route.fulfill({ json: prefs });
+    }
+    return route.fallback();
+  });
+  await page.getByLabel('Email address').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await page.getByRole('button', { name: 'Account security' }).click();
+  const card = page.locator('article', {
+    has: page.getByRole('heading', { name: 'Email notifications' }),
+  });
+  await expect(card.getByRole('note')).toContainText('Email cannot reach this account yet');
+  const save = card.getByRole('button', { name: 'Save email settings' });
+  await expect(save).toBeDisabled();
+  await expect(card.getByLabel('Which notifications')).toBeDisabled();
+  await card.getByLabel('Email me about new notifications').check();
+  await card.getByLabel('Which notifications').selectOption('HIGH_PRIORITY');
+  await save.click();
+  await expect(card.getByRole('status')).toHaveText('Email notifications are on.');
+  expect(puts).toEqual([{ emailEnabled: true, emailScope: 'HIGH_PRIORITY' }]);
+  await expect(save).toBeDisabled();
+});

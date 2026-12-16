@@ -6,6 +6,7 @@ import './styles.css';
 import { Vault } from './Vault';
 import { Handovers, Medications, History, Inbox, type CareCommand } from './CareModules';
 import { Privacy } from './Privacy';
+import { NotificationSettings } from './NotificationSettings';
 import { clearAllDrafts } from './checklist-drafts.mts';
 import { Identity, Onboarding, MfaSetup } from './Identity';
 import { RedeemInvite, TeamManagement, GroupProfile } from './Groups';
@@ -1042,6 +1043,12 @@ function App() {
                   />
                 )}
               </article>
+              <NotificationSettings
+                key={'notify:' + me}
+                request={request}
+                disabled={disabled}
+                onError={setError}
+              />
               <Privacy
                 key={me}
                 request={request}

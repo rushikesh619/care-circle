@@ -6,6 +6,9 @@ import { output } from '../server/contracts.mts';
 import { tx } from '../server/db.mts';
 import { publishOutbox } from '../server/outbox.mts';
 import { seal, totp } from '../server/identity.mts';
+import { deliverNotificationEmails } from '../server/notification-email.mts';
+import { EmailDeliveryError } from '../server/email.mts';
+import { parsePilotAllowlist } from '../server/pilot-identifiers.mts';
 import { qaDatabase, fixture, baseUrl } from './fixtures.mjs';
 
 let db;
@@ -319,4 +322,150 @@ test('real MFA login accepts a valid code once and rejects its replay', async ()
   success(await api('/auth/login', { method: 'POST', body: { ...body, mfaCode } }), 'Auth');
   const replay = await api('/auth/login', { method: 'POST', body: { ...body, mfaCode } });
   assert.equal(replay.status, 401);
+});
+
+test('QA-EXIST-12 notification preferences default off, persist per account and validate', async () => {
+  const f = await fixture(db);
+  const path = '/account/notification-preferences';
+  const initial = success(
+    await api(path, { token: f.actors.family.token }),
+    'NotificationPreferences',
+  );
+  assert.deepEqual(initial, { emailEnabled: false, emailScope: 'ALL', emailDeliverable: false });
+  const body = { emailEnabled: true, emailScope: 'HIGH_PRIORITY' };
+  for (let i = 0; i < 2; i++)
+    assert.deepEqual(
+      success(
+        await api(path, { token: f.actors.family.token, method: 'PUT', body }),
+        'NotificationPreferences',
+      ),
+      { ...body, emailDeliverable: false },
+    );
+  // Fictional @example.test accounts are never deliverable; another account is unaffected.
+  assert.equal((await api(path, { token: f.actors.admin.token })).data.emailEnabled, false);
+  const stored = await db.collection('users').findOne({ _id: f.actors.family.userId });
+  assert.equal(stored.notificationPreferences.emailScope, 'HIGH_PRIORITY');
+  for (const bad of [
+    { emailEnabled: 'true', emailScope: 'ALL' },
+    { emailEnabled: true },
+    { emailEnabled: true, emailScope: 'SOME' },
+    { emailEnabled: true, emailScope: 'ALL', extra: 1 },
+  ])
+    assert.equal(
+      (await api(path, { token: f.actors.family.token, method: 'PUT', body: bad })).status,
+      400,
+    );
+  assert.equal((await api(path, { method: 'PUT', body })).status, 401);
+});
+
+test('QA-NOTIFY-01 email digests: opt-in, visibility, exactly-once claims, retry and budget', async () => {
+  const f = await fixture(db);
+  const now = new Date();
+  const policy = parsePilotAllowlist('@pilot-qa.example.com');
+  const mailbox = (label) => 'qa-' + label + '-' + f.group + '@pilot-qa.example.com';
+  // Admin opts in with a real-looking invited address; family stays opted out.
+  await db.collection('users').updateOne(
+    { _id: f.actors.admin.userId },
+    {
+      $set: {
+        emailNormalized: mailbox('admin'),
+        notificationPreferences: { emailEnabled: true, emailScope: 'ALL' },
+      },
+    },
+  );
+  await db
+    .collection('users')
+    .updateOne({ _id: f.actors.family.userId }, { $set: { emailNormalized: mailbox('family') } });
+  const note = (userId, extra) => ({
+    _id: new mongoose.Types.ObjectId(),
+    userId,
+    groupId: f.group,
+    sourceId: f.dose,
+    type: 'DOSE_MISSED_ALERT',
+    priority: 'HIGH',
+    state: 'UNREAD',
+    deliveryState: 'PENDING',
+    version: 1,
+    dedupeKey: 'QA-NOTIFY:' + randomUUID(),
+    createdAt: now,
+    updatedAt: now,
+    ...extra,
+  });
+  const rows = {
+    current: note(f.actors.admin.userId),
+    read: note(f.actors.admin.userId, { state: 'READ' }),
+    stale: note(f.actors.admin.userId, { createdAt: new Date(+now - 4 * 3600000) }),
+    missingSource: note(f.actors.admin.userId, { sourceId: new mongoose.Types.ObjectId() }),
+    optedOut: note(f.actors.family.userId),
+  };
+  await db.collection('notifications').insertMany(Object.values(rows));
+  const sent = [];
+  const deps = (mailer, dailyLimit = 9999) => ({
+    db,
+    mailer,
+    appOrigin: 'https://pilot.example.com',
+    dailyLimit,
+    policy,
+    now,
+    groupId: f.group,
+    log: () => {},
+  });
+  const recording = { send: async (m) => sent.push(m) && { providerId: null } };
+  const first = await deliverNotificationEmails(deps(recording));
+  assert.equal(first.sent, 1);
+  assert.equal(first.expired, 1);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, mailbox('admin'));
+  assert.equal(sent[0].subject, 'Action needed: Dose unconfirmed at deadline');
+  assert.doesNotMatch(sent[0].text, /Fictional|Synthetic regimen/);
+  const state = async (row) =>
+    (await db.collection('notifications').findOne({ _id: row._id })).deliveryState;
+  assert.equal(await state(rows.current), 'SENT');
+  assert.equal(await state(rows.read), 'SKIPPED');
+  assert.equal(await state(rows.stale), 'EXPIRED');
+  assert.equal(await state(rows.missingSource), 'SKIPPED');
+  assert.equal(await state(rows.optedOut), 'SKIPPED');
+  // A second pass sends nothing again.
+  assert.equal((await deliverNotificationEmails(deps(recording))).sent, 0);
+  assert.equal(sent.length, 1);
+
+  // Removed members are not emailed even for a still-pending notification.
+  const afterRemoval = note(f.actors.admin.userId);
+  await db.collection('notifications').insertOne(afterRemoval);
+  await db
+    .collection('group_memberships')
+    .updateOne({ groupId: f.group, userId: f.actors.admin.userId }, { $set: { removedAt: now } });
+  await deliverNotificationEmails(deps(recording));
+  assert.equal(await state(afterRemoval), 'SKIPPED');
+  assert.equal(sent.length, 1);
+  await db
+    .collection('group_memberships')
+    .updateOne({ groupId: f.group, userId: f.actors.admin.userId }, { $set: { removedAt: null } });
+
+  // Provider outages are retried up to the attempt limit, then fail without duplicates.
+  const flaky = note(f.actors.admin.userId);
+  await db.collection('notifications').insertOne(flaky);
+  const down = {
+    send: async () => {
+      throw new EmailDeliveryError('PROVIDER_UNAVAILABLE', 503);
+    },
+  };
+  assert.equal((await deliverNotificationEmails(deps(down))).deferred, 1);
+  assert.equal(await state(flaky), 'PENDING');
+  await deliverNotificationEmails(deps(down));
+  assert.equal((await deliverNotificationEmails(deps(down))).failed, 1);
+  const failed = await db.collection('notifications').findOne({ _id: flaky._id });
+  assert.equal(failed.deliveryState, 'FAILED');
+  assert.equal(failed.deliveryAttempts, 3);
+
+  // With the shared counter at the notification cap, items wait and identity codes keep headroom.
+  const capped = note(f.actors.admin.userId);
+  await db.collection('notifications').insertOne(capped);
+  const day = now.toISOString().slice(0, 10);
+  const counter = await db.collection('auth_attempts').findOne({ _id: 'email-budget:' + day });
+  const used = counter?.count ?? 0;
+  const result = await deliverNotificationEmails(deps(recording, used + 1));
+  assert.equal(result.deferred, 1);
+  assert.equal(await state(capped), 'PENDING');
+  assert.equal(sent.length, 1);
 });

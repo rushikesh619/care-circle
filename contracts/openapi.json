@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.10.0",
+    "version": "2.11.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -13964,6 +13964,154 @@
           }
         }
       }
+    },
+    "/account/notification-preferences": {
+      "get": {
+        "operationId": "get_account_notification_preferences",
+        "summary": "Read own notification preferences",
+        "description": "Email notifications are opt-in and off by default. emailDeliverable is true only when this deployment sends email and the account's verified address is invited and not fictional.",
+        "x-authorized-roles": "Authenticated",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "put_account_notification_preferences",
+        "summary": "Replace own notification preferences",
+        "description": "Replaces the account's email notification choice. Idempotent: repeating the same body has the same effect. Emails are digests with no names or health details and are sent only for notifications still visible in the inbox.",
+        "x-authorized-roles": "Authenticated",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationPreferencesUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -16866,6 +17014,52 @@
         "required": [
           "items",
           "nextCursor"
+        ]
+      },
+      "NotificationPreferencesUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "emailEnabled": {
+            "type": "boolean"
+          },
+          "emailScope": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "HIGH_PRIORITY"
+            ],
+            "description": "ALL notifications, or HIGH_PRIORITY alerts only (unconfirmed doses, escalations, overdue handovers)."
+          }
+        },
+        "required": [
+          "emailEnabled",
+          "emailScope"
+        ]
+      },
+      "NotificationPreferences": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "emailEnabled": {
+            "type": "boolean"
+          },
+          "emailScope": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "HIGH_PRIORITY"
+            ],
+            "description": "ALL notifications, or HIGH_PRIORITY alerts only (unconfirmed doses, escalations, overdue handovers)."
+          },
+          "emailDeliverable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "emailEnabled",
+          "emailScope",
+          "emailDeliverable"
         ]
       }
     }

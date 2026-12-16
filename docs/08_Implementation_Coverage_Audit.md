@@ -893,3 +893,11 @@ Audit status changes, with detail in docs/07 (same date):
 - Not covered by a dedicated browser case: the other nine toolbars share the same component and
   query builder. Old cursors issued before this release are rejected once (lists reload).
 
+## Email notifications — 17 December 2026 IST
+
+- Covered: rules (unit), preferences API and delivery pass against MongoDB with a fake mailer
+  (QA-EXIST-12, QA-NOTIFY-01), mocked browser settings case.
+- Not covered: real provider delivery and the hosted scheduled run (need the owner's `pilot`
+  environment secrets); provider bounce/complaint handling; per-user digest frequency beyond the
+  pass interval.
+

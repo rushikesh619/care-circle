@@ -47,8 +47,9 @@ for (const [path, methods] of Object.entries(rest.paths)) {
   }
 }
 const findings = [...new Set(audit.match(/\bCC-\d{3}\b/g) ?? [])].sort();
-// 78 original operations + POST /auth/verify/resend + PATCH /tasks/{taskId}/checklist.
-assert.equal(operations.length, 80);
+// 78 original operations + POST /auth/verify/resend + PATCH /tasks/{taskId}/checklist
+// + GET and PUT /account/notification-preferences.
+assert.equal(operations.length, 82);
 assert.equal(findings.length, 78);
 assert.equal(new Set(operations.map((op) => op.id)).size, operations.length);
 const scopedAuditCases = {
@@ -178,6 +179,7 @@ const implementedMutationCases = {
   post_tasks_taskId_notes: ['QA-EXIST-05'],
   patch_tasks_taskId_checklist_itemId: ['QA-EXIST-06'],
   patch_tasks_taskId_checklist: ['QA-EXIST-11'],
+  put_account_notification_preferences: ['QA-EXIST-12'],
   patch_medications_medId_stop: ['QA-EXIST-07'],
   post_medication_logs_logId_correct: ['QA-EXIST-08'],
   post_medication_logs_logId_ack: ['QA-EXIST-09'],

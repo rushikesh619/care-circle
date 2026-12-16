@@ -119,6 +119,16 @@ response. A persistent daily budget protects the provider's free quota. Without 
 operator CLI is unchanged. Real delivery acceptance, contact-change re-verification, MFA
 recovery and SMS remain pending. Normative requirements are unchanged.
 
+Pilot notification email (17 December 2026): opt-in per account, default off. The scheduled
+reconcile pass sends one digest per user per pass for notifications that are unread and still
+visible under the inbox rules (shared `notification-visibility.mts`), to verified, invited,
+non-fictional addresses only. Emails name event kinds and priority but no recipient, member,
+medication or document names. Delivery state is claimed atomically per notification
+(PENDING → SENDING → SENT/FAILED; SKIPPED, EXPIRED, UNKNOWN), abandoned claims are never
+retried so a crash cannot duplicate an email, provider outages are retried at most three times,
+and a quarter of the daily email budget is reserved for identity codes. Logs carry counts only.
+Push and SMS delivery remain pending.
+
 Pilot deviation (16 December 2026): the hosted synthetic pilot may run the vault with
 `VAULT_SCANNER=none` because its free host cannot run ClamAV. This skips only the antivirus
 pass; files are marked NOT_SCANNED, users are told, and they become unavailable if scanning is

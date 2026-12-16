@@ -2574,6 +2574,39 @@
     },
     "required": ["items", "nextCursor"]
   },
+  "NotificationPreferencesUpdate": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "emailEnabled": {
+        "type": "boolean"
+      },
+      "emailScope": {
+        "type": "string",
+        "enum": ["ALL", "HIGH_PRIORITY"],
+        "description": "ALL notifications, or HIGH_PRIORITY alerts only (unconfirmed doses, escalations, overdue handovers)."
+      }
+    },
+    "required": ["emailEnabled", "emailScope"]
+  },
+  "NotificationPreferences": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "emailEnabled": {
+        "type": "boolean"
+      },
+      "emailScope": {
+        "type": "string",
+        "enum": ["ALL", "HIGH_PRIORITY"],
+        "description": "ALL notifications, or HIGH_PRIORITY alerts only (unconfirmed doses, escalations, overdue handovers)."
+      },
+      "emailDeliverable": {
+        "type": "boolean"
+      }
+    },
+    "required": ["emailEnabled", "emailScope", "emailDeliverable"]
+  },
   "VaultStatus": {
     "type": "object",
     "additionalProperties": false,

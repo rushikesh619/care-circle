@@ -1,9 +1,16 @@
 name: Pilot reconcile
 
 # One reconciliation pass for the synthetic-data pilot: schedules doses, marks missed items,
-# creates reminders and alerts, and publishes the outbox to the in-app inbox. The free Render
-# web service has no background worker, so this job replaces it. Delivery can lag by the
-# schedule interval; GitHub scheduled runs are best-effort and only run from the default branch.
+# creates reminders and alerts, publishes the outbox to the in-app inbox and, when an email
+# provider is configured, sends opted-in users one digest email per pass. The free Render web
+# service has no background worker, so this job replaces it. Delivery can lag by the schedule
+# interval; GitHub scheduled runs are best-effort and only run from the default branch.
+#
+# Environment "pilot": secrets MONGO_URI (required), EMAIL_API_KEY and CARE_CIRCLE_PILOT_EMAILS;
+# variables EMAIL_PROVIDER (resend, brevo or empty for no email), EMAIL_FROM, EMAIL_FROM_NAME,
+# EMAIL_DAILY_LIMIT and CARE_CIRCLE_PUBLIC_ORIGIN. Use the same values as the Render service so
+# both share one daily email budget. JWT_SECRET is not needed: the pass signs nothing, so a
+# throwaway value only satisfies configuration validation.
 
 on:
   schedule:
@@ -34,7 +41,13 @@ jobs:
       VAULT_CLEANUP_ENABLED: 'false'
       REDIS_ENABLED: 'false'
       MONGO_URI: ${{ secrets.MONGO_URI }}
-      JWT_SECRET: ${{ secrets.JWT_SECRET }}
+      EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
+      EMAIL_API_KEY: ${{ secrets.EMAIL_API_KEY }}
+      EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+      EMAIL_FROM_NAME: ${{ vars.EMAIL_FROM_NAME }}
+      EMAIL_DAILY_LIMIT: ${{ vars.EMAIL_DAILY_LIMIT }}
+      CARE_CIRCLE_PILOT_EMAILS: ${{ secrets.CARE_CIRCLE_PILOT_EMAILS }}
+      CARE_CIRCLE_PUBLIC_ORIGIN: ${{ vars.CARE_CIRCLE_PUBLIC_ORIGIN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,5 +59,8 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - name: Install production dependencies
         run: npm ci --omit=dev --no-audit --no-fund
-      - name: Run one reconciliation pass
-        run: node server/reconcile.mjs
+      - name: Run one reconciliation and email pass
+        run: |
+          JWT_SECRET="$(openssl rand -base64 48)"
+          export JWT_SECRET
+          node server/reconcile.mjs

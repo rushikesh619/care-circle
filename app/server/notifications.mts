@@ -11,16 +11,10 @@ import type {
   MemberRow,
   RequestContext,
 } from './http-types.mts';
-import { idText, isRecord, type TaskAccess } from './domain-types.mts';
+import { idText, isRecord } from './domain-types.mts';
 import { oid, tx, type Database } from './db.mts';
-import { Fault, ensure, taskReadable } from './rules.mts';
-import { alertVisible, isHandoverAlert, type AlertTask } from './handover-alerts.mts';
-import {
-  currentReminder,
-  reminderRoles,
-  type ReminderDose,
-  type ReminderRegimen,
-} from './dose-reminders.mts';
+import { Fault, ensure } from './rules.mts';
+import { notificationVisible } from './notification-visibility.mts';
 import { dto, output } from './contracts.mts';
 import {
   dateOrders,
@@ -29,7 +23,7 @@ import {
   notificationStates,
   queryFingerprint,
 } from './list-order.mts';
-import { careService, manager, same, type VersionedResource } from './care-service.mts';
+import { careService, type VersionedResource } from './care-service.mts';
 type NotificationRow = VersionedResource & {
   userId: Id;
   sourceId: Id;
@@ -70,56 +64,8 @@ export function mountNotifications(
   const configuredKey = process.env.JWT_SECRET;
   ensure(configuredKey, 503, 'DEPENDENCY_UNAVAILABLE');
   const key = configuredKey;
-  async function visible(n: NotificationRow, x: Pick<RequestContext, 'a' | 'member' | 's'>) {
-    if (!same(n.userId, x.a.userId)) return false;
-    if (isHandoverAlert(n.type)) {
-      const task = await c<AlertTask & { _id: Id; groupId: Id }>('tasks').findOne(
-        { _id: n.sourceId, groupId: n.groupId },
-        opt(x.s),
-      );
-      return (
-        !!task &&
-        alertVisible(
-          {
-            type: n.type,
-            assignmentVersion: n.assignmentVersion,
-            scheduleVersion: n.scheduleVersion,
-          },
-          task,
-          { role: x.member.role, userId: x.a.userId },
-        )
-      );
-    }
-    if (n.type.startsWith('TASK_')) {
-      const t = await c<TaskAccess & { _id: Id; groupId: Id }>('tasks').findOne(
-        { _id: n.sourceId, groupId: n.groupId },
-        opt(x.s),
-      );
-      return !!t && taskReadable(x.member.role, x.a.userId, t);
-    }
-    if (n.type === 'DOSE_REMINDER') {
-      if (!reminderRoles.includes(x.member.role)) return false;
-      const dose = await c<ReminderDose & { _id: Id; groupId: Id; medicationId: Id }>(
-        'medication_logs',
-      ).findOne({ _id: n.sourceId, groupId: n.groupId }, opt(x.s));
-      if (!dose || dose.scheduleVersion !== n.scheduleVersion) return false;
-      const regimen = await c<ReminderRegimen & { _id: Id; groupId: Id }>('medications').findOne(
-        { _id: dose.medicationId, groupId: n.groupId },
-        opt(x.s),
-      );
-      return currentReminder(dose, regimen);
-    }
-    if (n.type === 'DOSE_MISSED_ALERT') {
-      return (
-        manager(x.member) &&
-        !!(await c<{ _id: Id; groupId: Id }>('medication_logs').findOne(
-          { _id: n.sourceId, groupId: n.groupId },
-          opt(x.s),
-        ))
-      );
-    }
-    return false;
-  }
+  const visible = (n: NotificationRow, x: Pick<RequestContext, 'a' | 'member' | 's'>) =>
+    notificationVisible(db, n, { userId: x.a.userId, role: x.member.role }, x.s);
   function encode(a: Authenticated, query: string, r: NotificationRow) {
     const data = Buffer.from(
       JSON.stringify({

@@ -144,3 +144,29 @@ invited pilot users verify themselves by email on the hosted pilot:
 Verification needs the emailed code and the password from the latest registration. Registering
 again with the same unverified address replaces the pending password, sends a fresh code and
 invalidates the old one. Invited addresses are account identifiers only: care-circle content must stay synthetic.
+
+## Email notifications and the scheduled reconcile job (optional)
+
+The free Render service has no background worker, so reminders, missed-dose and handover alerts
+are created by the **Pilot reconcile** GitHub Actions workflow (`.github/workflows/pilot-reconcile.yml`,
+every 10 minutes, best effort). The same pass emails users who opted in under
+**Account security → Email notifications**: at most one digest per user per pass, only for
+notifications still visible in their inbox, naming the kind of event but no people or health
+details. Pending items older than 3 hours are not emailed. Notification email may use at most
+three quarters of `EMAIL_DAILY_LIMIT`; the rest stays available for verification and reset codes.
+
+Setup, once, in GitHub → Settings → Environments → `pilot`:
+
+1. Secrets: `MONGO_URI` (the same Atlas URI as Render), `EMAIL_API_KEY` and
+   `CARE_CIRCLE_PILOT_EMAILS` (same values as Render).
+2. Variables: `EMAIL_PROVIDER`, `EMAIL_FROM`, `CARE_CIRCLE_PUBLIC_ORIGIN` (for the link in emails,
+   e.g. `https://care-circle-pilot.onrender.com`) and optionally `EMAIL_FROM_NAME`,
+   `EMAIL_DAILY_LIMIT`. Leave `EMAIL_PROVIDER` empty to run reconciliation without email.
+3. Atlas → Network Access must allow GitHub-hosted runners (they have no fixed IP; the pilot
+   already needs `0.0.0.0/0` for Render's free tier).
+4. Actions → Pilot reconcile → Run workflow once to check the log: it ends with
+   `Notification email: sent N, skipped N, ...` and `Reconciliation pass complete.`
+
+GitHub runs schedules only from the default branch, may delay or skip them under load, and
+disables them after 60 days without repository activity. `npm run worker` locally performs the
+same pass every minute.

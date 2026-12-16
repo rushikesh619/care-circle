@@ -30,6 +30,7 @@ import {
 } from './rules.mts';
 import { dto, input, output } from './contracts.mts';
 import { mountAuth } from './auth.mts';
+import { mountAccount } from './account.mts';
 import { hostingConfig } from './hosting.mts';
 import { emailConfig, createMailer, createChallengeDelivery } from './email.mts';
 import { applyChecklistBatch, checklistChanges } from './checklist-rules.mts';
@@ -539,6 +540,7 @@ mountMedications(api, db, auth, scope);
 mountHistory(api, db, auth, scope);
 mountNotifications(api, db, auth, scope, sessionCheck);
 mountPrivacy(api, db, auth, scope, sessionCheck);
+mountAccount(api, db, auth, sessionCheck, emailSettings.enabled);
 mountVault(api, db, auth, scope);
 const read =
   (fn: (req: Request, a: Authenticated, s: Session) => Promise<unknown>): RequestHandler =>

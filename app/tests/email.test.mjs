@@ -56,6 +56,10 @@ test('valid configuration is normalized with defaults', () => {
   assert.equal(brevo.fromName, "Care Circle O'Pilot");
   assert.equal(brevo.dailyLimit, 250);
   assert.equal(brevo.appOrigin, null);
+  // CI passes unset repository variables as empty strings; they mean "use the default".
+  const blanks = enabled({ EMAIL_FROM_NAME: '', EMAIL_DAILY_LIMIT: '' });
+  assert.equal(blanks.fromName, 'CareCircle');
+  assert.equal(blanks.dailyLimit, 80);
 });
 
 test('invalid configuration fails at startup with actionable messages', () => {

@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.10.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.11.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
@@ -386,6 +386,15 @@ export type AdminRedemption = {
   email: string | null;
 };
 export type AdminRedemptionPage = { items: Array<AdminRedemption>; nextCursor: string | null };
+export type NotificationPreferencesUpdate = {
+  emailEnabled: boolean;
+  emailScope: 'ALL' | 'HIGH_PRIORITY';
+};
+export type NotificationPreferences = {
+  emailEnabled: boolean;
+  emailScope: 'ALL' | 'HIGH_PRIORITY';
+  emailDeliverable: boolean;
+};
 export type VaultStatus = { enabled: boolean; virusScanning?: boolean };
 export interface ApiSchemas {
   Error: ApiErrorBody;
@@ -432,5 +441,7 @@ export interface ApiSchemas {
   PrivacyRequestPage: PrivacyRequestPage;
   AdminRedemption: AdminRedemption;
   AdminRedemptionPage: AdminRedemptionPage;
+  NotificationPreferencesUpdate: NotificationPreferencesUpdate;
+  NotificationPreferences: NotificationPreferences;
   VaultStatus: VaultStatus;
 }
