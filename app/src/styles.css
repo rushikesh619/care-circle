@@ -734,7 +734,7 @@ footer {
 }
 /* Long option text (regimen or member names) must not widen the toolbar or its column. */
 .list-toolbar select,
-.list-toolbar input {
+.list-toolbar input:not([type='checkbox']) {
   width: 100%;
   min-width: 0;
 }
