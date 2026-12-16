@@ -649,3 +649,71 @@ allowance unknown. Base combined a530cef; standard regressions and two-hour soak
 running when implementation started. Production/main remain unchanged pending approved gates.
 
 Evidence checks also correlate each document with its actual committed upload record (group, document ID, object key/version, SHA-256 and size). Exported records and counts are bounded, sanitized snapshots rather than complete recoverable database dumps. Historical fault fixture with intentionally deleted archived bytes must match the captured test checkpoint.
+
+## Verified synthetic data evidence and completed soak — 14 December 2026 IST
+
+Prepared bcc4cd2 passed [isolated QA 49266438439](https://github.com/rushikesh619/care-circle/actions/runs/49266438439).
+[Evidence 16740678591](https://github.com/rushikesh619/care-circle/actions/runs/49266438439/artifacts/16740678591).
+Artifact summary confirms 411/411 reported tests, 80 PASS stages, zero failed or blocked.
+Unit 95/95, desktop/mobile 7/7 each; all previous functional suites passed.
+Loaded-module coverage 54.56% lines, 87.90% branches, 66.19% functions. Smoke 181 requests,
+360/360 checks, zero errors, p95 26.493355 ms. Bounded 100 requests concurrency 10,
+zero errors, p95 73 ms. Evidence export gate passed. Actual snapshot: 29 collections,
+2,479 records counted, 1,835 allowlisted records exported across 21 collections, remaining
+644 records count-only across eight collections. 99 groups, 489 users, 402 memberships,
+101 tasks, 99 medications, 100 medication logs, 156 audit records. 35 stored object versions,
+six unreferenced test objects classified (not blanket orphan-free acceptance).
+All 15 document/upload references verified; 13 retained clean PNGs, one intentionally
+missing archived fixture, one correctly purged. Independently recalculated SHA-256 on all
+13 downloaded PNGs; all matched both recorded checksums. 16 intermediate checkpoints.
+Extract artifact and open qa-results/<run-folder>/data-evidence/index.html. Not a full
+database dump or production backup; scratch DBs and authentication secrets excluded.
+
+[Soak run 49249606698](https://github.com/rushikesh619/care-circle/actions/runs/49249606698)
+on exact prior baseline 9ffca19 passed both spike and continuous soak.
+[Soak evidence 16742134256](https://github.com/rushikesh619/care-circle/actions/runs/49249606698/artifacts/16742134256).
+400/400 tests and 77 PASS stages on that baseline. Soak duration 7200.953 s, 50 VUs,
+353951 iterations, 425508 HTTP requests (59.0905/s), 850269/850269 checks, zero HTTP errors,
+p95 21.952 ms, mean 13.658 ms, max 366.746 ms. 70811 successful checklist mutations and
+745 successful session refreshes; post-run integrity passed. 480 resource samples,
+API RSS min/max 205580/261640 KB, first/last 206932/261636 KB; Mongo first/last
+368.4/682.7 MiB, 15 connections throughout. Growth warrants profiling and comparison,
+not proof of leak or leak absence. All five performance profiles passed on respective
+synthetic checkpoints, not all on latest source or production infrastructure.
+
+Branch synchronization: a530cef passed all four standard regressions (49265211624,
+49265211564, 49265211626, 49265211572), fast-forwarded production-foundation from
+9ffca19 with expected SHA, no force push. bcc4cd2 fast-forwarded active QA from a530cef
+after exact ten-file comparison. Main unchanged 60bae996, release PR remains unmerged.
+New QA workflows preflight 49274022750, quality 49274022825, targeted 49274022791,
+full 49274022741 running; integration post-sync quality 49274036578, targeted
+49274036552, full 49274036566 running. Latest evidence scope 74/78 mapped, four unmapped;
+remaining real-time/socket, verified phone, durable offline sync/offline emergency data,
+workspace visual baseline approval, audit DB privileges, full disaster recovery and
+provider/production acceptance. No release or real patient data; no new paid provider.
+
+## Existing-development QA closure increment — 14 December 2026 IST
+
+Policy: freeze verified application functionality at bcc4cd2 while closing QA debt.
+Do not count undeveloped features as failed existing-functionality QA; never equate
+pass rate, code coverage, scoped CC mappings or operation inventory with acceptance coverage.
+All four bcc4cd2 standard workflows passed (49274022750/49274022825/49274022791/49274022741).
+production-foundation fast-forwarded from a530cef to bcc4cd2, exact SHA gates and no force push.
+Main remains unchanged. Separate offline candidate 49276361964 failed ESLint no-unsafe-return;
+no runtime results and no promotion. Offline work remains isolated.
+
+Add ten explicit role/ownership mutation matrices on nine already implemented REST operations:
+QA-EXIST-01 edit task; 02 assign; 03/04 cancel (creator-specific family policy); 05 note;
+06 checklist; 07 stop regimen; 08 dose correction; 09 dose acknowledgement; 10 emergency note.
+Positive role/ownership fixtures, cross-group and prohibited roles, stale version where
+applicable, exact replay and no unauthorized database side effects; non-admin actor revocation
+after commit. Five QA-TX-EMERGENCY collection failure cases: note, timeline, audit, outbox,
+idempotency. Each requires rollback of entire group scope and successful exact retry.
+Expected 426 tests on unchanged application code (411 + 15). No new clinical feature.
+Traceability JSON adds implementedScope and coverageSummary: 78 contract operations,
+two known undeveloped device operations, nine explicitly reviewed mutation scopes, 67
+remaining operation reviews. Existing auth/schema case inventories retained. These counts
+do NOT establish complete operation acceptance or a project/QA completion percentage.
+Full per-role, positive/negative/boundary, concurrency, fault, UI and security acceptance
+still requires a granular applicable scenario denominator. All 74 scoped CC mappings retained.
+No external service, no waiver, no release. Runtime evidence pending.

@@ -163,7 +163,54 @@ const scopedAuditCases = {
   ],
   'CC-078': ['qa/security-tools.mjs'],
 };
+// Separate reviewed implemented scope from mere contract/auth/schema inventory.
+const implementedMutationCases = {
+  patch_tasks_taskId: ['QA-EXIST-01'],
+  patch_tasks_taskId_assign: ['QA-EXIST-02'],
+  post_tasks_taskId_cancel: ['QA-EXIST-03', 'QA-EXIST-04'],
+  post_tasks_taskId_notes: ['QA-EXIST-05'],
+  patch_tasks_taskId_checklist_itemId: ['QA-EXIST-06'],
+  patch_medications_medId_stop: ['QA-EXIST-07'],
+  post_medication_logs_logId_correct: ['QA-EXIST-08'],
+  post_medication_logs_logId_ack: ['QA-EXIST-09'],
+  post_groups_groupId_emergency_notes: ['QA-EXIST-10', 'QA-TX-EMERGENCY'],
+};
+const pendingImplementation = new Set(['post_devices', 'delete_devices_deviceId']);
+const implementedScope = operations.map((op) => ({
+  operationId: op.id,
+  method: op.method,
+  path: op.path,
+  development: pendingImplementation.has(op.id)
+    ? 'NOT_IMPLEMENTED'
+    : implementedMutationCases[op.id]
+      ? 'IMPLEMENTED_REVIEWED_SCOPE'
+      : 'REVIEW_REQUIRED',
+  scopedCases: implementedMutationCases[op.id] ?? [],
+  authSchemaInventory: op.cases.map((c) => c.id),
+  roleOwnershipReplay: implementedMutationCases[op.id]
+    ? 'AUTHORED_SCOPED_CASES_REQUIRE_RUN'
+    : pendingImplementation.has(op.id)
+      ? 'BLOCKED_BY_DEVELOPMENT'
+      : 'REVIEW_REQUIRED',
+  fullApplicableAcceptance: pendingImplementation.has(op.id)
+    ? 'BLOCKED_BY_DEVELOPMENT'
+    : 'NOT_ESTABLISHED',
+}));
+const coverageSummary = {
+  totalContractOperations: operations.length,
+  knownUnimplemented: implementedScope.filter((x) => x.development === 'NOT_IMPLEMENTED').length,
+  explicitlyReviewedMutationScope: implementedScope.filter(
+    (x) => x.development === 'IMPLEMENTED_REVIEWED_SCOPE',
+  ).length,
+  needsDevelopmentAndAcceptanceReview: implementedScope.filter(
+    (x) => x.development === 'REVIEW_REQUIRED',
+  ).length,
+  fullyAccepted: 0,
+  note: 'Not a QA completion percentage. Full applicable acceptance requires an approved granular scenario denominator and executed evidence.',
+};
 const inventory = {
+  implementedScope,
+  coverageSummary,
   operations,
   findings: findings.map((id) => ({
     id,
