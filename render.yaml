@@ -1,5 +1,5 @@
 # Render Blueprint for the synthetic-data pilot (free web service, no Redis, no worker).
-# Secrets (MONGO_URI, JWT_SECRET, EMAIL_API_KEY) are set in the Render dashboard and never committed.
+# Secrets (MONGO_URI, JWT_SECRET, EMAIL_API_KEY, AWS keys) are set in the Render dashboard and never committed.
 # Email verification stays on the operator CLI until EMAIL_PROVIDER is set to resend or brevo.
 services:
   - type: web
@@ -24,7 +24,18 @@ services:
       - key: REDIS_ENABLED
         value: "false"
       - key: VAULT_ENABLED
-        value: "false"
+        sync: false
+      - key: AWS_REGION
+        sync: false
+      - key: VAULT_BUCKET
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      # ClamAV cannot run on the free instance; "none" is the synthetic-pilot opt-in.
+      - key: VAULT_SCANNER
+        sync: false
       - key: VAULT_CLEANUP_ENABLED
         value: "false"
       - key: MONGO_URI

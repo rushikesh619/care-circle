@@ -40,7 +40,7 @@ const body = (value = bytes, version = 'v1') => ({
 });
 const error = (status) =>
   Object.assign(new Error('fixture'), { $metadata: { httpStatusCode: status } });
-function harness(replies, scanner = async () => {}) {
+function harness(replies, scanner = async () => {}, scanState) {
   const calls = [];
   const client = {
     async send(command) {
@@ -51,7 +51,10 @@ function harness(replies, scanner = async () => {}) {
       return result;
     },
   };
-  return { calls, store: createObjectStore('fixture-bucket', async () => client, scanner) };
+  return {
+    calls,
+    store: createObjectStore('fixture-bucket', async () => client, scanner, scanState),
+  };
 }
 test('storage promotes only after scan and uses conditional write and exact version', async () => {
   let scanned = false;
@@ -83,6 +86,26 @@ test('storage promotes only after scan and uses conditional write and exact vers
   assert.deepEqual(await store.content({ ...u, ...d }), bytes);
   assert.equal(calls[2].input.VersionId, 'v2');
   assert.equal(await store.exists({ ...u, ...d }), true);
+});
+test('pilot policy records NOT_SCANNED and still enforces signature and size checks', async () => {
+  const { store, calls } = harness([body(), { VersionId: 'v2' }], async () => {}, 'NOT_SCANNED');
+  assert.deepEqual(await store.validateObject(u), {
+    objectKey: 'validated/fixture',
+    objectVersion: 'v2',
+    stagingVersion: 'v1',
+    scanState: 'NOT_SCANNED',
+  });
+  assert.equal(calls[1].input.ServerSideEncryption, 'AES256');
+  const spoofed = Buffer.from('MZ' + 'x'.repeat(bytes.length - 2));
+  const rejected = harness([body(spoofed)], async () => {}, 'NOT_SCANNED');
+  await assert.rejects(
+    rejected.store.validateObject({
+      ...u,
+      checksum: createHash('sha256').update(spoofed).digest('hex'),
+    }),
+    /FILE_SIGNATURE_MISMATCH/,
+  );
+  assert.equal(rejected.calls.length, 1);
 });
 test('conditional promotion retries reuse only matching bytes; scanner rejection never writes', async () => {
   const replay = harness([body(), error(412), body(bytes, 'old')]);

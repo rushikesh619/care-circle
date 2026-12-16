@@ -113,3 +113,6 @@ REST 2.6.0: public `POST /auth/verify/resend` (`identifier` only, generic 202) s
 verification code at most once per 60 seconds per account when email delivery is configured.
 `relationLabel` is optional in Member, Invite and the invite request: it is omitted for
 caregivers and required for every other role.
+
+REST 2.7.0: `GET /groups/{groupId}/vault-status` adds optional `virusScanning` (false when the
+synthetic pilot vault runs without antivirus).

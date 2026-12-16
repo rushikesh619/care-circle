@@ -32,6 +32,7 @@ import { dto, input, output } from './contracts.mts';
 import { mountAuth } from './auth.mts';
 import { hostingConfig } from './hosting.mts';
 import { emailConfig, createMailer, createChallengeDelivery } from './email.mts';
+import { acceptedScanFilter, activeScanner } from './vault-scanner.mts';
 import { issueChallenge, reserveEmailBudget } from './challenges.mts';
 import { redisConfig, createRedisThrottle } from './redis.mts';
 import { mountGroups } from './groups.mts';
@@ -150,6 +151,7 @@ function acknowledgement(b: Body): Parameters<typeof dosePatch>[1] {
 const redisOptions = redisConfig();
 const hosting = hostingConfig();
 const emailSettings = emailConfig();
+const vaultScanner = activeScanner();
 const startupWatchdog = setInterval(
   () => console.warn('Startup: still initializing after 60 seconds. Check Atlas status.'),
   60000,
@@ -240,6 +242,12 @@ console.log(
   'Startup: identity challenges via ' +
     (emailSettings.enabled ? emailSettings.provider + ' email' : 'operator CLI'),
 );
+if (process.env.VAULT_ENABLED === 'true')
+  console.log(
+    vaultScanner === 'none'
+      ? 'Startup: vault enabled WITHOUT virus scanning (synthetic pilot policy)'
+      : 'Startup: vault enabled with ClamAV scanning',
+  );
 mountAuth(api, db, auth, sessionCheck, redis?.throttle, challengeDelivery);
 async function scope(a: Authenticated, g: Id, s: Session, write = false) {
   const session = await sessionCheck(a, s),
@@ -495,7 +503,7 @@ async function taskDto(t: GroupResource, role: string, s: Session) {
     _id: { $in: ids },
     groupId: t.groupId,
     isArchived: false,
-    scanState: 'CLEAN',
+    scanState: acceptedScanFilter(),
     purgedAt: null,
     purgingAt: null,
     ...(role === 'CAREGIVER' ? { sharedWithCaregivers: true } : {}),
@@ -627,7 +635,7 @@ api.get(
     const visibleDocs = {
       groupId: g,
       isArchived: false,
-      scanState: 'CLEAN',
+      scanState: acceptedScanFilter(),
       purgedAt: null,
       purgingAt: null,
       ...(member.role === 'CAREGIVER' ? { sharedWithCaregivers: true } : {}),

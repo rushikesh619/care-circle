@@ -1,4 +1,5 @@
 import { ensure, taskWritable } from './rules.mts';
+import { scanAccepted } from './vault-scanner.mts';
 import { createHash } from 'node:crypto';
 export const MAX_FILE = 15 * 1024 * 1024;
 export const mimeTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
@@ -22,7 +23,7 @@ import {
 export const archiveManager = (role: string, user: EntityId, d: DocumentAccess) =>
   role === 'PRIMARY_ADMIN' || (role === 'FAMILY_MEMBER' && same(user, d.uploadedBy));
 export function canReadDocument(role: string, user: EntityId, d: DocumentAccess, archived = false) {
-  if (d.purgedAt || d.purgingAt || d.scanState !== 'CLEAN') return false;
+  if (d.purgedAt || d.purgingAt || !scanAccepted(d.scanState)) return false;
   if (d.isArchived) return archived && archiveManager(role, user, d);
   return (
     ['PRIMARY_ADMIN', 'FAMILY_MEMBER', 'CARE_RECIPIENT'].includes(role) ||
@@ -83,7 +84,7 @@ export function validEvidence(
     same(d.linkedTaskId, t._id) &&
     same(d.uploadedBy, u) &&
     d.assignmentVersion === t.assignmentVersion &&
-    d.scanState === 'CLEAN' &&
+    scanAccepted(d.scanState) &&
     !d.isArchived &&
     !d.purgedAt &&
     !d.purgingAt &&

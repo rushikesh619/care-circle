@@ -11,6 +11,7 @@ import {
 } from './domain-types.mts';
 import { oid, tx, type Database } from './db.mts';
 import { ensure } from './rules.mts';
+import { activeScanner, acceptedScanFilter, scanAccepted } from './vault-scanner.mts';
 import { dto, output } from './contracts.mts';
 import {
   careService,
@@ -235,7 +236,7 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
   });
   read('/groups/:groupId/vault-status', async (req, a, s) => {
     await scope(a, oid(req.params.groupId), s);
-    return { enabled: vaultEnabled() };
+    return { enabled: vaultEnabled(), virusScanning: activeScanner() === 'clamav' };
   });
   read('/upload-sessions/:uploadId', async (req, a, s) => {
     const u = await c<UploadRow>('upload_sessions').findOne(
@@ -338,7 +339,7 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
       ensure(u, 404, 'RESOURCE_NOT_FOUND');
       await bound(x, u);
       ensure(
-        u.state === 'VALIDATED' && u.scanState === 'CLEAN' && u.objectVersion && u.objectKey,
+        u.state === 'VALIDATED' && scanAccepted(u.scanState) && u.objectVersion && u.objectKey,
         409,
         'UPLOAD_NOT_VALIDATED',
       );
@@ -362,7 +363,7 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
           checksum: u.checksum,
           objectKey: u.objectKey,
           objectVersion: u.objectVersion,
-          scanState: 'CLEAN',
+          scanState: u.scanState,
           uploadedBy: x.a.userId,
           isArchived: false,
           legalHold: false,
@@ -386,7 +387,11 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
   read('/groups/:groupId/documents', async (req, a, s) => {
     const g = oid(req.params.groupId),
       z = await scope(a, g, s),
-      filter: Filter<GroupResource> = { scanState: 'CLEAN', purgedAt: null, purgingAt: null };
+      filter: Filter<GroupResource> = {
+        scanState: acceptedScanFilter(),
+        purgedAt: null,
+        purgingAt: null,
+      };
     ensure(
       req.query.archived === undefined ||
         (typeof req.query.archived === 'string' && ['true', 'false'].includes(req.query.archived)),
@@ -485,7 +490,7 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
       archiveManager(x.member.role, x.a.userId, d) &&
         !d.purgedAt &&
         !d.purgingAt &&
-        d.scanState === 'CLEAN',
+        scanAccepted(d.scanState),
       404,
       'RESOURCE_NOT_FOUND',
     );

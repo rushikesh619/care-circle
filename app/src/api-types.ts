@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.6.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.7.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
@@ -386,7 +386,7 @@ export type AdminRedemption = {
   email: string | null;
 };
 export type AdminRedemptionPage = { items: Array<AdminRedemption>; nextCursor: string | null };
-export type VaultStatus = { enabled: boolean };
+export type VaultStatus = { enabled: boolean; virusScanning?: boolean };
 export interface ApiSchemas {
   Error: ApiErrorBody;
   User: User;

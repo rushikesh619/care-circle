@@ -118,3 +118,9 @@ them; `@example.test` remains available. Responses stay generic and delivery hap
 response. A persistent daily budget protects the provider's free quota. Without a provider, the
 operator CLI is unchanged. Real delivery acceptance, contact-change re-verification, MFA
 recovery and SMS remain pending. Normative requirements are unchanged.
+
+Pilot deviation (16 December 2026): the hosted synthetic pilot may run the vault with
+`VAULT_SCANNER=none` because its free host cannot run ClamAV. This skips only the antivirus
+pass; files are marked NOT_SCANNED, users are told, and they become unavailable if scanning is
+re-enabled. The requirement to scan before promotion is unchanged for any non-pilot use and
+remains a release gate.

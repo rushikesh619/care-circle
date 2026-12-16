@@ -56,6 +56,7 @@ export function createObjectStore(
   Bucket: string,
   getClient: () => Promise<S3Client>,
   scan: (bytes: Buffer) => Promise<void>,
+  scanState: 'CLEAN' | 'NOT_SCANNED' = 'CLEAN',
 ) {
   async function validateObject(u: StagedUpload) {
     const c = await getClient();
@@ -96,7 +97,7 @@ export function createObjectStore(
       objectKey: key,
       objectVersion: r.VersionId,
       stagingVersion: raw.version,
-      scanState: 'CLEAN',
+      scanState,
     };
   }
   async function content(d: StoredFile) {

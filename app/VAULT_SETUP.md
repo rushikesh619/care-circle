@@ -60,3 +60,31 @@ From app/ run npm install, restart API, Vite and worker. Open Vault; test a smal
 Archive hides content immediately. Restore allowed before 30 days only if exact version exists. Optional cleanup runs in existing worker when VAULT_CLEANUP_ENABLED=true. Worker claims eligible archived legalHold=false rows before deleting exact object version and records a tombstone/audit. Expired staging and uncommitted validated keys are cleaned after a one-hour safety delay. Upload metadata TTL begins only after cleanup. Keep disabled until isolated bucket, IAM, lifecycle and legal-hold policy verified. Legal hold administration, purge integration verification and production privacy approval remain pending. Failed cleanup retried in later passes; monitor logs/storage.
 
 References: https://docs.aws.amazon.com/AmazonS3/latest/userguide/ManageCorsUsing.html ; https://docs.aws.amazon.com/AmazonS3/latest/developerguide/RESTObjectPOST.html ; https://docs.clamav.net/manual/Installing/Docker.html ; https://docs.clamav.net/manual/Usage/ClamdProtocol.html .
+
+## 5. Hosted pilot on Render (no ClamAV)
+
+The free Render instance has 512 MB of memory, too little for ClamAV, so the pilot runs the
+vault without antivirus by explicit opt-in. Size, SHA-256 checksum, file-signature, private
+versioned bucket and download-only checks still apply. Files are stored as `NOT_SCANNED`, the
+upload form shows a notice, and they stay hidden if ClamAV scanning is turned back on.
+
+1. Bucket: keep versioning, all four Block Public Access settings and SSE-S3 (the app refuses to
+   start uploads otherwise, `VAULT_BUCKET_UNSAFE`). Replace the CORS `AllowedOrigins` with the
+   exact pilot origin, for example `["https://care-circle-pilot.onrender.com"]`.
+2. IAM: create a dedicated IAM user for the pilot with only the permissions in section 1 and an
+   access key. Render has no AWS role integration, so the key goes in environment variables.
+3. Render environment, then a manual deploy:
+
+```dotenv
+VAULT_ENABLED=true
+AWS_REGION=YOUR_BUCKET_REGION
+VAULT_BUCKET=YOUR_PRIVATE_BUCKET_NAME
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+VAULT_SCANNER=none
+```
+
+Keep `VAULT_CLEANUP_ENABLED=false`: the pilot has no worker. The startup log shows
+`Startup: vault enabled WITHOUT virus scanning (synthetic pilot policy)`. The browser uploads
+directly to the bucket; the Content-Security-Policy already allows only that bucket's HTTPS
+endpoints.

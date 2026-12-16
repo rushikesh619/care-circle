@@ -938,3 +938,28 @@ including both new cases) passed. QA-ID-04 was not executed.
 
 Not changed: care recipient permissions and the privacy-request intake (A08, still intake
 only). Production and real patient data remain NO-GO.
+
+## Pilot vault without antivirus (A05) — candidate, 16 December 2026 IST
+
+Owner decision: enable the document vault on the free hosted pilot with the owner's private S3
+bucket, without ClamAV (the 512 MB free instance cannot run it). REST 2.7.0.
+
+- `VAULT_SCANNER` (`server/vault-scanner.mts`): `clamav` by default; `none` is accepted only
+  with `CARE_CIRCLE_STAGE=synthetic-atlas` and never with `NODE_ENV=test`, so QA keeps scanning.
+- Under `none`, uploads skip only the antivirus pass. Size, SHA-256 checksum, file-signature,
+  private versioned bucket (`VAULT_BUCKET_UNSAFE` guard), SSE-S3, create-only promotion and
+  download-only delivery are unchanged. Files are recorded as `NOT_SCANNED`, never `CLEAN`.
+- Read, list, link and archive rules accept `NOT_SCANNED` only while the pilot policy is active;
+  re-enabling ClamAV hides those files until they are uploaded again.
+- `GET /groups/{groupId}/vault-status` adds optional `virusScanning`; the upload form shows a
+  "not virus-scanned" notice when it is false. Startup logs the active policy.
+- `render.yaml` lists `VAULT_ENABLED`, `AWS_REGION`, `VAULT_BUCKET`, `AWS_ACCESS_KEY_ID`,
+  `AWS_SECRET_ACCESS_KEY` and `VAULT_SCANNER` as dashboard values; `VAULT_SETUP.md` section 5
+  covers bucket CORS for the pilot origin and a dedicated IAM user.
+- Tests: 4 scanner-policy unit cases (including document visibility) and 1 object-store case
+  (NOT_SCANNED recorded; signature check still rejects a spoofed PDF).
+
+Not covered: real S3 upload from the hosted browser (owner's bucket and CORS), malware
+detection (deliberately absent), PDF preview and parser hardening. A05 stays Partial; the
+antivirus requirement in document 04 remains a release gate. Production and real patient data
+remain NO-GO.

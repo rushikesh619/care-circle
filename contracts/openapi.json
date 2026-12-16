@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.6.0",
+    "version": "2.7.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -13311,6 +13311,10 @@
                   "properties": {
                     "enabled": {
                       "type": "boolean"
+                    },
+                    "virusScanning": {
+                      "type": "boolean",
+                      "description": "False when the synthetic pilot runs the vault without antivirus scanning (VAULT_SCANNER=none)."
                     }
                   }
                 }

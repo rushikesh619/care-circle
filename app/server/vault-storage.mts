@@ -9,6 +9,7 @@ import {
 import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { createConnection } from 'node:net';
 import { ensure, Fault } from './rules.mts';
+import { activeScanner, scanStateFor } from './vault-scanner.mts';
 const qa = qaVaultConfig();
 const enabled = qa !== null || process.env.VAULT_ENABLED === 'true';
 const Bucket = qa?.bucket ?? process.env.VAULT_BUCKET,
@@ -123,5 +124,13 @@ export async function scan(bytes: Buffer): Promise<void> {
   if (response.endsWith(' FOUND')) throw new Fault(422, 'FILE_REJECTED');
   throw new Fault(503, 'FILE_SCANNER_UNAVAILABLE');
 }
-const objects = createObjectStore(Bucket ?? '', storage, scan);
+const scanner = activeScanner();
+// Pilot policy: no antivirus pass; every other validation in the object store still runs.
+const skipScan = async () => {};
+const objects = createObjectStore(
+  Bucket ?? '',
+  storage,
+  scanner === 'none' ? skipScan : scan,
+  scanStateFor(scanner),
+);
 export const { validateObject, content, exists, removeVersion, removeUploadVersions } = objects;

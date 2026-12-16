@@ -853,3 +853,12 @@ Audit status changes, with detail in docs/07 (same date):
   browser case. Existing business-journey QA still sends caregiver labels and remains valid
   because the server discards them.
 - No CC finding is closed; CC-053 and the 8 unmapped findings remain open.
+
+## Pilot vault without antivirus — 16 December 2026 IST
+
+- A05: remains Partial. A synthetic-only `VAULT_SCANNER=none` policy is covered by unit tests
+  (policy gating, NOT_SCANNED recording, visibility only under the pilot policy, signature
+  rejection without scanning). Real hosted S3 upload and malware rejection are not covered under
+  this policy; isolated ClamAV QA suites are unchanged and still scan.
+- This is a documented deviation from document 04 (scan before promotion) for the synthetic
+  pilot only. No CC finding is closed.

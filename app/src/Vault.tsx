@@ -76,7 +76,8 @@ export function VaultUpload(p: UploadProps) {
     [taskId, setTaskId] = useState(p.task?.id || ''),
     [busy, setBusy] = useState(false),
     [stage, setStage] = useState(''),
-    [configured, setConfigured] = useState<boolean | null>(null);
+    [configured, setConfigured] = useState<boolean | null>(null),
+    [virusScanning, setVirusScanning] = useState(true);
   const flight = useRef<{
       begin: string;
       validate: string;
@@ -95,7 +96,9 @@ export function VaultUpload(p: UploadProps) {
     let live = true;
     readStatus()
       .then((r) => {
-        if (live) setConfigured(r.enabled);
+        if (!live) return;
+        setConfigured(r.enabled);
+        setVirusScanning(r.virusScanning !== false);
       })
       .catch(() => {
         if (live) setConfigured(false);
@@ -247,6 +250,12 @@ export function VaultUpload(p: UploadProps) {
   return (
     <form className="group-form care-form" onSubmit={safeHandler(p.onError, submit)}>
       <p className="muted">Fictional documents only · PDF, JPEG, PNG, WebP · 15 MiB maximum.</p>
+      {!virusScanning && (
+        <p className="muted" role="note">
+          Pilot vault: files are checked for type, size and integrity but are not virus-scanned.
+          Upload only fictional files you created, and download others&apos; files with care.
+        </p>
+      )}
       <fieldset disabled={busy || p.disabled || fixed}>
         <label>
           File
