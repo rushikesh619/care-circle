@@ -33,6 +33,7 @@ import { mountAuth } from './auth.mts';
 import { hostingConfig } from './hosting.mts';
 import { emailConfig, createMailer, createChallengeDelivery } from './email.mts';
 import { applyChecklistBatch, checklistChanges } from './checklist-rules.mts';
+import { relationShown } from './group-rules.mts';
 import { acceptedScanFilter, activeScanner } from './vault-scanner.mts';
 import { runInRequest, setActor } from './request-context.mts';
 import { issueChallenge, reserveEmailBudget } from './challenges.mts';
@@ -486,7 +487,9 @@ async function roster(g: Id, s: Session) {
   const names = new Map(users.map((u) => [idText(u._id), u.name]));
   return members
     .filter((m) => names.has(idText(m.userId)))
-    .map((m) => dto('Member', { ...m, name: names.get(idText(m.userId)) }));
+    .map((m) =>
+      dto('Member', { ...m, relationLabel: relationShown(m), name: names.get(idText(m.userId)) }),
+    );
 }
 async function taskDto(t: GroupResource, role: string, s: Session) {
   const prerequisites = idList(t.prerequisiteDocIds);

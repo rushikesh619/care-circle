@@ -1033,11 +1033,14 @@ timestamps own the dates; the actor comes from the access token; existing record
 field count as not deleted; unique-key collisions are handled case by case.
 
 - MongoDB has no database-level defaults, so `connect()` now returns an audited database
-  (`server/data-store.mts`). Its `collection()` keeps the native driver API and types, but
-  findOne, find (sort, limit, toArray, async iteration), findOneAndUpdate, updateOne,
-  updateMany, countDocuments, insertOne, deleteOne and deleteMany run through one Mongoose model
-  per collection (timestamps, `strict: false`, `minimize: false`, no version key, Mixed `_id`).
-  No query call site changed. Index management and unused driver methods pass through unaudited.
+  (`server/data-store.mts`). Its `collection()` keeps the native driver API and types. Writes
+  (insertOne, updateOne, updateMany, findOneAndUpdate) run through one Mongoose model per
+  collection (timestamps, `strict: false`, `minimize: false`, no version key, Mixed `_id`).
+  Aggregation-pipeline updates (vault cleanup claims), which Mongoose timestamps do not cover, use
+  the native driver with a final stage stamping `updatedAt` (`$$NOW`) and `updatedBy`. Reads
+  (findOne, find, countDocuments) use the native driver with the soft-delete filter, keeping the
+  full cursor API. No query call site changed. Index management and unused driver methods pass
+  through unaudited.
 - `server/audit-fields.mts`: reads and updates add `isDeleted != true` unless the caller sets
   `isDeleted`; inserts set `_id`, `createdBy`, `updatedBy`, `isDeleted: false`; updates set
   `updatedBy` and, on upsert, `createdBy` and `isDeleted: false`; `createdAt`/`updatedAt` written
@@ -1050,5 +1053,12 @@ field count as not deleted; unique-key collisions are handled case by case.
 - Unique-key case handled: MFA enrollment (`userId` unique) revives the user's soft-deleted
   enrollment instead of inserting a duplicate (`includingDeleted`). No other code path deletes
   and re-inserts a unique key today.
-- Tests: 7 unit cases (filters, insert/update/upsert stamping, conflict avoidance, refusal of
-  replacement and pipeline updates, per-request actor isolation).
+- Tests: 8 unit cases (filters, insert/update/upsert and pipeline stamping, conflict
+  avoidance, refusal of replacement updates, per-request actor isolation). Integration evidence
+  comes from the offline full regression (`full-qa.yml`, `infrastructure=local`): MongoDB
+  replica-set suites, vault, faults, recovery, auth, live browser and DAST.
+- Found by that regression and fixed: QA inventory counts for the two operations added earlier
+  today (80 operations, 49 protected writes); snapshot members now omit the caregiver
+  relationship like the team list (a stored `null` failed the Member contract); QA-ID-04 waits
+  for a fresh per-IP auth window; the QA runner prints every failing TAP block. The
+  `real-qa` environment currently has no secrets, so real Atlas/AWS modules cannot run.
