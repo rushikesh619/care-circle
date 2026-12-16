@@ -147,6 +147,11 @@ function acknowledgement(b: Body): Parameters<typeof dosePatch>[1] {
 }
 const redisOptions = redisConfig();
 const hosting = hostingConfig();
+const startupWatchdog = setInterval(
+  () => console.warn('Startup: still initializing after 60 seconds. Check Atlas status.'),
+  60000,
+);
+startupWatchdog.unref();
 const redis = redisOptions ? createRedisThrottle(redisOptions) : null;
 const db = await connect(),
   app = express(),
@@ -890,9 +895,10 @@ app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
     .status(status)
     .json({ error: { code, message: code, details: {}, requestId: req.requestId } });
 });
-app.listen(hosting.port, hosting.host, () =>
+app.listen(hosting.port, hosting.host, () => {
+  clearInterval(startupWatchdog);
   console.log(
     'CareCircle synthetic-only server connected to Atlas; listening on ' +
       (hosting.hosted ? 'the hosted interface behind HTTPS' : 'loopback'),
-  ),
-);
+  );
+});

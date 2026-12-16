@@ -126,6 +126,7 @@ export async function ensureDatabaseIndexes(db: Database, createMissing = true) 
 export async function connect(): Promise<Database> {
   const config = databaseConfig();
   let db: Database;
+  console.log('Startup: connecting to Atlas.');
   try {
     await mongoose.connect(config.uri, config.options);
     const connected = mongoose.connection.db;
@@ -145,8 +146,10 @@ export async function connect(): Promise<Database> {
       'Atlas connection failed. Check the cluster, database user, IP access list, TLS and replica-set availability. Credentials are not logged.',
     );
   }
+  console.log('Startup: Atlas connected; ensuring indexes.');
   try {
     await ensureDatabaseIndexes(db);
+    console.log('Startup: indexes ready.');
   } catch {
     await mongoose.disconnect().catch(() => {});
     throw new Error(
