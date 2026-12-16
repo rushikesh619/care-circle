@@ -813,3 +813,45 @@ Create only missing indexes, refuse incompatible definitions, preserve previous 
 scope cleanup/reconciliation and evidence to run-owned groups. Exclusive slot leases guard
 overlapping executions. Atlas-only, repeat-run and module regression acceptance remain pending;
 no existing databases are automatically deleted. See app/QA_AUTOMATION.md for the slot allowlist.
+
+## Branch consolidation and hosted synthetic pilot — 16 December 2026 IST
+
+Reconciles the roadmap with work that had been spread across QA branches, and records the first
+hosted synthetic-data pilot. `production-foundation` is the single development branch;
+promotion remains non-force fast-forward only after verified CI.
+
+Consolidation (candidate a02997a, fast-forwarded from bcc4cd2): merged
+`qa/existing-scope-qa-result`, `qa/cloud-provider-acceptance-result`,
+`qa/offline-journal-qa-result` and `qa/verify-atlas`. Documentation conflicts were resolved by
+keeping both sides. Superseded `prepare-*` drafts and `qa/verify-all` (older draft of
+verify-atlas) were not merged. The full branch-to-SHA record is kept in the Care-circle
+Project document `branch-consolidation-2026-12-16`.
+
+Hosted pilot increment (25a897c, 8c23b99): adds opt-in hosted mode enabled only by
+`CARE_CIRCLE_PUBLIC_ORIGIN` (https origin, public bind, trust proxy 1–3 hops, Secure refresh
+cookie, single allowed origin, validated PORT), `render.yaml` for a free Render web service
+without Redis, worker or vault, and startup stage logging with a 60-second stall warning.
+Defaults keep loopback behaviour. The synthetic-data stage guard is unchanged. Redis, BullMQ,
+Socket.IO and vault code are retained and disabled by configuration, not removed. Four new unit
+cases (`tests/hosting.test.mjs`).
+
+Verification evidence (GitHub Actions, public API):
+
+| Commit  | Run                                         | Result                                                                                                  |
+| ------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| a02997a | 49749414136 `qa/verify-mocked-browser`      | Success: preflight and mocked-browser suite                                                             |
+| a02997a | 49749419505 `qa/verify-source-security`     | Success: preflight, Gitleaks, Semgrep, Trivy                                                            |
+| a02997a | quality (push and pull_request)             | Success                                                                                                 |
+| 25a897c | 49760273184 `qa/verify-source-security`     | Success: preflight (contracts, syntax, ESLint, Prettier, typecheck, coverage-gated tests, build), scans |
+| 8c23b99 | 49769187009 `qa/verify-source-security`     | Success: same gates                                                                                     |
+
+Manual observation, not automated evidence: the free Render web service built from
+`production-foundation`, connected to a free Atlas M0 cluster, answered `/health/live`
+(`stage: synthetic-atlas`), kept a logged-in session across a page refresh over HTTPS, and
+logged the hosted listening line. The M0 index step completed on this occasion; the earlier
+provider error 8000 cause remains unconfirmed.
+
+Not run on these commits: real Atlas/AWS acceptance modules, full local-Docker QA, ZAP DAST,
+fault injection and performance. No acceptance beyond the table is claimed. Production and real
+patient data remain NO-GO. Known pilot limits: the free service sleeps after idle (first request
+is slow), and nothing processes the reconciler or reminders while no worker runs.

@@ -808,3 +808,22 @@ CC-026/074 scoped coverage extended. Three new unit cases; existing real desktop
 response test now reloads before retry, inspects encrypted envelope and confirms deletion.
 Expected 414 tests if full isolated QA passes. Base bcc4cd2 / c125033; existing regression
 workflows not interrupted. No new dependency, cloud provider, release or real patient data.
+
+## Hosted synthetic pilot reconciliation — 16 December 2026 IST
+
+Audit status changes, with evidence in docs/07 (same date):
+
+- A09 production deployment: remains Pending. A free, synthetic-data-only staging host now
+  exists (Render web service plus Atlas M0, commit 8c23b99). It is not production readiness: no
+  real-data approval, no Redis, no worker, no vault, no backups, sleeps when idle.
+- Hosting configuration: new `server/hosting.mts` with unit tests. Covered: default loopback,
+  hosted origin validation, port and proxy-hop validation, hosted/test-mode exclusion. Not
+  covered by automated tests: the HTTP listener and cookie attributes in a hosted run, which were
+  observed manually only.
+- Reminder/outbox processing: the Mongo-based reconciler runs only as a separate process; it is
+  not running in the hosted pilot, so reminders, missed-dose alerts and outbox publication are
+  not processed there. Status unchanged: Partial.
+- A02 BullMQ, A03 Socket.IO and Redis: deliberately disabled for the pilot (decision recorded
+  16 December 2026); the existing code is retained for later releases.
+- Branch consolidation: no coverage or traceability row changes. The 8 unmapped CC findings and
+  CC-053 remain open.
