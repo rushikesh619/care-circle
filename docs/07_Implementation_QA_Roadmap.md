@@ -967,7 +967,7 @@ detection (deliberately absent), PDF preview and parser hardening. A05 stays Par
 antivirus requirement in document 04 remains a release gate. Production and real patient data
 remain NO-GO.
 
-## Handover checklist draft and Save — candidate, 16 December 2026 IST
+## Handover checklist draft and Save — verified scope, 16 December 2026 IST
 
 Owner request: the Handovers tab was slow because every checklist tick wrote an encrypted retry
 entry, sent a PATCH and reloaded the whole care snapshot while the screen was locked. REST 2.8.0.
@@ -988,3 +988,7 @@ entry, sent a PATCH and reloaded the whole care snapshot while the screen was lo
 - Tests: 4 batch-rule, 5 draft-store and 1 journal unit cases; 1 mocked browser case (no request
   while ticking, draft kept across tab switch, exactly one save request with If-Match); QA-EXIST-11
   integration role/replay case and role-matrix fixture (not executed here).
+- Evidence for e1d4928: runs 49808851844 (`qa/verify-source-security`: preflight, Gitleaks,
+  Semgrep, Trivy) and 49808858639 (`qa/verify-mocked-browser`) passed. The first candidate
+  68ea5a5 failed format:check only (`qa/run.mjs` reformatted by a newer local Prettier); the
+  file was restored unchanged.

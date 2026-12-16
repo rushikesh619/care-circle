@@ -868,6 +868,7 @@ Audit status changes, with detail in docs/07 (same date):
 
 - Checklist mutations: batch save covered by unit, mocked browser and authored QA-EXIST-11
   (role, ownership, denied side effects and exact replay; not executed on this candidate).
+  Runs 49808851844 and 49808858639 passed on e1d4928.
 - A04 offline synchronization: local checklist drafts are a new browser-persisted state, scoped
   per account and cleared on sign-out; multi-tab draft coordination is not implemented (the last
   tab to tick writes the stored draft). Status stays Partial.
