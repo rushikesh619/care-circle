@@ -1373,6 +1373,25 @@ const mutationCoverage = [
       assert.equal(await db.collection('emergency_notes').countDocuments({ groupId: f.group }), 1);
     },
   },
+  {
+    id: 'QA-EXIST-11',
+    operation: 'patch_tasks_taskId_checklist',
+    allowed: assignees,
+    ownerOnly: true,
+    setup: ownerSetup,
+    schema: 'Task',
+    method: 'PATCH',
+    path: (f) => '/tasks/' + f.task + '/checklist',
+    body: (f) => ({
+      assignmentVersion: 1,
+      items: [{ id: String(f.check), isDone: true }],
+      clientOccurredAt: new Date().toISOString(),
+    }),
+    check: (x) => {
+      assert.equal(x.checklist[0].isDone, true);
+      assert.equal(x.executionStatus, 'IN_PROGRESS');
+    },
+  },
 ];
 for (const entry of mutationCoverage) {
   test(

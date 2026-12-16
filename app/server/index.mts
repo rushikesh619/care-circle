@@ -32,6 +32,7 @@ import { dto, input, output } from './contracts.mts';
 import { mountAuth } from './auth.mts';
 import { hostingConfig } from './hosting.mts';
 import { emailConfig, createMailer, createChallengeDelivery } from './email.mts';
+import { applyChecklistBatch, checklistChanges } from './checklist-rules.mts';
 import { acceptedScanFilter, activeScanner } from './vault-scanner.mts';
 import { issueChallenge, reserveEmailBudget } from './challenges.mts';
 import { redisConfig, createRedisThrottle } from './redis.mts';
@@ -885,6 +886,33 @@ api.patch(
             : x,
         ),
         executionStatus: b.isDone ? 'IN_PROGRESS' : t.executionStatus,
+        updatedAt: now,
+        updatedBy: a.userId,
+      };
+    },
+  }),
+);
+api.patch(
+  '/tasks/:taskId/checklist',
+  mutation({
+    path: '/tasks/{taskId}/checklist',
+    method: 'patch',
+    collection: 'tasks',
+    param: 'taskId',
+    operation: 'SAVE_CHECKLIST',
+    event: 'TASK_CHECKLIST_UPDATED',
+    aggregate: 'TASK',
+    schema: 'Task',
+    parse: taskRow,
+    authorize: (t, m, a) =>
+      ensure(taskWritable(m.role, a.userId, t), 403, 'FORBIDDEN_RESOURCE_OWNER'),
+    apply: (t, req, a, _s, now) => {
+      const b = payload(req);
+      ensure(t.assignmentVersion === b.assignmentVersion, 409, 'ASSIGNMENT_CHANGED');
+      const next = applyChecklistBatch(t.checklist, checklistChanges(b.items), a.userId, now);
+      return {
+        checklist: next.checklist,
+        executionStatus: next.anyDone ? 'IN_PROGRESS' : t.executionStatus,
         updatedAt: now,
         updatedBy: a.userId,
       };

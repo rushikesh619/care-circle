@@ -116,3 +116,7 @@ caregivers and required for every other role.
 
 REST 2.7.0: `GET /groups/{groupId}/vault-status` adds optional `virusScanning` (false when the
 synthetic pilot vault runs without antivirus).
+
+REST 2.8.0: `PATCH /tasks/{taskId}/checklist` saves several checklist item states in one revision
+(`assignmentVersion`, `items` of `{id, isDone}`, `clientOccurredAt`; Idempotency-Key and If-Match
+required). 409 `NO_CHANGES` when no item differs. The single-item route is unchanged.

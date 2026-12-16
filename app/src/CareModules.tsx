@@ -11,6 +11,7 @@ import {
   type Page,
 } from './api-response';
 import { useLatestCallback } from './use-latest-callback';
+import { loadDraft, pendingChanges, saveDraft, toggleDraft } from './checklist-drafts.mts';
 export type CareCommand = {
   path: string;
   method: string;
@@ -302,11 +303,49 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
     [notes, setNotes] = useState<TaskNote[] | null>(null),
     [notesCursor, setNotesCursor] = useState<string | null>(null),
     [evidence, setEvidence] = useState<string>((t.outcome?.uploadedDocIds || []).join('\n')),
-    [uploading, setUploading] = useState(false);
+    [uploading, setUploading] = useState(false),
+    [draft, setDraft] = useState(() => loadDraft(p.me, p.group.id, t)),
+    [savedVersion, setSavedVersion] = useState<number | null>(null);
+  // After a save, keep showing the saved ticks until the refreshed task arrives.
+  useEffect(() => {
+    if (savedVersion !== null && t.version !== savedVersion) {
+      setDraft(undefined);
+      setSavedVersion(null);
+    }
+  }, [t.version, savedVersion]);
   const path = '/tasks/' + t.id,
     own = t.assigneeId === p.me && p.group.role !== 'CARE_RECIPIENT',
     writable = own && active(t) && t.assignmentStatus === 'ACCEPTED',
-    incomplete = t.checklist.some((i) => !i.isDone);
+    incomplete = t.checklist.some((i) => !i.isDone),
+    changes = savedVersion === null ? pendingChanges(t, draft) : [],
+    ticked = (i: { id: string; isDone: boolean }) =>
+      draft && draft.assignmentVersion === t.assignmentVersion && Object.hasOwn(draft.items, i.id)
+        ? draft.items[i.id]
+        : i.isDone;
+  async function saveChecklist() {
+    if (!changes.length) return;
+    const version = t.version;
+    if (
+      await run(
+        p,
+        path + '/checklist',
+        'PATCH',
+        {
+          assignmentVersion: t.assignmentVersion,
+          items: changes,
+          clientOccurredAt: new Date().toISOString(),
+        },
+        version,
+      )
+    ) {
+      saveDraft(p.me, p.group.id, t, undefined);
+      setSavedVersion(version);
+    }
+  }
+  function discardChecklist() {
+    saveDraft(p.me, p.group.id, t, undefined);
+    setDraft(undefined);
+  }
   async function action(suffix: string, method: string, b: RequestBody) {
     if (await run(p, path + suffix, method, b, t.version)) {
       setMode('');
@@ -367,19 +406,30 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
             <label className="check" key={i.id}>
               <input
                 type="checkbox"
-                checked={i.isDone}
-                disabled={p.disabled || !writable}
-                onChange={safeHandler(p.onError, (e) =>
-                  action('/checklist/' + i.id, 'PATCH', {
-                    assignmentVersion: t.assignmentVersion,
-                    isDone: e.target.checked,
-                    clientOccurredAt: new Date().toISOString(),
-                  }),
-                )}
+                checked={ticked(i)}
+                disabled={p.disabled || !writable || savedVersion !== null}
+                onChange={(e) => setDraft(toggleDraft(p.me, p.group.id, t, i.id, e.target.checked))}
               />
               {i.label}
             </label>
           ))}
+          {writable && changes.length > 0 && (
+            <div className="actions">
+              <span className="muted" role="status">
+                {changes.length === 1 ? '1 unsaved change' : changes.length + ' unsaved changes'}
+              </span>
+              <button
+                className="primary"
+                disabled={p.disabled}
+                onClick={safeHandler(p.onError, saveChecklist)}
+              >
+                Save checklist
+              </button>
+              <button disabled={p.disabled} onClick={discardChecklist}>
+                Discard changes
+              </button>
+            </div>
+          )}
         </div>
       )}
       {t.outcome && (
@@ -427,7 +477,12 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
             <button disabled={p.disabled} onClick={() => setMode('note')}>
               Add note
             </button>
-            <button className="primary" disabled={p.disabled} onClick={() => setMode('complete')}>
+            <button
+              className="primary"
+              disabled={p.disabled || changes.length > 0}
+              title={changes.length > 0 ? 'Save or discard checklist changes first' : undefined}
+              onClick={() => setMode('complete')}
+            >
               Complete
             </button>
           </>

@@ -592,9 +592,8 @@ async function runTarget() {
   }
   if (target === 'browser' && !(await targetBrowsers())) return;
   if (!npmStage('build', ['run', 'build', '--', '--mode', 'qa'])) return;
-  const { cloudEnvironment, atlasEnvironment, acquireDatabaseSlot } = await import(
-    './infrastructure.mjs'
-  );
+  const { cloudEnvironment, atlasEnvironment, acquireDatabaseSlot } =
+    await import('./infrastructure.mjs');
   Object.assign(
     qaEnv,
     ['atlas', 'atlas-election'].includes(target)

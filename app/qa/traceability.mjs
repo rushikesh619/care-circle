@@ -176,6 +176,7 @@ const implementedMutationCases = {
   post_tasks_taskId_cancel: ['QA-EXIST-03', 'QA-EXIST-04'],
   post_tasks_taskId_notes: ['QA-EXIST-05'],
   patch_tasks_taskId_checklist_itemId: ['QA-EXIST-06'],
+  patch_tasks_taskId_checklist: ['QA-EXIST-11'],
   patch_medications_medId_stop: ['QA-EXIST-07'],
   post_medication_logs_logId_correct: ['QA-EXIST-08'],
   post_medication_logs_logId_ack: ['QA-EXIST-09'],

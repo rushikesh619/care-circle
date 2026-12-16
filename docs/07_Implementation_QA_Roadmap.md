@@ -966,3 +966,25 @@ Not covered: real S3 upload from the hosted browser (owner's bucket and CORS), m
 detection (deliberately absent), PDF preview and parser hardening. A05 stays Partial; the
 antivirus requirement in document 04 remains a release gate. Production and real patient data
 remain NO-GO.
+
+## Handover checklist draft and Save — candidate, 16 December 2026 IST
+
+Owner request: the Handovers tab was slow because every checklist tick wrote an encrypted retry
+entry, sent a PATCH and reloaded the whole care snapshot while the screen was locked. REST 2.8.0.
+
+- Ticks are now a local draft (`src/checklist-drafts.mts`), kept per user, circle and task in
+  browser storage with a memory fallback, so they survive tab switches and reloads. Only task
+  and item ids, booleans and the assignment version are stored; no labels or notes. Drafts are
+  dropped when the assignment changes or the server already matches, and all drafts are cleared
+  on explicit sign-out.
+- "Save checklist" sends one `PATCH /tasks/{taskId}/checklist` with only the changed items;
+  "Discard changes" drops the draft. Complete is disabled while changes are unsaved.
+- Server (`server/checklist-rules.mts`): 1-100 unique items, all must exist (404), at least one
+  must change (409 `NO_CHANGES`), only changed items are stamped, newly ticked items move the
+  task to IN_PROGRESS. Same idempotency, If-Match, assignment-version, audit and outbox handling
+  as the single-item route, which is kept for compatibility.
+- The encrypted durable retry journal accepts the batch request with the same strict shape
+  checks.
+- Tests: 4 batch-rule, 5 draft-store and 1 journal unit cases; 1 mocked browser case (no request
+  while ticking, draft kept across tab switch, exactly one save request with If-Match); QA-EXIST-11
+  integration role/replay case and role-matrix fixture (not executed here).

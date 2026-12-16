@@ -863,3 +863,11 @@ Audit status changes, with detail in docs/07 (same date):
 - Evidence: runs 49806212480 and 49806218164 passed on 807601b.
 - This is a documented deviation from document 04 (scan before promotion) for the synthetic
   pilot only. No CC finding is closed.
+
+## Handover checklist draft and Save — 16 December 2026 IST
+
+- Checklist mutations: batch save covered by unit, mocked browser and authored QA-EXIST-11
+  (role, ownership, denied side effects and exact replay; not executed on this candidate).
+- A04 offline synchronization: local checklist drafts are a new browser-persisted state, scoped
+  per account and cleared on sign-out; multi-tab draft coordination is not implemented (the last
+  tab to tick writes the stored draft). Status stays Partial.

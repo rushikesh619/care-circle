@@ -6,6 +6,7 @@ import './styles.css';
 import { Vault } from './Vault';
 import { Handovers, Medications, History, Inbox, type CareCommand } from './CareModules';
 import { Privacy } from './Privacy';
+import { clearAllDrafts } from './checklist-drafts.mts';
 import { Identity, Onboarding, MfaSetup } from './Identity';
 import { RedeemInvite, TeamManagement, GroupProfile } from './Groups';
 import { Toasts, StepUp, type Toast } from './Feedback';
@@ -475,6 +476,7 @@ function App() {
     setBusy(true);
     try {
       await authenticated(all ? '/auth/logout-all' : '/auth/logout', { method: 'POST' });
+      clearAllDrafts();
       clear();
       toast('success', all ? 'All sessions signed out.' : 'Signed out successfully.');
     } catch (e) {

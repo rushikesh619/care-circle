@@ -67,6 +67,11 @@ const mutationBodies = {
     assignmentVersion: 1,
     action: 'ACCEPT',
   },
+  patch_tasks_taskId_checklist: {
+    assignmentVersion: 1,
+    items: [{ id: '000000000000000000000001', isDone: true }],
+    clientOccurredAt: '2026-01-01T08:00:00Z',
+  },
   patch_tasks_taskId_checklist_itemId: {
     assignmentVersion: 1,
     isDone: false,

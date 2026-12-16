@@ -48,3 +48,45 @@ test('durable journal expiration is fail closed at seven days or invalid clock',
   assert.equal(expiredRetry(now - retryLifetime, now), true);
   for (const x of [null, NaN, now + 1, 'invalid']) assert.equal(expiredRetry(x, now), true);
 });
+const batch = {
+  ...command,
+  path: '/tasks/' + id + '/checklist',
+  body: {
+    assignmentVersion: 1,
+    items: [
+      { id: sid, isDone: true },
+      { id: id, isDone: false },
+    ],
+    clientOccurredAt: '2026-01-01T00:00:00.000Z',
+  },
+};
+test('durable journal accepts exact batch checklist saves', () => {
+  const checked = checklistCommand(batch);
+  assert.deepEqual(checked, batch);
+  assert.notEqual(checked.body.items, batch.body.items);
+  for (const x of [
+    { ...batch, body: { ...batch.body, isDone: true } },
+    { ...batch, body: { ...batch.body, items: [] } },
+    { ...batch, body: { ...batch.body, items: [{ id: sid, isDone: 'true' }] } },
+    { ...batch, body: { ...batch.body, items: [{ id: sid, isDone: true, label: 'x' }] } },
+    {
+      ...batch,
+      body: {
+        ...batch.body,
+        items: [
+          { id: sid, isDone: true },
+          { id: sid.toUpperCase(), isDone: false },
+        ],
+      },
+    },
+    {
+      ...batch,
+      body: {
+        ...batch.body,
+        items: Array.from({ length: 101 }, () => ({ id: sid, isDone: true })),
+      },
+    },
+    { ...batch, path: '/tasks/' + id + '/checklists' },
+  ])
+    assert.equal(checklistCommand(x), null);
+});

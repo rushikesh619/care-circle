@@ -289,6 +289,125 @@ test('caregivers have no relationship field in the roster, member editor or invi
   await expect(invite.getByLabel('Relationship to recipient')).toBeVisible();
 });
 
+test('checklist ticks stay local across tabs until one Save request', async ({ page }) => {
+  const userId = '000000000000000000000001',
+    groupId = '000000000000000000000002',
+    taskId = '000000000000000000000003',
+    itemA = '00000000000000000000000a',
+    itemB = '00000000000000000000000b',
+    timestamp = '2026-12-09T12:00:00Z';
+  const token =
+    'test.' +
+    Buffer.from(
+      JSON.stringify({ sub: userId, sid: userId, exp: Math.floor(Date.now() / 1000) + 900 }),
+    ).toString('base64url') +
+    '.test';
+  const group = {
+    id: groupId,
+    version: 1,
+    membershipVersion: 1,
+    name: 'Synthetic QA circle',
+    timezone: 'Asia/Kolkata',
+    recipient: { name: 'Fictional recipient' },
+    emergencyContacts: [],
+    role: 'CAREGIVER',
+    updatedAt: timestamp,
+  };
+  let task = {
+    id: taskId,
+    groupId,
+    version: 3,
+    assignmentVersion: 2,
+    scheduleVersion: 1,
+    createdBy: userId,
+    type: 'ERRAND',
+    title: 'Fictional pharmacy pickup',
+    scheduledAt: timestamp,
+    assigneeId: userId,
+    assignmentStatus: 'ACCEPTED',
+    executionStatus: 'NOT_STARTED',
+    isOverdue: false,
+    requiresDocumentUpload: false,
+    prerequisiteDocIds: [],
+    checklist: [
+      { id: itemA, label: 'Collect fictional order', isDone: false, modifiedAt: timestamp },
+      { id: itemB, label: 'Check fictional receipt', isDone: false, modifiedAt: timestamp },
+    ],
+    updatedAt: timestamp,
+  };
+  let serverTime = 0;
+  const writes = [];
+  await page.route('**/api/v2/**', async (route) => {
+    const request = route.request(),
+      path = new URL(request.url()).pathname;
+    if (path === '/api/v2/auth/login')
+      return route.fulfill({
+        json: {
+          accessToken: token,
+          expiresIn: 900,
+          user: { id: userId, name: 'QA helper', timezone: 'Asia/Kolkata', mfaEnabled: false },
+        },
+      });
+    if (path === '/api/v2/groups')
+      return route.fulfill({ json: { items: [group], nextCursor: null } });
+    if (path === '/api/v2/groups/' + groupId + '/snapshot')
+      return route.fulfill({
+        json: {
+          snapshotId: '11111111-1111-4111-8111-111111111111',
+          serverTime: new Date(Date.parse(timestamp) + serverTime * 1000).toISOString(),
+          group,
+          tasks: [task],
+          medications: [],
+          doseLogs: [],
+          truncated: false,
+          members: [{ userId, name: 'QA helper', role: 'CAREGIVER', version: 1 }],
+        },
+      });
+    if (path === '/api/v2/groups/' + groupId + '/tasks')
+      return route.fulfill({ json: { items: [task], nextCursor: null } });
+    if (request.method() !== 'GET' && path.startsWith('/api/v2/tasks/')) {
+      writes.push({ path, ifMatch: request.headers()['if-match'], body: request.postDataJSON() });
+      task = {
+        ...task,
+        version: 4,
+        executionStatus: 'IN_PROGRESS',
+        checklist: task.checklist.map((i) =>
+          i.id === itemA ? { ...i, isDone: true, doneAt: timestamp, doneBy: userId } : i,
+        ),
+      };
+      serverTime++;
+      return route.fulfill({ json: task });
+    }
+    return route.fallback();
+  });
+  await page.getByLabel('Email address').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Handovers', exact: true }).click();
+  const first = page.getByRole('checkbox', { name: 'Collect fictional order' });
+  await first.check();
+  await expect(page.getByText('1 unsaved change')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Complete', exact: true })).toBeDisabled();
+  expect(writes).toEqual([]);
+  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  await page.getByRole('button', { name: 'Handovers', exact: true }).click();
+  await expect(first).toBeChecked();
+  await expect(page.getByText('1 unsaved change')).toBeVisible();
+  expect(writes).toEqual([]);
+  await page.getByRole('button', { name: 'Save checklist' }).click();
+  await expect(page.getByText('1 unsaved change')).toHaveCount(0);
+  await expect(first).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Check fictional receipt' })).not.toBeChecked();
+  expect(writes).toHaveLength(1);
+  expect(writes[0].path).toBe('/api/v2/tasks/' + taskId + '/checklist');
+  expect(writes[0].ifMatch).toBe('"3"');
+  expect(writes[0].body).toMatchObject({
+    assignmentVersion: 2,
+    items: [{ id: itemA, isDone: true }],
+  });
+  await expect(page.getByRole('button', { name: 'Complete', exact: true })).toBeEnabled();
+});
+
 test('synthetic password reset returns to sign in without opening a session', async ({ page }) => {
   await page.route('**/api/v2/auth/password-reset/**', (route) => route.fulfill({ status: 204 }));
   await page.getByRole('button', { name: 'Forgot password?' }).click();

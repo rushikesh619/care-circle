@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Handovers: checklist ticks are kept as a local draft across tab switches and saved with one request via Save checklist (`PATCH /tasks/{taskId}/checklist`, REST 2.8.0); Discard and unsaved-change count; drafts cleared on sign-out.
 - Pilot: document vault on the hosted pilot with the owner's S3 bucket and an explicit synthetic-only `VAULT_SCANNER=none` policy (no ClamAV on the free host); files marked NOT_SCANNED, upload notice, REST 2.7.0 `virusScanning`.
 - Pilot: Resend code with a 60-second countdown and server-enforced cooldown (`POST /auth/verify/resend`, REST 2.6.0); caregivers no longer have a relationship field in invites, member editing or responses.
 - Pilot Phase 2: self-service email verification and password reset through Resend or Brevo (HTTPS, no new dependency), opt-in invited-address allowlist, generic responses with background delivery, persistent daily send budget, shared challenge service for routes and operator CLI, updated sign-in copy, 20 unit cases, one mocked browser case and integration case QA-ID-04. REST 2.5.0: verify requires the latest registration's password (account pre-hijack defense). Health data stays synthetic.
