@@ -913,7 +913,7 @@ handling, which require the owner's provider account. Contact-change re-verifica
 recovery and SMS remain open. A06 stays Partial until a controlled provider acceptance is
 recorded. Production and real patient data remain NO-GO.
 
-## Resend code and caregiver relationship — candidate, 16 December 2026 IST
+## Resend code and caregiver relationship — verified scope, 16 December 2026 IST
 
 Owner requests after the first pilot verification. REST 2.6.0.
 
@@ -931,6 +931,10 @@ Owner requests after the first pilot verification. REST 2.6.0.
 - Tests: 2 new group-rule unit cases, 2 UI-rule unit cases, 2 mocked browser cases (countdown
   with a fake clock; caregiver roster, editor and invite body), reset-screen countdown
   assertion, and QA-ID-04 extended with cooldown and resend endpoint checks (not executed here).
+
+Evidence for 80994c1: runs 49796781633 (`qa/verify-source-security`: preflight, Gitleaks, Semgrep,
+Trivy) and 49796785963 (`qa/verify-mocked-browser`: preflight and mocked cross-browser suite
+including both new cases) passed. QA-ID-04 was not executed.
 
 Not changed: care recipient permissions and the privacy-request intake (A08, still intake
 only). Production and real patient data remain NO-GO.

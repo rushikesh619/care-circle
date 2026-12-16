@@ -847,7 +847,8 @@ Audit status changes, with detail in docs/07 (same date):
 ## Resend code and caregiver relationship — 16 December 2026 IST
 
 - A06: resend with a 60-second server-enforced cooldown is covered by unit, mocked browser and
-  isolated integration (QA-ID-04, not executed on this candidate) cases. Status stays Partial.
+  isolated integration (QA-ID-04, not executed) cases; runs 49796781633 and 49796785963 passed on
+  80994c1. Status stays Partial.
 - Membership: caregiver relationship removal is covered by group-rule unit cases and a mocked
   browser case. Existing business-journey QA still sends caregiver labels and remains valid
   because the server discards them.
