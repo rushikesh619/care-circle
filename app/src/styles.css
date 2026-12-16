@@ -221,6 +221,9 @@ p {
   grid-template-columns: 1.45fr 1fr;
   gap: 22px;
 }
+.columns > * {
+  min-width: 0;
+}
 .status {
   font-weight: 700;
   color: #075b51;
@@ -726,7 +729,14 @@ footer {
 .list-toolbar label {
   display: grid;
   gap: 6px;
+  min-width: 0;
   font-weight: 600;
+}
+/* Long option text (regimen or member names) must not widen the toolbar or its column. */
+.list-toolbar select,
+.list-toolbar input {
+  width: 100%;
+  min-width: 0;
 }
 .list-toolbar .toolbar-check {
   display: flex;
