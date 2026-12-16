@@ -55,8 +55,9 @@ export function modelFor(name: string): AuditedModel {
 // documents, and includeResultMetadata (only ever false here) is dropped.
 const lean = (options: Options | undefined) => {
   const { projection, includeResultMetadata: _ignored, ...rest } = options ?? {};
-  const defined = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
-  return { projection: projection ?? null, options: { ...defined, lean: true } };
+  const options_: Options = { lean: true };
+  for (const [key, value] of Object.entries(rest)) if (value !== undefined) options_[key] = value;
+  return { projection: projection ?? null, options: options_ };
 };
 
 function auditedCollection(native: Collection, name: string, includeDeleted: boolean) {

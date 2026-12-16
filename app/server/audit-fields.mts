@@ -15,7 +15,7 @@ export function notDeleted<F extends object>(filter: F | undefined): F & Doc {
  * New document: timestamps are left to Mongoose; createdBy/updatedBy default to the actor while
  * explicit domain values (for example a task's createdBy) are kept; isDeleted starts false.
  */
-export function stampInsert<D extends object>(doc: D, actor: unknown, newId: () => unknown): D {
+export function stampInsert(doc: Doc, actor: unknown, newId: () => unknown): Doc {
   const out: Doc = { ...doc };
   delete out.createdAt;
   delete out.updatedAt;
@@ -23,7 +23,7 @@ export function stampInsert<D extends object>(doc: D, actor: unknown, newId: () 
   if (out.createdBy === undefined) out.createdBy = actor;
   if (out.updatedBy === undefined) out.updatedBy = actor;
   if (out.isDeleted === undefined) out.isDeleted = false;
-  return out as D;
+  return out;
 }
 
 const has = (op: unknown, key: string) => isObject(op) && Object.hasOwn(op, key);
