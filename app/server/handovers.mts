@@ -5,6 +5,7 @@ import type { Auth, Scope, Id, Session, RequestContext, MemberRow } from './http
 import { isRecord, idText, type EvidenceDocument } from './domain-types.mts';
 import { oid, type Database } from './db.mts';
 import { ensure, taskReadable, taskWritable } from './rules.mts';
+import { listOrder, taskOrders } from './list-order.mts';
 import { dto } from './contracts.mts';
 import { canReadDocument, validEvidence } from './vault-rules.mts';
 import {
@@ -535,6 +536,7 @@ export function mountHandovers(
     for (const [k, values] of [
       ['assignmentStatus', ['UNASSIGNED', 'PENDING_ACCEPTANCE', 'ACCEPTED']],
       ['executionStatus', ['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']],
+      ['type', ['APPOINTMENT', 'ERRAND', 'LAB_TEST']],
     ] as [string, string[]][])
       if (req.query[k] !== undefined) {
         const value = req.query[k];
@@ -565,7 +567,8 @@ export function mountHandovers(
       };
       filter.$and = [req.query.isOverdue === 'true' ? overdue : { $nor: [overdue] }];
     }
-    return page(req, x, 'tasks', filter, 'scheduledAt', project, 'TaskPage');
+    const sort = listOrder(req.query.sort, taskOrders, 'scheduled-desc');
+    return page(req, x, 'tasks', filter, sort.field, project, 'TaskPage', sort.order);
   });
   read('/tasks/:taskId/notes', async (req, a, s) => {
     const t = await c<StoredTask>('tasks').findOne({ _id: oid(req.params.taskId) }, opt(s));

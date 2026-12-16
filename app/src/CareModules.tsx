@@ -12,6 +12,14 @@ import {
 } from './api-response';
 import { useLatestCallback } from './use-latest-callback';
 import { loadDraft, pendingChanges, saveDraft, toggleDraft } from './checklist-drafts.mts';
+import {
+  defaultTaskFilters,
+  filtersActive,
+  parseTaskSort,
+  taskListQuery,
+  taskSortLabels,
+  type TaskListFilters,
+} from './task-list-query.mts';
 export type CareCommand = {
   path: string;
   method: string;
@@ -140,6 +148,14 @@ function TaskForm({ p, task, done }: { p: Props; task?: Task; done: () => void }
     '/groups/' + p.group.id + '/documents',
     pageReader('DocumentPage'),
   );
+  const prereqChoices = [
+    ...new Map(
+      [
+        ...prereq.map((id) => ({ id, title: 'Previously linked document' })),
+        ...documentList.items,
+      ].map((d) => [d.id, d]),
+    ).values(),
+  ];
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (p.disabled) return;
@@ -259,27 +275,29 @@ function TaskForm({ p, task, done }: { p: Props; task?: Task; done: () => void }
         <input type="checkbox" checked={docs} onChange={(e) => setDocs(e.target.checked)} />
         Document evidence required (or a recorded reason)
       </label>
-      <label>
-        Prerequisite documents
-        <select
-          multiple
-          value={prereq}
-          onChange={(e) => setPrereq(Array.from(e.target.selectedOptions).map((x) => x.value))}
-        >
-          {[
-            ...new Map(
-              [
-                ...prereq.map((id) => ({ id, title: 'Existing linked document ' + id })),
-                ...documentList.items,
-              ].map((d) => [d.id, d]),
-            ).values(),
-          ].map((d) => (
-            <option key={d.id} value={d.id}>
+      <fieldset className="doc-picker">
+        <legend>Prerequisite documents</legend>
+        {prereqChoices.length ? (
+          prereqChoices.map((d) => (
+            <label className="inline-check" key={d.id}>
+              <input
+                type="checkbox"
+                checked={prereq.includes(d.id)}
+                onChange={(e) =>
+                  setPrereq((x) => (e.target.checked ? [...x, d.id] : x.filter((y) => y !== d.id)))
+                }
+              />
               {d.title}
-            </option>
-          ))}
-        </select>
-      </label>
+            </label>
+          ))
+        ) : (
+          <p className="muted">
+            {documentList.loading
+              ? 'Loading vault documents…'
+              : 'No vault documents yet. Upload one in the Vault tab, then link it here.'}
+          </p>
+        )}
+      </fieldset>
       <PageMore data={documentList} disabled={p.disabled} />
       <div className="actions">
         <button className="primary" disabled={p.disabled}>
@@ -406,7 +424,10 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
         <div>
           <h3>Checklist</h3>
           {t.checklist.map((i) => (
-            <label className="check" key={i.id}>
+            <label
+              className={changes.some((c) => c.id === i.id) ? 'check pending-change' : 'check'}
+              key={i.id}
+            >
               <input
                 type="checkbox"
                 checked={ticked(i)}
@@ -417,20 +438,22 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
             </label>
           ))}
           {writable && changes.length > 0 && (
-            <div className="actions">
-              <span className="muted" role="status">
+            <div className="checklist-savebar">
+              <span className="pending-count" role="status">
                 {changes.length === 1 ? '1 unsaved change' : changes.length + ' unsaved changes'}
               </span>
-              <button
-                className="primary"
-                disabled={p.disabled}
-                onClick={safeHandler(p.onError, saveChecklist)}
-              >
-                Save checklist
-              </button>
-              <button disabled={p.disabled} onClick={discardChecklist}>
-                Discard changes
-              </button>
+              <div className="actions">
+                <button disabled={p.disabled} onClick={discardChecklist}>
+                  Discard changes
+                </button>
+                <button
+                  className="primary"
+                  disabled={p.disabled}
+                  onClick={safeHandler(p.onError, saveChecklist)}
+                >
+                  Save checklist
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -745,12 +768,14 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
 }
 export function Handovers(p: Props) {
   const [create, setCreate] = useState(false),
-    [status, setStatus] = useState('');
+    [filters, setFilters] = useState<TaskListFilters>(defaultTaskFilters);
   const list = usePage(
     p,
-    '/groups/' + p.group.id + '/tasks' + (status ? '?executionStatus=' + status : ''),
+    '/groups/' + p.group.id + '/tasks' + taskListQuery(filters),
     pageReader('TaskPage'),
   );
+  const set = <K extends keyof TaskListFilters>(k: K, v: TaskListFilters[K]) =>
+    setFilters((f) => ({ ...f, [k]: v }));
   return (
     <div className="stack">
       <article className="card">
@@ -763,17 +788,94 @@ export function Handovers(p: Props) {
           )}
         </div>
         {create && <TaskForm p={p} done={() => setCreate(false)} />}
-        <label className="filter-label">
-          Execution status
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">All</option>
-            {['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].map((v) => (
-              <option key={v} value={v}>
-                {title(v)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="list-toolbar" role="group" aria-label="Filter and sort handovers">
+          <label>
+            Sort by
+            <select
+              value={filters.sort}
+              onChange={(e) => set('sort', parseTaskSort(e.target.value))}
+            >
+              {Object.entries(taskSortLabels).map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Status
+            <select
+              value={filters.executionStatus}
+              onChange={(e) => set('executionStatus', e.target.value)}
+            >
+              <option value="">All</option>
+              {['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].map((v) => (
+                <option key={v} value={v}>
+                  {title(v)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Assignment
+            <select
+              value={filters.assignmentStatus}
+              onChange={(e) => set('assignmentStatus', e.target.value)}
+            >
+              <option value="">All</option>
+              {['UNASSIGNED', 'PENDING_ACCEPTANCE', 'ACCEPTED'].map((v) => (
+                <option key={v} value={v}>
+                  {title(v)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Type
+            <select value={filters.type} onChange={(e) => set('type', e.target.value)}>
+              <option value="">All</option>
+              {['APPOINTMENT', 'ERRAND', 'LAB_TEST'].map((v) => (
+                <option key={v} value={v}>
+                  {title(v)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {p.group.role !== 'CAREGIVER' && (
+            <label>
+              Assignee
+              <select
+                value={filters.assigneeId}
+                onChange={(e) => set('assigneeId', e.target.value)}
+              >
+                <option value="">Anyone</option>
+                {p.members
+                  .filter((m) => m.role !== 'CARE_RECIPIENT')
+                  .map((m) => (
+                    <option key={m.userId} value={m.userId}>
+                      {m.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+          <label className="inline-check toolbar-check">
+            <input
+              type="checkbox"
+              checked={filters.overdueOnly}
+              onChange={(e) => set('overdueOnly', e.target.checked)}
+            />
+            Overdue only
+          </label>
+          {filtersActive(filters) && (
+            <button
+              type="button"
+              onClick={() => setFilters((f) => ({ ...defaultTaskFilters, sort: f.sort }))}
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
       </article>
       {list.items.map((t) => (
         <TaskCard key={t.id + ':' + t.assignmentVersion} p={p} t={t} />

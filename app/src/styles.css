@@ -693,6 +693,61 @@ footer {
 .handover-card .actions {
   margin-top: 14px;
 }
+.checklist-savebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding: 8px 8px 8px 14px;
+  background: #fff8e6;
+  border: 1px solid #f0d9a6;
+  border-radius: 10px;
+}
+.handover-card .checklist-savebar .actions {
+  margin-top: 0;
+}
+.checklist-savebar .pending-count {
+  font-weight: 600;
+  color: #7a5200;
+}
+.check.pending-change {
+  border-left: 3px solid #e0a526;
+  padding-left: 9px;
+}
+.list-toolbar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  align-items: end;
+  margin-top: 12px;
+}
+.list-toolbar label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.list-toolbar .toolbar-check {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+}
+.doc-picker {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.doc-picker legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+.doc-picker p {
+  margin: 0;
+}
 
 /* Prototype-inspired history panels; event cards extend the original compact rows. */
 .timeline-panel .section-head p {

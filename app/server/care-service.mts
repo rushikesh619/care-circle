@@ -314,7 +314,10 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
     field: string,
     project: (row: GroupResource, ctx: RequestContext) => unknown,
     schema: string,
+    order: 1 | -1 = -1,
   ) {
+    // field '_id' orders by creation (ObjectIds are time-ordered); otherwise by a Date field,
+    // with _id as tie-breaker. The query (including any sort choice) is bound into the cursor.
     const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
     ensure(Number.isInteger(limit) && limit >= 1 && limit <= 100, 400, 'INVALID_REQUEST');
     const binding = JSON.stringify(
@@ -329,18 +332,22 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
       }),
     );
     const q: Filter<GroupResource> = { ...filter, groupId: ctx.g };
+    const past = order === -1 ? '$lt' : '$gt';
     if (req.query.cursor) {
       const last = cursorDecode(req.query.cursor, binding);
-      const d = new Date(last.at);
-      ensure(Number.isFinite(+d), 400, 'INVALID_CURSOR');
-      q.$and = [
-        ...(q.$and || []),
-        { $or: [{ [field]: { $lt: d } }, { [field]: d, _id: { $lt: oid(last.id) } }] },
-      ];
+      if (field === '_id') q.$and = [...(q.$and || []), { _id: { [past]: oid(last.id) } }];
+      else {
+        const d = new Date(last.at);
+        ensure(Number.isFinite(+d), 400, 'INVALID_CURSOR');
+        q.$and = [
+          ...(q.$and || []),
+          { $or: [{ [field]: { [past]: d } }, { [field]: d, _id: { [past]: oid(last.id) } }] },
+        ];
+      }
     }
     const rows = await c<GroupResource>(collection)
         .find(q, opt(ctx.s))
-        .sort({ [field]: -1, _id: -1 })
+        .sort(field === '_id' ? { _id: order } : { [field]: order, _id: order })
         .limit(limit + 1)
         .toArray(),
       slice = rows.slice(0, limit),
@@ -352,9 +359,13 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
     const last = slice.at(-1);
     let nextCursor: string | null = null;
     if (rows.length > limit) {
-      const at = last?.[field];
-      ensure(last && at instanceof Date, 503, 'DEPENDENCY_UNAVAILABLE');
-      nextCursor = cursorEncode(binding, { at: at.toISOString(), id: idText(last._id) });
+      ensure(last, 503, 'DEPENDENCY_UNAVAILABLE');
+      const at = field === '_id' ? null : last[field];
+      ensure(field === '_id' || at instanceof Date, 503, 'DEPENDENCY_UNAVAILABLE');
+      nextCursor = cursorEncode(binding, {
+        at: at instanceof Date ? at.toISOString() : idText(last._id),
+        id: idText(last._id),
+      });
     }
     return output(schema, { items, nextCursor });
   }

@@ -120,3 +120,6 @@ synthetic pilot vault runs without antivirus).
 REST 2.8.0: `PATCH /tasks/{taskId}/checklist` saves several checklist item states in one revision
 (`assignmentVersion`, `items` of `{id, isDone}`, `clientOccurredAt`; Idempotency-Key and If-Match
 required). 409 `NO_CHANGES` when no item differs. The single-item route is unchanged.
+
+REST 2.9.0: `GET /groups/{groupId}/tasks` accepts `sort` (`newest`, `scheduled-desc` default,
+`scheduled-asc`) and `type` (`APPOINTMENT`, `ERRAND`, `LAB_TEST`).

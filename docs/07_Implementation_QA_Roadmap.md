@@ -1002,3 +1002,23 @@ by vault uploads (or the existing outcome for corrections), with a Remove button
 No server or contract change. The mocked browser checklist case now also completes the task and
 asserts the exact request body. Runs 49811086665 (source-security) and
 49811091354 (mocked-browser) passed on 8a2ed3c.
+
+## Handover list sort and filters, document picker, save bar — candidate, 16 December 2026 IST
+
+Owner requests. REST 2.9.0.
+
+- `GET /groups/{groupId}/tasks` adds `sort` (`newest`, `scheduled-desc` default, `scheduled-asc`)
+  and `type`. Named sorts map to fixed fields (`server/list-order.mts`), so clients cannot sort by
+  arbitrary fields. The shared pager gains an ascending direction and creation order by `_id`;
+  the default descending behaviour of every existing list is unchanged. The sort choice is bound
+  into the signed cursor like other query parameters.
+- Handovers tab: newest-first by default, with a toolbar for sort, status, assignment, type,
+  assignee (not shown to caregivers, who only see their own) and overdue, plus Clear filters.
+- Prerequisite documents: the multi-select box (which looked like an input and stayed empty with
+  no vault documents) is replaced by a checkbox list of vault documents with an empty-state hint.
+- Checklist save bar restyled as one highlighted row; changed items get a left accent.
+- Tests: 3 unit cases (sort parsing and rejection, query building); mocked browser case asserts
+  the default `sort=newest`, a filter reaching the request and Clear filters.
+
+Other listings (members, invites, requests, notes, medications, dose logs, documents, timeline,
+audit, notifications, privacy requests) are proposed as follow-up increments and not changed here.

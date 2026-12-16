@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.8.0",
+    "version": "2.9.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -4660,6 +4660,33 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "APPOINTMENT",
+                "ERRAND",
+                "LAB_TEST"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest = most recently created first; scheduled-desc (default) or scheduled-asc by scheduled time.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "scheduled-desc",
+                "scheduled-asc"
+              ]
             }
           }
         ],

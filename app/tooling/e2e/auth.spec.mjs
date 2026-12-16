@@ -336,7 +336,8 @@ test('checklist ticks stay local across tabs until one Save request', async ({ p
     updatedAt: timestamp,
   };
   let serverTime = 0;
-  const writes = [];
+  const writes = [],
+    listQueries = [];
   await page.route('**/api/v2/**', async (route) => {
     const request = route.request(),
       path = new URL(request.url()).pathname;
@@ -363,8 +364,10 @@ test('checklist ticks stay local across tabs until one Save request', async ({ p
           members: [{ userId, name: 'QA helper', role: 'CAREGIVER', version: 1 }],
         },
       });
-    if (path === '/api/v2/groups/' + groupId + '/tasks')
+    if (path === '/api/v2/groups/' + groupId + '/tasks') {
+      listQueries.push(new URL(request.url()).searchParams);
       return route.fulfill({ json: { items: [task], nextCursor: null } });
+    }
     if (request.method() !== 'GET' && path.startsWith('/api/v2/tasks/')) {
       writes.push({ path, ifMatch: request.headers()['if-match'], body: request.postDataJSON() });
       task = {
@@ -384,6 +387,14 @@ test('checklist ticks stay local across tabs until one Save request', async ({ p
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('button', { name: 'Handovers', exact: true }).click();
+  await expect.poll(() => listQueries.length).toBeGreaterThan(0);
+  expect(listQueries[0].get('sort')).toBe('newest');
+  await expect(page.getByLabel('Sort by')).toHaveValue('newest');
+  await page.getByLabel('Type').selectOption('ERRAND');
+  await expect.poll(() => listQueries.at(-1)?.get('type')).toBe('ERRAND');
+  await expect(page.getByLabel('Assignee')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect.poll(() => listQueries.at(-1)?.get('type')).toBe(null);
   const first = page.getByRole('checkbox', { name: 'Collect fictional order' });
   await first.check();
   await expect(page.getByText('1 unsaved change')).toBeVisible();
