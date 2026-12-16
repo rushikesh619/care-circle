@@ -179,12 +179,14 @@ requirements are complete.
 | A03 | Socket.IO | Pending; Mongo polling is staging transport | Not run | Authenticated invalidations, group authorization, reconnect, expiry and multi-node |
 | A04 | IndexedDB offline sync | Partial | Partial | Durable queue/cache, reload, conflicts, partial replay, expiry, account isolation and revoke purge |
 | A05 | PDF/file hardening | Partial; raster preview and local vault | Scoped verified | Secure PDF preview, parser bounds, malicious/malformed file handling, live browser upload and AWS acceptance |
-| A06 | Email/SMS verification | Partial; pilot email delivery candidate, operator codes retained | Unit and isolated integration cases; provider acceptance not run | Controlled provider delivery, contact-change re-verification, MFA recovery, bounce handling; SMS out of pilot scope |
-| A07 | External push | Pending delivery; inbox exists | Not run | Device/provider delivery, privacy, dedupe, retry and revocation |
-| A08 | Privacy fulfillment | Partial; intake only | Partial | Staff authorization, export/deletion/withdrawal, retention, audit and policy |
+| A06 | Email/SMS verification | Partial; pilot email verification/reset promoted, operator codes retained | Unit and isolated integration cases; provider acceptance not run | Controlled provider delivery, contact-change re-verification, MFA recovery (pilot phase 3), bounce handling; SMS out of pilot scope |
+| A07 | External push | Partial; inbox plus opt-in email digests promoted 17 Dec 2026 (pilot phase 1); device push out of pilot scope | QA-EXIST-12, QA-NOTIFY-01 verified (scope); real provider and hosted schedule not observed | Device/provider push delivery, real email provider acceptance, bounce handling |
+| A08 | Privacy fulfillment | Partial; intake and filtered own-request list; fulfillment is pilot phase 2 (not started) | Partial | Staff authorization, export/deletion/withdrawal, retention, audit and policy |
 | A09 | Production deployment/acceptance | Pending | Not run | Infra, monitoring, backup/restore, compliance, UAT, rollback and release approval |
 
-The current scoped QA baseline is verified; application feature development remains on hold until the remaining agreed QA coverage and extended profiles are reconciled. Future feature increments
+Current pilot phase status (phases 1–5, completed increments and open owner actions) is tracked in
+the [pilot development phase tracker](07_Implementation_QA_Roadmap.md#pilot-development-phase-tracker-current)
+in document 07; keep these A rows consistent with it. Future feature increments
 must include relevant tests and update both the module and QA rows. Do not treat the
 15-module or nine-item counts as a completion percentage; requirements have unequal scope.
 

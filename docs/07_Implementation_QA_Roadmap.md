@@ -1,6 +1,6 @@
 # CareCircle implementation and QA roadmap
 
-Last reconciled: 14 December 2026. This is the operational progress tracker, not a replacement
+Last reconciled: 17 December 2026 (pilot phase tracker below). This is the operational progress tracker, not a replacement
 for the six normative specifications, API contracts or the 78-finding acceptance matrix in
 [document 06](06_QA_Traceability_Verification.md). Production release remains NO-GO.
 
@@ -20,6 +20,59 @@ implementation increment and reconcile exact-SHA evidence after workflow complet
 
 Feature status and QA status are independent. Never close an audit finding solely because a
 workflow passes. Update this tracker, applicable specifications and evidence on each increment.
+
+## Pilot development phase tracker (current)
+
+**Read this section first for current development status. Update it in the same commit as every
+pilot increment:** set the phase status, commit and evidence, and move finished work into the
+completed table. Detailed increment notes stay in the dated sections at the end of this document.
+
+Pilot decisions (owner, 16 December 2026, see the project's branch-consolidation note): synthetic
+data only; free hosting (Render free web service, Atlas M0, about $1–2/month); no Redis, BullMQ
+or Socket.IO (Mongo polling and the scheduled GitHub Actions reconcile job instead); email only,
+no SMS or push. Development branch and deployment source: `production-foundation`; Render deploys
+are manual. One phase at a time, each promoted only after its CI evidence passes and continued
+only after owner confirmation.
+
+Phase status values: Not started · In progress · Verified (scope), promoted · Owner action
+needed · Blocked. "Verified (scope)" means synthetic-staging CI evidence for the stated scope,
+not production acceptance.
+
+### Remaining roadmap (agreed 17 December 2026)
+
+| Phase | Work | Roadmap ID | Status | Commit / evidence | Owner action / next step |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Email reminders and alerts: opt-in digest emails for inbox notifications, sent by the scheduled reconcile job; Account security → Email notifications | A07 (email channel), A06 | Verified (scope), promoted 17 Dec 2026 · Owner action needed | `c2e986e` code, `439bbc6` evidence; full regression run 49878598997 (all MongoDB suites 0 failures incl. QA-EXIST-12, QA-NOTIFY-01) | Set the `pilot` environment secrets/variables (app/README "Email notifications and the scheduled reconcile job"), run **Pilot reconcile** once manually, deploy `439bbc6` or later on Render. The scheduled job has not run yet. |
+| 2 | Privacy request handling: review screen, data download for access/export, real deletion for delete requests, rectify/withdraw handling, audit | A08 | Not started · awaiting owner go-ahead | — | Confirm start; decide who may review requests in the pilot (operator account) |
+| 3 | Account security: MFA recovery codes, change password, change name, delete account | A06 | Not started | — | — |
+| 4 | Offline mode: read-only team roster with last-sync time, pending-sync dose overlay, conflict review (AC-05 to AC-07) | A04 | Not started | — | — |
+| 5 | Care recipient profile, SOS details with explicit unknowns, consent steps (APP-02, AC-09) | — | Not started | — | — |
+| — | Out of pilot scope: Redis (A01 beyond the existing foundation), BullMQ (A02), Socket.IO (A03), SMS (A06), device push (A07), production deployment (A09) | A01–A03, A07, A09 | Deferred by pilot decision | — | Revisit before any non-pilot release |
+
+### Completed pilot increments
+
+| Increment | Roadmap ID | Status | Commit | CI evidence |
+| --- | --- | --- | --- | --- |
+| Branch consolidation and hosted synthetic pilot mode | A09 (pilot only) | Verified (scope), promoted 16 Dec | `a02997a`, `25a897c`, `8c23b99` | 49749414136, 49749419505, 49760273184, 49769187009 |
+| Pilot email verification and password reset (Resend/Brevo), invite allowlist | A06 | Verified (scope), promoted 16 Dec | `f39a8b7` | 49784131082, 49784136240 |
+| Resend code after 60 s; no relationship for caregivers | A06 | Verified (scope), promoted 16 Dec | `80994c1` | 49796781633, 49796785963 |
+| Pilot vault on the owner's S3 bucket without antivirus (`VAULT_SCANNER=none`) | A05 | Verified (scope), promoted 16 Dec | `807601b` | 49806212480, 49806218164 |
+| Handover checklist local draft and single Save | APP-05 | Verified (scope), promoted 16 Dec | `e1d4928` | 49808851844, 49808858639 |
+| Completion evidence only from vault uploads (fixes 400 on typed IDs) | APP-05 | Verified (scope), promoted 16 Dec | `8a2ed3c` | 49811086665, 49811091354 |
+| Handover sort/filters, prerequisite document picker, save bar styling | APP-05 | Verified (scope), promoted 16 Dec | `5d17c2e`, `0f50335` | 49817530483, 49817538257 |
+| Audit fields (createdAt/updatedAt/createdBy/updatedBy) and soft delete on all collections | APP-14 | Verified (scope), promoted 16 Dec | `8e39356`, `d9c340c` | full regression 49841181700 |
+| Sort and filters on every list (REST 2.10.0) | APP-13 | Verified (scope), promoted 17 Dec | `e035aed`, `7cf3cab` | full regression 49872156910 |
+| Email notification digests (phase 1 above, REST 2.11.0) | A07 email, A06 | Verified (scope), promoted 17 Dec | `c2e986e`, `439bbc6` | full regression 49878598997 |
+
+### Open items across phases
+
+| Item | Status | Owner action / next step |
+| --- | --- | --- |
+| QA-VIS-01 sign-in/registration screenshot baselines predate the email-verification copy; the only failing check in every full regression | Owner action needed | Download `carecircle-offline-qa` from a recent full regression run, review the four `*-actual.png`, commit them over `app/tooling/live-e2e/qa-foundation.spec.mjs-snapshots/` |
+| Render deploys are manual (`autoDeployTrigger: off`) | Owner action needed | Deploy the latest `production-foundation` commit after each promotion |
+| `pilot-reconcile.yml` scheduled job has never run; without it the hosted pilot creates no reminders or alerts | Owner action needed | Configure the `pilot` environment and run it manually once (phase 1 row) |
+| `real-qa` environment has no secrets, so real Atlas/AWS QA modules cannot run | Owner action needed (optional) | Add secrets only if provider acceptance is wanted |
+| Temporary branches `qa/verify-*`, `data/audit-fields`, `feature/*`, `docs/phase-tracker` remain on GitHub (this tooling cannot delete branches) | Owner action needed (optional) | Delete them in GitHub when convenient |
 
 ## Historical checkpoint before container remediation and Redis promotion
 
@@ -47,9 +100,9 @@ applicable green checks. The latest full QA failure is not a formatting failure.
 | A03 | Socket.IO | Pending; Mongo polling is staging transport | Pending | Authenticated minimal invalidations, group authorization, reconnect, multi-node delivery and revocation |
 | A04 | IndexedDB offline synchronization | Partial | Partial | Persistent queue, cache restoration, multiple tabs, conflicts, partial replay, expiry, account isolation and revocation purge |
 | A05 | PDF preview and file hardening | Partial; raster preview and vault exist | Partial; external image gate blocked | Authorized PDF preview, parser limits, malformed and malicious file rejection, real browser upload, real AWS acceptance |
-| A06 | Email and SMS verification | Partial; pilot email delivery candidate (Resend/Brevo), operator codes retained; SMS out of pilot scope | Partial; unit and isolated integration cases, provider acceptance pending | Controlled provider delivery, contact-change re-verification, MFA recovery, bounce handling; SMS later |
-| A07 | External push notifications | Pending; inbox exists | Pending | Device registration, delivery, privacy-safe payloads, deduplication, retry and revocation |
-| A08 | Privacy-request fulfillment | Partial; intake exists | Partial | Authorized staff workflow, export, deletion, consent withdrawal, retention, audit and approved policy |
+| A06 | Email and SMS verification | Partial; pilot email verification/reset verified (scope) and promoted; operator codes retained; SMS out of pilot scope | Partial; unit and isolated integration cases, provider acceptance pending | Controlled provider delivery, contact-change re-verification, MFA recovery (pilot phase 3), bounce handling; SMS later |
+| A07 | External push notifications | Partial; inbox exists; opt-in email digest channel verified (scope) and promoted 17 Dec 2026 (pilot phase 1); device push pending, out of pilot scope | Partial; QA-EXIST-12, QA-NOTIFY-01, unit and mocked cases; real provider and scheduled hosted run not yet observed | Device registration and push delivery, real provider acceptance, bounce/complaint handling |
+| A08 | Privacy-request fulfillment | Partial; intake, own-request listing with filters; fulfillment is pilot phase 2 (not started) | Partial | Authorized staff workflow, export, deletion, consent withdrawal, retention, audit and approved policy |
 | A09 | Production deployment and acceptance | Pending | Pending | Infrastructure, monitoring, backup/restore, security and privacy approvals, UAT and release gates |
 
 ## B. QA strategy — five phases
@@ -109,6 +162,9 @@ corresponding tests. They do not redefine the normative requirements.
 | 10 | Complete Phase 3 QA | Functional/UI/accessibility acceptance matrix |
 | 11 | Complete Phase 4 QA | Load, stress, soak and recovery evidence |
 | 12 | Complete Phase 5 QA | Production acceptance and explicit release approval |
+
+For the hosted synthetic pilot, the phase tracker at the top of this document supersedes this
+order: Redis, BullMQ, Socket.IO, SMS and push are deferred by pilot decision.
 
 Redis, BullMQ and Socket.IO are a coordinated infrastructure increment. Prefer isolated local
 services without new paid subscriptions for routine QA. Emulator or mock evidence does not
@@ -1089,7 +1145,8 @@ Owner request: filtering and sorting in every listing. REST 2.10.0.
   requests are byte-for-byte unchanged.
 - Tests: 15 unit cases (`tests/list-filters.test.mjs`, `tests/list-query.test.mjs`, privacy cursor
   binding), integration case QA-API-04 (search, order, enum validation, cursor binding across ten
-  lists) and the mocked inbox case now drives the toolbar.- Evidence: offline full regression run 49872156910 on `e035aed`: lint, Prettier, typechecks,
+  lists) and the mocked inbox case now drives the toolbar.
+- Evidence: offline full regression run 49872156910 on `e035aed`: lint, Prettier, typechecks,
   171 unit cases, coverage, build, mocked browser 48 passed, every MongoDB integration suite
   0 failures (including QA-API-04), ZAP 0 failures, live browser 6 of 7 on desktop and mobile.
   The only failure is the known QA-VIS-01 baseline review. An earlier run found the toolbar
@@ -1117,7 +1174,8 @@ free pilot. Push (A07 device delivery), BullMQ and Socket.IO stay out of pilot s
   QA-EXIST-12 (preferences API) and QA-NOTIFY-01 (opt-in, visibility, membership removal,
   expiry, exactly-once, retry limit, budget cap) against MongoDB; one mocked browser case.
 - Observation: the scheduled `pilot-reconcile` workflow had no runs since it was added; schedules
-  need the `pilot` environment secrets and may take time to start. A manual run verifies setup.- Evidence: targeted QA on `c2e986e` (contract drift, lint, Prettier, both typechecks, 177 unit
+  need the `pilot` environment secrets and may take time to start. A manual run verifies setup.
+- Evidence: targeted QA on `c2e986e` (contract drift, lint, Prettier, both typechecks, 177 unit
   cases, coverage gate, build; mocked browser) and offline full regression run 49878598997: every
   MongoDB suite 0 failures including QA-EXIST-12 and QA-NOTIFY-01, mocked browser 52 passed,
   ZAP 0 failures, live browser 6 of 7 per viewport. Only the known QA-VIS-01 baseline review
