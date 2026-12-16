@@ -134,6 +134,67 @@ test('QA-API-01 list boundaries, cursor integrity and pagination', async () => {
   assert.equal(replay.status, 400);
 });
 
+test('QA-API-04 list sort and filters: search, order, enum validation and cursor binding', async () => {
+  const f = await fixture(db);
+  const token = f.actors.admin.token;
+  const path = '/groups/' + f.group + '/medications';
+  const original = await db.collection('medications').findOne({ _id: f.med });
+  const laterId = new mongoose.Types.ObjectId();
+  await db.collection('medications').insertOne({
+    ...original,
+    _id: laterId,
+    name: 'Zz.synthetic (search) regimen',
+    createdAt: new Date(+original.createdAt + 60000),
+  });
+  const newest = await request(path + '?limit=100', token);
+  const oldest = await request(path + '?limit=100&sort=oldest', token);
+  assert.equal(newest.status, 200);
+  assert.equal(oldest.status, 200);
+  assert.equal(newest.data.items[0].id, laterId.toHexString());
+  assert.deepEqual(
+    oldest.data.items.map((m) => m.id),
+    newest.data.items.map((m) => m.id).reverse(),
+  );
+  // Regex metacharacters are matched literally and case-insensitively.
+  const found = await request(path + '?q=' + encodeURIComponent('ZZ.SYNTHETIC (SEARCH)'), token);
+  assert.deepEqual(
+    found.data.items.map((m) => m.id),
+    [laterId.toHexString()],
+  );
+  assert.equal(
+    (await request(path + '?q=' + encodeURIComponent('.*'), token)).data.items.length,
+    0,
+  );
+  // A cursor is bound to its sort and filters.
+  const page1 = await request(path + '?limit=1&sort=oldest', token);
+  assert.ok(page1.data.nextCursor);
+  const cursor = encodeURIComponent(page1.data.nextCursor);
+  assert.equal((await request(path + '?limit=1&sort=oldest&cursor=' + cursor, token)).status, 200);
+  assert.equal((await request(path + '?limit=1&cursor=' + cursor, token)).status, 400);
+  // Unknown sort and enum values are rejected rather than ignored.
+  for (const bad of [
+    path + '?sort=createdAt',
+    '/groups/' + f.group + '/invites?status=pending',
+    '/groups/' + f.group + '/redemptions?status=X',
+    '/groups/' + f.group + '/audit-logs?entityType=USER',
+    '/notifications?state=NEW',
+    '/privacy-requests?type=ERASE',
+  ])
+    assert.equal((await request(bad, token)).status, 400, bad);
+  const audit = await request('/groups/' + f.group + '/audit-logs?entityType=MEDICATION', token);
+  assert.equal(audit.status, 200);
+  assert.ok(audit.data.items.every((r) => r.entityType === 'MEDICATION'));
+  for (const ok of [
+    '/groups/' + f.group + '/invites?status=PENDING&sort=oldest',
+    '/groups/' + f.group + '/redemptions?status=PENDING_APPROVAL',
+    '/notifications?state=UNREAD&sort=oldest',
+    '/privacy-requests?status=PENDING&type=ACCESS&sort=oldest',
+    '/groups/' + f.group + '/timeline?sort=oldest',
+    '/groups/' + f.group + '/documents?sort=oldest',
+  ])
+    assert.equal((await request(ok, token)).status, 200, ok);
+});
+
 test('QA-API-02 expired sessions and malformed request bodies fail closed', async () => {
   const f = await fixture(db);
   const actor = f.actors.caregiver;

@@ -885,3 +885,11 @@ Audit status changes, with detail in docs/07 (same date):
   (sign-in and registration, desktop and mobile) predate the email verification copy. Review
   the `*-actual.png` images in the `carecircle-offline-qa` artifact and commit them as the new
   baselines; until then full regression reports this one known failure.
+
+## Sort and filters on every list — 16 December 2026 IST
+
+- Covered: unit rules for orders, enum and search parsing, cursor fingerprints, time-zone day
+  ranges and local roster filtering; QA-API-04 against MongoDB; mocked browser inbox toolbar.
+- Not covered by a dedicated browser case: the other nine toolbars share the same component and
+  query builder. Old cursors issued before this release are rejected once (lists reload).
+

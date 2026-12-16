@@ -145,6 +145,7 @@ test('handover inbox presents reminder and escalation labels with priority', asy
     state: 'UNREAD',
     createdAt: timestamp,
   }));
+  const inboxQueries = [];
   await page.route('**/api/v2/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/v2/auth/login')
@@ -170,8 +171,10 @@ test('handover inbox presents reminder and escalation labels with priority', asy
           members: [],
         },
       });
-    if (path === '/api/v2/notifications')
+    if (path === '/api/v2/notifications') {
+      inboxQueries.push(new URL(route.request().url()).searchParams);
       return route.fulfill({ json: { items: notifications, nextCursor: null } });
+    }
     return route.fallback();
   });
   await page.getByLabel('Email address').fill('qa@example.test');
@@ -189,6 +192,16 @@ test('handover inbox presents reminder and escalation labels with priority', asy
   }
   await expect(page.getByText('High priority · UNREAD', { exact: true })).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Mark as read' })).toHaveCount(4);
+  // The default inbox request carries no sort or filter; toolbar choices go to the API.
+  expect(inboxQueries[0].get('sort')).toBe(null);
+  expect(inboxQueries[0].get('state')).toBe(null);
+  await page.getByLabel('State').selectOption('UNREAD');
+  await expect.poll(() => inboxQueries.at(-1)?.get('state')).toBe('UNREAD');
+  await page.getByLabel('Sort by').selectOption('oldest');
+  await expect.poll(() => inboxQueries.at(-1)?.get('sort')).toBe('oldest');
+  expect(inboxQueries.at(-1)?.get('state')).toBe('UNREAD');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect.poll(() => inboxQueries.at(-1)?.toString()).toBe('limit=30');
 });
 
 test('caregivers have no relationship field in the roster, member editor or invite form', async ({

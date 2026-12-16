@@ -10,6 +10,8 @@ import {
   type RequestBody,
 } from './api-response';
 import { useLatestCallback } from './use-latest-callback';
+import { ListControls } from './ListControls';
+import { emptyFilters, filterLocal, withListQuery, type ListFilters } from './list-query.mts';
 type ContactDraft = Omit<Contact, 'category'> & { category: string };
 type Props = {
   request: ApiRequest;
@@ -24,6 +26,8 @@ const labels: Record<string, string> = {
   CAREGIVER: 'Caregiver',
   CARE_RECIPIENT: 'Care recipient',
 };
+/** Team roster default: names A to Z (the toolbar's 'oldest' slot), no filters. */
+const memberDefaults: ListFilters = { sort: 'oldest', values: {} };
 const roles = ['FAMILY_MEMBER', 'CAREGIVER', 'CARE_RECIPIENT'];
 const description = (e: unknown) =>
   e instanceof Error
@@ -152,7 +156,10 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
   const [invites, setInvites] = useState<Invite[]>([]),
     [requests, setRequests] = useState<AdminRedemption[]>([]),
     [nextInvites, setNextInvites] = useState<string | null>(null),
-    [nextRequests, setNextRequests] = useState<string | null>(null);
+    [nextRequests, setNextRequests] = useState<string | null>(null),
+    [inviteFilters, setInviteFilters] = useState<ListFilters>(emptyFilters),
+    [requestFilters, setRequestFilters] = useState<ListFilters>(emptyFilters),
+    [memberFilters, setMemberFilters] = useState<ListFilters>(memberDefaults);
   const [role, setRole] = useState('CAREGIVER'),
     [relation, setRelation] = useState(''),
     [uses, setUses] = useState(1),
@@ -174,8 +181,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
         const r = await readResponse(
           p.request,
           'InvitePage',
-          base +
-            '/invites?limit=20' +
+          withListQuery(base + '/invites?limit=20', inviteFilters) +
             (kind && nextInvites ? '&cursor=' + encodeURIComponent(nextInvites) : ''),
         );
         if (!live.current || stamp !== seq.current) return;
@@ -193,8 +199,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
         const r = await readResponse(
           p.request,
           'AdminRedemptionPage',
-          base +
-            '/redemptions?limit=20' +
+          withListQuery(base + '/redemptions?limit=20', requestFilters) +
             (kind && nextRequests ? '&cursor=' + encodeURIComponent(nextRequests) : ''),
         );
         if (!live.current || stamp !== seq.current) return;
@@ -216,7 +221,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
       live.current = false;
       sequence.current++;
     };
-  }, [p.group.id, admin, loadLatest]);
+  }, [p.group.id, admin, inviteFilters, requestFilters, loadLatest]);
   async function action(path: string, method: string, body?: RequestBody, version?: number) {
     const r = await run(path, method, body, version);
     if (!r || !live.current) return;
@@ -248,11 +253,35 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
   }
   const disabled = p.busy || !!uncertain || loading;
   const me = p.members.find((m) => m.userId === p.me);
+  // The roster is small and returned whole, so it is filtered and sorted in the browser.
+  const shownMembers = filterLocal(p.members, {
+    text: memberFilters.values.q,
+    fields: (m) => [m.name, m.relationLabel ?? ''],
+    match: (m) => !memberFilters.values.role || m.role === memberFilters.values.role,
+    sortKey: (m) => m.name,
+    descending: memberFilters.sort === 'newest',
+  });
   return (
     <div className="stack">
       <article className="card">
         <h2>Care team</h2>
-        {p.members.map((m) => (
+        <ListControls
+          label="Filter and sort the care team"
+          value={memberFilters}
+          onChange={setMemberFilters}
+          defaults={memberDefaults}
+          sortLabels={{ oldest: 'Name A to Z', newest: 'Name Z to A' }}
+          fields={[
+            { kind: 'search', key: 'q', label: 'Search name', placeholder: 'Member name' },
+            {
+              kind: 'select',
+              key: 'role',
+              label: 'Role',
+              options: Object.entries(labels).map(([value, label]) => ({ value, label })),
+            },
+          ]}
+        />
+        {shownMembers.map((m) => (
           <div className="team-entry" key={m.userId}>
             <div className="member">
               <span className="avatar">{m.name.slice(0, 1)}</span>
@@ -293,6 +322,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
             )}
           </div>
         ))}
+        {!shownMembers.length && <p>No team members match this filter.</p>}
         {me && (
           <button
             className="danger-outline"
@@ -386,6 +416,19 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                 Refresh
               </button>
             </div>
+            <ListControls
+              label="Filter and sort invitations"
+              value={inviteFilters}
+              onChange={setInviteFilters}
+              fields={[
+                {
+                  kind: 'select',
+                  key: 'status',
+                  label: 'Status',
+                  options: ['PENDING', 'ACCEPTED', 'EXPIRED', 'REVOKED'],
+                },
+              ]}
+            />
             {invites.length ? (
               invites.map((i) => (
                 <div className="team-entry" key={i.id}>
@@ -534,7 +577,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                 </div>
               ))
             ) : (
-              <p>{loading ? 'Loading…' : 'No invitations.'}</p>
+              <p>{loading ? 'Loading…' : 'No invitations match this filter.'}</p>
             )}
             {nextInvites && (
               <button disabled={disabled} onClick={safeHandler(p.onError, () => load('invites'))}>
@@ -544,6 +587,19 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
           </article>
           <article className="card">
             <h2>Join requests</h2>
+            <ListControls
+              label="Filter and sort join requests"
+              value={requestFilters}
+              onChange={setRequestFilters}
+              fields={[
+                {
+                  kind: 'select',
+                  key: 'status',
+                  label: 'Status',
+                  options: ['PENDING_APPROVAL', 'APPROVED', 'REJECTED'],
+                },
+              ]}
+            />
             {requests.length ? (
               requests.map((r) => (
                 <div className="team-entry" key={r.id}>
@@ -585,7 +641,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                 </div>
               ))
             ) : (
-              <p>{loading ? 'Loading…' : 'No requests.'}</p>
+              <p>{loading ? 'Loading…' : 'No requests match this filter.'}</p>
             )}
             {nextRequests && (
               <button

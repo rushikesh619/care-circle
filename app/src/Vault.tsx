@@ -1,5 +1,6 @@
 import { safeHandler } from './safe-handler';
 import React, { useEffect, useRef, useState } from 'react';
+import { dateSortLabels, parseDateSort, type DateSort } from './list-query.mts';
 import type { CareCommand } from './CareModules';
 import type { Group, Task, Member, Document, Upload } from './api-types';
 import { human, readResponse, type ApiRequest, type RequestBody } from './api-response';
@@ -383,6 +384,7 @@ export function Vault(p: VaultProps) {
     [category, setCategory] = useState(''),
     [query, setQuery] = useState(''),
     [search, setSearch] = useState(''),
+    [sort, setSort] = useState<DateSort>('newest'),
     [loading, setLoading] = useState(true),
     [adding, setAdding] = useState(false),
     [receipt, setReceipt] = useState<Document | null>(null),
@@ -401,6 +403,7 @@ export function Vault(p: VaultProps) {
         archived: String(archived),
         ...(category ? { category } : {}),
         ...(search ? { q: search } : {}),
+        ...(sort === 'newest' ? {} : { sort }),
         ...(more && cursor ? { cursor } : {}),
       });
       const r = await readResponse(p.request, 'DocumentPage', base + '?' + q.toString());
@@ -426,7 +429,7 @@ export function Vault(p: VaultProps) {
     return () => {
       sequence.current++;
     };
-  }, [p.group.id, archived, category, search, p.stamp, loadLatest]);
+  }, [p.group.id, archived, category, search, sort, p.stamp, loadLatest]);
   async function action(d: Document, suffix: string, method: string, body?: RequestBody) {
     if (
       await p.submit({
@@ -498,6 +501,13 @@ export function Vault(p: VaultProps) {
             </label>
             <button disabled={disabled}>Search</button>
           </form>
+          <label>
+            Sort by
+            <select value={sort} onChange={(e) => setSort(parseDateSort(e.target.value))}>
+              <option value="newest">{dateSortLabels.newest}</option>
+              <option value="oldest">{dateSortLabels.oldest}</option>
+            </select>
+          </label>
           <label>
             Category
             <select value={category} onChange={(e) => setCategory(e.target.value)}>

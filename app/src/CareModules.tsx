@@ -11,6 +11,8 @@ import {
   type Page,
 } from './api-response';
 import { useLatestCallback } from './use-latest-callback';
+import { ListControls } from './ListControls';
+import { emptyFilters, withDayRange, withListQuery, type ListFilters } from './list-query.mts';
 import { loadDraft, pendingChanges, saveDraft, toggleDraft } from './checklist-drafts.mts';
 import {
   defaultTaskFilters,
@@ -320,6 +322,7 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
     [reason, setReason] = useState(''),
     [notes, setNotes] = useState<TaskNote[] | null>(null),
     [notesCursor, setNotesCursor] = useState<string | null>(null),
+    [notesOrder, setNotesOrder] = useState<ListFilters>(emptyFilters),
     // Evidence can only come from vault uploads (or the existing outcome), never typed IDs.
     [evidence, setEvidence] = useState<{ id: string; title: string }[]>(() =>
       (t.outcome?.uploadedDocIds || []).map((id) => ({ id, title: 'Previously linked document' })),
@@ -374,13 +377,12 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
       setReason('');
     }
   }
-  async function loadNotes(more = false) {
+  async function loadNotes(more = false, order: ListFilters = notesOrder) {
     try {
       const r = await readResponse(
         p.request,
         'TaskNotePage',
-        path +
-          '/notes?limit=30' +
+        withListQuery(path + '/notes?limit=30', order) +
           (more && notesCursor ? '&cursor=' + encodeURIComponent(notesCursor) : ''),
       );
       setNotes((xs) => (more ? [...(xs || []), ...r.items] : r.items));
@@ -743,6 +745,14 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
       {notes && (
         <section className="care-form">
           <h3>Task notes</h3>
+          <ListControls
+            label="Sort task notes"
+            value={notesOrder}
+            onChange={(next) => {
+              setNotesOrder(next);
+              void loadNotes(false, next);
+            }}
+          />
           {notes.length ? (
             notes.map((n) => (
               <div key={n.id}>
@@ -1321,17 +1331,30 @@ function groupDay(zone: string) {
     day: '2-digit',
   }).format(new Date());
 }
+const doseDefaults: ListFilters = { sort: 'oldest', values: {} },
+  regimenDefaults: ListFilters = { sort: 'newest', values: { isActive: 'true' } };
 export function Medications(p: Props) {
   const [create, setCreate] = useState(false),
     [date, setDate] = useState(() => groupDay(p.group.timezone)),
-    [all, setAll] = useState(false);
+    [doseFilters, setDoseFilters] = useState<ListFilters>(doseDefaults),
+    [regimenFilters, setRegimenFilters] = useState<ListFilters>(regimenDefaults);
   const base = '/groups/' + p.group.id,
-    logs = usePage(p, base + '/medication-logs?date=' + date, pageReader('DosePage')),
+    // Doses are ordered on the client by scheduled (or PRN action) time, so only the filters
+    // go to the server; the sort choice picks the direction.
+    logs = usePage(
+      p,
+      withListQuery(base + '/medication-logs?date=' + date, {
+        sort: 'newest',
+        values: doseFilters.values,
+      }),
+      pageReader('DosePage'),
+    ),
     meds = usePage(
       p,
-      base + '/medications' + (all ? '' : '?isActive=true'),
+      withListQuery(base + '/medications', regimenFilters),
       pageReader('MedicationPage'),
     );
+  const doseTime = (d: Dose) => Date.parse(d.scheduledAt || d.actedAt || '1970-01-01T00:00:00Z');
   return (
     <div className="columns">
       <section>
@@ -1348,19 +1371,39 @@ export function Medications(p: Props) {
             }}
           />
         </label>
+        <ListControls
+          label="Filter and sort doses"
+          value={doseFilters}
+          onChange={setDoseFilters}
+          defaults={doseDefaults}
+          sortLabels={{ oldest: 'Earliest time first', newest: 'Latest time first' }}
+          fields={[
+            {
+              kind: 'select',
+              key: 'status',
+              label: 'Status',
+              options: ['SCHEDULED', 'TAKEN', 'SKIPPED', 'MISSED', 'CANCELLED'],
+            },
+            {
+              kind: 'select',
+              key: 'medicationId',
+              label: 'Regimen',
+              allLabel: 'All regimens',
+              options: meds.items.map((m) => ({ value: m.id, label: m.name })),
+            },
+          ]}
+        />
         {logs.items
           .slice()
-          .sort(
-            (a, b) =>
-              Date.parse(a.scheduledAt || a.actedAt || '1970-01-01T00:00:00Z') -
-              Date.parse(b.scheduledAt || b.actedAt || '1970-01-01T00:00:00Z'),
+          .sort((a, b) =>
+            doseFilters.sort === 'oldest' ? doseTime(a) - doseTime(b) : doseTime(b) - doseTime(a),
           )
           .map((d) => (
             <DoseCard key={d.id + ':' + d.version} p={p} d={d} />
           ))}
         {!logs.items.length && (
           <article className="card">
-            {logs.loading ? 'Loading…' : 'No recorded doses for this date.'}
+            {logs.loading ? 'Loading…' : 'No recorded doses match this date and filter.'}
           </article>
         )}
         <PageMore data={logs} disabled={p.disabled} />
@@ -1379,14 +1422,31 @@ export function Medications(p: Props) {
             <MedForm p={p} done={() => setCreate(false)} />
           </article>
         )}
-        <label className="inline-check">
-          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
-          Include stopped regimens
-        </label>
+        <ListControls
+          label="Filter and sort regimens"
+          value={regimenFilters}
+          onChange={setRegimenFilters}
+          defaults={regimenDefaults}
+          fields={[
+            { kind: 'search', key: 'q', label: 'Search name', placeholder: 'Medication name' },
+            {
+              kind: 'select',
+              key: 'isActive',
+              label: 'Status',
+              allLabel: 'Active and stopped',
+              options: [
+                { value: 'true', label: 'Active' },
+                { value: 'false', label: 'Stopped' },
+              ],
+            },
+          ]}
+        />
         {meds.items.map((m) => (
           <Regimen key={m.id + ':' + m.version} p={p} m={m} />
         ))}
-        {!meds.items.length && <p>{meds.loading ? 'Loading…' : 'No regimens.'}</p>}
+        {!meds.items.length && (
+          <p>{meds.loading ? 'Loading…' : 'No regimens match this filter.'}</p>
+        )}
         <PageMore data={meds} disabled={p.disabled} />
       </section>
     </div>
@@ -1489,8 +1549,28 @@ function TimelineCard({ p, r }: { p: Props; r: Timeline }) {
     </li>
   );
 }
+const auditEntityLabels: Record<string, string> = {
+  GROUP: 'Care circle',
+  MEMBERSHIP: 'Membership',
+  INVITE: 'Invite',
+  TASK: 'Handover',
+  MEDICATION: 'Regimen',
+  DOSE: 'Dose',
+  DOCUMENT: 'Document',
+  TIMELINE: 'Timeline note',
+  NOTIFICATION: 'Notification',
+};
+const dateRangeFields = [
+  { kind: 'date', key: 'fromDay', label: 'From' },
+  { kind: 'date', key: 'toDay', label: 'To' },
+] as const;
 function AuditTrail(p: Props) {
-  const list = usePage(p, '/groups/' + p.group.id + '/audit-logs', pageReader('AuditPage'));
+  const [filters, setFilters] = useState<ListFilters>(emptyFilters);
+  const list = usePage(
+    p,
+    withListQuery('/groups/' + p.group.id + '/audit-logs', withDayRange(filters, p.group.timezone)),
+    pageReader('AuditPage'),
+  );
   return (
     <section className="card timeline-panel">
       <div className="section-head">
@@ -1499,6 +1579,20 @@ function AuditTrail(p: Props) {
           <p className="muted">Authorized activity and change history.</p>
         </div>
       </div>
+      <ListControls
+        label="Filter and sort the audit trail"
+        value={filters}
+        onChange={setFilters}
+        fields={[
+          {
+            kind: 'select',
+            key: 'entityType',
+            label: 'Record type',
+            options: Object.entries(auditEntityLabels).map(([value, label]) => ({ value, label })),
+          },
+          ...dateRangeFields,
+        ]}
+      />
       {list.items.map((r) => (
         <div className="audit-line" key={r.id}>
           <div>
@@ -1528,7 +1622,7 @@ function AuditTrail(p: Props) {
       ))}
       {!list.items.length && (
         <div className="timeline-empty">
-          {list.loading ? 'Loading audit trail…' : 'No authorized audit entries in this page.'}
+          {list.loading ? 'Loading audit trail…' : 'No authorized audit entries match this filter.'}
         </div>
       )}
       <PageMore data={list} disabled={p.disabled} />
@@ -1537,14 +1631,11 @@ function AuditTrail(p: Props) {
 }
 export function History(p: Props) {
   const [note, setNote] = useState(''),
-    [filter, setFilter] = useState(''),
+    [filters, setFilters] = useState<ListFilters>(emptyFilters),
     [adding, setAdding] = useState(false);
   const list = usePage(
     p,
-    '/groups/' +
-      p.group.id +
-      '/timeline' +
-      (filter ? '?entryType=' + encodeURIComponent(filter) : ''),
+    withListQuery('/groups/' + p.group.id + '/timeline', withDayRange(filters, p.group.timezone)),
     pageReader('TimelinePage'),
   );
   return (
@@ -1563,17 +1654,21 @@ export function History(p: Props) {
             </button>
           )}
         </div>
-        <label className="filter-label">
-          Activity type
-          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-            <option value="">All activity</option>
-            {Object.entries(eventLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ListControls
+          label="Filter and sort the care timeline"
+          value={filters}
+          onChange={setFilters}
+          fields={[
+            {
+              kind: 'select',
+              key: 'entryType',
+              label: 'Activity type',
+              allLabel: 'All activity',
+              options: Object.entries(eventLabels).map(([value, label]) => ({ value, label })),
+            },
+            ...dateRangeFields,
+          ]}
+        />
         {adding && manager(p) && (
           <form
             className="group-form care-form"
@@ -1615,7 +1710,7 @@ export function History(p: Props) {
           <div className="timeline-empty">
             {list.loading
               ? 'Loading care timeline…'
-              : 'No authorized timeline entries in this page.'}
+              : 'No authorized timeline entries match this filter.'}
           </div>
         )}
         <PageMore data={list} disabled={p.disabled} />
@@ -1635,7 +1730,8 @@ const notificationLabels: Record<string, string> = {
 };
 
 export function Inbox(p: Props & { groups: Group[] }) {
-  const list = usePage(p, '/notifications', pageReader('NotificationPage'));
+  const [filters, setFilters] = useState<ListFilters>(emptyFilters);
+  const list = usePage(p, withListQuery('/notifications', filters), pageReader('NotificationPage'));
   return (
     <div className="stack">
       <article className="card">
@@ -1644,6 +1740,19 @@ export function Inbox(p: Props & { groups: Group[] }) {
           In-app events for your authorized care circles. External push and email reminders are not
           enabled.
         </p>
+        <ListControls
+          label="Filter and sort notifications"
+          value={filters}
+          onChange={setFilters}
+          fields={[
+            {
+              kind: 'select',
+              key: 'state',
+              label: 'State',
+              options: ['UNREAD', 'READ', 'RESOLVED'],
+            },
+          ]}
+        />
       </article>
       {list.items.map((n) => (
         <article className="card" key={n.id}>
@@ -1673,7 +1782,7 @@ export function Inbox(p: Props & { groups: Group[] }) {
       ))}
       {!list.items.length && (
         <article className="card">
-          {list.loading ? 'Loading inbox…' : 'No visible notifications in this page.'}
+          {list.loading ? 'Loading inbox…' : 'No visible notifications match this filter.'}
         </article>
       )}
       <PageMore data={list} disabled={p.disabled} />

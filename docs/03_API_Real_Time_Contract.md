@@ -123,3 +123,14 @@ required). 409 `NO_CHANGES` when no item differs. The single-item route is uncha
 
 REST 2.9.0: `GET /groups/{groupId}/tasks` accepts `sort` (`newest`, `scheduled-desc` default,
 `scheduled-asc`) and `type` (`APPOINTMENT`, `ERRAND`, `LAB_TEST`).
+
+REST 2.10.0: every other paginated list accepts `sort` (`newest` default, `oldest`): medications,
+medication-logs, documents, timeline, audit-logs, task notes, invites, redemptions, notifications
+and privacy-requests. New filters: medications `q` (case-insensitive name search, metacharacters
+literal, 100 characters); audit-logs `entityType` and the documented `from`/`to` (previously
+ignored); invites `status` (read-model status, so `PENDING` excludes and `EXPIRED` includes
+stored-pending invites past expiry); redemptions `status`; notifications `state`; privacy-requests
+`status` and `type`. Unknown values return 400 `INVALID_REQUEST`. Each cursor is signed with the
+request's sort and filters and returns 400 `INVALID_CURSOR` if reused with different ones. Response
+schemas are unchanged. Members and the circle list are bounded and unpaginated; the UI filters and
+sorts them in the browser.

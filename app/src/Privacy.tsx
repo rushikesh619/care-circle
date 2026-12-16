@@ -3,6 +3,8 @@ import { safeHandler } from './safe-handler';
 import { human, readResponse, type ApiRequest } from './api-response';
 import type { Group, PrivacyRequest } from './api-types';
 import { useLatestCallback } from './use-latest-callback';
+import { ListControls } from './ListControls';
+import { emptyFilters, withListQuery, type ListFilters } from './list-query.mts';
 
 const labels = {
   ACCESS: 'Access my data',
@@ -28,14 +30,15 @@ export function Privacy({
     [cursor, setCursor] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(''),
-    [command, setCommand] = useState<{ key: string; body: string } | null>(null);
+    [command, setCommand] = useState<{ key: string; body: string } | null>(null),
+    [filters, setFilters] = useState<ListFilters>(emptyFilters);
   const sequence = useRef(0);
   async function load(more = false) {
     const seq = ++sequence.current;
     const page = await readResponse(
       request,
       'PrivacyRequestPage',
-      '/privacy-requests?limit=20' +
+      withListQuery('/privacy-requests?limit=20', filters) +
         (more && cursor ? '&cursor=' + encodeURIComponent(cursor) : ''),
     );
     if (sequence.current !== seq) return;
@@ -55,7 +58,7 @@ export function Privacy({
     return () => {
       activeSequence.current++;
     };
-  }, [loadLatest]);
+  }, [filters, loadLatest]);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (disabled || busy) return;
@@ -132,6 +135,25 @@ export function Privacy({
       </form>
       {notice && <p role="status">{notice}</p>}
       <h3>My requests</h3>
+      <ListControls
+        label="Filter and sort my privacy requests"
+        value={filters}
+        onChange={setFilters}
+        fields={[
+          {
+            kind: 'select',
+            key: 'type',
+            label: 'Show type',
+            options: Object.entries(labels).map(([value, label]) => ({ value, label })),
+          },
+          {
+            kind: 'select',
+            key: 'status',
+            label: 'Show status',
+            options: ['PENDING', 'IN_REVIEW', 'RESOLVED', 'REJECTED'],
+          },
+        ]}
+      />
       {items.length ? (
         <ul>
           {items.map((r) => (
@@ -141,7 +163,7 @@ export function Privacy({
           ))}
         </ul>
       ) : (
-        <p className="muted">No requests loaded.</p>
+        <p className="muted">No requests match this filter.</p>
       )}
       <div className="actions">
         <button disabled={disabled || busy} onClick={safeHandler(onError, () => load())}>

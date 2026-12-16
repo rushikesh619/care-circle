@@ -1070,3 +1070,24 @@ field count as not deleted; unique-key collisions are handled case by case.
   committed baselines because the sign-in and registration copy changed in the email
   verification increment already on `production-foundation`. Not caused by this change; the four
   PNGs need owner review and regeneration (see doc 08).
+
+## Sort and filters on every list — candidate, 16 December 2026 IST
+
+Owner request: filtering and sorting in every listing. REST 2.10.0.
+
+- Server (`server/list-order.mts`): shared `dateOrders`, `enumParam`, `textSearch` (escaped
+  regex), `queryFingerprint` (signed into hand-built cursors) and `inviteStatusFilter`. Applied to
+  the ten paginated lists listed in document 03. Fixed on the way: the audit log ignored its
+  documented `from`/`to`.
+- UI: one `ListControls` toolbar (`src/ListControls.tsx`, `src/list-query.mts`) with Sort by,
+  select, debounced search and date-range fields, and Clear filters back to each list's own
+  defaults. Used on doses (status, regimen, time order; default earliest first as before),
+  regimens (name search, active/stopped/all; default active), timeline and audit trail (type,
+  from/to days converted at the circle's time zone), notifications (state), team roster (name
+  search, role, A–Z/Z–A, in the browser), invitations and join requests (status), privacy requests
+  (type, status) and task notes. The vault gains Sort by next to its existing filters. Default
+  requests are byte-for-byte unchanged.
+- Tests: 15 unit cases (`tests/list-filters.test.mjs`, `tests/list-query.test.mjs`, privacy cursor
+  binding), integration case QA-API-04 (search, order, enum validation, cursor binding across ten
+  lists) and the mocked inbox case now drives the toolbar.
+
