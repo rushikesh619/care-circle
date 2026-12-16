@@ -302,7 +302,10 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
     [reason, setReason] = useState(''),
     [notes, setNotes] = useState<TaskNote[] | null>(null),
     [notesCursor, setNotesCursor] = useState<string | null>(null),
-    [evidence, setEvidence] = useState<string>((t.outcome?.uploadedDocIds || []).join('\n')),
+    // Evidence can only come from vault uploads (or the existing outcome), never typed IDs.
+    [evidence, setEvidence] = useState<{ id: string; title: string }[]>(() =>
+      (t.outcome?.uploadedDocIds || []).map((id) => ({ id, title: 'Previously linked document' })),
+    ),
     [uploading, setUploading] = useState(false),
     [draft, setDraft] = useState(() => loadDraft(p.me, p.group.id, t)),
     [savedVersion, setSavedVersion] = useState<number | null>(null);
@@ -547,7 +550,7 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
               task={t}
               onCommitted={(d) => {
                 setEvidence((x) =>
-                  [...new Set([...x.split(/\s+/).filter(Boolean), d.id])].join('\n'),
+                  x.some((e) => e.id === d.id) ? x : [...x, { id: d.id, title: d.title }],
                 );
                 setUploading(false);
               }}
@@ -625,8 +628,8 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
             void action('/' + mode, 'POST', {
               assignmentVersion: t.assignmentVersion,
               summaryNote: summary,
-              uploadedDocIds: evidence.split(/\s+/).filter(Boolean),
-              ...(docReason.trim() && !evidence.trim() ? { noDocumentReason: docReason } : {}),
+              uploadedDocIds: evidence.map((e) => e.id),
+              ...(docReason.trim() && !evidence.length ? { noDocumentReason: docReason } : {}),
               ...(incomplete ? { incompleteChecklistReason: checkReason } : {}),
               ...(mode === 'correct' ? { reason } : {}),
             });
@@ -643,11 +646,33 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
               onChange={(e) => setSummary(e.target.value)}
             />
           </label>
-          <label>
-            Evidence document receipt IDs (one per line)
-            <textarea rows={2} value={evidence} onChange={(e) => setEvidence(e.target.value)} />
-          </label>
-          {t.requiresDocumentUpload && !evidence.trim() && (
+          <div>
+            <strong>Evidence documents</strong>
+            {evidence.length ? (
+              <ul className="evidence-list">
+                {evidence.map((e) => (
+                  <li key={e.id}>
+                    {e.title}{' '}
+                    <button
+                      type="button"
+                      disabled={p.disabled}
+                      aria-label={'Remove ' + e.title}
+                      onClick={() => setEvidence((x) => x.filter((y) => y.id !== e.id))}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">
+                {mode === 'complete'
+                  ? 'None attached. Use Upload completion evidence to add a document.'
+                  : 'None attached.'}
+              </p>
+            )}
+          </div>
+          {t.requiresDocumentUpload && !evidence.length && (
             <label>
               Reason no document was provided
               <textarea

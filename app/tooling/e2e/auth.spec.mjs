@@ -406,6 +406,20 @@ test('checklist ticks stay local across tabs until one Save request', async ({ p
     items: [{ id: itemA, isDone: true }],
   });
   await expect(page.getByRole('button', { name: 'Complete', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Complete', exact: true }).click();
+  await expect(page.getByLabel(/receipt IDs/i)).toHaveCount(0);
+  await expect(page.getByText(/None attached\. Use Upload completion evidence/)).toBeVisible();
+  await page.getByLabel('Outcome summary').fill('Fictional pickup finished on time.');
+  await page.getByLabel('Reason for incomplete checklist').fill('Fictional receipt not issued.');
+  await page.getByRole('button', { name: 'Confirm completion' }).click();
+  await expect.poll(() => writes.length).toBe(2);
+  expect(writes[1].path).toBe('/api/v2/tasks/' + taskId + '/complete');
+  expect(writes[1].body).toEqual({
+    assignmentVersion: 2,
+    summaryNote: 'Fictional pickup finished on time.',
+    uploadedDocIds: [],
+    incompleteChecklistReason: 'Fictional receipt not issued.',
+  });
 });
 
 test('synthetic password reset returns to sign in without opening a session', async ({ page }) => {

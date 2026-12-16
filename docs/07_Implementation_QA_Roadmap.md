@@ -992,3 +992,12 @@ entry, sent a PATCH and reloaded the whole care snapshot while the screen was lo
   Semgrep, Trivy) and 49808858639 (`qa/verify-mocked-browser`) passed. The first candidate
   68ea5a5 failed format:check only (`qa/run.mjs` reformatted by a newer local Prettier); the
   file was restored unchanged.
+
+## Completion evidence input fix — candidate, 16 December 2026 IST
+
+Owner report: `POST /tasks/{taskId}/complete` returned 400 `INVALID_REQUEST` because the
+completion form's free-text "Evidence document receipt IDs" box sent a value that is not a
+24-character document id, which the contract rejects. The box is replaced by a list filled only
+by vault uploads (or the existing outcome for corrections), with a Remove button per document.
+No server or contract change. The mocked browser checklist case now also completes the task and
+asserts the exact request body.

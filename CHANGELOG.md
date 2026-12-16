@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Fixed: handover completion no longer accepts typed evidence IDs (caused 400 INVALID_REQUEST); evidence comes only from vault uploads and can be removed before confirming.
 - Handovers: checklist ticks are kept as a local draft across tab switches and saved with one request via Save checklist (`PATCH /tasks/{taskId}/checklist`, REST 2.8.0); Discard and unsaved-change count; drafts cleared on sign-out.
 - Pilot: document vault on the hosted pilot with the owner's S3 bucket and an explicit synthetic-only `VAULT_SCANNER=none` policy (no ClamAV on the free host); files marked NOT_SCANNED, upload notice, REST 2.7.0 `virusScanning`.
 - Pilot: Resend code with a 60-second countdown and server-enforced cooldown (`POST /auth/verify/resend`, REST 2.6.0); caregivers no longer have a relationship field in invites, member editing or responses.
