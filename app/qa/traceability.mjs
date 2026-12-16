@@ -47,7 +47,8 @@ for (const [path, methods] of Object.entries(rest.paths)) {
   }
 }
 const findings = [...new Set(audit.match(/\bCC-\d{3}\b/g) ?? [])].sort();
-assert.equal(operations.length, 78);
+// 78 original operations + POST /auth/verify/resend + PATCH /tasks/{taskId}/checklist.
+assert.equal(operations.length, 80);
 assert.equal(findings.length, 78);
 assert.equal(new Set(operations.map((op) => op.id)).size, operations.length);
 const scopedAuditCases = {

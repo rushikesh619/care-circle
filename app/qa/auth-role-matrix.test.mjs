@@ -223,7 +223,8 @@ for (const [path, methods] of Object.entries(rest.paths)) {
   }
 }
 test('QA-AUTH-INVENTORY every protected mutation has an explicit authentication case', () => {
-  assert.equal(protectedWrites.length, 48);
+  // 48 + PATCH /tasks/{taskId}/checklist (batch save).
+  assert.equal(protectedWrites.length, 49);
   for (const id of Object.keys(mutationBodies)) assert.ok(protectedWrites.includes(id));
 });
 test('QA-AUTH-PENDING devices remain unavailable until delivery integration is implemented', async () => {
