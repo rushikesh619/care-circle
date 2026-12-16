@@ -64,6 +64,17 @@ export function stampUpdate(update: unknown, actor: unknown, upsert: boolean): D
   return out;
 }
 
+/**
+ * Aggregation-pipeline update (used for atomic conditional claims): Mongoose timestamps do not
+ * apply, so a final stage stamps updatedAt with the server clock and updatedBy with the actor.
+ */
+export function stampPipeline(stages: unknown[], actor: unknown): Doc[] {
+  const objects = stages.filter(isObject);
+  if (!objects.length || objects.length !== stages.length)
+    throw new Error('Pipeline updates need at least one stage object.');
+  return [...objects, { $set: { updatedAt: '$$NOW', updatedBy: { $literal: actor } } }];
+}
+
 export const softDeleteUpdate = (actor: unknown) => ({
   $set: { isDeleted: true, updatedBy: actor },
 });

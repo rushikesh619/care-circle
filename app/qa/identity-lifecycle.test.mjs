@@ -297,6 +297,8 @@ test('QA-ID-03 MFA enrollment, consent-bound creator-only group, and code replay
 });
 
 test('QA-ID-04 issued email challenges replace open codes, honor the resend cooldown and the send budget', async () => {
+  // Earlier tests in this file use the per-IP auth allowance (30 per minute); start a new window.
+  await delay(61000);
   const identifier = 'qa-' + oid() + '@example.test',
     secret = process.env.JWT_SECRET,
     chosen = password();

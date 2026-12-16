@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { notDeleted, softDeleteUpdate, stampInsert, stampUpdate } from '../server/audit-fields.mts';
+import {
+  notDeleted,
+  softDeleteUpdate,
+  stampInsert,
+  stampPipeline,
+  stampUpdate,
+} from '../server/audit-fields.mts';
 import {
   ANONYMOUS_ACTOR,
   SYSTEM_ACTOR,
@@ -104,4 +110,14 @@ test('actor is per request, anonymous until authenticated, SYSTEM outside reques
     [ANONYMOUS_ACTOR, 'b'],
   ]);
   assert.equal(currentActor(), SYSTEM_ACTOR);
+});
+
+test('pipeline updates get a final stamping stage with server time and a literal actor', () => {
+  const stage = { $set: { purgingAt: { $ifNull: ['$purgingAt', 1] } } };
+  assert.deepEqual(stampPipeline([stage], 'u'), [
+    stage,
+    { $set: { updatedAt: '$$NOW', updatedBy: { $literal: 'u' } } },
+  ]);
+  assert.throws(() => stampPipeline([], 'u'), /at least one stage/);
+  assert.throws(() => stampPipeline(['$bad'], 'u'), /at least one stage/);
 });

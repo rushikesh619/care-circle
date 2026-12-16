@@ -91,6 +91,21 @@ const qaEnv = {
   QA_ENABLE_PERFORMANCE: String(performanceEnabled),
 };
 
+// TAP failure blocks ("not ok" through the closing "..."), printed before the output tail so a
+// failure early in a long suite stays visible in CI logs.
+function failureBlocks(content) {
+  const lines = content.split(/\r?\n/),
+    out = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*not ok /.test(lines[i])) continue;
+    for (let j = i; j < lines.length && j < i + 60; j++) {
+      out.push(lines[j]);
+      if (j > i && /^\s*\.\.\.\s*$/.test(lines[j])) break;
+    }
+  }
+  const text = out.join('\n');
+  return text ? '--- failures ---\n' + text.slice(0, 12000) + '\n--- output tail ---\n' : '';
+}
 function stage(name, command, args, env = childEnv, timeout = 300000, review) {
   const started = Date.now();
   const log = name + '.log';
@@ -126,7 +141,7 @@ function stage(name, command, args, env = childEnv, timeout = 300000, review) {
         /^ATLAS_DIAGNOSTIC (connect|hello|index-verify|write|rollback) (PASS|FAIL)(?: code=[0-9]{1,6} category=[a-z-]+)?$/;
       for (const line of content.split(/\r?\n/)) if (diagnostic.test(line)) console.log(line);
     }
-  } else console.log(content.slice(-3500));
+  } else console.log((ok ? '' : failureBlocks(content)) + content.slice(-3500));
   rows.push({
     name,
     status: ok ? 'PASS' : 'FAIL',
