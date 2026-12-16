@@ -115,7 +115,10 @@ const scopedAuditCases = {
     'QA-SIGNAL-01',
     'QA-SIGNAL-02: polling signal materialization; no socket delivery acceptance',
   ],
-  'CC-026': ['QA-OFFLINE-01: lost response and in-memory same-key retry'],
+  'CC-026': [
+    'QA-OFFLINE-01: lost response and same-key retry',
+    'QA-OFFLINE-03: encrypted checklist journal across reload only',
+  ],
   'CC-048': ['QA-BIZ-11: expired invite tombstone 410'],
   'CC-056': ['QA-ID-03: unknown recipient defaults'],
   'CC-061': ['QA-VAULT-07: private and archived timeline visibility'],
@@ -123,7 +126,10 @@ const scopedAuditCases = {
   'CC-068': ['QA-ID-02: concurrent rotation, grace and reuse'],
   'CC-071': ['QA-VAULT-07: cross-group and wrong-owner commit'],
   'CC-073': ['qa/vault-http.test.mjs: content gateway after revocation'],
-  'CC-074': ['QA-OFFLINE-02: offline record lock only; no durable cache'],
+  'CC-074': [
+    'QA-OFFLINE-02: offline record lock',
+    'QA-OFFLINE-03: scoped encrypted checklist journal; full offline cache pending',
+  ],
   'CC-001': ['QA-BIZ-01: task note and operation inventory'],
   'CC-013': [
     'qa/contract-boundaries.test.mjs: request representations',

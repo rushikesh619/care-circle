@@ -89,3 +89,23 @@ Privacy request intake is available from Account security and first-circle onboa
 ## Bounded raster preview (synthetic staging)
 
 Active authorized PNG and baseline/progressive JPEG documents can be previewed in the vault using the existing authenticated content gateway. The browser checks MIME, byte length, header dimensions, and a 16-megapixel limit before decoding, then draws a reduced-size image to a canvas. No raw PDF, HTML, iframe, object URL or persistent browser cache is used by the preview. Closing, refreshing, switching circles or losing access removes the rendered preview; a previously authorized view cannot be remotely recalled. WebP and PDF remain download-only. This is not a full hardened file parser, isolated PDF renderer or clinical viewer; live revocation and storage integration tests remain required.
+
+## Durable checklist retry journal increment (synthetic staging only)
+
+Adds one encrypted IndexedDB slot for an already-authorized online checklist request.
+Persist exact key, expected version, assignment revision, target and original boolean/timestamp
+before sending; Web Locks serialize journal operations across tabs. Bind to SHA-256 of account
+and session identity; same-origin nonextractable AES-GCM key stored alongside ciphertext.
+This is not platform-protected key custody, protection against XSS or stolen profile, nor
+a general offline queue. No credentials, notes, cached snapshots, document bytes, or medication
+commands persisted. After successful online session and group discovery, restore only an
+authorized group request; no automatic replay. Seven-day expiry blocks retry pending explicit
+review/discard. Server reauthorizes each replay; confirmed action or revoked scope removes
+local entry; terminal conflict/validation needs review. Explicit discard never undoes a
+server action. Other commands retain existing in-memory handling. Offline recipient header
+locked, protected account/onboarding panels hidden. No new offline writes, SOS, read cache,
+FIFO batch replay, dose overlays or multi-tab UI invalidation claim. CC-053 remains unmapped;
+CC-026/074 scoped coverage extended. Three new unit cases; existing real desktop/mobile lost
+response test now reloads before retry, inspects encrypted envelope and confirms deletion.
+Expected 414 tests if full isolated QA passes. Base bcc4cd2 / c125033; existing regression
+workflows not interrupted. No new dependency, cloud provider, release or real patient data.
