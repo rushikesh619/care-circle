@@ -1,9 +1,8 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import {
-  S3Client,
   DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
@@ -11,7 +10,8 @@ import {
 } from '@aws-sdk/client-s3';
 import { cleanupVault } from '../server/vault-cleanup.mts';
 import { checkpoint } from './evidence-checkpoint.mjs';
-import { qaDatabase, fixture } from './fixtures.mjs';
+import { qaS3Client, isReal } from './infrastructure.mjs';
+import { qaDatabase, fixture, expectedDatabase } from './fixtures.mjs';
 import {
   config,
   png,
@@ -134,7 +134,32 @@ test('HTTP vault checksum failure leaves upload uncommitted and no document', as
   const u = success(await begin(f, admin), 201, 'Upload');
   const changed = Buffer.from(png);
   changed[20] ^= 1;
-  await upload(u, changed);
+  if (isReal()) {
+    // AWS may enforce the signed checksum at ingress; test both S3 and the API boundary.
+    await assert.rejects(upload(u, changed), /Storage POST returned 4[0-9][0-9]/);
+    assert.equal((await validate(u, admin)).status, 409);
+    const row = await db.collection('upload_sessions').findOne({
+      _id: new mongoose.Types.ObjectId(u.id),
+      groupId: f.group,
+    });
+    assert.match(row.stagingKey, /^staging\/[a-zA-Z0-9-]+$/);
+    const client = qaS3Client(config);
+    try {
+      await client.send(
+        new PutObjectCommand({
+          Bucket: config.bucket,
+          Key: row.stagingKey,
+          Body: changed,
+          ContentType: 'image/png',
+          ChecksumSHA256: createHash('sha256').update(changed).digest('base64'),
+          ServerSideEncryption: 'AES256',
+        }),
+        { abortSignal: AbortSignal.timeout(15000) },
+      );
+    } finally {
+      client.destroy();
+    }
+  } else await upload(u, changed);
   const result = await validate(u, admin);
   assert.equal(result.status, 422);
   assert.equal(result.data.error.code, 'FILE_CHECKSUM_MISMATCH');
@@ -166,13 +191,7 @@ test('competing commits persist once and missing versions cannot restore', async
     200,
     'Document',
   );
-  const client = new S3Client({
-    endpoint: config.endpoint,
-    region: config.region,
-    forcePathStyle: true,
-    credentials: { accessKeyId: 'qa-only', secretAccessKey: 'fictional-local-only' },
-    maxAttempts: 1,
-  });
+  const client = qaS3Client(config);
   try {
     await client.send(
       new DeleteObjectCommand({
@@ -205,7 +224,7 @@ test('late outbox write failure rolls back the complete document commit and allo
   const key = randomUUID();
   const info = await db.listCollections({ name: 'outbox_events' }).next();
   assert.ok(info);
-  assert.equal(db.databaseName, 'carecircle_qa_' + process.env.CARE_CIRCLE_QA_RUN);
+  assert.equal(db.databaseName, expectedDatabase());
   const previous = info.options ?? {};
   // A real MongoDB write rejection after document, upload, timeline and audit writes.
   // It affects only this synthetic group and is restored before any other suite.
@@ -269,13 +288,7 @@ test('QA-DR-S3-01 backup and restore exact immutable object bytes into a separat
   const row = await db
     .collection('medical_documents')
     .findOne({ _id: new mongoose.Types.ObjectId(d.id) });
-  const client = new S3Client({
-    endpoint: config.endpoint,
-    region: config.region,
-    forcePathStyle: true,
-    credentials: { accessKeyId: 'qa-only', secretAccessKey: 'fictional-local-only' },
-    maxAttempts: 1,
-  });
+  const client = qaS3Client(config);
   const backupKey = 'qa-recovery/' + randomUUID(),
     restoreKey = 'qa-recovery/' + randomUUID();
   const versions = [];
@@ -302,8 +315,9 @@ test('QA-DR-S3-01 backup and restore exact immutable object bytes into a separat
     assert.deepEqual((await api('/documents/' + d.id + '/content', admin)).data, original);
   } finally {
     try {
-      for (const version of versions)
-        await client.send(new DeleteObjectCommand({ Bucket: config.bucket, ...version }));
+      if (!isReal())
+        for (const version of versions)
+          await client.send(new DeleteObjectCommand({ Bucket: config.bucket, ...version }));
     } finally {
       client.destroy();
     }
@@ -436,15 +450,9 @@ test('QA-VAULT-08 recipient read-only assignment permissions, explicit provenanc
 });
 
 function cleanupClient() {
-  assert.equal(db.databaseName, 'carecircle_qa_' + process.env.CARE_CIRCLE_QA_RUN);
-  assert.equal(config.bucket, 'carecircle-qa-' + process.env.CARE_CIRCLE_QA_RUN);
-  return new S3Client({
-    endpoint: config.endpoint,
-    region: config.region,
-    forcePathStyle: true,
-    credentials: { accessKeyId: 'qa-only', secretAccessKey: 'fictional-local-only' },
-    maxAttempts: 1,
-  });
+  assert.equal(db.databaseName, expectedDatabase());
+  if (!isReal()) assert.equal(config.bucket, 'carecircle-qa-' + process.env.CARE_CIRCLE_QA_RUN);
+  return qaS3Client(config);
 }
 async function storedVersions(client, key) {
   const response = await client.send(
@@ -474,11 +482,11 @@ async function committedDocument(f) {
   assert.ok(row && uploadRow);
   return { doc, row, uploadRow };
 }
-async function cleanupAt(now) {
+async function cleanupAt(now, groupId) {
   const previous = process.env.VAULT_CLEANUP_ENABLED;
   process.env.VAULT_CLEANUP_ENABLED = 'true';
   try {
-    await cleanupVault(db, now);
+    await cleanupVault(db, now, groupId);
   } finally {
     if (previous === undefined) delete process.env.VAULT_CLEANUP_ENABLED;
     else process.env.VAULT_CLEANUP_ENABLED = previous;
@@ -518,7 +526,7 @@ test('QA-VAULT-09 retention cutoff, legal hold and purge recovery after audit wr
   );
   const client = cleanupClient();
   try {
-    await cleanupAt(new Date(+cutoff - 1));
+    await cleanupAt(new Date(+cutoff - 1), f.group);
     assert.ok(
       (await storedVersions(client, first.row.objectKey)).includes(first.row.objectVersion),
     );
@@ -543,7 +551,7 @@ test('QA-VAULT-09 retention cutoff, legal hold and purge recovery after audit wr
       validationLevel: 'strict',
     });
     try {
-      await assert.rejects(cleanupAt(cutoff), { code: 121 });
+      await assert.rejects(cleanupAt(cutoff, f.group), { code: 121 });
       const pending = await docs.findOne({ _id: first.row._id });
       assert.ok(pending.purgingAt instanceof Date);
       assert.equal(pending.purgedAt ?? null, null);
@@ -574,8 +582,8 @@ test('QA-VAULT-09 retention cutoff, legal hold and purge recovery after audit wr
         validationLevel: previous.validationLevel ?? 'strict',
       });
     }
-    await cleanupAt(cutoff);
-    await cleanupAt(cutoff);
+    await cleanupAt(cutoff, f.group);
+    await cleanupAt(cutoff, f.group);
     const purged = await docs.findOne({ _id: first.row._id });
     assert.ok(purged.purgedAt instanceof Date && purged.storageDeletedAt instanceof Date);
     assert.equal(purged.purgingAt ?? null, null);
@@ -636,7 +644,7 @@ test('QA-VAULT-10 expired orphan versions removed without deleting committed obj
     const now = new Date();
     const cutoff = new Date(+now - 3600000);
     await uploads.updateOne({ _id: orphan._id }, { $set: { expiresAt: cutoff } });
-    await cleanupAt(now);
+    await cleanupAt(now, f.group);
     assert.equal((await uploads.findOne({ _id: orphan._id })).cleanupAt ?? null, null);
     await uploads.updateMany(
       { _id: { $in: [orphan._id, committed.uploadRow._id] } },
@@ -646,7 +654,7 @@ test('QA-VAULT-10 expired orphan versions removed without deleting committed obj
       'medical_documents',
       'upload_sessions',
     ]);
-    await cleanupAt(now);
+    await cleanupAt(now, f.group);
     const expired = await uploads.findOne({ _id: orphan._id });
     assert.equal(expired.state, 'EXPIRED');
     assert.ok(expired.cleanupAt instanceof Date && expired.purgeAfter instanceof Date);
@@ -662,7 +670,7 @@ test('QA-VAULT-10 expired orphan versions removed without deleting committed obj
     assert.ok(preserved.cleanupAt instanceof Date);
     assert.deepEqual((await api('/documents/' + committed.doc.id + '/content', admin)).data, png);
     for (const n of extra) assert.ok((await storedVersions(client, n.Key)).includes(n.VersionId));
-    await cleanupAt(now);
+    await cleanupAt(now, f.group);
     assert.equal((await uploads.findOne({ _id: orphan._id })).version, expired.version);
     assert.equal((await commit(f, validated, admin)).status, 410);
     await checkpoint(db, 'vault-orphan-after-cleanup', f.group, [
@@ -671,10 +679,11 @@ test('QA-VAULT-10 expired orphan versions removed without deleting committed obj
     ]);
   } finally {
     try {
-      for (const n of extra)
-        await client.send(new DeleteObjectCommand({ Bucket: config.bucket, ...n }), {
-          abortSignal: AbortSignal.timeout(15000),
-        });
+      if (!isReal())
+        for (const n of extra)
+          await client.send(new DeleteObjectCommand({ Bucket: config.bucket, ...n }), {
+            abortSignal: AbortSignal.timeout(15000),
+          });
     } finally {
       client.destroy();
     }

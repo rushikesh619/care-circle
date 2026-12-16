@@ -1,26 +1,25 @@
-name: CareCircle full synthetic QA
+name: CareCircle final regression QA
 on:
   push:
-    branches: [production-foundation, main, 'qa/preflight-*']
-  pull_request:
-    branches: [production-foundation, main]
+    branches: [qa/acceptance-real-infrastructure]
   workflow_dispatch:
     inputs:
-      performance_profile:
-        description: Synthetic k6 workload profile
+      infrastructure:
+        description: Real cloud acceptance or explicit offline local QA
         type: choice
-        options: [smoke, load, stress, spike, soak]
-        default: smoke
+        options: [real, local]
+        default: real
 permissions:
   contents: read
 concurrency:
-  group: carecircle-full-qa-${{ github.ref }}
-  cancel-in-progress: true
+  group: carecircle-final-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   full:
-    name: Isolated integration, cross-browser, security and load QA
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.infrastructure == 'local' }}
+    name: Explicit offline regression
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: app
@@ -36,20 +35,67 @@ jobs:
           cache-dependency-path: |
             app/package-lock.json
             app/tooling/package-lock.json
-      - uses: grafana/setup-k6-action@v1
-        with:
-          k6-version: '2.4.0'
-      - name: Execute complete synthetic QA command
+      - name: Execute offline regression without performance
         env:
-          QA_PERFORMANCE_PROFILE: ${{ inputs.performance_profile || 'smoke' }}
-        run: npm run qa:full
-      - name: Upload combined QA evidence
+          QA_ENABLE_PERFORMANCE: 'false'
+        run: npm run qa:local
+      - name: Upload offline evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: carecircle-full-qa
-          path: |
-            app/qa-results/
-            app/tooling/live-e2e/*-snapshots/
+          name: carecircle-offline-qa
+          path: app/qa-results/
+          retention-days: 14
+          if-no-files-found: error
+  real:
+    if: >-
+      ${{ (github.event_name == 'push' || inputs.infrastructure == 'real') &&
+      (github.ref_name == 'qa/acceptance-real-infrastructure' ||
+      github.ref_name == 'qa/preflight-real-infrastructure' ||
+      github.ref_name == 'production-foundation') }}
+    name: Persistent real cloud acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: real-qa
+    concurrency:
+      group: carecircle-persistent-real-qa
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            app/tooling/package-lock.json
+      - name: Final combined real QA without performance
+        env:
+          QA_INFRA_MODE: real
+          QA_RETAIN_DATA: 'true'
+          QA_ALLOW_DESTRUCTIVE: 'true'
+          QA_ENABLE_PERFORMANCE: 'false'
+          QA_ATLAS_HOST: ${{ vars.QA_ATLAS_HOST }}
+          QA_EXPECTED_BUCKET: ${{ vars.QA_EXPECTED_BUCKET }}
+          MONGO_URI: ${{ secrets.MONGO_URI }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          VAULT_BUCKET: ${{ vars.VAULT_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+        run: npm run qa:full
+      - name: Upload status summary only
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: carecircle-real-qa-status
+          path: app/qa-results/latest.json
           retention-days: 14
           if-no-files-found: error

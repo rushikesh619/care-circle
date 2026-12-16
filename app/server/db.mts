@@ -1,4 +1,5 @@
 import { isRecord } from './domain-types.mts';
+import { isDeepStrictEqual } from 'node:util';
 import mongoose from 'mongoose';
 import { ensure } from './rules.mts';
 import { databaseConfig } from './config.mts';
@@ -16,6 +17,112 @@ type IndexDefinition = [
     expireAfterSeconds?: number;
   },
 ];
+const indexes: IndexDefinition[] = [
+  [
+    'users',
+    { emailNormalized: 1 },
+    { unique: true, partialFilterExpression: { emailNormalized: { $type: 'string' } } },
+  ],
+  ['sessions', { userId: 1, revokedAt: 1 }, {}],
+  ['refresh_tokens', { tokenHash: 1 }, { unique: true }],
+  ['refresh_tokens', { familyId: 1 }, {}],
+  ['refresh_tokens', { purgeAfter: 1 }, { expireAfterSeconds: 0 }],
+  ['identity_challenges', { userId: 1, purpose: 1 }, {}],
+  ['identity_challenges', { purgeAfter: 1 }, { expireAfterSeconds: 0 }],
+  ['auth_attempts', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
+  ['mfa_enrollments', { userId: 1 }, { unique: true }],
+  ['mfa_enrollments', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
+  ['group_memberships', { groupId: 1, userId: 1 }, { unique: true }],
+  [
+    'group_memberships',
+    { groupId: 1 },
+    { unique: true, partialFilterExpression: { role: 'CARE_RECIPIENT', removedAt: null } },
+  ],
+  ['group_invites', { tokenHash: 1 }, { unique: true }],
+  ['group_invites', { groupId: 1, status: 1, expiresAt: 1 }, {}],
+  ['group_invites', { purgeAfter: 1 }, { expireAfterSeconds: 0 }],
+  ['invite_redemptions', { inviteId: 1, userId: 1 }, { unique: true }],
+  ['invite_redemptions', { groupId: 1, status: 1 }, {}],
+  [
+    'privacy_requests',
+    { userId: 1, requestKey: 1 },
+    { unique: true, partialFilterExpression: { requestKey: { $type: 'string' } } },
+  ],
+  ['privacy_requests', { userId: 1, requestedAt: -1, _id: -1 }, {}],
+  ['notifications', { userId: 1, dedupeKey: 1 }, { unique: true }],
+  ['handover_alert_receipts', { jobKey: 1 }, { unique: true }],
+  ['tasks', { executionStatus: 1, scheduledAt: 1 }, {}],
+  ['tasks', { assignmentStatus: 1, assignedAt: 1 }, {}],
+  ['notifications', { userId: 1, createdAt: -1, _id: -1 }, {}],
+  ['task_assignment_history', { groupId: 1, taskId: 1, assignmentVersion: 1 }, {}],
+  ['group_memberships', { userId: 1, removedAt: 1, groupId: 1 }, {}],
+  ['tasks', { groupId: 1, assigneeId: 1, scheduledAt: 1 }, {}],
+  ['tasks', { groupId: 1, scheduledAt: -1, _id: -1 }, {}],
+  ['task_outcome_revisions', { taskId: 1, revision: 1 }, { unique: true }],
+  ['task_notes', { groupId: 1, taskId: 1, occurredAt: -1, _id: -1 }, {}],
+  ['timeline_entries', { groupId: 1, occurredAt: -1, _id: -1 }, {}],
+  ['audit_logs', { groupId: 1, occurredAt: -1, _id: -1 }, {}],
+  ['medications', { isActive: 1, generationThrough: 1 }, {}],
+  ['medication_logs', { status: 1, scheduledAt: 1 }, {}],
+  ['medication_logs', { status: 1, reminderState: 1, scheduledAt: 1 }, {}],
+  ['tasks', { assignmentStatus: 1, executionStatus: 1, scheduledAt: 1 }, {}],
+  ['medications', { groupId: 1, isActive: 1 }, {}],
+  ['medications', { groupId: 1, createdAt: -1, _id: -1 }, {}],
+  ['medication_revisions', { medicationId: 1, scheduleVersion: 1 }, { unique: true }],
+  ['medication_logs', { groupId: 1, createdAt: -1, _id: -1 }, {}],
+  ['medication_logs', { groupId: 1, scheduledAt: 1 }, {}],
+  [
+    'medication_logs',
+    { medicationId: 1, slotKey: 1 },
+    { unique: true, partialFilterExpression: { doseType: 'SCHEDULED', activeSlot: true } },
+  ],
+  ['idempotency_records', { userId: 1, groupId: 1, operation: 1, key: 1 }, { unique: true }],
+  ['idempotency_records', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
+  [
+    'medical_documents',
+    { uploadId: 1 },
+    { unique: true, partialFilterExpression: { uploadId: { $type: 'objectId' } } },
+  ],
+  ['upload_sessions', { stagingKey: 1 }, { unique: true }],
+  ['medical_documents', { groupId: 1, isArchived: 1, createdAt: -1, _id: -1 }, {}],
+  ['upload_sessions', { groupId: 1, uploadedBy: 1, state: 1, expiresAt: 1 }, {}],
+  ['upload_sessions', { expiresAt: 1, cleanupAt: 1 }, {}],
+  ['upload_sessions', { purgeAfter: 1 }, { expireAfterSeconds: 0 }],
+  ['medical_documents', { isArchived: 1, purgeAfter: 1 }, {}],
+  ['outbox_events', { eventId: 1 }, { unique: true }],
+  ['outbox_events', { state: 1, nextAttemptAt: 1 }, {}],
+  ['sync_signals', { userId: 1, groupId: 1 }, { unique: true }],
+  ['task_notes', { groupId: 1, taskId: 1, createdAt: 1 }, {}],
+  ['dose_history', { groupId: 1, logId: 1, recordedAt: 1 }, {}],
+];
+
+export async function ensureDatabaseIndexes(db: Database, createMissing = true) {
+  const present = new Set(
+    (await db.listCollections({}, { nameOnly: true }).toArray()).map((entry) => entry.name),
+  );
+  for (const name of new Set(indexes.map(([collection]) => collection))) {
+    const collection = db.collection(name);
+    const existing = present.has(name) ? await collection.indexes() : [];
+    for (const [, keys, options] of indexes.filter(([candidate]) => candidate === name)) {
+      const matching = existing.filter(
+        (index) => JSON.stringify(index.key) === JSON.stringify(keys),
+      );
+      const correct = matching.some(
+        (index) =>
+          Boolean(index.unique) === Boolean(options.unique) &&
+          index.expireAfterSeconds === options.expireAfterSeconds &&
+          isDeepStrictEqual(index.partialFilterExpression, options.partialFilterExpression) &&
+          !index.sparse &&
+          !index.hidden,
+      );
+      if (correct) continue;
+      if (matching.length || !createMissing)
+        throw new Error('Missing or incompatible required index on ' + name);
+      await collection.createIndex(keys, options);
+    }
+  }
+}
+
 export async function connect(): Promise<Database> {
   const config = databaseConfig();
   let db: Database;
@@ -39,85 +146,7 @@ export async function connect(): Promise<Database> {
     );
   }
   try {
-    const indexes: IndexDefinition[] = [
-      [
-        'users',
-        { emailNormalized: 1 },
-        { unique: true, partialFilterExpression: { emailNormalized: { $type: 'string' } } },
-      ],
-      ['sessions', { userId: 1, revokedAt: 1 }, {}],
-      ['refresh_tokens', { tokenHash: 1 }, { unique: true }],
-      ['refresh_tokens', { familyId: 1 }, {}],
-      ['refresh_tokens', { purgeAfter: 1 }, { expireAfterSeconds: 0 }],
-      ['identity_challenges', { userId: 1, purpose: 1 }, {}],
-      ['identity_challenges', { purgeAfter: 1 }, { expireAfterSeconds: 0 }],
-      ['auth_attempts', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
-      ['mfa_enrollments', { userId: 1 }, { unique: true }],
-      ['mfa_enrollments', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
-      ['group_memberships', { groupId: 1, userId: 1 }, { unique: true }],
-      [
-        'group_memberships',
-        { groupId: 1 },
-        { unique: true, partialFilterExpression: { role: 'CARE_RECIPIENT', removedAt: null } },
-      ],
-      ['group_invites', { tokenHash: 1 }, { unique: true }],
-      ['group_invites', { groupId: 1, status: 1, expiresAt: 1 }, {}],
-      ['group_invites', { purgeAfter: 1 }, { expireAfterSeconds: 0 }],
-      ['invite_redemptions', { inviteId: 1, userId: 1 }, { unique: true }],
-      ['invite_redemptions', { groupId: 1, status: 1 }, {}],
-      [
-        'privacy_requests',
-        { userId: 1, requestKey: 1 },
-        { unique: true, partialFilterExpression: { requestKey: { $type: 'string' } } },
-      ],
-      ['privacy_requests', { userId: 1, requestedAt: -1, _id: -1 }, {}],
-      ['notifications', { userId: 1, dedupeKey: 1 }, { unique: true }],
-      ['handover_alert_receipts', { jobKey: 1 }, { unique: true }],
-      ['tasks', { executionStatus: 1, scheduledAt: 1 }, {}],
-      ['tasks', { assignmentStatus: 1, assignedAt: 1 }, {}],
-      ['notifications', { userId: 1, createdAt: -1, _id: -1 }, {}],
-      ['task_assignment_history', { groupId: 1, taskId: 1, assignmentVersion: 1 }, {}],
-      ['group_memberships', { userId: 1, removedAt: 1, groupId: 1 }, {}],
-      ['tasks', { groupId: 1, assigneeId: 1, scheduledAt: 1 }, {}],
-      ['tasks', { groupId: 1, scheduledAt: -1, _id: -1 }, {}],
-      ['task_outcome_revisions', { taskId: 1, revision: 1 }, { unique: true }],
-      ['task_notes', { groupId: 1, taskId: 1, occurredAt: -1, _id: -1 }, {}],
-      ['timeline_entries', { groupId: 1, occurredAt: -1, _id: -1 }, {}],
-      ['audit_logs', { groupId: 1, occurredAt: -1, _id: -1 }, {}],
-      ['medications', { isActive: 1, generationThrough: 1 }, {}],
-      ['medication_logs', { status: 1, scheduledAt: 1 }, {}],
-      ['medication_logs', { status: 1, reminderState: 1, scheduledAt: 1 }, {}],
-      ['tasks', { assignmentStatus: 1, executionStatus: 1, scheduledAt: 1 }, {}],
-      ['medications', { groupId: 1, isActive: 1 }, {}],
-      ['medications', { groupId: 1, createdAt: -1, _id: -1 }, {}],
-      ['medication_revisions', { medicationId: 1, scheduleVersion: 1 }, { unique: true }],
-      ['medication_logs', { groupId: 1, createdAt: -1, _id: -1 }, {}],
-      ['medication_logs', { groupId: 1, scheduledAt: 1 }, {}],
-      [
-        'medication_logs',
-        { medicationId: 1, slotKey: 1 },
-        { unique: true, partialFilterExpression: { doseType: 'SCHEDULED', activeSlot: true } },
-      ],
-      ['idempotency_records', { userId: 1, groupId: 1, operation: 1, key: 1 }, { unique: true }],
-      ['idempotency_records', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
-      [
-        'medical_documents',
-        { uploadId: 1 },
-        { unique: true, partialFilterExpression: { uploadId: { $type: 'objectId' } } },
-      ],
-      ['upload_sessions', { stagingKey: 1 }, { unique: true }],
-      ['medical_documents', { groupId: 1, isArchived: 1, createdAt: -1, _id: -1 }, {}],
-      ['upload_sessions', { groupId: 1, uploadedBy: 1, state: 1, expiresAt: 1 }, {}],
-      ['upload_sessions', { expiresAt: 1, cleanupAt: 1 }, {}],
-      ['upload_sessions', { purgeAfter: 1 }, { expireAfterSeconds: 0 }],
-      ['medical_documents', { isArchived: 1, purgeAfter: 1 }, {}],
-      ['outbox_events', { eventId: 1 }, { unique: true }],
-      ['outbox_events', { state: 1, nextAttemptAt: 1 }, {}],
-      ['sync_signals', { userId: 1, groupId: 1 }, { unique: true }],
-      ['task_notes', { groupId: 1, taskId: 1, createdAt: 1 }, {}],
-      ['dose_history', { groupId: 1, logId: 1, recordedAt: 1 }, {}],
-    ];
-    for (const [name, keys, opts] of indexes) await db.collection(name).createIndex(keys, opts);
+    await ensureDatabaseIndexes(db);
   } catch {
     await mongoose.disconnect().catch(() => {});
     throw new Error(

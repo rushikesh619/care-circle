@@ -43,7 +43,7 @@ function pull(stage, name) {
   ]);
 }
 
-export async function scanSourceSecurity({ stage, root, unavailable, mongoImage }) {
+export async function scanSourceSecurity({ stage, root, unavailable, mongoImage, real = false }) {
   if (!localDocker()) {
     unavailable('security-scanners', 'A local Docker engine is required.');
     return;
@@ -229,7 +229,8 @@ export async function scanSourceSecurity({ stage, root, unavailable, mongoImage 
           undefined,
           300000,
         );
-      } else unavailable('trivy-mongo-image', 'The actual QA MongoDB image could not be exported.');
+      } else if (!real)
+        unavailable('trivy-mongo-image', 'The actual QA MongoDB image could not be exported.');
     } else unavailable('trivy', 'Scanner image unavailable.');
   } finally {
     try {

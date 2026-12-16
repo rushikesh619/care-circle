@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { once } from 'node:events';
 import mongoose from 'mongoose';
-import { fixture, qaDatabase, baseUrl } from './fixtures.mjs';
+import { fixture, qaDatabase, baseUrl, expectedDatabase } from './fixtures.mjs';
 import { output } from '../server/contracts.mts';
 import { publishOutbox } from '../server/outbox.mts';
 
@@ -90,11 +90,11 @@ function ok(r, status, schema) {
   assert.equal(r.status, status);
   return output(schema, r.data);
 }
-async function worker(expected = 0) {
+async function worker(groupId, expected = 0) {
   let status = 0;
   try {
     await exec(process.execPath, ['server/reconcile.mjs'], {
-      env,
+      env: { ...env, QA_WORKER_GROUP: String(groupId) },
       timeout: 90000,
       maxBuffer: 1024 * 1024,
     });
@@ -125,29 +125,31 @@ before(async () => {
     /^mongodb:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/carecircle_qa_([a-f0-9]{32})\?replicaSet=qa&directConnection=true$/.exec(
       process.env.MONGO_URI,
     );
-  assert.ok(match && match[2] === oldRun);
-  run = randomBytes(16).toString('hex');
+  const real = process.env.QA_INFRA_MODE === 'real';
+  if (!real) assert.ok(match && match[2] === oldRun);
+  run = real ? oldRun : randomBytes(16).toString('hex');
   // Separate scratch database on the same disposable local replica. No changes to the main suite's data.
   process.env.CARE_CIRCLE_QA_RUN = run;
-  process.env.MONGO_URI =
-    'mongodb://127.0.0.1:' +
-    match[1] +
-    '/carecircle_qa_' +
-    run +
-    '?replicaSet=qa&directConnection=true';
+  if (!real)
+    process.env.MONGO_URI =
+      'mongodb://127.0.0.1:' +
+      match[1] +
+      '/carecircle_qa_' +
+      run +
+      '?replicaSet=qa&directConnection=true';
   process.env.VAULT_ENABLED = 'false';
   process.env.VAULT_CLEANUP_ENABLED = 'false';
   delete process.env.QA_VAULT_HTTP;
   env = { ...process.env };
   db = await qaDatabase();
-  assert.equal(db.databaseName, 'carecircle_qa_' + run);
+  assert.equal(db.databaseName, expectedDatabase());
 });
 after(async () => {
   try {
     for (const child of children) await stopApi(child);
     if (db) {
-      assert.equal(db.databaseName, 'carecircle_qa_' + run);
-      await db.dropDatabase();
+      assert.equal(db.databaseName, expectedDatabase());
+      if (process.env.QA_INFRA_MODE !== 'real') await db.dropDatabase();
     }
   } finally {
     await mongoose.disconnect();
@@ -217,7 +219,7 @@ test('QA-WORKER-01 reminder transaction fault, missed deadline, audience and con
     validationLevel: 'strict',
   });
   try {
-    await worker(1);
+    await worker(f.group, 1);
     const dose = await doses.findOne({ _id: f.dose });
     assert.equal(dose.status, 'SCHEDULED');
     assert.equal(dose.reminderState, 'PENDING');
@@ -235,7 +237,7 @@ test('QA-WORKER-01 reminder transaction fault, missed deadline, audience and con
     { _id: f.dose },
     { $set: { scheduledAt: new Date(Date.now() - 46 * 60000) } },
   );
-  await Promise.all([worker(), worker()]);
+  await Promise.all([worker(f.group), worker(f.group)]);
   const missed = await doses.findOne({ _id: f.dose });
   assert.equal(missed.status, 'MISSED');
   assert.equal(missed.version, 2);
@@ -250,7 +252,7 @@ test('QA-WORKER-01 reminder transaction fault, missed deadline, audience and con
     await db.collection('dose_history').countDocuments({ logId: f.dose, newStatus: 'MISSED' }),
     1,
   );
-  await worker();
+  await worker(f.group);
   assert.equal(
     await notifications.countDocuments({ sourceId: f.dose, type: 'DOSE_MISSED_ALERT' }),
     2,
@@ -331,13 +333,13 @@ test('QA-WORKER-02 concurrent slot generation is unique and stop prevents valid 
   );
   // The fixture dose is historical test data, not one of the new recurring slots.
   await doses.updateOne({ _id: f.dose }, { $set: { activeSlot: false, status: 'TAKEN' } });
-  await Promise.all([worker(), worker()]);
+  await Promise.all([worker(f.group), worker(f.group)]);
   const filter = { medicationId: f.med, doseType: 'SCHEDULED', activeSlot: true };
   const slots = await doses.find(filter).toArray();
   assert.ok(slots.length >= 7);
   assert.equal(new Set(slots.map((x) => x.slotKey)).size, slots.length);
   for (const slot of slots) assert.equal(slot.slotKey, slot.scheduledAt.toISOString());
-  await worker();
+  await worker(f.group);
   assert.equal(await doses.countDocuments(filter), slots.length);
   const node = await startApi();
   try {
@@ -353,7 +355,7 @@ test('QA-WORKER-02 concurrent slot generation is unique and stop prevents valid 
     );
     assert.equal(stopped.isActive, false);
     const count = await doses.countDocuments({ medicationId: f.med });
-    await Promise.all([worker(), worker()]);
+    await Promise.all([worker(f.group), worker(f.group)]);
     assert.equal(await doses.countDocuments({ medicationId: f.med }), count);
     assert.equal(await doses.countDocuments({ ...filter, status: 'SCHEDULED' }), 0);
   } finally {
@@ -373,7 +375,7 @@ test('QA-WORKER-03 stale assignment alert is invisible after reassignment', asyn
       },
     },
   );
-  await Promise.all([worker(), worker()]);
+  await Promise.all([worker(f.group), worker(f.group)]);
   const rows = await db
     .collection('notifications')
     .find({ sourceId: f.task, type: 'TASK_REMINDER_2H' })
@@ -428,7 +430,7 @@ test('QA-WORKER-04 acknowledgment competing with missed-dose worker preserves ca
     };
     const [result] = await Promise.all([
       call(node, path, f.actors.caregiver, { method: 'POST', version: 1, body }),
-      worker(),
+      worker(f.group),
     ]);
     if (result.status === 409) {
       assert.equal(result.data.error.code, 'VERSION_CONFLICT');
@@ -450,7 +452,7 @@ test('QA-WORKER-04 acknowledgment competing with missed-dose worker preserves ca
     } else {
       assert.equal(ok(result, 200, 'Dose').status, 'TAKEN');
     }
-    await worker();
+    await worker(f.group);
     const final = await doses.findOne({ _id: f.dose });
     assert.equal(final.status, 'TAKEN');
     assert.ok([2, 3].includes(final.version));
@@ -561,7 +563,7 @@ test('QA-SIGNAL-01 newest then oldest outbox invalidation preserves authoritativ
       { _id: older._id },
       { $set: { nextAttemptAt: new Date(Date.now() + 3600000) } },
     );
-    await publishOutbox(db, 100);
+    await publishOutbox(db, 100, f.group);
     assert.equal((await events.findOne({ _id: newer._id })).state, 'PUBLISHED');
     assert.equal((await events.findOne({ _id: older._id })).state, 'PENDING');
     const latest = await call(node, statusPath, actor);
@@ -575,7 +577,7 @@ test('QA-SIGNAL-01 newest then oldest outbox invalidation preserves authoritativ
       { _id: older._id },
       { $set: { nextAttemptAt: new Date(Date.now() - 1000) } },
     );
-    await Promise.all([publishOutbox(db, 100), publishOutbox(db, 100)]);
+    await Promise.all([publishOutbox(db, 100, f.group), publishOutbox(db, 100, f.group)]);
     const finalEvent = await events.findOne({ _id: older._id });
     assert.equal(finalEvent.state, 'PUBLISHED');
     assert.equal(finalEvent.attempts, 1);
@@ -586,7 +588,7 @@ test('QA-SIGNAL-01 newest then oldest outbox invalidation preserves authoritativ
     const final = ok(await call(node, '/tasks/' + f.task, actor), 200, 'Task');
     assert.equal(final.version, 3);
     assert.equal(final.checklist[0].isDone, false);
-    await publishOutbox(db, 100);
+    await publishOutbox(db, 100, f.group);
     assert.deepEqual((await call(node, statusPath, actor)).data, late.data);
     assert.equal(
       await db
@@ -634,7 +636,7 @@ test('QA-SIGNAL-02 outbox signal write rollback, retry and membership revocation
       validationLevel: 'strict',
     });
     try {
-      await publishOutbox(db, 100);
+      await publishOutbox(db, 100, f.group);
       const failed = await events.findOne({ _id: event._id });
       assert.equal(failed.state, 'PENDING');
       assert.equal(failed.attempts, 1);
@@ -661,7 +663,7 @@ test('QA-SIGNAL-02 outbox signal write rollback, retry and membership revocation
       { _id: event._id },
       { $set: { nextAttemptAt: new Date(Date.now() - 1000) } },
     );
-    await Promise.all([publishOutbox(db, 100), publishOutbox(db, 100)]);
+    await Promise.all([publishOutbox(db, 100, f.group), publishOutbox(db, 100, f.group)]);
     const recovered = await events.findOne({ _id: event._id });
     assert.equal(recovered.state, 'PUBLISHED');
     assert.equal(recovered.attempts, 2);
@@ -680,7 +682,7 @@ test('QA-SIGNAL-02 outbox signal write rollback, retry and membership revocation
       assert.equal((await call(node, '/groups/' + f.group + suffix, actor)).status, 403);
     }
     const prior = await signals.find({ groupId: f.group }).sort({ userId: 1 }).toArray();
-    await publishOutbox(db, 100);
+    await publishOutbox(db, 100, f.group);
     assert.deepEqual(await signals.find({ groupId: f.group }).sort({ userId: 1 }).toArray(), prior);
   } finally {
     await stopApi(node.child);

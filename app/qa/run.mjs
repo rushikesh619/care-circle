@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   mkdirSync,
+  appendFileSync,
   writeFileSync,
   openSync,
   closeSync,
@@ -17,6 +18,7 @@ import { scanSourceSecurity, scanLiveSecurity } from './security-tools.mjs';
 import { testExternalServices } from './external-services.mjs';
 import { testRedis } from './redis-services.mjs';
 import { proxyClient } from './fault-proxy.mjs';
+import { qaTargets, selectTarget, targetNeedsCloud } from './targets.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 process.chdir(root);
@@ -32,6 +34,9 @@ const npm = process.env.npm_execpath;
 const container = 'carecircle-qa-' + run;
 const mongoImage = 'carecircle-qa-mongo:' + run;
 let server,
+  releaseSlot,
+  slotUnsafe = false,
+  browserProcess,
   containerStarted = false,
   imageBuilt = false,
   mongoNetworkAttached = false;
@@ -66,6 +71,14 @@ for (const name of [
 ])
   if (process.env[name] !== undefined) childEnv[name] = process.env[name];
 Object.assign(childEnv, { HUSKY: '0', CI: 'true', FORCE_COLOR: '0', QA_REPORT_DIR: report });
+const mode = process.argv.includes('--local')
+  ? 'local'
+  : process.argv.includes('--real')
+    ? 'real'
+    : (process.env.QA_INFRA_MODE ?? 'real');
+const real = mode === 'real';
+const target = selectTarget(process.argv.slice(2), process.env.QA_MODULE);
+const performanceEnabled = process.env.QA_ENABLE_PERFORMANCE === 'true';
 const qaEnv = {
   ...childEnv,
   NODE_ENV: 'test',
@@ -75,6 +88,7 @@ const qaEnv = {
   VAULT_ENABLED: 'false',
   VAULT_CLEANUP_ENABLED: 'false',
   SWAGGER_ENABLED: 'true',
+  QA_ENABLE_PERFORMANCE: String(performanceEnabled),
 };
 
 function stage(name, command, args, env = childEnv, timeout = 300000, review) {
@@ -93,6 +107,7 @@ function stage(name, command, args, env = childEnv, timeout = 300000, review) {
     (result.stderr ?? '') +
     (result.error ? '\nProcess error: ' + result.error.code : '');
   let ok = result.status === 0 && !result.error;
+  if (result.error?.code === 'ETIMEDOUT') slotUnsafe = true;
   if (review && !result.error) {
     try {
       const decision = review(result.status);
@@ -104,7 +119,92 @@ function stage(name, command, args, env = childEnv, timeout = 300000, review) {
     }
   }
   writeFileSync(join(report, log), content);
-  console.log(content.slice(-3500));
+  if (real && env.QA_INFRA_MODE === 'real') {
+    console.log(name + ': ' + (ok ? 'PASS' : 'FAIL') + ' (private log)');
+    if (name === 'atlas-connectivity') {
+      const diagnostic =
+        /^ATLAS_DIAGNOSTIC (connect|hello|index-verify|write|rollback) (PASS|FAIL)(?: code=[0-9]{1,6} category=[a-z-]+)?$/;
+      for (const line of content.split(/\r?\n/)) if (diagnostic.test(line)) console.log(line);
+    }
+  } else console.log(content.slice(-3500));
+  rows.push({
+    name,
+    status: ok ? 'PASS' : 'FAIL',
+    seconds: Math.round((Date.now() - started) / 100) / 10,
+    log,
+  });
+  return ok;
+}
+// Stream browser downloads and OS package installation while they execute.
+function stopBrowserInstall() {
+  const pid = browserProcess?.pid;
+  if (!pid) return;
+  try {
+    if (process.platform === 'win32') {
+      spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 10000 });
+    } else process.kill(-pid, 'SIGKILL');
+  } catch {
+    // The installer may already have exited.
+  }
+}
+async function browserInstall(cli) {
+  const name = 'browser-install';
+  const log = name + '.log';
+  const path = join(report, log);
+  const started = Date.now();
+  console.log('\n=== ' + name + ' ===');
+  writeFileSync(path, '');
+  const child = spawn(
+    process.execPath,
+    [
+      cli,
+      'install',
+      ...(process.platform === 'linux' ? ['--with-deps'] : []),
+      'chromium',
+      'firefox',
+      'webkit',
+    ],
+    {
+      cwd: root,
+      env: { ...childEnv, PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '60000' },
+      detached: process.platform !== 'win32',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+  browserProcess = child;
+  const capture = (chunk) => {
+    appendFileSync(path, chunk);
+    process.stdout.write(chunk);
+  };
+  child.stdout.on('data', capture);
+  child.stderr.on('data', capture);
+  let timedOut = false;
+  let failed = false;
+  const deadline = setTimeout(() => {
+    timedOut = true;
+    capture(Buffer.from('\nBrowser installation exceeded its 10-minute deadline.\n'));
+    stopBrowserInstall();
+  }, 600000);
+  const heartbeat = setInterval(() => {
+    console.log(
+      'Browser installation elapsed seconds: ' + Math.round((Date.now() - started) / 1000),
+    );
+  }, 30000);
+  let code;
+  try {
+    code = await new Promise((resolve) => {
+      child.once('error', () => {
+        failed = true;
+        capture(Buffer.from('\nBrowser installer could not start.\n'));
+      });
+      child.once('close', resolve);
+    });
+  } finally {
+    clearInterval(heartbeat);
+    clearTimeout(deadline);
+    browserProcess = undefined;
+  }
+  const ok = code === 0 && !timedOut && !failed;
   rows.push({
     name,
     status: ok ? 'PASS' : 'FAIL',
@@ -140,6 +240,11 @@ function unavailable(name, reason) {
   writeFileSync(join(report, log), reason + '\n');
   rows.push({ name, status: 'BLOCKED', seconds: 0, log });
 }
+function deferred(name, reason) {
+  const log = name + '.log';
+  writeFileSync(join(report, log), reason + '\n');
+  rows.push({ name, status: 'DEFERRED', seconds: 0, log });
+}
 function docker(args, timeout = 20000) {
   return spawnSync('docker', args, { cwd: root, env: childEnv, encoding: 'utf8', timeout });
 }
@@ -161,7 +266,7 @@ async function freePort() {
   await new Promise((resolve) => socket.close(resolve));
   return port;
 }
-async function isolatedStack(serviceEnv = {}) {
+async function startLocalDatabase(serviceEnv) {
   const context = docker(['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']);
   if (context.status !== 0 || !/^(unix:\/\/|npipe:\/\/)/.test(context.stdout.trim()))
     throw new Error(
@@ -206,21 +311,28 @@ async function isolatedStack(serviceEnv = {}) {
   const match = /^127\.0\.0\.1:([1-9][0-9]{0,4})$/.exec(portResult.stdout.trim());
   if (portResult.status !== 0 || !match)
     throw new Error('Expected an isolated loopback MongoDB port.');
+  return (
+    'mongodb://127.0.0.1:' +
+    match[1] +
+    '/carecircle_qa_' +
+    run +
+    '?replicaSet=qa&directConnection=true'
+  );
+}
+async function isolatedStack(serviceEnv = {}) {
   const port = await freePort();
   Object.assign(qaEnv, serviceEnv, {
     PORT: String(port),
     QA_BASE_URL: 'http://127.0.0.1:' + port,
-    MONGO_URI:
-      'mongodb://127.0.0.1:' +
-      match[1] +
-      '/carecircle_qa_' +
-      run +
-      '?replicaSet=qa&directConnection=true',
+    ...(real ? {} : { MONGO_URI: await startLocalDatabase(serviceEnv) }),
   });
-  if (!nodeStage('mongo-init', ['qa/mongo-init.mjs'], qaEnv, 75000))
+  if (!real && !nodeStage('mongo-init', ['qa/mongo-init.mjs'], qaEnv, 75000))
     throw new Error('Replica set initialization failed.');
   const serverEnv = { ...qaEnv };
-  if (serviceEnv.QA_PROXY_ENDPOINT) {
+  if (real && serviceEnv.QA_REAL_FAULT_DNS) {
+    serverEnv.QA_REAL_FAULT_DNS = serviceEnv.QA_REAL_FAULT_DNS;
+    serverEnv.VAULT_CLAMD_PORT = serviceEnv.QA_REAL_SCANNER_PROXY_PORT;
+  } else if (serviceEnv.QA_PROXY_ENDPOINT) {
     const proxy = proxyClient(serviceEnv.QA_PROXY_ENDPOINT, serviceEnv.QA_PROXY_TOKEN, run);
     await proxy.create('mongo', '0.0.0.0:8668', container + ':27017');
     const uri = new URL(qaEnv.MONGO_URI);
@@ -229,7 +341,11 @@ async function isolatedStack(serviceEnv = {}) {
   }
   const fd = openSync(join(report, 'api-server.log'), 'w');
   try {
-    server = spawn(process.execPath, ['server/index.mjs'], {
+    const args =
+      real && serviceEnv.QA_REAL_FAULT_DNS
+        ? ['--import', './qa/cloud-dns.mjs', 'server/index.mjs']
+        : ['server/index.mjs'];
+    server = spawn(process.execPath, args, {
       cwd: root,
       env: serverEnv,
       stdio: ['ignore', fd, fd],
@@ -257,6 +373,7 @@ async function isolatedStack(serviceEnv = {}) {
   rows.push({ name: 'isolated-stack', status: 'PASS', seconds: 0, log: 'api-server.log' });
 }
 function cleanup() {
+  stopBrowserInstall();
   if (server && server.exitCode === null) server.kill();
   if (containerStarted) {
     const logs = docker(['logs', container]);
@@ -331,16 +448,21 @@ function summary() {
     }
     testResults[name] = counts;
   }
-  const ok = rows.length > 0 && rows.every((r) => r.status === 'PASS');
+  const ok =
+    rows.some((r) => r.status === 'PASS') &&
+    rows.every((r) => ['PASS', 'DEFERRED'].includes(r.status));
   const data = {
     run,
+    infrastructure: mode,
+    module: target,
+    retainedData: real && targetNeedsCloud(target),
     completedAt: new Date().toISOString(),
     status: ok ? 'PASS' : 'FAIL',
     totals,
     coverage: metrics,
     coverageFloors: { lines: 47, branches: 85, functions: 60 },
     testResults,
-    performance: perf ? JSON.parse(perf[1]) : null,
+    performance: performanceEnabled ? (perf ? JSON.parse(perf[1]) : null) : { status: 'DEFERRED' },
     stages: rows,
   };
   writeFileSync(join(report, 'summary.json'), JSON.stringify(data, null, 2));
@@ -371,7 +493,9 @@ function summary() {
     data.status +
     '">' +
     data.status +
-    '</h2><p>Disposable synthetic environment — not production acceptance.</p><table><thead><tr><th>Stage</th><th>Status</th><th>Seconds</th><th>Evidence</th></tr></thead><tbody>' +
+    '</h2><p>Synthetic environment — not production acceptance. Infrastructure: ' +
+    mode +
+    '</p><table><thead><tr><th>Stage</th><th>Status</th><th>Seconds</th><th>Evidence</th></tr></thead><tbody>' +
     table +
     '</tbody></table><h2>Coverage</h2><pre>' +
     esc(metrics ?? 'Not measured') +
@@ -394,7 +518,161 @@ for (const signal of ['SIGINT', 'SIGTERM'])
     summary();
     process.exit(1);
   });
-try {
+function testSuite(name, timeout = 240000) {
+  return nodeStage(
+    name,
+    [
+      '--test',
+      '--test-reporter=tap',
+      '--test-reporter-destination=stdout',
+      '--test-reporter=junit',
+      '--test-reporter-destination=' + join(report, name + '-junit.xml'),
+      'qa/' + name + '.test.mjs',
+    ],
+    qaEnv,
+    timeout,
+  );
+}
+async function targetBrowsers(mocked = false) {
+  if (!npmStage('tooling-install', ['run', 'setup:dev'])) return false;
+  if (!npmStage('tooling-audit', ['--prefix', 'tooling', 'audit', '--audit-level=high', '--json']))
+    return false;
+  const cli = join(root, 'tooling/node_modules/playwright/cli.js');
+  if (!(await browserInstall(cli))) return false;
+  if (mocked)
+    return npmStage(
+      'mocked-browser',
+      ['run', 'test:e2e'],
+      { ...childEnv, QA_CROSS_BROWSER: 'true' },
+      300000,
+    );
+  return true;
+}
+function liveBrowser() {
+  for (const project of ['desktop', 'mobile']) {
+    authWindow('auth-window-before-live-' + project);
+    nodeStage(
+      'live-browser-' + project,
+      [
+        join(root, 'tooling/node_modules/playwright/cli.js'),
+        'test',
+        '--config',
+        'tooling/playwright.live.config.mjs',
+        '--project',
+        'live-' + project,
+      ],
+      { ...qaEnv, QA_LIVE_PROJECT: project },
+      420000,
+    );
+  }
+}
+async function runTarget() {
+  if (!real) throw new Error('Targeted QA requires real mode; use explicit local full QA offline.');
+  if (!npmStage('app-install', ['ci', '--no-audit', '--no-fund'])) return;
+  if (target === 'quality') {
+    npmStage('preflight', ['run', 'preflight']);
+    npmStage('contracts', ['run', 'qa:contract']);
+    npmStage('secret-patterns', ['run', 'qa:security']);
+    nodeStage('traceability', ['qa/traceability.mjs']);
+    nodeStage('contract-boundaries', ['--test', 'qa/contract-boundaries.test.mjs']);
+    npmStage('dependency-audit', ['audit', '--audit-level=high', '--json']);
+    return;
+  }
+  if (target === 'source-security') {
+    await scanSourceSecurity({ stage, root, unavailable, mongoImage: null, real: true });
+    return;
+  }
+  if (target === 'redis') {
+    await testRedis({ stage, docker, nodeStage, unavailable, run, report, qaEnv });
+    return;
+  }
+  if (target === 'mocked-browser') {
+    await targetBrowsers(true);
+    return;
+  }
+  if (target === 'browser' && !(await targetBrowsers())) return;
+  if (!npmStage('build', ['run', 'build', '--', '--mode', 'qa'])) return;
+  const { cloudEnvironment, atlasEnvironment, acquireDatabaseSlot } = await import(
+    './infrastructure.mjs'
+  );
+  Object.assign(
+    qaEnv,
+    ['atlas', 'atlas-election'].includes(target)
+      ? atlasEnvironment(process.env, run, target)
+      : cloudEnvironment(process.env, run, target),
+  );
+  if (target === 'atlas') {
+    nodeStage('atlas-connectivity', ['qa/atlas-probe.mjs'], qaEnv, 180000);
+    return;
+  }
+  if (target === 'atlas-election') {
+    unavailable('replica-failover', 'Atlas provider election requires an approved supported tier.');
+    return;
+  }
+  if (target !== 'fixtures') releaseSlot = await acquireDatabaseSlot(qaEnv);
+  const execute = async (serviceEnv = {}) => {
+    if (target === 'fixtures') {
+      Object.assign(qaEnv, serviceEnv);
+      nodeStage('persistent-fixtures', ['qa/persistent-fixtures.mjs'], qaEnv, 300000);
+      return;
+    }
+    await isolatedStack(serviceEnv);
+    for (const suite of qaTargets[target]) {
+      if (suite === 'auth-role-matrix' || suite === 'identity-lifecycle')
+        authWindow('auth-window-before-' + suite);
+      testSuite(suite, suite === 'distributed-recovery' ? 480000 : 360000);
+    }
+    if (target === 'browser') liveBrowser();
+    if (target === 'dast')
+      await scanLiveSecurity({ stage, report, url: qaEnv.QA_BASE_URL, run, unavailable });
+    if (target === 'vault' || target === 'faults')
+      nodeStage('data-evidence', ['qa/data-evidence.mjs'], qaEnv, 300000);
+  };
+  if (['vault', 'fixtures', 'faults'].includes(target)) {
+    let exercised = false;
+    await testExternalServices({
+      stage,
+      docker,
+      nodeStage,
+      report,
+      qaEnv,
+      run,
+      unavailable,
+      faults: target === 'faults',
+      withServices: async (env) => {
+        exercised = true;
+        await execute(env);
+      },
+    });
+    if (!exercised) unavailable('real-stack', 'Real storage preflight failed; no local fallback.');
+  } else await execute();
+}
+async function runRealFull() {
+  if (performanceEnabled) throw new Error('Performance testing remains deferred.');
+  // Each module has its own persistent database and report; never mix destructive suites.
+  for (const module of Object.keys(qaTargets)) {
+    const env = { ...childEnv, QA_INFRA_MODE: 'real', QA_ENABLE_PERFORMANCE: 'false' };
+    if (targetNeedsCloud(module)) {
+      for (const name of [
+        'MONGO_URI',
+        'JWT_SECRET',
+        'QA_ATLAS_HOST',
+        'QA_RETAIN_DATA',
+        'QA_ALLOW_DESTRUCTIVE',
+        'VAULT_BUCKET',
+        'QA_EXPECTED_BUCKET',
+        'AWS_REGION',
+        'AWS_ACCESS_KEY_ID',
+        'AWS_SECRET_ACCESS_KEY',
+        'AWS_SESSION_TOKEN',
+      ])
+        if (process.env[name] !== undefined) env[name] = process.env[name];
+    }
+    npmStage('module-' + module, ['run', 'qa:target', '--', '--module=' + module], env, 2100000);
+  }
+}
+async function runFull() {
+  if (!['local', 'real'].includes(mode)) throw new Error('Unknown QA infrastructure mode.');
   const [major, minor] = process.versions.node.split('.').map(Number);
   if (major !== 22 || minor < 18)
     throw new Error('Use Node 22.18+ (major 22) for the reproducible QA baseline.');
@@ -434,23 +712,13 @@ try {
     buildOk = npmStage('build', ['run', 'build', '--', '--mode', 'qa']);
     npmStage('dependency-audit', ['audit', '--audit-level=high', '--json']);
   } else unavailable('application-checks', 'Application installation failed.');
+  if (rows.some((row) => !['PASS', 'DEFERRED'].includes(row.status)))
+    throw new Error('Mandatory quality checks failed; browser and integration stages not started.');
   let browsers = false;
   if (toolsInstalled) {
     npmStage('tooling-audit', ['--prefix', 'tooling', 'audit', '--audit-level=high', '--json']);
     const cli = join(root, 'tooling/node_modules/playwright/cli.js');
-    browsers = nodeStage(
-      'browser-install',
-      [
-        cli,
-        'install',
-        ...(process.platform === 'linux' ? ['--with-deps'] : []),
-        'chromium',
-        'firefox',
-        'webkit',
-      ],
-      childEnv,
-      600000,
-    );
+    browsers = await browserInstall(cli);
     if (browsers && installed)
       npmStage(
         'mocked-browser',
@@ -460,8 +728,11 @@ try {
       );
     else unavailable('mocked-browser', 'Browser or application installation failed.');
   } else unavailable('browser-checks', 'Tooling installation failed.');
+  if (!browsers) throw new Error('Browser installation failed; inspect browser-install.log.');
   const context = docker(['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']);
-  if (context.status === 0 && /^(unix:\/\/|npipe:\/\/)/.test(context.stdout.trim())) {
+  if (real) {
+    // Cloud QA never builds a disposable MongoDB image.
+  } else if (context.status === 0 && /^(unix:\/\/|npipe:\/\/)/.test(context.stdout.trim())) {
     imageBuilt = stage(
       'mongo-image-build',
       'docker',
@@ -475,22 +746,34 @@ try {
     root,
     unavailable,
     mongoImage: imageBuilt ? mongoImage : null,
+    real,
   });
-  if (installed && buildOk && imageBuilt && existsSync(join(root, 'dist/index.html'))) {
+  if (installed && buildOk && (real || imageBuilt) && existsSync(join(root, 'dist/index.html'))) {
     await testRedis({ stage, docker, nodeStage, unavailable, run, report, qaEnv });
-    nodeStage(
-      'replica-failover',
-      [
-        '--test',
-        '--test-reporter=tap',
-        '--test-reporter-destination=stdout',
-        '--test-reporter=junit',
-        '--test-reporter-destination=' + join(report, 'replica-failover-junit.xml'),
-        'qa/replica-failover.test.mjs',
-      ],
-      { ...qaEnv, QA_MONGO_IMAGE: mongoImage },
-      300000,
-    );
+    if (real) {
+      if (rows.some((row) => !['PASS', 'DEFERRED'].includes(row.status)))
+        throw new Error('Pre-cloud quality gate failed. Real infrastructure was not contacted.');
+      // Dependencies are installed; only the reviewed cloud stages inherit cloud credentials.
+      const { cloudEnvironment } = await import('./infrastructure.mjs');
+      Object.assign(qaEnv, cloudEnvironment(process.env, run));
+      unavailable(
+        'replica-failover',
+        'Atlas provider failover requires a supported tier and approved provider control.',
+      );
+    } else
+      nodeStage(
+        'replica-failover',
+        [
+          '--test',
+          '--test-reporter=tap',
+          '--test-reporter-destination=stdout',
+          '--test-reporter=junit',
+          '--test-reporter-destination=' + join(report, 'replica-failover-junit.xml'),
+          'qa/replica-failover.test.mjs',
+        ],
+        { ...qaEnv, QA_MONGO_IMAGE: mongoImage },
+        300000,
+      );
     let exercised = false;
     const withServices = async (serviceEnv) => {
       exercised = true;
@@ -587,16 +870,17 @@ try {
           qaEnv,
           360000,
         );
-        nodeStage(
-          'k6-performance',
-          ['qa/k6-run.mjs'],
-          {
-            ...qaEnv,
-            QA_API_PID: String(server.pid),
-            QA_PERFORMANCE_PROFILE: process.env.QA_PERFORMANCE_PROFILE ?? 'smoke',
-          },
-          8500000,
-        );
+        if (performanceEnabled)
+          nodeStage(
+            'k6-performance',
+            ['qa/k6-run.mjs'],
+            {
+              ...qaEnv,
+              QA_API_PID: String(server.pid),
+              QA_PERFORMANCE_PROFILE: process.env.QA_PERFORMANCE_PROFILE ?? 'smoke',
+            },
+            8500000,
+          );
         if (browsers) {
           // Both browser projects share the actual API's 30 requests/minute IP limit.
           // Isolate auth-heavy suites by a full cooldown, not by resetting counters.
@@ -618,6 +902,7 @@ try {
           }
         } else unavailable('live-browser', 'Browser installation failed.');
         await scanLiveSecurity({ stage, report, url: qaEnv.QA_BASE_URL, run, unavailable });
+        if (real) nodeStage('persistent-fixtures', ['qa/persistent-fixtures.mjs'], qaEnv, 240000);
         if (serviceEnv.QA_VAULT_HTTP === 'true')
           nodeStage('data-evidence', ['qa/data-evidence.mjs'], qaEnv, 240000);
         else unavailable('data-evidence', 'Isolated storage unavailable.');
@@ -633,7 +918,7 @@ try {
         unavailable('auth-role-matrix', 'Isolated environment unavailable.');
         unavailable('identity-lifecycle', 'Isolated environment unavailable.');
         unavailable('distributed-recovery', 'Isolated environment unavailable.');
-        unavailable('k6-performance', 'Isolated environment unavailable.');
+        if (performanceEnabled) unavailable('k6-performance', 'Isolated environment unavailable.');
         unavailable('live-browser', 'Isolated environment unavailable.');
         unavailable('dast-zap', 'Isolated environment unavailable.');
         unavailable('data-evidence', 'Isolated environment unavailable.');
@@ -655,9 +940,12 @@ try {
       qaEnv,
       run,
       unavailable,
+      faults: real,
       withServices,
     });
-    if (!exercised) await withServices({});
+    if (!exercised && !real) await withServices({});
+    if (!exercised && real)
+      unavailable('real-stack', 'Real storage preflight failed; no local fallback.');
   } else {
     unavailable('vault-services', 'Fresh application and QA MongoDB builds required.');
     unavailable('vault-http', 'Fresh application and QA MongoDB builds required.');
@@ -670,11 +958,43 @@ try {
     unavailable('dast-zap', 'Fresh application and QA MongoDB builds required.');
     unavailable('data-evidence', 'Fresh application and QA MongoDB builds required.');
   }
+}
+try {
+  if (!['local', 'real'].includes(mode)) throw new Error('Unknown QA infrastructure mode.');
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  if (major !== 22 || minor < 18)
+    throw new Error('Use Node 22.18+ (major 22) for the reproducible QA baseline.');
+  if (!performanceEnabled)
+    deferred('performance', 'Smoke, load, stress, spike and soak testing are on hold.');
+  if (target === 'full' && real) await runRealFull();
+  else if (target === 'full') await runFull();
+  else await runTarget();
 } catch (e) {
   unavailable('runner', e instanceof Error ? e.message : 'QA runner failed.');
 } finally {
   if (!interrupted) {
     cleanup();
+    if (releaseSlot) {
+      try {
+        for (
+          let attempt = 0;
+          server && server.exitCode === null && server.signalCode === null && attempt < 20;
+          attempt++
+        )
+          await delay(100);
+        const stopped = !server || server.exitCode !== null || server.signalCode !== null;
+        const safe = stopped && !slotUnsafe;
+        await releaseSlot(safe);
+        if (!safe)
+          unavailable('slot-release', 'QA lease retained after incomplete process cleanup.');
+      } catch {
+        unavailable('slot-release', 'Persistent QA lease release failed.');
+      }
+    }
     summary();
+    if (real && qaEnv.QA_INFRA_MODE === 'real' && !['atlas', 'atlas-election'].includes(target)) {
+      nodeStage('private-report', ['qa/publish-private-report.mjs'], qaEnv, 120000);
+      summary();
+    }
   }
 }

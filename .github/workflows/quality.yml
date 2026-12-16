@@ -2,7 +2,7 @@ name: CareCircle quality
 
 on:
   push:
-    branches: [main, production-foundation, 'qa/preflight-*']
+    branches: [main, production-foundation]
   pull_request:
   workflow_dispatch:
 

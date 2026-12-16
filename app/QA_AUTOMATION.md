@@ -1,11 +1,33 @@
 # Full automated synthetic QA
 
+## Current execution policy
+
+Real Atlas and AWS S3 are the default for infrastructure QA. Use `npm run qa:real` with a private
+`.env.qa`, or `npm run qa:full` with protected environment variables. The explicitly offline command
+is `npm run qa:local`; it alone uses disposable MongoDB and Moto. The historical local-suite details
+below describe this opt-in offline mode, not the default execution policy.
+
+Use `npm run qa:target -- --module=atlas` for a single module. Other targets are `atlas-election`, `api`, `auth`,
+`recovery`, `vault`, `fixtures`, `browser`, `dast`, `faults`, `redis`, `source-security`,
+`mocked-browser`, and `quality`. Each execution gets a unique run identifier. The parallel GitHub
+workflow uses a protected `real-qa` environment and accepts a `qa/verify-all` branch or a
+`qa/verify-<module>` branch. An exact candidate quality gate runs before the independent matrix.
+Failed jobs can be rerun; a revised commit requires the affected targets to be verified again.
+Only the explicit acceptance branch or manual dispatch runs the combined regression. Neither the
+intermediate preflight nor targeted workflow triggers the full regression.
+
+Performance is DEFERRED by default, including the embedded bounded-load test and all k6 profiles.
+The CI workflows force `QA_ENABLE_PERFORMANCE=false`. Concurrency and recovery correctness tests
+remain enabled. Real fault tests forward actual TLS traffic via an isolated Linux Toxiproxy and
+process-only DNS routes. Atlas provider election remains BLOCKED until a supported tier and
+approved provider controls are available. Passing targeted tests is not final acceptance.
+
 Run from app/ with Node 22.18 or newer within major 22, npm, Git, and a running local Docker engine
 (Docker Desktop with Linux containers on Windows). Initial downloads require network access and
 sufficient disk space. Linux browser installation requires the ability to install OS dependencies.
 
 ```powershell
-npm run qa:full
+npm run qa:local
 ```
 
 This one command installs both lockfiles, checks generated contract types, syntax, ESLint, Prettier,
@@ -387,3 +409,57 @@ NOT RUN; rotate shared credentials including JWT signing secret. Supply new JWT_
 privately in ignored .env.provider or secure secret manager; do not commit it.
 Previous source preflight failed only QA_AUTOMATION.md formatting; corrected workflow
 formats both touched app files before mandatory repository preflight.
+
+## Persistent real infrastructure QA candidate
+
+Real mode is the default and never substitutes MongoDB Docker or Moto. Normal stage uses
+`carecircle_synthetic`. Automated real QA uses a finite set of persistent Atlas database slots:
+`carecircle_qa_atlas`, `carecircle_qa_functional`, `carecircle_qa_auth`,
+`carecircle_qa_browser`, `carecircle_qa_dast`, `carecircle_qa_vault`,
+`carecircle_qa_faults`, `carecircle_qa_recovery` and `carecircle_qa_restore`.
+The separate auth/browser/DAST slots prevent loopback authentication rate-limit collisions between
+parallel jobs. Run IDs identify new fixture groups and private manifests; they no longer create
+database names. The Atlas probe verifies existing manual-stage index definitions without creating
+or changing them, then tests writes and transaction rollback in the dedicated atlas slot.
+Application startup lists existing indexes, verifies required options, creates only missing
+indexes and refuses incompatible definitions without dropping or rebuilding them.
+A separate curated dataset is created in the normal stage database and verified through the real
+API, with normal login and real S3 upload/download checks.
+Application passwords are generated per fixture; they are not infrastructure credentials.
+
+Configure the protected GitHub environment `real-qa` with secrets MONGO_URI, JWT_SECRET,
+AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY and variables QA_ATLAS_HOST, QA_EXPECTED_BUCKET,
+VAULT_BUCKET and AWS_REGION. Configure the same values in ignored `app/.env.qa` for local
+execution and set QA_INFRA_MODE=real, QA_RETAIN_DATA=true and QA_ALLOW_DESTRUCTIVE=true.
+Use `npm run qa:real` locally, run selected modules on reviewed verification branches, or
+manually dispatch the final QA workflow with infrastructure real. Allow the runner network in Atlas, scope database permissions to the dedicated
+synthetic cluster and bucket permissions to its private versioned QA bucket, including
+qa-reports/ writes. Do not grant production access. Disable lifecycle expiration if retained
+objects must remain indefinitely. Restrict the environment to reviewed branches and require
+approval. Rotate any exposed credentials. No secrets belong in Git.
+
+Private credentials, bounded sanitized data evidence and report summary are stored in S3 under
+`qa-reports/<run>/`;
+only the status summary is uploaded as a public workflow artifact. The normal local
+application uses the existing stage configuration, database and bucket. To examine the
+run's accounts locally, use the same credentials and guarded QA run ID with
+NODE_ENV=test, CARE_CIRCLE_STAGE=synthetic-qa, QA_INFRA_MODE=real, QA_VAULT_HTTP=true,
+VAULT_ENABLED=false, VAULT_CLEANUP_ENABLED=false, QA_DB_SLOT set to the recorded database
+suffix and the recorded CARE_CIRCLE_QA_RUN,
+with ClamAV available. Normal app TTL indexes still expire transient authentication data.
+
+Candidate status: implementation pending validation. Real TLS network fault routing is implemented
+for Linux isolated runners, but not yet verified against Atlas or AWS. Atlas provider primary election
+remains BLOCKED pending provider capability and authorized controls. All performance profiles are
+DEFERRED. Private artifact and CORS behavior require live acceptance.
+No automatic bulk cleanup; explicit destructive tests still delete only their isolated fixtures.
+
+Persistent QA destructive operations are scoped to the current run's synthetic fixture group. The
+runner acquires an exclusive database lease before application suites and refuses unexpected
+collection validators. Interrupted or timed-out executions retain the lease rather than
+automatically taking it over; inspect the runner and collection validators before manually
+removing only the matching `qa_runner_leases` record with `_id: active`. Never delete test data
+or drop historical databases to recover a lease. The final real regression invokes the same
+isolated modules; the local-only legacy runner remains separate. Existing run-named databases
+are retained unchanged. Database user permissions must cover the allowlisted slots and existing
+manual index reads; provisioning missing collections requires sufficient Atlas capacity.

@@ -4,7 +4,12 @@ export function databaseConfig(env: NodeJS.ProcessEnv = process.env): {
   uri: string;
   options: ConnectOptions;
 } {
-  if (env.CARE_CIRCLE_STAGE === 'synthetic-qa') return isolatedQaConfig(env);
+  if (env.CARE_CIRCLE_STAGE === 'synthetic-qa') {
+    if (env.QA_INFRA_MODE === 'real') return realQaConfig(env);
+    if (env.QA_INFRA_MODE && env.QA_INFRA_MODE !== 'local')
+      throw new Error('Unknown QA infrastructure mode.');
+    return isolatedQaConfig(env);
+  }
   if (env.CARE_CIRCLE_STAGE !== 'synthetic-atlas')
     throw new Error('Set CARE_CIRCLE_STAGE=synthetic-atlas. Real patient data is not supported.');
   if (typeof env.JWT_SECRET !== 'string' || Buffer.byteLength(env.JWT_SECRET) < 32)
@@ -63,6 +68,39 @@ export function databaseConfig(env: NodeJS.ProcessEnv = process.env): {
   };
 }
 
+const realQaSlots = [
+  'atlas',
+  'functional',
+  'auth',
+  'browser',
+  'dast',
+  'vault',
+  'faults',
+  'recovery',
+];
+
+function realQaConfig(env: NodeJS.ProcessEnv): { uri: string; options: ConnectOptions } {
+  const run = env.CARE_CIRCLE_QA_RUN;
+  if (
+    env.NODE_ENV !== 'test' ||
+    !run ||
+    !/^[a-f0-9]{32}$/.test(run) ||
+    env.QA_RETAIN_DATA !== 'true' ||
+    env.VAULT_ENABLED !== 'false' ||
+    env.VAULT_CLEANUP_ENABLED !== 'false' ||
+    env.QA_S3_ENDPOINT ||
+    !env.QA_ATLAS_HOST
+  )
+    throw new Error('Real QA requires an explicit retained, isolated Atlas run.');
+  const config = databaseConfig({ ...env, CARE_CIRCLE_STAGE: 'synthetic-atlas' });
+  if (new URL(config.uri).hostname !== env.QA_ATLAS_HOST)
+    throw new Error('Real QA Atlas host is not allowlisted.');
+  const slot = env.QA_DB_SLOT ?? '';
+  if (!realQaSlots.includes(slot))
+    throw new Error('Real QA requires an allowlisted database slot.');
+  return { ...config, options: { ...config.options, dbName: 'carecircle_qa_' + slot } };
+}
+
 function isolatedQaConfig(env: NodeJS.ProcessEnv): { uri: string; options: ConnectOptions } {
   const run = env.CARE_CIRCLE_QA_RUN;
   const connection = env.MONGO_URI;
@@ -107,6 +145,22 @@ export function qaVaultConfig(env: NodeJS.ProcessEnv = process.env) {
   if (env.CARE_CIRCLE_STAGE !== 'synthetic-qa')
     throw new Error('QA vault is restricted to the synthetic QA stage.');
   databaseConfig(env);
+  if (env.QA_INFRA_MODE === 'real') {
+    const bucket = env.VAULT_BUCKET;
+    const region = env.AWS_REGION;
+    if (
+      !bucket ||
+      !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket) ||
+      bucket !== env.QA_EXPECTED_BUCKET ||
+      !region ||
+      !/^[a-z]{2}-[a-z]+-[1-9][0-9]*$/.test(region) ||
+      !/^[1-9][0-9]{0,4}$/.test(env.VAULT_CLAMD_PORT ?? '') ||
+      Number(env.VAULT_CLAMD_PORT) > 65535 ||
+      env.QA_S3_ENDPOINT
+    )
+      throw new Error('Real QA requires an allowlisted private AWS bucket and local scanner.');
+    return { endpoint: undefined, bucket, region };
+  }
   const endpoint = env.QA_S3_ENDPOINT;
   if (
     !endpoint ||

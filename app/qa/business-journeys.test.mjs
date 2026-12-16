@@ -2,13 +2,13 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
-import { fixture, qaDatabase, baseUrl } from './fixtures.mjs';
+import { fixture, qaDatabase, baseUrl, expectedDatabase } from './fixtures.mjs';
 import { output } from '../server/contracts.mts';
 
 let db;
 before(async () => {
   db = await qaDatabase();
-  assert.equal(db.databaseName, 'carecircle_qa_' + process.env.CARE_CIRCLE_QA_RUN);
+  assert.equal(db.databaseName, expectedDatabase());
 });
 after(async () => {
   await mongoose.disconnect();

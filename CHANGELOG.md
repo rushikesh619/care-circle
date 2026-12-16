@@ -51,3 +51,17 @@
 
 ## v1.0 — Original design
 - Original PRD/FSD, technical schema, API/events contract and React prototype.
+
+## Real infrastructure QA candidate (unreleased)
+
+- Add guarded retained Atlas/S3 execution, a private test-account manifest and a protected
+  manually triggered CI job; retain existing disposable development QA.
+- Adapt recovery and storage suites without deleting retained run databases or backup objects.
+- Add parallel targeted real QA, independent reports and an explicit final regression trigger.
+- Default to real Atlas/S3; offline local mode is explicit. Defer all performance profiles.
+- Implement isolated TLS-transparent real fault routing; live validation and provider election
+  remain outstanding. No emulator fallback.
+
+- Reuse allowlisted persistent Atlas database slots, verify existing indexes and create only
+  missing indexes; scope destructive background operations to current run groups and guard
+  slot reuse with exclusive leases. Existing databases and records are retained.

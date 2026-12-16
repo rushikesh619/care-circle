@@ -3,6 +3,7 @@ import type { DocumentAccess, TaskAccess } from './domain-types.mts';
 import { sameId } from './domain-types.mts';
 import type { GroupRow, Id, MemberRow, Session } from './http-types.mts';
 import { tx, type Database } from './db.mts';
+import { qaGroupScope } from './qa-scope.mts';
 import { maySignal, maxOutboxAttempts, retryDelay, type SignalSource } from './outbox-rules.mts';
 
 type Event = {
@@ -73,10 +74,11 @@ async function sourceFor(db: Database, event: Event, groupId: Id, session: Sessi
 
 // All effects are MongoDB writes in one transaction, not socket or push delivery.
 // Competing publishers claim by updating the same pending row inside that transaction.
-export async function publishOutbox(db: Database, limit = 50) {
+export async function publishOutbox(db: Database, limit = 50, groupId?: Id) {
+  const scope = await qaGroupScope(db, groupId);
   const events = db.collection<Event>('outbox_events');
   const candidates = await events
-    .find({ state: 'PENDING', nextAttemptAt: { $lte: new Date() } })
+    .find({ ...scope, state: 'PENDING', nextAttemptAt: { $lte: new Date() } })
     .sort({ nextAttemptAt: 1, _id: 1 })
     .limit(Math.max(1, Math.min(limit, 100)))
     .toArray();

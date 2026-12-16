@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { connect, tx } from './db.mts';
+import { qaGroupScope } from './qa-scope.mts';
 import { generateSlots, type StoredRegimen } from './schedules.mts';
 import { cleanupVault } from './vault-cleanup.mts';
 import { idText } from './domain-types.mts';
@@ -114,6 +115,8 @@ type Collections = {
 };
 const db = await connect(),
   c = <K extends keyof Collections>(n: K) => db.collection<Collections[K]>(n);
+const group = process.env.QA_WORKER_GROUP;
+const scope = await qaGroupScope(db, group ? new mongoose.Types.ObjectId(group) : undefined);
 let stopping = false;
 for (const sig of ['SIGINT', 'SIGTERM'] as const)
   process.on(sig, () => {
@@ -196,6 +199,7 @@ async function pass() {
   // Iterate due regimens rather than repeatedly scanning the first page. No backfill of uncreated past doses.
   for await (const candidate of c('medications').find(
     {
+      ...scope,
       isActive: true,
       frequencyType: { $ne: 'PRN' },
       $or: [
@@ -223,6 +227,7 @@ async function pass() {
   // A reminder is an inbox record, never an instruction to administer medication.
   for await (const candidate of c('medication_logs').find(
     {
+      ...scope,
       doseType: 'SCHEDULED',
       status: 'SCHEDULED',
       activeSlot: true,
@@ -276,7 +281,12 @@ async function pass() {
     });
   }
   for await (const candidate of c('medication_logs').find(
-    { doseType: 'SCHEDULED', status: 'SCHEDULED', scheduledAt: { $lte: new Date(+now - 2700000) } },
+    {
+      ...scope,
+      doseType: 'SCHEDULED',
+      status: 'SCHEDULED',
+      scheduledAt: { $lte: new Date(+now - 2700000) },
+    },
     { projection: { _id: 1, groupId: 1 } },
   )) {
     if (stopping) break;
@@ -343,6 +353,7 @@ async function pass() {
   // Re-read under the group fence: no stale assignment or removed member may receive an alert.
   for await (const candidate of c('tasks').find(
     {
+      ...scope,
       executionStatus: { $in: ['NOT_STARTED', 'IN_PROGRESS'] },
       $or: [
         { scheduledAt: { $lte: new Date(+now + 24 * 3600000) } },
@@ -412,6 +423,7 @@ async function pass() {
   }
   for await (const candidate of c('tasks').find(
     {
+      ...scope,
       assignmentStatus: 'ACCEPTED',
       executionStatus: 'NOT_STARTED',
       scheduledAt: { $lte: new Date(+now + 7200000) },
@@ -460,7 +472,7 @@ async function pass() {
 let publisher: Promise<void> | undefined;
 function publishTick() {
   if (stopping || publisher) return;
-  publisher = publishOutbox(db)
+  publisher = publishOutbox(db, 50, scope.groupId)
     .then(({ failed }) => {
       if (failed)
         console.warn('Outbox publication deferred or failed. Inspect synthetic worker status.');
@@ -481,7 +493,7 @@ try {
       await pass();
       await cleanupVault(db);
       if (!publishing) {
-        const result = await publishOutbox(db);
+        const result = await publishOutbox(db, 50, scope.groupId);
         if (result.failed) process.exitCode = 1;
       }
       console.log('Reconciliation pass complete.');

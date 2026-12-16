@@ -6,7 +6,7 @@ import mongoose from 'mongoose';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { input, output } from '../server/contracts.mts';
-import { baseUrl, fixture, qaDatabase } from './fixtures.mjs';
+import { baseUrl, fixture, qaDatabase, expectedDatabase } from './fixtures.mjs';
 
 const rest = JSON.parse(readFileSync(new URL('../../contracts/openapi.json', import.meta.url)));
 const ajv = new Ajv2020({ strict: false });
@@ -160,7 +160,7 @@ const mutationBodies = {
 let db;
 before(async () => {
   db = await qaDatabase();
-  assert.equal(db.databaseName, 'carecircle_qa_' + process.env.CARE_CIRCLE_QA_RUN);
+  assert.equal(db.databaseName, expectedDatabase());
 });
 after(async () => {
   await mongoose.disconnect();

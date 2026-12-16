@@ -252,6 +252,10 @@ test('replica-set transaction rollback preserves atomicity', async () => {
 });
 
 test('bounded load: 100 authenticated snapshots, 10 concurrent, no errors', async (t) => {
+  if (process.env.QA_ENABLE_PERFORMANCE !== 'true') {
+    t.skip('Performance testing deferred');
+    return;
+  }
   const f = await fixture(db);
   const timings = [];
   const started = performance.now();

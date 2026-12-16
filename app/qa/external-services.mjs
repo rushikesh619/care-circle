@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
-import { mappedPort, provisionProxy } from './fault-proxy.mjs';
+import { mappedPort, provisionProxy, provisionCloudProxy } from './fault-proxy.mjs';
 import { scanExternalImage } from './security-tools.mjs';
 
 function pingClamd(port) {
@@ -34,13 +34,15 @@ export async function testExternalServices({
   run,
   unavailable,
   withServices,
+  faults = false,
 }) {
+  const real = qaEnv.QA_INFRA_MODE === 'real';
   const containers = [];
   const builtImages = [];
   const images = {
-    s3: 'carecircle-qa-s3:' + run,
+    ...(real ? {} : { s3: 'carecircle-qa-s3:' + run }),
     clamav: 'carecircle-qa-clamav:' + run,
-    toxiproxy: 'carecircle-qa-toxiproxy:' + run,
+    ...(!real || faults ? { toxiproxy: 'carecircle-qa-toxiproxy:' + run } : {}),
   };
   const network = 'carecircle-qa-net-' + run;
   let networkCreated = false;
@@ -76,7 +78,7 @@ export async function testExternalServices({
     }
     if (!imagesReady) throw new Error('External QA image security gate failed.');
     const ports = {};
-    for (const name of ['s3', 'clamav']) {
+    for (const name of real ? ['clamav'] : ['s3', 'clamav']) {
       const image = images[name];
       const container = 'carecircle-qa-' + name + '-' + run;
       const internal = name === 's3' ? 5000 : 3310;
@@ -107,11 +109,19 @@ export async function testExternalServices({
       containers.push(container);
       ports[name] = mappedPort(docker, container, internal);
     }
-    const endpoint = 'http://127.0.0.1:' + ports.s3;
+    const endpoint = real ? undefined : 'http://127.0.0.1:' + ports.s3;
     let ready = false;
     const until = Date.now() + 180000;
     while (Date.now() < until) {
       try {
+        if (real && (await pingClamd(ports.clamav))) {
+          ready = true;
+          break;
+        }
+        if (real) {
+          await delay(1000);
+          continue;
+        }
         const r = await fetch(endpoint + '/', {
           signal: AbortSignal.timeout(2000),
           redirect: 'error',
@@ -125,10 +135,10 @@ export async function testExternalServices({
       }
       await delay(1000);
     }
-    if (!ready) throw new Error('Moto or ClamAV did not become ready.');
+    if (!ready) throw new Error('Required storage or ClamAV did not become ready.');
     const serviceEnv = {
       ...qaEnv,
-      QA_S3_ENDPOINT: endpoint,
+      ...(real ? {} : { QA_S3_ENDPOINT: endpoint }),
       VAULT_CLAMD_PORT: String(ports.clamav),
     };
     const storageReady = nodeStage(
@@ -145,6 +155,20 @@ export async function testExternalServices({
       240000,
     );
     if (storageReady) {
+      if (real) {
+        const proxyEnv = faults
+          ? await provisionCloudProxy({
+              stage,
+              docker,
+              run,
+              containers,
+              image: images.toxiproxy,
+              env: serviceEnv,
+            })
+          : {};
+        await withServices({ ...serviceEnv, ...proxyEnv, QA_VAULT_HTTP: 'true' });
+        return;
+      }
       let proxyEnv = {};
       try {
         proxyEnv = await provisionProxy({

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { output } from '../server/contracts.mts';
 import { baseUrl } from './fixtures.mjs';
 import { qaVaultConfig } from '../server/config.mts';
+import { assertUploadUrl } from './infrastructure.mjs';
 
 export const config = qaVaultConfig();
 if (!config) throw new Error('Run the vault HTTP suite only through qa:full.');
@@ -46,8 +47,7 @@ export const begin = (f, actor, body = uploadBody(), key = randomUUID()) =>
   api(prefix(f) + '/presign-upload', actor, { method: 'POST', body, key });
 export async function upload(u, bytes = png) {
   const url = new URL(u.uploadUrl);
-  assert.equal(url.origin, config.endpoint);
-  assert.equal(url.pathname.replace(/\/$/, ''), '/' + config.bucket);
+  assertUploadUrl(url, config);
   const form = new FormData();
   for (const [key, value] of Object.entries(u.formFields)) form.append(key, value);
   form.append('file', new Blob([bytes], { type: 'image/png' }), 'synthetic.png');

@@ -44,7 +44,7 @@ export async function storage() {
     client = new S3Client({
       region,
       maxAttempts: 2,
-      ...(qa
+      ...(qa?.endpoint
         ? {
             endpoint: qa.endpoint,
             forcePathStyle: true,

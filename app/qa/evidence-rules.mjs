@@ -82,7 +82,10 @@ export function safeObjectKey(value) {
     : undefined;
 }
 export function safeVersion(value) {
-  return typeof value === 'string' && /^[a-f0-9-]{24,64}$/i.test(value) ? value : undefined;
+  if (typeof value !== 'string') return undefined;
+  if (process.env.QA_INFRA_MODE === 'real')
+    return /^[A-Za-z0-9._+=/-]{24,128}$/.test(value) ? value : undefined;
+  return /^[a-f0-9-]{24,64}$/i.test(value) ? value : undefined;
 }
 export function projectRecord(name, row) {
   const fields = fieldSets[name];

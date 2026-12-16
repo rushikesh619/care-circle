@@ -3,7 +3,6 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import mongoose from 'mongoose';
 import {
-  S3Client,
   ListObjectVersionsCommand,
   GetObjectCommand,
   GetBucketVersioningCommand,
@@ -19,11 +18,12 @@ import {
   referenceStatus,
 } from './evidence-rules.mjs';
 import { evidenceDirectory } from './evidence-checkpoint.mjs';
+import { qaS3Client, isReal } from './infrastructure.mjs';
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const config = qaVaultConfig();
 const run = process.env.CARE_CIRCLE_QA_RUN;
-if (!config || config.bucket !== 'carecircle-qa-' + run)
+if (!config || (!isReal() && config.bucket !== 'carecircle-qa-' + run))
   throw new Error('Evidence requires isolated vault');
 const health = await fetch(baseUrl() + '/health/live', {
   redirect: 'error',
@@ -36,13 +36,7 @@ if (
 )
   throw new Error('Evidence run identity mismatch');
 const db = await qaDatabase();
-const s3 = new S3Client({
-  endpoint: config.endpoint,
-  region: config.region,
-  forcePathStyle: true,
-  credentials: { accessKeyId: 'qa-only', secretAccessKey: 'fictional-local-only' },
-  maxAttempts: 1,
-});
+const s3 = qaS3Client(config);
 const options = () => ({ abortSignal: AbortSignal.timeout(15000) });
 const CAP = 5000;
 function save(dir, name, value) {
@@ -59,6 +53,20 @@ try {
   for (const name of ['users', 'care_groups'])
     if (await db.collection(name).countDocuments({ synthetic: { $ne: true } }))
       throw new Error('Non-synthetic record detected; export refused');
+  const groups = isReal()
+    ? await db
+        .collection('care_groups')
+        .find({ qaRun: run }, { projection: { _id: 1 } })
+        .toArray()
+    : [];
+  const groupFilter = isReal() ? { groupId: { $in: groups.map((group) => group._id) } } : {};
+  const users = isReal()
+    ? await db
+        .collection('users')
+        .find({ qaRun: run }, { projection: { _id: 1 } })
+        .toArray()
+    : [];
+  const userFilter = isReal() ? { userId: { $in: users.map((user) => user._id) } } : {};
   const counts = [],
     indexes = {};
   const names = (await db.listCollections({}, { nameOnly: true }).toArray())
@@ -66,15 +74,27 @@ try {
     .sort();
   for (const name of names) {
     const collection = db.collection(name);
-    const count = await collection.countDocuments({});
+    const filter =
+      isReal() && ['care_groups', 'users'].includes(name)
+        ? { qaRun: run }
+        : [
+              'privacy_requests',
+              'sessions',
+              'refresh_tokens',
+              'identity_challenges',
+              'mfa_enrollments',
+            ].includes(name)
+          ? userFilter
+          : groupFilter;
+    const count = await collection.countDocuments(filter);
     const exported = Object.hasOwn(fieldSets, name);
     let rows = [];
     if (exported) {
       // Query projected fields only, then enforce scalar allowlists as a second boundary.
       const projection = Object.fromEntries(fieldSets[name].split(' ').map((k) => [k, 1]));
-      rows = (await collection.find({}, { projection }).sort({ _id: 1 }).limit(CAP).toArray()).map(
-        (x) => projectRecord(name, x),
-      );
+      rows = (
+        await collection.find(filter, { projection }).sort({ _id: 1 }).limit(CAP).toArray()
+      ).map((x) => projectRecord(name, x));
       save(mongo, name + '.json', rows);
       indexes[name] = (await collection.indexes()).map((i) => ({
         name: i.name,
@@ -87,7 +107,7 @@ try {
       collection: name,
       count,
       exported: exported ? rows.length : 0,
-      mode: exported ? (count > CAP ? 'BOUNDED_SAMPLE' : 'ALL') : 'COUNT_ONLY',
+      mode: exported ? (count > CAP ? 'BOUNDED_SAMPLE' : 'SCOPED') : 'SCOPED_COUNT_ONLY',
     });
   }
   save(mongo, 'collection-counts.json', counts);
@@ -96,61 +116,77 @@ try {
   const versioning = await s3.send(new GetBucketVersioningCommand({ Bucket: bucket }), options());
   if (versioning.Status !== 'Enabled') throw new Error('Evidence bucket versioning disabled');
   const inventory = [];
-  let KeyMarker, VersionIdMarker;
-  for (let page = 0; page < 100; page++) {
-    const result = await s3.send(
-      new ListObjectVersionsCommand({ Bucket: bucket, KeyMarker, VersionIdMarker }),
-      options(),
-    );
-    for (const [kind, items] of [
-      ['OBJECT', result.Versions ?? []],
-      ['DELETE_MARKER', result.DeleteMarkers ?? []],
-    ]) {
-      for (const x of items) {
-        inventory.push({
-          key: safeObjectKey(x.Key) ?? '[unrecognized synthetic key omitted]',
-          version: safeVersion(x.VersionId) ?? null,
-          kind,
-          sizeBytes: x.Size ?? null,
-          isLatest: x.IsLatest === true,
-          lastModified: x.LastModified?.toISOString() ?? null,
-        });
+  const keyRows = isReal()
+    ? await db
+        .collection('upload_sessions')
+        .find(groupFilter, { projection: { stagingKey: 1, objectKey: 1 } })
+        .limit(CAP + 1)
+        .toArray()
+    : [];
+  if (keyRows.length > CAP) throw new Error('Run object inventory exceeded safety bound');
+  const keys = isReal()
+    ? [
+        ...new Set(
+          keyRows
+            .flatMap((row) => [safeObjectKey(row.stagingKey), safeObjectKey(row.objectKey)])
+            .filter(Boolean),
+        ),
+      ]
+    : [undefined];
+  for (const Prefix of keys) {
+    let KeyMarker, VersionIdMarker;
+    for (let page = 0; page < 100; page++) {
+      const result = await s3.send(
+        new ListObjectVersionsCommand({ Bucket: bucket, Prefix, KeyMarker, VersionIdMarker }),
+        options(),
+      );
+      for (const [kind, items] of [
+        ['OBJECT', result.Versions ?? []],
+        ['DELETE_MARKER', result.DeleteMarkers ?? []],
+      ]) {
+        for (const x of items) {
+          if (Prefix && x.Key !== Prefix) continue;
+          inventory.push({
+            key: safeObjectKey(x.Key) ?? '[unrecognized synthetic key omitted]',
+            version: safeVersion(x.VersionId) ?? null,
+            kind,
+            sizeBytes: x.Size ?? null,
+            isLatest: x.IsLatest === true,
+            lastModified: x.LastModified?.toISOString() ?? null,
+          });
+        }
       }
+      if (!result.IsTruncated) break;
+      if (!result.NextKeyMarker || page === 99)
+        throw new Error('Storage inventory exceeded safety bound');
+      KeyMarker = result.NextKeyMarker;
+      VersionIdMarker = result.NextVersionIdMarker;
     }
-    if (!result.IsTruncated) break;
-    if (!result.NextKeyMarker || page === 99)
-      throw new Error('Storage inventory exceeded safety bound');
-    KeyMarker = result.NextKeyMarker;
-    VersionIdMarker = result.NextVersionIdMarker;
   }
   const docs = await db
     .collection('medical_documents')
-    .find(
-      {},
-      { projection: Object.fromEntries(fieldSets.medical_documents.split(' ').map((k) => [k, 1])) },
-    )
+    .find(groupFilter, {
+      projection: Object.fromEntries(fieldSets.medical_documents.split(' ').map((k) => [k, 1])),
+    })
     .sort({ _id: 1 })
     .limit(CAP + 1)
     .toArray();
   if (docs.length > CAP) throw new Error('Document verification exceeded safety bound');
   const uploads = await db
     .collection('upload_sessions')
-    .find(
-      {},
-      {
-        projection: {
-          _id: 1,
-          groupId: 1,
-          committedDocId: 1,
-          state: 1,
-          stagingKey: 1,
-          objectKey: 1,
-          objectVersion: 1,
-          checksum: 1,
-          sizeBytes: 1,
-        },
+    .find(groupFilter, {
+      projection: {
+        _id: 1,
+        groupId: 1,
+        committedDocId: 1,
+        state: 1,
+        stagingKey: 1,
+        objectKey: 1,
+        objectVersion: 1,
+        checksum: 1,
+        sizeBytes: 1,
       },
-    )
+    })
     .limit(CAP + 1)
     .toArray();
   if (uploads.length > CAP) throw new Error('Upload verification exceeded safety bound');
@@ -272,8 +308,9 @@ try {
     unexpected: checks.length - verified,
     knownMissingArchives: checks.filter((x) => x.status === 'EXPECTED_MISSING_ARCHIVE').length,
     purged: checks.filter((x) => x.status === 'PURGED_OBJECT_ABSENT').length,
-    scope:
-      'Main disposable QA database only; isolated scratch databases removed by their own suites are not included. Authentication collections counts only. No arbitrary binary content exported.',
+    scope: isReal()
+      ? 'Current run groups and referenced S3 keys only; prior run and manual data are excluded.'
+      : 'Main disposable QA database only; scratch databases excluded. Authentication counts only.',
   };
   save(root, 'db-s3-consistency.json', summary);
   // Escape all dynamic values in HTML, and only link to generated ObjectId filenames.
