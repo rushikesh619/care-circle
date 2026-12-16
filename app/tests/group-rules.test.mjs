@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   membershipChange,
   contactsInput,
+  relationFor,
+  relationShown,
   inviteStatus,
   admin,
   family,
@@ -40,4 +42,31 @@ test('contact uniqueness and synthetic phone guard', () => {
   assert.doesNotThrow(() =>
     contactsInput([{ ...x, name: 'Public emergency', category: 'AMBULANCE', phone: '112' }]),
   );
+});
+
+test('caregivers have no relationship; every other role requires one', () => {
+  assert.equal(relationFor('CAREGIVER', undefined), null);
+  assert.equal(relationFor('CAREGIVER', 'Hired nurse'), null);
+  assert.equal(relationFor('FAMILY_MEMBER', '  Daughter '), 'Daughter');
+  assert.equal(relationFor('CARE_RECIPIENT', 'Self'), 'Self');
+  assert.equal(relationFor('PRIMARY_ADMIN', 'Son'), 'Son');
+  for (const [role, raw] of [
+    ['FAMILY_MEMBER', undefined],
+    ['FAMILY_MEMBER', null],
+    ['FAMILY_MEMBER', '   '],
+    ['CARE_RECIPIENT', ''],
+    ['PRIMARY_ADMIN', 42],
+  ])
+    assert.throws(
+      () => relationFor(role, raw),
+      (error) => error.status === 422 && error.code === 'VALIDATION_FAILED',
+      role + ':' + String(raw),
+    );
+});
+
+test('responses omit caregiver relationships, including labels stored earlier', () => {
+  assert.equal(relationShown({ role: 'CAREGIVER', relationLabel: 'Legacy label' }), undefined);
+  assert.equal(relationShown({ role: 'CAREGIVER', relationLabel: null }), undefined);
+  assert.equal(relationShown({ role: 'FAMILY_MEMBER', relationLabel: 'Son' }), 'Son');
+  assert.equal(relationShown({ role: 'FAMILY_MEMBER', relationLabel: null }), undefined);
 });

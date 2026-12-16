@@ -28,6 +28,8 @@ import {
   membershipChange,
   contactsInput,
   retainContactConfirmation,
+  relationFor,
+  relationShown,
 } from './group-rules.mts';
 import { protectInvite, recoverInvite } from './invite-crypto.mts';
 const id = () => new mongoose.Types.ObjectId(),
@@ -45,7 +47,7 @@ type InviteRow = {
   groupId: Id;
   tokenHash: string;
   role: string;
-  relationLabel: string;
+  relationLabel: string | null;
   maxUses: number;
   usedCount: number;
   status: string;
@@ -182,6 +184,7 @@ export function mountGroups(
   const inviteDto = (i: InviteRow, a?: Authenticated) =>
     dto('Invite', {
       ...i,
+      relationLabel: relationShown(i),
       status: inviteStatus(i),
       canRevealCode: !!(
         a &&
@@ -200,7 +203,7 @@ export function mountGroups(
   const memberDto = async (m: MemberRow, s: Session) => {
     const u = await c('users').findOne({ _id: m.userId, synthetic: true }, opt(s));
     ensure(u, 404, 'RESOURCE_NOT_FOUND');
-    return dto('Member', { ...m, name: u.name });
+    return dto('Member', { ...m, relationLabel: relationShown(m), name: u.name });
   };
   const get = async <K extends keyof Collections>(
     n: K,
@@ -824,7 +827,7 @@ export function mountGroups(
     apply: async (z, a, s, req) => {
       const b = payload(req),
         now = new Date();
-      ensure(text(b.relationLabel).trim(), 422, 'VALIDATION_FAILED');
+      const relationLabel = relationFor(text(b.role), b.relationLabel);
       ensure(
         (await c('group_invites').countDocuments(
           { groupId: z.group._id, status: 'PENDING', expiresAt: { $gt: now } },
@@ -840,7 +843,7 @@ export function mountGroups(
           groupId: z.group._id,
           tokenHash: hash(token),
           role: text(b.role),
-          relationLabel: text(b.relationLabel).trim(),
+          relationLabel,
           maxUses: number(b.maxUses),
           usedCount: 0,
           status: 'PENDING',
@@ -1212,11 +1215,10 @@ export function mountGroups(
       const role = text(payload(req).role ?? m.role);
       ensure(role !== admin || m.role === admin, 422, 'INVALID_TRANSITION');
       if (same(m.userId, a.userId)) ensure(role === admin, 422, 'INVALID_TRANSITION'); // use another admin to downgrade, or leave.
-      const label = text(payload(req).relationLabel ?? m.relationLabel);
-      ensure(label.trim(), 422, 'VALIDATION_FAILED');
+      const relationLabel = relationFor(role, payload(req).relationLabel ?? m.relationLabel);
       membershipChange(await listMembers(z.group._id, s), m, role);
       await c('users').updateOne({ _id: m.userId }, { $inc: { onboardingFence: 1 } }, opt(s));
-      const next = await changed('group_memberships', m, { role, relationLabel: label.trim() }, s);
+      const next = await changed('group_memberships', m, { role, relationLabel }, s);
       if (!eligible(role)) await unassign(s, a, req, z.group._id, m.userId);
       await recordMember(s, a, req, z.group, next, 'MEMBER_ROLE_CHANGED');
       return { body: await memberDto(next, s), ref: m._id, version: next.version };

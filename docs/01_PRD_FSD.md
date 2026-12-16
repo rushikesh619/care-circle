@@ -157,3 +157,7 @@ them; `@example.test` remains available. Responses stay generic and delivery hap
 response. A persistent daily budget protects the provider's free quota. Without a provider, the
 operator CLI is unchanged. Real delivery acceptance, contact-change re-verification, MFA
 recovery and SMS remain pending. Normative requirements are unchanged.
+
+Pilot change (16 December 2026): caregivers have no relationship label, because they are hired
+or professional helpers rather than relatives; other roles keep a required relationship to the
+recipient. Verification and reset screens offer Resend code after a 60-second wait.

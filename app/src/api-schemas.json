@@ -97,7 +97,8 @@
       "relationLabel": {
         "type": "string",
         "minLength": 1,
-        "maxLength": 100
+        "maxLength": 100,
+        "description": "Relationship to the care recipient. Omitted for caregivers."
       },
       "version": {
         "type": "integer",
@@ -105,7 +106,7 @@
         "maximum": 2147483647
       }
     },
-    "required": ["userId", "name", "role", "relationLabel", "version"]
+    "required": ["userId", "name", "role", "version"]
   },
   "Recipient": {
     "type": "object",
@@ -437,7 +438,8 @@
       "relationLabel": {
         "type": "string",
         "minLength": 1,
-        "maxLength": 100
+        "maxLength": 100,
+        "description": "Relationship to the care recipient. Omitted for caregivers."
       },
       "maxUses": {
         "type": "integer",
@@ -464,17 +466,7 @@
         "type": "boolean"
       }
     },
-    "required": [
-      "id",
-      "groupId",
-      "version",
-      "role",
-      "relationLabel",
-      "maxUses",
-      "usedCount",
-      "status",
-      "expiresAt"
-    ]
+    "required": ["id", "groupId", "version", "role", "maxUses", "usedCount", "status", "expiresAt"]
   },
   "InviteCreated": {
     "type": "object",

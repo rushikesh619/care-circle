@@ -5,6 +5,20 @@ export const admin = 'PRIMARY_ADMIN',
   recipient = 'CARE_RECIPIENT',
   caregiver = 'CAREGIVER';
 export const eligible = (r: string) => [admin, family, caregiver].includes(r);
+/**
+ * Relationship label for a membership or invitation. Caregivers are hired or professional
+ * helpers, so a family relationship does not apply: any supplied value is discarded. Every other
+ * role needs a non-empty label of at most 100 characters (enforced by the contract).
+ */
+export function relationFor(role: string, raw: unknown): string | null {
+  if (role === caregiver) return null;
+  const label = typeof raw === 'string' ? raw.trim() : '';
+  ensure(label, 422, 'VALIDATION_FAILED');
+  return label;
+}
+/** Relationship exposed in responses: none for caregivers, including labels stored earlier. */
+export const relationShown = (x: { role: string; relationLabel?: string | null }) =>
+  x.role === caregiver ? undefined : (x.relationLabel ?? undefined);
 export const inviteStatus = (i: { status: string; expiresAt: Date }, now = new Date()) =>
   i.status === 'PENDING' && +i.expiresAt <= +now ? 'EXPIRED' : i.status;
 type Membership = { userId: EntityId; role: string; removedAt?: Date | null };

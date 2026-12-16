@@ -20,6 +20,8 @@ try {
     jwtSecret,
     email,
     reset ? 'SYNTHETIC_PASSWORD_RESET' : 'SYNTHETIC_VERIFY',
+    new Date(),
+    0, // The operator is not subject to the self-service resend cooldown.
   );
   if (code === null) throw new Error('No eligible synthetic account.');
   console.log(

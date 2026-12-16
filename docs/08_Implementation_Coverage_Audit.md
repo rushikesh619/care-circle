@@ -843,3 +843,12 @@ Audit status changes, with detail in docs/07 (same date):
 - Evidence: runs 49784131082 and 49784136240 on f39a8b7 passed (preflight, security scans,
   mocked browser). QA-ID-01 and QA-ID-04 are written but were not executed on this commit.
 - No CC finding is closed by this increment; CC-053 and the 8 unmapped findings remain open.
+
+## Resend code and caregiver relationship — 16 December 2026 IST
+
+- A06: resend with a 60-second server-enforced cooldown is covered by unit, mocked browser and
+  isolated integration (QA-ID-04, not executed on this candidate) cases. Status stays Partial.
+- Membership: caregiver relationship removal is covered by group-rule unit cases and a mocked
+  browser case. Existing business-journey QA still sends caregiver labels and remains valid
+  because the server discards them.
+- No CC finding is closed; CC-053 and the 8 unmapped findings remain open.

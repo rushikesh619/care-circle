@@ -912,3 +912,25 @@ Not covered: real provider delivery, inbox placement, sender-domain setup (SPF/D
 handling, which require the owner's provider account. Contact-change re-verification, MFA
 recovery and SMS remain open. A06 stays Partial until a controlled provider acceptance is
 recorded. Production and real patient data remain NO-GO.
+
+## Resend code and caregiver relationship — candidate, 16 December 2026 IST
+
+Owner requests after the first pilot verification. REST 2.6.0.
+
+- Resend code: new public `POST /auth/verify/resend` (generic 202, per-identifier limit 4 per
+  10 minutes) and a "Resend code" button on the verify and reset-confirm screens. The button
+  counts down 60 seconds after registration, a reset request or a resend. The server enforces
+  the same 60-second cooldown per account and purpose in the shared challenge service (issue
+  time derived from the fixed 10-minute TTL, so existing records need no migration); the
+  operator CLI is exempt. Reset reuses `password-reset/request`.
+- Caregiver relationship: caregivers are hired or professional helpers, so the relationship
+  field is hidden for them in the invite form and member editor, never sent, discarded by the
+  server if supplied (`relationFor`), stored as null and omitted from Member and Invite
+  responses, including labels stored earlier (`relationShown`). Every other role still requires
+  a relationship. Contract: `relationLabel` is optional in Member, Invite and the invite request.
+- Tests: 2 new group-rule unit cases, 2 UI-rule unit cases, 2 mocked browser cases (countdown
+  with a fake clock; caregiver roster, editor and invite body), reset-screen countdown
+  assertion, and QA-ID-04 extended with cooldown and resend endpoint checks (not executed here).
+
+Not changed: care recipient permissions and the privacy-request intake (A08, still intake
+only). Production and real patient data remain NO-GO.

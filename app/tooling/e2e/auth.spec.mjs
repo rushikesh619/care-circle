@@ -64,6 +64,33 @@ test('verification carries the registered password and keeps the code on mismatc
   await expect(page.getByRole('navigation', { name: 'Care workspace' })).toHaveCount(0);
 });
 
+test('resend code unlocks after 60 seconds and restarts the countdown', async ({ page }) => {
+  await page.clock.install();
+  const resends = [];
+  await page.route('**/api/v2/auth/register', (route) => route.fulfill({ status: 202 }));
+  await page.route('**/api/v2/auth/verify/resend', (route) => {
+    resends.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202 });
+  });
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await page.getByLabel('Display name').fill('Fictional Pilot');
+  await page.getByLabel('Email address').fill('pilot@example.test');
+  await page.getByLabel('Password').fill('fictional-pilot-password');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  const countdown = page.getByRole('button', { name: /^Resend code in \d+s$/ });
+  await expect(countdown).toHaveText('Resend code in 60s');
+  await expect(countdown).toBeDisabled();
+  await page.clock.runFor(30_000);
+  await expect(countdown).toHaveText('Resend code in 30s');
+  await page.clock.runFor(30_000);
+  const resend = page.getByRole('button', { name: 'Resend code', exact: true });
+  await expect(resend).toBeEnabled();
+  await resend.click();
+  await expect(page.getByText(/a new code is on its way/)).toBeVisible();
+  await expect(countdown).toHaveText('Resend code in 60s');
+  expect(resends).toEqual([{ identifier: 'pilot@example.test' }]);
+});
+
 test('MFA challenge is shown only after login requests it', async ({ page }) => {
   await page.route('**/api/v2/auth/login', (route) => error(route, 401, 'MFA_REQUIRED'));
   await expect(page.getByLabel('Authenticator code')).toHaveCount(0);
@@ -164,6 +191,104 @@ test('handover inbox presents reminder and escalation labels with priority', asy
   await expect(page.getByRole('button', { name: 'Mark as read' })).toHaveCount(4);
 });
 
+test('caregivers have no relationship field in the roster, member editor or invite form', async ({
+  page,
+}) => {
+  const userId = '000000000000000000000001',
+    groupId = '000000000000000000000002',
+    timestamp = '2026-12-09T12:00:00Z';
+  const token =
+    'test.' +
+    Buffer.from(
+      JSON.stringify({ sub: userId, sid: userId, exp: Math.floor(Date.now() / 1000) + 900 }),
+    ).toString('base64url') +
+    '.test';
+  const group = {
+    id: groupId,
+    version: 1,
+    membershipVersion: 1,
+    name: 'Synthetic QA circle',
+    timezone: 'Asia/Kolkata',
+    recipient: { name: 'Fictional recipient' },
+    emergencyContacts: [],
+    role: 'PRIMARY_ADMIN',
+    updatedAt: timestamp,
+  };
+  const members = [
+    { userId, name: 'QA admin', role: 'PRIMARY_ADMIN', relationLabel: 'Son', version: 1 },
+    { userId: '0'.repeat(23) + '4', name: 'QA helper', role: 'CAREGIVER', version: 1 },
+    {
+      userId: '0'.repeat(23) + '5',
+      name: 'QA sibling',
+      role: 'FAMILY_MEMBER',
+      relationLabel: 'Daughter',
+      version: 1,
+    },
+  ];
+  const invitePosts = [];
+  await page.route('**/api/v2/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v2/auth/login')
+      return route.fulfill({
+        json: {
+          accessToken: token,
+          expiresIn: 900,
+          user: { id: userId, name: 'QA admin', timezone: 'Asia/Kolkata', mfaEnabled: true },
+        },
+      });
+    if (path === '/api/v2/groups')
+      return route.fulfill({ json: { items: [group], nextCursor: null } });
+    if (path === '/api/v2/groups/' + groupId + '/snapshot')
+      return route.fulfill({
+        json: {
+          snapshotId: '11111111-1111-4111-8111-111111111111',
+          serverTime: timestamp,
+          group,
+          tasks: [],
+          medications: [],
+          doseLogs: [],
+          truncated: false,
+          members,
+        },
+      });
+    if (path === '/api/v2/groups/' + groupId + '/invites') {
+      if (route.request().method() === 'POST') {
+        invitePosts.push(route.request().postDataJSON());
+        return error(route, 422, 'VALIDATION_FAILED');
+      }
+      return route.fulfill({ json: { items: [], nextCursor: null } });
+    }
+    if (path === '/api/v2/groups/' + groupId + '/redemptions')
+      return route.fulfill({ json: { items: [], nextCursor: null } });
+    return route.fallback();
+  });
+  await page.getByLabel('Email address').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await page.getByRole('button', { name: 'Team', exact: true }).click();
+  const roster = page.locator('.team-entry .member p');
+  await expect(roster.filter({ hasText: /^Caregiver$/ })).toHaveCount(1);
+  await expect(roster.filter({ hasText: /^Family member · Daughter$/ })).toHaveCount(1);
+  await expect(page.getByLabel('Relationship to recipient')).toHaveCount(1);
+  await expect(page.getByLabel('Relationship to recipient')).toHaveValue('Daughter');
+  const invite = page.locator('article', {
+    has: page.getByRole('heading', { name: 'Invite a member' }),
+  });
+  await expect(invite.getByLabel('Role')).toHaveValue('CAREGIVER');
+  await expect(invite.getByLabel('Relationship to recipient')).toHaveCount(0);
+  await invite.getByLabel('Intended test email').fill('helper@example.test');
+  await invite.getByRole('button', { name: 'Create invitation' }).click();
+  await expect.poll(() => invitePosts.length).toBe(1);
+  expect(invitePosts[0]).toEqual({
+    role: 'CAREGIVER',
+    maxUses: 1,
+    intendedIdentifier: 'helper@example.test',
+  });
+  await invite.getByLabel('Role').selectOption('FAMILY_MEMBER');
+  await expect(invite.getByLabel('Relationship to recipient')).toBeVisible();
+});
+
 test('synthetic password reset returns to sign in without opening a session', async ({ page }) => {
   await page.route('**/api/v2/auth/password-reset/**', (route) => route.fulfill({ status: 204 }));
   await page.getByRole('button', { name: 'Forgot password?' }).click();
@@ -171,6 +296,7 @@ test('synthetic password reset returns to sign in without opening a session', as
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByRole('button', { name: 'Request reset code' }).click();
   await expect(page.getByRole('heading', { name: 'Confirm password reset' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Resend code in \d+s$/ })).toBeDisabled();
   await page.getByLabel('Reset code').fill('12345678');
   await page.getByLabel('New password').fill('fictional-new-password');
   await page.getByRole('button', { name: 'Reset password', exact: true }).click();

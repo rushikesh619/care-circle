@@ -42,7 +42,7 @@ export type MemberRow = {
   groupId: Id;
   userId: Id;
   role: string;
-  relationLabel: string;
+  relationLabel: string | null;
   version: number;
   removedAt?: Date | null;
   joinedAt?: Date;

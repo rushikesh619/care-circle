@@ -296,7 +296,7 @@ test('QA-ID-03 MFA enrollment, consent-bound creator-only group, and code replay
   );
 });
 
-test('QA-ID-04 issued email challenges replace open codes and the send budget caps delivery', async () => {
+test('QA-ID-04 issued email challenges replace open codes, honor the resend cooldown and the send budget', async () => {
   const identifier = 'qa-' + oid() + '@example.test',
     secret = process.env.JWT_SECRET,
     chosen = password();
@@ -307,9 +307,31 @@ test('QA-ID-04 issued email challenges replace open codes and the send budget ca
     await issueChallenge(db, secret, 'qa-' + oid() + '@example.test', 'SYNTHETIC_VERIFY'),
     null,
   );
-  const first = await issueChallenge(db, secret, identifier, 'SYNTHETIC_VERIFY');
-  const second = await issueChallenge(db, secret, identifier, 'SYNTHETIC_VERIFY');
+  const issuedAt = new Date();
+  const first = await issueChallenge(db, secret, identifier, 'SYNTHETIC_VERIFY', issuedAt);
   assert.match(first, /^[0-9]{8}$/);
+  // Resend cooldown: no new code within 60 seconds, from the service or the public endpoint.
+  assert.equal(
+    await issueChallenge(db, secret, identifier, 'SYNTHETIC_VERIFY', new Date(+issuedAt + 59000)),
+    null,
+  );
+  for (const email of [identifier, 'qa-' + oid() + '@example.test'])
+    assert.equal(
+      (await request('/auth/verify/resend', { body: { identifier: email } })).status,
+      202,
+    );
+  deny(
+    await request('/auth/verify/resend', { body: { identifier: 'someone@gmail.com' } }),
+    422,
+    'SYNTHETIC_IDENTIFIER_REQUIRED',
+  );
+  const second = await issueChallenge(
+    db,
+    secret,
+    identifier,
+    'SYNTHETIC_VERIFY',
+    new Date(+issuedAt + 61000),
+  );
   assert.match(second, /^[0-9]{8}$/);
   const user = await db.collection('users').findOne({ emailNormalized: identifier });
   assert.equal(

@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.5.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.6.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
@@ -8,7 +8,7 @@ export type Member = {
   userId: string;
   name: string;
   role: 'PRIMARY_ADMIN' | 'FAMILY_MEMBER' | 'CARE_RECIPIENT' | 'CAREGIVER';
-  relationLabel: string;
+  relationLabel?: string;
   version: number;
 };
 export type Recipient = {
@@ -62,7 +62,7 @@ export type Invite = {
   groupId: string;
   version: number;
   role: 'FAMILY_MEMBER' | 'CARE_RECIPIENT' | 'CAREGIVER';
-  relationLabel: string;
+  relationLabel?: string;
   maxUses: number;
   usedCount: number;
   status: 'PENDING' | 'ACCEPTED' | 'EXPIRED' | 'REVOKED';

@@ -5,8 +5,8 @@ import mongoose from 'mongoose';
 import { tx, type Database } from './db.mts';
 import { budgetDay } from './email.mts';
 import { type ChallengePurpose, challengeHash, verificationCode } from './identity.mts';
+import { CHALLENGE_TTL_MS, RESEND_COOLDOWN_MS } from './challenge-policy.mts';
 
-export const CHALLENGE_TTL_MS = 600000;
 const PURGE_AFTER_MS = 86400000;
 
 type ChallengeUser = {
@@ -21,8 +21,9 @@ type BudgetCounter = { _id: string; count: number; expiresAt: Date };
 
 /**
  * Replaces any open challenge of the same purpose and returns the new plaintext code, or null
- * when the account is not eligible (unknown, disabled, or wrong verification state). Only the
- * keyed hash is stored; the code must be delivered and then discarded by the caller.
+ * when the account is not eligible (unknown, disabled, or wrong verification state) or an open
+ * code of the same purpose was issued less than `cooldownMs` ago. Only the keyed hash is
+ * stored; the code must be delivered and then discarded by the caller.
  */
 export async function issueChallenge(
   db: Database,
@@ -30,6 +31,7 @@ export async function issueChallenge(
   email: string,
   purpose: ChallengePurpose,
   now = new Date(),
+  cooldownMs = RESEND_COOLDOWN_MS,
 ): Promise<string | null> {
   const code = verificationCode();
   const issued = await tx(async (session) => {
@@ -43,6 +45,19 @@ export async function issueChallenge(
       { session },
     );
     if (!user) return false;
+    // Issue time is derived from the fixed TTL, so earlier challenge records need no new field.
+    if (cooldownMs > 0) {
+      const recent = await db.collection('identity_challenges').findOne(
+        {
+          userId: user._id,
+          purpose,
+          consumedAt: null,
+          expiresAt: { $gt: new Date(+now + CHALLENGE_TTL_MS - cooldownMs) },
+        },
+        { session },
+      );
+      if (recent) return false;
+    }
     await db
       .collection('users')
       .updateOne({ _id: user._id }, { $inc: { challengeFence: 1 } }, { session });

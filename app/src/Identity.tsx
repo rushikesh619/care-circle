@@ -1,6 +1,7 @@
 import { safeHandler } from './safe-handler';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AuthenticatorQr } from './AuthenticatorQr';
+import { RESEND_COOLDOWN_SECONDS, resendLabel, resendWait } from './resend-timer.mts';
 import {
   parseAuthSession,
   parseMfaEnrollment,
@@ -33,7 +34,44 @@ export function Identity({
     [code, setCode] = useState(''),
     [fixture, setFixture] = useState(''),
     [notice, setNotice] = useState(''),
-    [needsMfa, setNeedsMfa] = useState(false);
+    [needsMfa, setNeedsMfa] = useState(false),
+    [resendAllowedAt, setResendAllowedAt] = useState(0),
+    [clock, setClock] = useState(() => Date.now());
+  const wait = resendWait(resendAllowedAt, clock);
+  useEffect(() => {
+    if (resendAllowedAt <= Date.now()) return;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setClock(now);
+      if (now >= resendAllowedAt) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendAllowedAt]);
+  function startCooldown() {
+    const now = Date.now();
+    setClock(now);
+    setResendAllowedAt(now + RESEND_COOLDOWN_SECONDS * 1000);
+  }
+  async function resend() {
+    if (busy || wait > 0 || !identifier.trim()) return;
+    setBusy(true);
+    onError('');
+    try {
+      await request(mode === 'verify' ? '/auth/verify/resend' : '/auth/password-reset/request', {
+        method: 'POST',
+        body: JSON.stringify({ identifier }),
+      });
+      startCooldown();
+      setCode('');
+      setNotice(
+        'If this address is eligible, a new code is on its way and earlier codes stop working. Check your inbox and spam folder.',
+      );
+    } catch (e) {
+      onError(e instanceof Error ? e.message.replaceAll('_', ' ') : 'Request failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
   function change(next: typeof mode) {
     setMode(next);
     setNeedsMfa(false);
@@ -60,6 +98,7 @@ export function Identity({
           body: JSON.stringify(confirming ? { identifier, code, password } : { identifier }),
         });
         change(confirming ? 'login' : 'reset-confirm');
+        if (!confirming) startCooldown();
         setNotice(
           confirming
             ? 'Password reset complete. Sign in again; your existing authenticator is still required if enrolled.'
@@ -78,6 +117,7 @@ export function Identity({
         const registeredPassword = password;
         change('verify');
         setPassword(registeredPassword);
+        startCooldown();
         setNotice(
           'Registration submitted. If this address can register, a verification code is on its way. Check your inbox and spam folder; the code expires in 10 minutes. Without email delivery, ask the local development operator.',
         );
@@ -133,9 +173,8 @@ export function Identity({
       {notice && <p role="status">{notice}</p>}
       {mode === 'verify' && (
         <p className="muted">
-          Enter the code from your email and the password you registered with. No code? Wait a
-          minute and check spam, then register again with the same email for a new code; the newest
-          registration&apos;s password applies and earlier codes stop working.
+          Enter the code from your email and the password you registered with. No code? Check spam,
+          then use Resend code once the timer allows it.
         </p>
       )}
       <form onSubmit={safeHandler(onError, submit)}>
@@ -231,6 +270,17 @@ export function Identity({
                       : 'Sign in'}
         </button>
       </form>
+      {(mode === 'verify' || mode === 'reset-confirm') && (
+        <p>
+          <button
+            type="button"
+            disabled={busy || wait > 0 || !identifier.trim()}
+            onClick={safeHandler(onError, resend)}
+          >
+            {resendLabel(wait)}
+          </button>
+        </p>
+      )}
       {mode === 'login' && (
         <p>
           <button type="button" disabled={busy} onClick={() => change('reset-request')}>

@@ -1,4 +1,5 @@
 import { safeHandler } from './safe-handler';
+import { needsRelationship, relationshipFields, roleSummary } from './relationship.mts';
 import { useEffect, useRef, useState } from 'react';
 import type { Group, Member, Invite, AdminRedemption, Contact } from './api-types';
 import {
@@ -260,9 +261,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                   {m.name}
                   {m.userId === p.me ? ' (you)' : ''}
                 </strong>
-                <p>
-                  {labels[m.role]} · {m.relationLabel}
-                </p>
+                <p>{roleSummary(labels[m.role], m.role, m.relationLabel)}</p>
               </div>
             </div>
             {admin && m.userId !== p.me && (
@@ -321,7 +320,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                 e.preventDefault();
                 void action(base + '/invites', 'POST', {
                   role,
-                  relationLabel: relation,
+                  ...relationshipFields(role, relation),
                   maxUses: uses,
                   ...(uses === 1 ? { intendedIdentifier: email } : {}),
                 });
@@ -337,17 +336,19 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                   ))}
                 </select>
               </label>
-              <label>
-                Relationship
-                <input
-                  required
-                  maxLength={100}
-                  disabled={disabled}
-                  value={relation}
-                  onChange={(e) => setRelation(e.target.value)}
-                  placeholder="Fictional family or caregiver"
-                />
-              </label>
+              {needsRelationship(role) && (
+                <label>
+                  Relationship to recipient
+                  <input
+                    required
+                    maxLength={100}
+                    disabled={disabled}
+                    value={relation}
+                    onChange={(e) => setRelation(e.target.value)}
+                    placeholder={role === 'CARE_RECIPIENT' ? 'Self' : 'For example, daughter'}
+                  />
+                </label>
+              )}
               <label>
                 Maximum uses
                 <input
@@ -388,9 +389,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
             {invites.length ? (
               invites.map((i) => (
                 <div className="team-entry" key={i.id}>
-                  <strong>
-                    {labels[i.role]} · {i.relationLabel}
-                  </strong>
+                  <strong>{roleSummary(labels[i.role], i.role, i.relationLabel)}</strong>
                   <p>
                     {i.status.replaceAll('_', ' ')} · {i.usedCount}/{i.maxUses} uses · expires{' '}
                     {new Date(i.expiresAt).toLocaleString()}
@@ -631,13 +630,18 @@ function MemberActions({
   onPromote: () => void;
 }) {
   const [role, setRole] = useState<string>(member.role),
-    [relation, setRelation] = useState(member.relationLabel);
+    [relation, setRelation] = useState(
+      needsRelationship(member.role) ? (member.relationLabel ?? '') : '',
+    );
+  const unchanged =
+    role === member.role &&
+    (!needsRelationship(role) || relation.trim() === (member.relationLabel ?? ''));
   return (
     <form
       className="group-form member-actions"
       onSubmit={(e) => {
         e.preventDefault();
-        onSave({ role, relationLabel: relation });
+        onSave({ role, ...relationshipFields(role, relation) });
       }}
     >
       <label>
@@ -650,20 +654,20 @@ function MemberActions({
           ))}
         </select>
       </label>
-      <label>
-        Relationship
-        <input
-          required
-          maxLength={100}
-          value={relation}
-          disabled={disabled}
-          onChange={(e) => setRelation(e.target.value)}
-        />
-      </label>
+      {needsRelationship(role) && (
+        <label>
+          Relationship to recipient
+          <input
+            required
+            maxLength={100}
+            value={relation}
+            disabled={disabled}
+            onChange={(e) => setRelation(e.target.value)}
+          />
+        </label>
+      )}
       <div className="actions">
-        <button disabled={disabled || (role === member.role && relation === member.relationLabel)}>
-          Save member
-        </button>
+        <button disabled={disabled || unchanged}>Save member</button>
         {member.role === 'FAMILY_MEMBER' && (
           <button type="button" disabled={disabled} onClick={onPromote}>
             Make admin

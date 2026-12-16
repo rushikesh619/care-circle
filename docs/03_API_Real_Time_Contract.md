@@ -108,3 +108,8 @@ recovery and SMS remain pending. Normative requirements are unchanged.
 REST 2.5.0: `POST /auth/verify` requires `password` in addition to `identifier` and `code`.
 Registering again with an unverified address replaces its pending name and password; verified
 accounts are unchanged. This prevents pre-claiming an address without mailbox access.
+
+REST 2.6.0: public `POST /auth/verify/resend` (`identifier` only, generic 202) sends a new
+verification code at most once per 60 seconds per account when email delivery is configured.
+`relationLabel` is optional in Member, Invite and the invite request: it is omitted for
+caregivers and required for every other role.

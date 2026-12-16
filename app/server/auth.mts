@@ -228,6 +228,14 @@ export function mountAuth(
     // New or still-unverified accounts receive a fresh code; verified accounts receive nothing.
     sendChallenge('verify', email);
   });
+  api.post('/auth/verify/resend', async (req, res) => {
+    await common(req, '/auth/verify/resend');
+    const email = identifier(field(requestBody(req), 'identifier'));
+    await limitIdentifier('verify-resend', email, 4);
+    // Generic for unknown, verified and cooling-down accounts; delivery enforces the cooldown.
+    res.status(202).end();
+    sendChallenge('verify', email);
+  });
   api.post('/auth/verify', async (req, res) => {
     await common(req, '/auth/verify');
     const body = requestBody(req);
