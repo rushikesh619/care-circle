@@ -47,9 +47,8 @@ function schemaFor(name: string) {
 /** One Mongoose model per collection, registered on first use. */
 export function modelFor(name: string): AuditedModel {
   if (!/^[a-z][a-z_]{0,63}$/.test(name)) throw new Error('Unsupported collection name.');
-  const model = mongoose.models[name] ?? mongoose.model(name, schemaFor(name), name);
-  // Boundary cast: Mongoose's generic query types are replaced by the structural view above.
-  return model as unknown as AuditedModel;
+  // Mongoose models satisfy the structural view above; results are read as plain documents.
+  return mongoose.models[name] ?? mongoose.model(name, schemaFor(name), name);
 }
 
 // Driver-style options to Mongoose: projection is a separate argument, results are always plain
@@ -120,7 +119,7 @@ function auditedCollection(native: Collection, name: string, includeDeleted: boo
     async countDocuments(filter?: object, options?: Options) {
       return model.countDocuments(scope(filter), { ...options }).exec();
     },
-    async insertOne(doc: object, options?: Options) {
+    async insertOne(doc: Record<string, unknown>, options?: Options) {
       const stamped = stampInsert(doc, currentActor(), () => new mongoose.Types.ObjectId());
       await model.insertMany([stamped], { ...options });
       return { acknowledged: true, insertedId: stamped._id };
@@ -146,8 +145,7 @@ function auditedCollection(native: Collection, name: string, includeDeleted: boo
     get(target, prop, receiver) {
       if (prop === auditedSource) return { native: target, name };
       if (typeof prop === 'string' && Object.hasOwn(methods, prop)) return methods[prop];
-      const value: unknown = Reflect.get(target, prop, receiver);
-      return typeof value === 'function' ? value.bind(target) : value;
+      return passthrough(target, Reflect.get(target, prop, receiver));
     },
   });
 }
@@ -159,14 +157,19 @@ const modifiedCount = (r: unknown) =>
 
 const auditedSource = Symbol('auditedSource');
 
+/** Unaudited members of the native object, with methods bound to it. */
+function passthrough(target: object, value: unknown): unknown {
+  if (typeof value !== 'function') return value;
+  return (...args: unknown[]): unknown => Reflect.apply(value, target, args) as unknown;
+}
+
 /** The database handle used by the application: collections are audited and soft-delete aware. */
 export function auditedDatabase(db: Db): Db {
   return new Proxy(db, {
     get(target, prop, receiver) {
       if (prop === 'collection')
         return (name: string) => auditedCollection(target.collection(name), name, false);
-      const value: unknown = Reflect.get(target, prop, receiver);
-      return typeof value === 'function' ? value.bind(target) : value;
+      return passthrough(target, Reflect.get(target, prop, receiver));
     },
   });
 }
