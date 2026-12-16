@@ -42,13 +42,17 @@ test('real login, handover mutation, persisted state, reload and logout', async 
     await page.getByRole('button', { name: 'Handovers', exact: true }).click();
     const item = page.getByRole('checkbox', { name: 'Review fictional checklist' });
     await expect(item).not.toBeChecked();
+    // Ticks are a local draft; Save sends one batch request.
+    const mutationPath = '/api/v2/tasks/' + f.task + '/checklist';
+    await item.click();
+    await expect(item).toBeChecked();
+    expect((await db.collection('tasks').findOne({ _id: f.task })).checklist[0].isDone).toBe(false);
     const [mutation] = await Promise.all([
       page.waitForResponse(
         (response) =>
-          response.url().includes('/api/v2/tasks/' + f.task + '/checklist/') &&
-          response.request().method() === 'PATCH',
+          response.url().endsWith(mutationPath) && response.request().method() === 'PATCH',
       ),
-      item.click(),
+      page.getByRole('button', { name: 'Save checklist' }).click(),
     ]);
     expect(mutation.status()).toBe(200);
     await expect
@@ -64,7 +68,6 @@ test('real login, handover mutation, persisted state, reload and logout', async 
     const reloaded = page.getByRole('checkbox', { name: 'Review fictional checklist' });
     await expect(reloaded).toBeChecked();
     // QA-OFFLINE-01: server commits but the browser loses the response.
-    const mutationPath = '/api/v2/tasks/' + f.task + '/checklist/' + f.check;
     const pattern = '**' + mutationPath;
     let lost;
     await page.route(
@@ -83,6 +86,7 @@ test('real login, handover mutation, persisted state, reload and logout', async 
       { times: 1 },
     );
     await reloaded.click();
+    await page.getByRole('button', { name: 'Save checklist' }).click();
     await expect(
       page.getByText(
         'No confirmation received. Retry the same action from Sync; do not record it again.',
@@ -182,7 +186,9 @@ test('real login, handover mutation, persisted state, reload and logout', async 
       path: testInfo.outputPath('offline-workspace.png'),
       animations: 'disabled',
     });
-    const response = await fetch(baseUrl() + mutationPath, {
+    // Another device uses the single-item route, which remains supported.
+    const itemPath = '/api/v2/tasks/' + f.task + '/checklist/' + f.check;
+    const response = await fetch(baseUrl() + itemPath, {
       method: 'PATCH',
       signal: AbortSignal.timeout(30000),
       redirect: 'error',
