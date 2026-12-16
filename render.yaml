@@ -1,0 +1,32 @@
+# Render Blueprint for the synthetic-data pilot (free web service, no Redis, no worker).
+# Secrets (MONGO_URI, JWT_SECRET) are set in the Render dashboard and never committed.
+services:
+  - type: web
+    name: care-circle-pilot
+    runtime: node
+    plan: free
+    rootDir: app
+    branch: production-foundation
+    buildCommand: npm ci --no-audit --no-fund && npm run build
+    startCommand: npm start
+    healthCheckPath: /health/live
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: CARE_CIRCLE_STAGE
+        value: synthetic-atlas
+      - key: CARE_CIRCLE_PUBLIC_ORIGIN
+        sync: false
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: REDIS_ENABLED
+        value: "false"
+      - key: VAULT_ENABLED
+        value: "false"
+      - key: VAULT_CLEANUP_ENABLED
+        value: "false"
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false

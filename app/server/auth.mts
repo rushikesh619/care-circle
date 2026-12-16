@@ -21,16 +21,18 @@ import {
   seal,
   unseal,
 } from './identity.mts';
+import { hostingConfig } from './hosting.mts';
 const id = () => new mongoose.Types.ObjectId(),
   days = 30 * 86400000;
 const cookie = 'cc_refresh_token';
+const hosting = hostingConfig();
 const cookieOptions: CookieOptions = {
   httpOnly: true,
   sameSite: 'strict',
-  secure: false,
+  secure: hosting.secureCookies, // false only for HTTP loopback staging.
   path: '/api/v2/auth',
-}; // HTTP loopback staging ONLY.
-const allowedOrigins = new Set(['http://127.0.0.1:5173', 'http://127.0.0.1:8080']);
+};
+const allowedOrigins = new Set(hosting.allowedOrigins);
 type RefreshToken = {
   _id: Id;
   sessionId: Id;

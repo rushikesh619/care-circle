@@ -30,6 +30,7 @@ import {
 } from './rules.mts';
 import { dto, input, output } from './contracts.mts';
 import { mountAuth } from './auth.mts';
+import { hostingConfig } from './hosting.mts';
 import { redisConfig, createRedisThrottle } from './redis.mts';
 import { mountGroups } from './groups.mts';
 import { mountHandovers } from './handovers.mts';
@@ -145,6 +146,7 @@ function acknowledgement(b: Body): Parameters<typeof dosePatch>[1] {
   };
 }
 const redisOptions = redisConfig();
+const hosting = hostingConfig();
 const redis = redisOptions ? createRedisThrottle(redisOptions) : null;
 const db = await connect(),
   app = express(),
@@ -152,6 +154,7 @@ const db = await connect(),
 const c = <T extends Document>(n: string) => db.collection<T>(n),
   key = new TextEncoder().encode(process.env.JWT_SECRET);
 app.disable('x-powered-by');
+if (hosting.trustProxyHops !== false) app.set('trust proxy', hosting.trustProxyHops);
 app.use(helmet(browserSecurity(process.env)));
 app.use((_req, res, next) => {
   res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
@@ -887,6 +890,9 @@ app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
     .status(status)
     .json({ error: { code, message: code, details: {}, requestId: req.requestId } });
 });
-app.listen(Number(process.env.PORT || 8080), '127.0.0.1', () =>
-  console.log('CareCircle synthetic-only server connected to Atlas; listening on loopback'),
+app.listen(hosting.port, hosting.host, () =>
+  console.log(
+    'CareCircle synthetic-only server connected to Atlas; listening on ' +
+      (hosting.hosted ? 'the hosted interface behind HTTPS' : 'loopback'),
+  ),
 );
