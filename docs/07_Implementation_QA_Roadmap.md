@@ -856,7 +856,7 @@ fault injection and performance. No acceptance beyond the table is claimed. Prod
 patient data remain NO-GO. Known pilot limits: the free service sleeps after idle (first request
 is slow), and nothing processes the reconciler or reminders while no worker runs.
 
-## Pilot email verification (A06, email only) — candidate, 16 December 2026 IST
+## Pilot email verification (A06, email only) — verified scope, 16 December 2026 IST
 
 Phase 2 of the hosted synthetic pilot. Owner decision: verification is email-only; SMS stays
 out of scope. Health data remains synthetic; this increment admits real, explicitly invited
@@ -897,6 +897,16 @@ configuration validation, allowlist parsing and enforcement, both provider reque
 failure mapping and redaction, header-injection refusal, message escaping, budget exhaustion
 and background failure logging. New isolated integration case QA-ID-04 covers code
 replacement, eligibility and concurrent budget reservation against the MongoDB replica set.
+
+Verification evidence for f39a8b7 (GitHub Actions, public API):
+
+| Commit  | Run                                     | Result                                                                    |
+| ------- | --------------------------------------- | ------------------------------------------------------------------------- |
+| f39a8b7 | 49784131082 `qa/verify-source-security` | Success: preflight (incl. coverage-gated unit tests), Gitleaks, Semgrep, Trivy |
+| f39a8b7 | 49784136240 `qa/verify-mocked-browser`  | Success: preflight and mocked cross-browser suite (incl. new verify case) |
+
+Not run on this commit: QA-ID-01 and QA-ID-04 (isolated Docker or real Atlas QA), ZAP DAST and
+provider delivery.
 
 Not covered: real provider delivery, inbox placement, sender-domain setup (SPF/DKIM) and bounce
 handling, which require the owner's provider account. Contact-change re-verification, MFA

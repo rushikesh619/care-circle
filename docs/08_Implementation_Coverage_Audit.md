@@ -828,7 +828,7 @@ Audit status changes, with evidence in docs/07 (same date):
 - Branch consolidation: no coverage or traceability row changes. The 8 unmapped CC findings and
   CC-053 remain open.
 
-## Pilot email verification candidate — 16 December 2026 IST
+## Pilot email verification — 16 December 2026 IST
 
 Audit status changes, with detail in docs/07 (same date):
 
@@ -840,4 +840,6 @@ Audit status changes, with detail in docs/07 (same date):
   QA-ID-01 continues to cover verify, reset, single use, expiry and session revocation.
 - Not covered: real provider delivery and inbox placement, sender authentication, bounces,
   contact-change re-verification, MFA recovery and SMS.
+- Evidence: runs 49784131082 and 49784136240 on f39a8b7 passed (preflight, security scans,
+  mocked browser). QA-ID-01 and QA-ID-04 are written but were not executed on this commit.
 - No CC finding is closed by this increment; CC-053 and the 8 unmapped findings remain open.
