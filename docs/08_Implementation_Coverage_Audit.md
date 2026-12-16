@@ -881,3 +881,7 @@ Audit status changes, with detail in docs/07 (same date):
 - Behaviour changes: deletes no longer remove data (privacy-request erasure, when implemented,
   must hard-delete deliberately); `updatedAt` now changes on every write; QA fixtures written
   natively without the fields still count as not deleted.
+- Open: QA-VIS-01 baselines in `app/tooling/live-e2e/qa-foundation.spec.mjs-snapshots/`
+  (sign-in and registration, desktop and mobile) predate the email verification copy. Review
+  the `*-actual.png` images in the `carecircle-offline-qa` artifact and commit them as the new
+  baselines; until then full regression reports this one known failure.

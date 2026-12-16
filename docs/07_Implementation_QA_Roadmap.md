@@ -1025,7 +1025,7 @@ Owner requests. REST 2.9.0.
 Other listings (members, invites, requests, notes, medications, dose logs, documents, timeline,
 audit, notifications, privacy requests) are proposed as follow-up increments and not changed here.
 
-## Audit fields and soft delete on all collections — candidate, 16 December 2026 IST
+## Audit fields and soft delete on all collections — promoted, 16 December 2026 IST
 
 Owner decision: every collection carries `createdAt`, `updatedAt`, `createdBy`, `updatedBy` and
 `isDeleted` (boolean, default false); every query excludes deleted records; Mongoose schema
@@ -1062,3 +1062,11 @@ field count as not deleted; unique-key collisions are handled case by case.
   relationship like the team list (a stored `null` failed the Member contract); QA-ID-04 waits
   for a fresh per-IP auth window; the QA runner prints every failing TAP block. The
   `real-qa` environment currently has no secrets, so real Atlas/AWS modules cannot run.
+- Evidence: offline full regression run 49841181700 on `8e39356` (`full-qa.yml`,
+  `infrastructure=local`): lint, Prettier check and both typechecks clean; every unit and
+  integration suite 0 failures (MongoDB replica set, vault, Toxiproxy faults, recovery, auth,
+  business journeys); mocked browser 48 passed; live browser desktop and mobile 6 of 7; ZAP
+  baseline 0 failures. The one failure is QA-VIS-01: the signed-out screenshots differ from the
+  committed baselines because the sign-in and registration copy changed in the email
+  verification increment already on `production-foundation`. Not caused by this change; the four
+  PNGs need owner review and regeneration (see doc 08).
