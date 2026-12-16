@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Data: all collections get createdAt/updatedAt (Mongoose timestamps), createdBy/updatedBy (request actor from the token) and isDeleted (default false, excluded from every query; deletes are soft) through one audited data layer, with no query call-site changes.
 - Handovers: newest-first by default with sort and filter toolbar (REST 2.9.0 `sort`, `type`); prerequisite documents chosen from a checkbox list with an empty-state hint; restyled checklist save bar.
 - Fixed: handover completion no longer accepts typed evidence IDs (caused 400 INVALID_REQUEST); evidence comes only from vault uploads and can be removed before confirming.
 - Handovers: checklist ticks are kept as a local draft across tab switches and saved with one request via Save checklist (`PATCH /tasks/{taskId}/checklist`, REST 2.8.0); Discard and unsaved-change count; drafts cleared on sign-out.

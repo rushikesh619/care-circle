@@ -22,6 +22,8 @@ import {
   unseal,
 } from './identity.mts';
 import { hostingConfig } from './hosting.mts';
+import { includingDeleted } from './data-store.mts';
+import { setActor } from './request-context.mts';
 import { type ChallengeDelivery, inBackground } from './email.mts';
 const id = () => new mongoose.Types.ObjectId(),
   days = 30 * 86400000;
@@ -146,6 +148,8 @@ export function mountAuth(
     s: Session,
     mfaAt: Date | null = null,
   ): Promise<SessionResult> {
+    // No token yet: records written while signing in are attributed to the account itself.
+    setActor(user._id);
     const now = new Date(),
       sid = id(),
       familyId = id(),
@@ -529,26 +533,35 @@ export function mountAuth(
     await common(req);
     const a = await auth(req),
       bytes = randomBytes(20),
-      encoded = base32(bytes),
-      enrollmentId = id();
-    const user = await tx(async (s) => {
+      encoded = base32(bytes);
+    const { user, enrollmentId } = await tx(async (s) => {
       await sessionCheck(a, s);
       const opt = { session: s },
         u = await c('users').findOne({ _id: a.userId }, opt);
       await c('users').updateOne({ _id: a.userId }, { $inc: { authFence: 1 } }, opt);
       ensure(u && !u.mfaEnabled && u.passwordHash && u.emailNormalized, 409, 'MFA_ALREADY_ENABLED');
       await c('mfa_enrollments').deleteMany({ userId: a.userId }, opt);
-      await c('mfa_enrollments').insertOne(
-        {
-          _id: enrollmentId,
-          userId: a.userId,
-          sessionId: a.sid,
-          secretEncrypted: seal(bytes, key),
-          expiresAt: new Date(Date.now() + 600000),
-        },
-        opt,
-      );
-      return u;
+      const enrollment = {
+        userId: a.userId,
+        sessionId: a.sid,
+        secretEncrypted: seal(bytes, key),
+        expiresAt: new Date(Date.now() + 600000),
+      };
+      // userId is unique and deletes are soft, so a previous (now deleted) pending enrollment
+      // still holds the key: revive and overwrite it instead of inserting a duplicate.
+      const all = includingDeleted(c('mfa_enrollments'));
+      const previous = await all.findOne({ userId: a.userId }, opt);
+      if (previous) {
+        await all.updateOne(
+          { _id: previous._id },
+          { $set: { ...enrollment, isDeleted: false } },
+          opt,
+        );
+        return { user: u, enrollmentId: previous._id };
+      }
+      const fresh = id();
+      await c('mfa_enrollments').insertOne({ _id: fresh, ...enrollment }, opt);
+      return { user: u, enrollmentId: fresh };
     });
     res.json({
       enrollmentId: enrollmentId.toHexString(),

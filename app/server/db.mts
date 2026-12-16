@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import mongoose from 'mongoose';
 import { ensure } from './rules.mts';
 import { databaseConfig } from './config.mts';
+import { auditedDatabase } from './data-store.mts';
 export const oid = (x: unknown) => {
   ensure(typeof x === 'string' && /^[a-f0-9]{24}$/i.test(x), 400, 'INVALID_ID');
   return new mongoose.Types.ObjectId(x);
@@ -156,7 +157,8 @@ export async function connect(): Promise<Database> {
       'Atlas index initialization failed. Check database permissions and existing index definitions.',
     );
   }
-  return db;
+  // Every application query goes through the audited, soft-delete aware data layer.
+  return auditedDatabase(db);
 }
 export async function tx<T>(fn: (session: mongoose.ClientSession) => Promise<T>): Promise<T> {
   const session = await mongoose.startSession();

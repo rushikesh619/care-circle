@@ -1024,3 +1024,31 @@ Owner requests. REST 2.9.0.
 
 Other listings (members, invites, requests, notes, medications, dose logs, documents, timeline,
 audit, notifications, privacy requests) are proposed as follow-up increments and not changed here.
+
+## Audit fields and soft delete on all collections — candidate, 16 December 2026 IST
+
+Owner decision: every collection carries `createdAt`, `updatedAt`, `createdBy`, `updatedBy` and
+`isDeleted` (boolean, default false); every query excludes deleted records; Mongoose schema
+timestamps own the dates; the actor comes from the access token; existing records without the
+field count as not deleted; unique-key collisions are handled case by case.
+
+- MongoDB has no database-level defaults, so `connect()` now returns an audited database
+  (`server/data-store.mts`). Its `collection()` keeps the native driver API and types, but
+  findOne, find (sort, limit, toArray, async iteration), findOneAndUpdate, updateOne,
+  updateMany, countDocuments, insertOne, deleteOne and deleteMany run through one Mongoose model
+  per collection (timestamps, `strict: false`, `minimize: false`, no version key, Mixed `_id`).
+  No query call site changed. Index management and unused driver methods pass through unaudited.
+- `server/audit-fields.mts`: reads and updates add `isDeleted != true` unless the caller sets
+  `isDeleted`; inserts set `_id`, `createdBy`, `updatedBy`, `isDeleted: false`; updates set
+  `updatedBy` and, on upsert, `createdBy` and `isDeleted: false`; `createdAt`/`updatedAt` written
+  by call sites are dropped so Mongoose timestamps own them (MongoDB rejects the same path in
+  `$set` and `$setOnInsert`). Explicit domain values such as a task's `createdBy` are kept.
+- Deletes are soft (`isDeleted: true`). TTL indexes still remove expiring records physically.
+- `server/request-context.mts`: per-request actor via AsyncLocalStorage: the token's user after
+  `auth()`, the signing-in account during login/verify, `ANONYMOUS` for other public requests and
+  `SYSTEM` for the reconcile job and scripts.
+- Unique-key case handled: MFA enrollment (`userId` unique) revives the user's soft-deleted
+  enrollment instead of inserting a duplicate (`includingDeleted`). No other code path deletes
+  and re-inserts a unique key today.
+- Tests: 7 unit cases (filters, insert/update/upsert stamping, conflict avoidance, refusal of
+  replacement and pipeline updates, per-request actor isolation).

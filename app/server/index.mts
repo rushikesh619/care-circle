@@ -34,6 +34,7 @@ import { hostingConfig } from './hosting.mts';
 import { emailConfig, createMailer, createChallengeDelivery } from './email.mts';
 import { applyChecklistBatch, checklistChanges } from './checklist-rules.mts';
 import { acceptedScanFilter, activeScanner } from './vault-scanner.mts';
+import { runInRequest, setActor } from './request-context.mts';
 import { issueChallenge, reserveEmailBudget } from './challenges.mts';
 import { redisConfig, createRedisThrottle } from './redis.mts';
 import { mountGroups } from './groups.mts';
@@ -171,6 +172,8 @@ app.use((_req, res, next) => {
   res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
   next();
 });
+// Each request gets its own audit context; auth() records the token's user as the actor.
+app.use((_req, _res, next) => runInRequest(next));
 app.use((req, res, next) => {
   req.requestId = randomUUID();
   res.set('X-Request-Id', req.requestId);
@@ -210,7 +213,9 @@ async function auth(req: Request): Promise<Authenticated> {
     throw new Fault(401, 'INVALID_TOKEN');
   }
   ensure(typeof p.epoch === 'number' && Number.isInteger(p.epoch), 401, 'INVALID_TOKEN');
-  return { userId: oid(p.sub), sid: oid(p.sid), epoch: p.epoch };
+  const userId = oid(p.sub);
+  setActor(userId);
+  return { userId, sid: oid(p.sid), epoch: p.epoch };
 }
 async function sessionCheck(a: Authenticated, s: Session): Promise<SessionRow> {
   const opt = { session: s };

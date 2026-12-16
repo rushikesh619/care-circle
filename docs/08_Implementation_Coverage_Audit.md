@@ -872,3 +872,12 @@ Audit status changes, with detail in docs/07 (same date):
 - A04 offline synchronization: local checklist drafts are a new browser-persisted state, scoped
   per account and cleared on sign-out; multi-tab draft coordination is not implemented (the last
   tab to tick writes the stored draft). Status stays Partial.
+
+## Audit fields and soft delete — 16 December 2026 IST
+
+- Data layer: every application query runs through the audited Mongoose layer. Pure rules are
+  unit-tested; behaviour against MongoDB is covered only by the isolated or real integration
+  suites (api, auth modules).
+- Behaviour changes: deletes no longer remove data (privacy-request erasure, when implemented,
+  must hard-delete deliberately); `updatedAt` now changes on every write; QA fixtures written
+  natively without the fields still count as not deleted.
