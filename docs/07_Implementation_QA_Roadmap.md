@@ -939,7 +939,7 @@ including both new cases) passed. QA-ID-04 was not executed.
 Not changed: care recipient permissions and the privacy-request intake (A08, still intake
 only). Production and real patient data remain NO-GO.
 
-## Pilot vault without antivirus (A05) — candidate, 16 December 2026 IST
+## Pilot vault without antivirus (A05) — verified scope, 16 December 2026 IST
 
 Owner decision: enable the document vault on the free hosted pilot with the owner's private S3
 bucket, without ClamAV (the 512 MB free instance cannot run it). REST 2.7.0.
@@ -958,6 +958,9 @@ bucket, without ClamAV (the 512 MB free instance cannot run it). REST 2.7.0.
   covers bucket CORS for the pilot origin and a dedicated IAM user.
 - Tests: 4 scanner-policy unit cases (including document visibility) and 1 object-store case
   (NOT_SCANNED recorded; signature check still rejects a spoofed PDF).
+
+Evidence for 807601b: runs 49806212480 (`qa/verify-source-security`: preflight, Gitleaks,
+Semgrep, Trivy) and 49806218164 (`qa/verify-mocked-browser`) passed.
 
 Not covered: real S3 upload from the hosted browser (owner's bucket and CORS), malware
 detection (deliberately absent), PDF preview and parser hardening. A05 stays Partial; the

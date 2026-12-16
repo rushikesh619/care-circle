@@ -860,5 +860,6 @@ Audit status changes, with detail in docs/07 (same date):
   (policy gating, NOT_SCANNED recording, visibility only under the pilot policy, signature
   rejection without scanning). Real hosted S3 upload and malware rejection are not covered under
   this policy; isolated ClamAV QA suites are unchanged and still scan.
+- Evidence: runs 49806212480 and 49806218164 passed on 807601b.
 - This is a documented deviation from document 04 (scan before promotion) for the synthetic
   pilot only. No CC finding is closed.
