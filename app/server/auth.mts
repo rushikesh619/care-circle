@@ -15,13 +15,14 @@ import {
   secret,
   hash,
   keyedHash,
-  resetCodeHash,
+  challengeHash,
   base32,
   matchTotp,
   seal,
   unseal,
 } from './identity.mts';
 import { hostingConfig } from './hosting.mts';
+import { type ChallengeDelivery, inBackground } from './email.mts';
 const id = () => new mongoose.Types.ObjectId(),
   days = 30 * 86400000;
 const cookie = 'cc_refresh_token';
@@ -83,6 +84,7 @@ export function mountAuth(
   auth: Auth,
   sessionCheck: SessionCheck,
   distributedThrottle?: AuthThrottle,
+  delivery: ChallengeDelivery | null = null,
 ) {
   const c = <K extends keyof AuthCollections>(n: K) => db.collection<AuthCollections[K]>(n),
     key = new TextEncoder().encode(process.env.JWT_SECRET);
@@ -104,6 +106,14 @@ export function mountAuth(
     return values.length === 1 ? values[0].slice(cookie.length + 1) : '';
   };
   const cookieClear = (res: Response) => res.clearCookie(cookie, cookieOptions);
+  // Delivery runs after the generic response so timing does not reveal account state.
+  const sendChallenge = (kind: 'verify' | 'reset', email: string) => {
+    if (delivery)
+      inBackground(
+        () => delivery.deliver(kind, email),
+        (event) => console.warn('Email delivery: ' + event),
+      );
+  };
   const limited = new Map<string | undefined, { count: number; until: number }>(); // local single process limiter; persistent counters below for identifier attempts.
   function throttle(req: Request) {
     const k = req.ip,
@@ -188,7 +198,10 @@ export function mountAuth(
     const name = field(body, 'name').trim();
     ensure(name, 422, 'VALIDATION_FAILED');
     const encoded = await passwordHash(field(body, 'password'));
-    // Existing identities are never overwritten. Generic response avoids enumeration.
+    // Verified identities are never overwritten. An unverified identity takes the latest
+    // registration's name and password: verification then needs both the emailed code and that
+    // password, so whoever registered first cannot pre-claim an address they do not control.
+    // The generic response avoids enumeration.
     try {
       await c('users').insertOne({
         _id: id(),
@@ -205,19 +218,40 @@ export function mountAuth(
       });
     } catch (e) {
       if (!isRecord(e) || e.code !== 11000) throw e;
+      const now = new Date();
+      await c('users').updateOne(
+        { emailNormalized: email, synthetic: true, emailVerifiedAt: null, disabledAt: null },
+        { $set: { name, passwordHash: encoded, updatedAt: now }, $inc: { version: 1 } },
+      );
     }
     res.status(202).end();
+    // New or still-unverified accounts receive a fresh code; verified accounts receive nothing.
+    sendChallenge('verify', email);
   });
   api.post('/auth/verify', async (req, res) => {
     await common(req, '/auth/verify');
     const body = requestBody(req);
     const email = identifier(field(body, 'identifier'));
     await limitIdentifier('verify', email);
+    const pending = await c('users').findOne({
+      emailNormalized: email,
+      synthetic: true,
+      emailVerifiedAt: null,
+      disabledAt: null,
+    });
+    // Checked before the code is consumed; a mismatch leaves the emailed code usable.
+    const ok = await passwordMatches(field(body, 'password'), pending?.passwordHash);
+    ensure(ok && pending, 401, 'INVALID_CREDENTIALS');
     const result = await tx(async (s) => {
       const opt = { session: s },
         now = new Date();
       const u = await c('users').findOne(
-        { emailNormalized: email, synthetic: true, emailVerifiedAt: null, disabledAt: null },
+        {
+          _id: pending._id,
+          passwordHash: pending.passwordHash,
+          emailVerifiedAt: null,
+          disabledAt: null,
+        },
         opt,
       );
       if (!u) return null;
@@ -227,7 +261,7 @@ export function mountAuth(
           purpose: 'SYNTHETIC_VERIFY',
           consumedAt: null,
           expiresAt: { $gt: now },
-          secretHash: keyedHash(key, email + ':' + field(body, 'code')),
+          secretHash: challengeHash('SYNTHETIC_VERIFY', key, email, field(body, 'code')),
         },
         { $set: { consumedAt: now } },
         { ...opt, returnDocument: 'after' },
@@ -299,8 +333,9 @@ export function mountAuth(
     await common(req, '/auth/password-reset/request');
     const email = identifier(field(requestBody(req), 'identifier'));
     await limitIdentifier('password-reset-request', email, 4);
-    // The local operator issues a code out of band. Never reveal account existence.
+    // Never reveal account existence. Without email delivery the local operator issues codes.
     res.status(204).end();
+    sendChallenge('reset', email);
   });
   api.post('/auth/password-reset/confirm', async (req, res) => {
     await common(req, '/auth/password-reset/confirm');
@@ -329,7 +364,7 @@ export function mountAuth(
           purpose: 'SYNTHETIC_PASSWORD_RESET',
           consumedAt: null,
           expiresAt: { $gt: now },
-          secretHash: resetCodeHash(key, email, code),
+          secretHash: challengeHash('SYNTHETIC_PASSWORD_RESET', key, email, code),
         },
         { $set: { consumedAt: now } },
         { ...opt, returnDocument: 'after' },

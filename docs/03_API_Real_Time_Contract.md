@@ -95,3 +95,16 @@ Privacy request intake is available from Account security and first-circle onboa
 ## MongoDB outbox refresh publisher (synthetic staging)
 
 The existing reconciliation worker now processes bounded pending outbox batches every two seconds in watch mode. For supported source types, it resolves current group/consent and membership under the group fence, checks current source visibility, atomically materializes an opaque per-user/group refresh revision, and marks the event PUBLISHED. There is no external side effect in the transaction. Retry failures are backed off and eventually marked FAILED; unsupported or unavailable sources record a no-delivery outcome. A new authenticated GET /groups/{groupId}/sync-status endpoint returns only the requesting member's revision and membershipVersion, not event content. The client polls every five seconds while online and idle and refetches the authorized group list/snapshot on a changed revision. The existing 30-second/focus/reconnect fallback remains, including for former source viewers, unsupported notification events and missed signals. This is a staging polling transport, not Socket.IO, event replay, push delivery or Redis/BullMQ. Live competing-worker, revocation, backlog and retry tests remain outstanding. No additional environment variables or dependencies.
+
+## Pilot email verification increment (candidate)
+
+Registration and password reset can deliver their eight-digit codes by email when
+`EMAIL_PROVIDER` is set. Real addresses register only if `CARE_CIRCLE_PILOT_EMAILS` invites
+them; `@example.test` remains available. Responses stay generic and delivery happens after the
+response. A persistent daily budget protects the provider's free quota. Without a provider, the
+operator CLI is unchanged. Real delivery acceptance, contact-change re-verification, MFA
+recovery and SMS remain pending. Normative requirements are unchanged.
+
+REST 2.5.0: `POST /auth/verify` requires `password` in addition to `identifier` and `code`.
+Registering again with an unverified address replaces its pending name and password; verified
+accounts are unchanged. This prevents pre-claiming an address without mailbox access.

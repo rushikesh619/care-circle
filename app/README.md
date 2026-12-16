@@ -125,3 +125,22 @@ Active authorized PNG and baseline/progressive JPEG documents can be previewed i
 The existing reconciliation worker now processes bounded pending outbox batches every two seconds in watch mode. For supported source types, it resolves current group/consent and membership under the group fence, checks current source visibility, atomically materializes an opaque per-user/group refresh revision, and marks the event PUBLISHED. There is no external side effect in the transaction. Retry failures are backed off and eventually marked FAILED; unsupported or unavailable sources record a no-delivery outcome. A new authenticated GET /groups/{groupId}/sync-status endpoint returns only the requesting member's revision and membershipVersion, not event content. The client polls every five seconds while online and idle and refetches the authorized group list/snapshot on a changed revision. The existing 30-second/focus/reconnect fallback remains, including for former source viewers, unsupported notification events and missed signals. This is a staging polling transport, not Socket.IO, event replay, push delivery or Redis/BullMQ. Live competing-worker, revocation, backlog and retry tests remain outstanding. No additional environment variables or dependencies.
 
 See [QA_AUTOMATION.md](QA_AUTOMATION.md) for the full isolated automated testing command and evidence reports.
+
+## Pilot email verification (optional)
+
+Without `EMAIL_PROVIDER`, verification and reset codes come from the operator CLI above. To let
+invited pilot users verify themselves by email on the hosted pilot:
+
+1. Create a free account with [Resend](https://resend.com) (100 emails/day, needs a sending
+   domain you control) or [Brevo](https://www.brevo.com) (300 emails/day, can use a verified
+   single sender). Verify the sender address or domain and create an API key.
+2. In the Render dashboard set `EMAIL_PROVIDER` (`resend` or `brevo`), `EMAIL_API_KEY`,
+   `EMAIL_FROM` (the verified sender) and `CARE_CIRCLE_PILOT_EMAILS` (comma-separated invited
+   addresses or `@domain` entries). Optionally set `EMAIL_FROM_NAME` and `EMAIL_DAILY_LIMIT`
+   (default 80, kept below the provider's free daily quota).
+3. Redeploy. The startup log shows `Startup: identity challenges via resend email` (or brevo).
+   Delivery failures are logged as `Email delivery: ...` without addresses or codes.
+
+Verification needs the emailed code and the password from the latest registration. Registering
+again with the same unverified address replaces the pending password, sends a fresh code and
+invalidates the old one. Invited addresses are account identifiers only: care-circle content must stay synthetic.

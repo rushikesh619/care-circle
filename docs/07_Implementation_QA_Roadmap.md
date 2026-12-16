@@ -47,7 +47,7 @@ applicable green checks. The latest full QA failure is not a formatting failure.
 | A03 | Socket.IO | Pending; Mongo polling is staging transport | Pending | Authenticated minimal invalidations, group authorization, reconnect, multi-node delivery and revocation |
 | A04 | IndexedDB offline synchronization | Partial | Partial | Persistent queue, cache restoration, multiple tabs, conflicts, partial replay, expiry, account isolation and revocation purge |
 | A05 | PDF preview and file hardening | Partial; raster preview and vault exist | Partial; external image gate blocked | Authorized PDF preview, parser limits, malformed and malicious file rejection, real browser upload, real AWS acceptance |
-| A06 | Email and SMS verification | Partial; synthetic operator codes | Pending provider integration | Delivery, contact proof, OTP expiry/replay, abuse limits, password recovery and provider failure |
+| A06 | Email and SMS verification | Partial; pilot email delivery candidate (Resend/Brevo), operator codes retained; SMS out of pilot scope | Partial; unit and isolated integration cases, provider acceptance pending | Controlled provider delivery, contact-change re-verification, MFA recovery, bounce handling; SMS later |
 | A07 | External push notifications | Pending; inbox exists | Pending | Device registration, delivery, privacy-safe payloads, deduplication, retry and revocation |
 | A08 | Privacy-request fulfillment | Partial; intake exists | Partial | Authorized staff workflow, export, deletion, consent withdrawal, retention, audit and approved policy |
 | A09 | Production deployment and acceptance | Pending | Pending | Infrastructure, monitoring, backup/restore, security and privacy approvals, UAT and release gates |
@@ -855,3 +855,50 @@ Not run on these commits: real Atlas/AWS acceptance modules, full local-Docker Q
 fault injection and performance. No acceptance beyond the table is claimed. Production and real
 patient data remain NO-GO. Known pilot limits: the free service sleeps after idle (first request
 is slow), and nothing processes the reconciler or reminders while no worker runs.
+
+## Pilot email verification (A06, email only) — candidate, 16 December 2026 IST
+
+Phase 2 of the hosted synthetic pilot. Owner decision: verification is email-only; SMS stays
+out of scope. Health data remains synthetic; this increment admits real, explicitly invited
+email addresses as account identifiers only.
+
+- Identifier policy (`server/pilot-identifiers.mts`): `@example.test` is always accepted; a real
+  address is accepted only when `CARE_CIRCLE_PILOT_EMAILS` lists it or its `@domain`. Unset
+  keeps the previous closed behaviour. The error code is unchanged
+  (`SYNTHETIC_IDENTIFIER_REQUIRED`). Invitation binding uses the same policy.
+- Delivery (`server/email.mts`): Resend or Brevo transactional HTTPS APIs through built-in
+  `fetch` (no new dependency; free hosts commonly block SMTP). 10-second timeout, no redirects,
+  failures mapped to `PROVIDER_REJECTED`, `PROVIDER_UNAVAILABLE` or `PROVIDER_TIMEOUT` without
+  key, recipient or code in logs. Refused for `NODE_ENV=test` and the `synthetic-qa` stage.
+- Challenges (`server/challenges.mts`): one service issues purpose-bound eight-digit codes for
+  the HTTP routes and the operator CLI; each new code consumes earlier open codes of the same
+  purpose. Stored hashes are unchanged, so codes issued before this release stay valid.
+- Routes: `register` (new or still-unverified account) and `password-reset/request` (verified
+  account) send the code after the generic 202/204 response, so neither response nor timing
+  reveals account state. Existing per-identifier limits apply (4 per 10 minutes).
+- Pre-hijack defense (REST 2.5.0): re-registering an unverified address replaces its pending
+  name and password and sends a fresh code; `POST /auth/verify` now also requires that
+  password. Verifying therefore needs both mailbox access and the latest registration's
+  password, so a first registrant cannot keep an address they do not control. The password is
+  checked before the code is consumed. Verified accounts are never changed by registration.
+  QA-ID-01 now asserts this (it previously asserted that duplicate registration never changed
+  credentials).
+- Free-quota guard: persistent per-UTC-day send budget (`EMAIL_DAILY_LIMIT`, default 80) in
+  `auth_attempts`, with TTL cleanup.
+- UI copy no longer says that no email is sent; the verify form asks for the password and
+  keeps the one just entered at registration; labels are now "Email address", "Display name",
+  "Verify your email", "Reset your password" and "Forgot password?". Browser specs updated.
+- Configuration: `render.yaml` and `.env.example` list `CARE_CIRCLE_PILOT_EMAILS`,
+  `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM`, `EMAIL_FROM_NAME` and `EMAIL_DAILY_LIMIT`.
+  Without `EMAIL_PROVIDER` the operator CLI remains the only issuer.
+
+Tests: one new mocked browser case (verify request carries the registered password), 20 new unit cases (`tests/email.test.mjs`, `tests/pilot-identifiers.test.mjs`) cover
+configuration validation, allowlist parsing and enforcement, both provider request formats,
+failure mapping and redaction, header-injection refusal, message escaping, budget exhaustion
+and background failure logging. New isolated integration case QA-ID-04 covers code
+replacement, eligibility and concurrent budget reservation against the MongoDB replica set.
+
+Not covered: real provider delivery, inbox placement, sender-domain setup (SPF/DKIM) and bounce
+handling, which require the owner's provider account. Contact-change re-verification, MFA
+recovery and SMS remain open. A06 stays Partial until a controlled provider acceptance is
+recorded. Production and real patient data remain NO-GO.

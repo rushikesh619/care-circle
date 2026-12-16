@@ -6,6 +6,7 @@ import mongoose from 'mongoose';
 import { baseUrl, fixture, qaDatabase, expectedDatabase } from './fixtures.mjs';
 import { hash, keyedHash, resetCodeHash, totp, unseal } from '../server/identity.mts';
 import { output } from '../server/contracts.mts';
+import { issueChallenge, reserveEmailBudget } from '../server/challenges.mts';
 
 let db;
 before(async () => {
@@ -69,22 +70,25 @@ async function challenge(user, purpose, secretHash, expiresAt) {
 }
 test('QA-ID-01 real registration, verification, reset and logout revoke old access', async () => {
   const identifier = 'qa-' + oid() + '@example.test',
+    claimPassword = password(),
     oldPassword = password(),
     newPassword = password();
-  const registration = { name: 'Fictional identity', identifier, password: oldPassword };
-  assert.equal((await request('/auth/register', { body: registration })).status, 202);
+  // A first registrant who does not control the mailbox must not keep the account.
+  const claim = { name: 'Fictional claimant', identifier, password: claimPassword };
+  assert.equal((await request('/auth/register', { body: claim })).status, 202);
   const user = await db.collection('users').findOne({ emailNormalized: identifier });
   assert.ok(user && user.synthetic);
   assert.ok(!user.emailVerifiedAt);
-  assert.equal(
-    (await request('/auth/register', { body: { ...registration, password: newPassword } })).status,
-    202,
-  );
+  const registration = { name: 'Fictional identity', identifier, password: oldPassword };
+  assert.equal((await request('/auth/register', { body: registration })).status, 202);
   assert.equal(await db.collection('users').countDocuments({ emailNormalized: identifier }), 1);
-  assert.ok(
-    (await db.collection('users').findOne({ _id: user._id })).passwordHash === user.passwordHash,
-    'Duplicate registration changed credentials',
+  const pending = await db.collection('users').findOne({ _id: user._id });
+  assert.notEqual(
+    pending.passwordHash,
+    user.passwordHash,
+    'Latest unverified registration ignored',
   );
+  assert.equal(pending.name, 'Fictional identity');
   deny(
     await request('/auth/login', { body: { identifier, password: oldPassword } }),
     401,
@@ -99,7 +103,7 @@ test('QA-ID-01 real registration, verification, reset and logout revoke old acce
     new Date(Date.now() - 60000),
   );
   deny(
-    await request('/auth/verify', { body: { identifier, code: expired } }),
+    await request('/auth/verify', { body: { identifier, code: expired, password: oldPassword } }),
     401,
     'INVALID_CREDENTIALS',
   );
@@ -109,9 +113,16 @@ test('QA-ID-01 real registration, verification, reset and logout revoke old acce
     keyedHash(process.env.JWT_SECRET, identifier + ':' + valid),
     new Date(Date.now() + 600000),
   );
-  const verified = session(await request('/auth/verify', { body: { identifier, code: valid } }));
   deny(
-    await request('/auth/verify', { body: { identifier, code: valid } }),
+    await request('/auth/verify', { body: { identifier, code: valid, password: claimPassword } }),
+    401,
+    'INVALID_CREDENTIALS',
+  );
+  const verified = session(
+    await request('/auth/verify', { body: { identifier, code: valid, password: oldPassword } }),
+  );
+  deny(
+    await request('/auth/verify', { body: { identifier, code: valid, password: oldPassword } }),
     401,
     'INVALID_CREDENTIALS',
   );
@@ -158,6 +169,17 @@ test('QA-ID-01 real registration, verification, reset and logout revoke old acce
     401,
     'INVALID_CREDENTIALS',
   );
+  deny(
+    await request('/auth/login', { body: { identifier, password: claimPassword } }),
+    401,
+    'INVALID_CREDENTIALS',
+  );
+  const verifiedName = (await db.collection('users').findOne({ _id: user._id })).name;
+  assert.equal(
+    (await request('/auth/register', { body: { ...claim, password: password() } })).status,
+    202,
+  );
+  assert.equal((await db.collection('users').findOne({ _id: user._id })).name, verifiedName);
   const current = session(
     await request('/auth/login', { body: { identifier, password: newPassword } }),
   );
@@ -272,4 +294,54 @@ test('QA-ID-03 MFA enrollment, consent-bound creator-only group, and code replay
     401,
     'MFA_REQUIRED',
   );
+});
+
+test('QA-ID-04 issued email challenges replace open codes and the send budget caps delivery', async () => {
+  const identifier = 'qa-' + oid() + '@example.test',
+    secret = process.env.JWT_SECRET,
+    chosen = password();
+  const registration = { name: 'Fictional email identity', identifier, password: chosen };
+  assert.equal((await request('/auth/register', { body: registration })).status, 202);
+  assert.equal(await issueChallenge(db, secret, identifier, 'SYNTHETIC_PASSWORD_RESET'), null);
+  assert.equal(
+    await issueChallenge(db, secret, 'qa-' + oid() + '@example.test', 'SYNTHETIC_VERIFY'),
+    null,
+  );
+  const first = await issueChallenge(db, secret, identifier, 'SYNTHETIC_VERIFY');
+  const second = await issueChallenge(db, secret, identifier, 'SYNTHETIC_VERIFY');
+  assert.match(first, /^[0-9]{8}$/);
+  assert.match(second, /^[0-9]{8}$/);
+  const user = await db.collection('users').findOne({ emailNormalized: identifier });
+  assert.equal(
+    await db
+      .collection('identity_challenges')
+      .countDocuments({ userId: user._id, purpose: 'SYNTHETIC_VERIFY', consumedAt: null }),
+    1,
+  );
+  if (first !== second)
+    deny(
+      await request('/auth/verify', { body: { identifier, code: first, password: chosen } }),
+      401,
+      'INVALID_CREDENTIALS',
+    );
+  session(await request('/auth/verify', { body: { identifier, code: second, password: chosen } }));
+  assert.equal(await issueChallenge(db, secret, identifier, 'SYNTHETIC_VERIFY'), null);
+  assert.match(
+    await issueChallenge(db, secret, identifier, 'SYNTHETIC_PASSWORD_RESET'),
+    /^[0-9]{8}$/,
+  );
+
+  // A far-future UTC day isolates this counter from real sends and from the TTL monitor.
+  const day = new Date(Date.UTC(2200 + randomInt(0, 700), randomInt(0, 12), randomInt(1, 28)));
+  const budgetId = 'email-budget:' + day.toISOString().slice(0, 10);
+  try {
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => reserveEmailBudget(db, 3, day)),
+    );
+    assert.equal(results.filter(Boolean).length, 3);
+    assert.equal(await reserveEmailBudget(db, 3, day), false);
+    assert.equal((await db.collection('auth_attempts').findOne({ _id: budgetId })).count, 6);
+  } finally {
+    await db.collection('auth_attempts').deleteOne({ _id: budgetId });
+  }
 });

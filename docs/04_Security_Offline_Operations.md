@@ -109,3 +109,12 @@ CC-026/074 scoped coverage extended. Three new unit cases; existing real desktop
 response test now reloads before retry, inspects encrypted envelope and confirms deletion.
 Expected 414 tests if full isolated QA passes. Base bcc4cd2 / c125033; existing regression
 workflows not interrupted. No new dependency, cloud provider, release or real patient data.
+
+## Pilot email verification increment (candidate)
+
+Registration and password reset can deliver their eight-digit codes by email when
+`EMAIL_PROVIDER` is set. Real addresses register only if `CARE_CIRCLE_PILOT_EMAILS` invites
+them; `@example.test` remains available. Responses stay generic and delivery happens after the
+response. A persistent daily budget protects the provider's free quota. Without a provider, the
+operator CLI is unchanged. Real delivery acceptance, contact-change re-verification, MFA
+recovery and SMS remain pending. Normative requirements are unchanged.

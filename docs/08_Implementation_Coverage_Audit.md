@@ -179,7 +179,7 @@ requirements are complete.
 | A03 | Socket.IO | Pending; Mongo polling is staging transport | Not run | Authenticated invalidations, group authorization, reconnect, expiry and multi-node |
 | A04 | IndexedDB offline sync | Partial | Partial | Durable queue/cache, reload, conflicts, partial replay, expiry, account isolation and revoke purge |
 | A05 | PDF/file hardening | Partial; raster preview and local vault | Scoped verified | Secure PDF preview, parser bounds, malicious/malformed file handling, live browser upload and AWS acceptance |
-| A06 | Email/SMS verification | Partial; synthetic operator codes | Provider acceptance not run | Real delivery, contact proof, OTP expiry/replay, recovery and provider failure |
+| A06 | Email/SMS verification | Partial; pilot email delivery candidate, operator codes retained | Unit and isolated integration cases; provider acceptance not run | Controlled provider delivery, contact-change re-verification, MFA recovery, bounce handling; SMS out of pilot scope |
 | A07 | External push | Pending delivery; inbox exists | Not run | Device/provider delivery, privacy, dedupe, retry and revocation |
 | A08 | Privacy fulfillment | Partial; intake only | Partial | Staff authorization, export/deletion/withdrawal, retention, audit and policy |
 | A09 | Production deployment/acceptance | Pending | Not run | Infra, monitoring, backup/restore, compliance, UAT, rollback and release approval |
@@ -827,3 +827,17 @@ Audit status changes, with evidence in docs/07 (same date):
   16 December 2026); the existing code is retained for later releases.
 - Branch consolidation: no coverage or traceability row changes. The 8 unmapped CC findings and
   CC-053 remain open.
+
+## Pilot email verification candidate — 16 December 2026 IST
+
+Audit status changes, with detail in docs/07 (same date):
+
+- A06: remains Partial. Covered by automated tests: identifier allowlist policy, provider
+  configuration and request formats, failure mapping and log redaction, message escaping,
+  generic responses with background delivery, daily send budget (unit), and code replacement,
+  eligibility and concurrent budget reservation (isolated integration QA-ID-04), and the
+  password-bound verification that blocks account pre-hijacking (QA-ID-01, mocked browser). Existing
+  QA-ID-01 continues to cover verify, reset, single use, expiry and session revocation.
+- Not covered: real provider delivery and inbox placement, sender authentication, bounces,
+  contact-change re-verification, MFA recovery and SMS.
+- No CC finding is closed by this increment; CC-053 and the 8 unmapped findings remain open.

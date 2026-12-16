@@ -1,5 +1,6 @@
 # Render Blueprint for the synthetic-data pilot (free web service, no Redis, no worker).
-# Secrets (MONGO_URI, JWT_SECRET) are set in the Render dashboard and never committed.
+# Secrets (MONGO_URI, JWT_SECRET, EMAIL_API_KEY) are set in the Render dashboard and never committed.
+# Email verification stays on the operator CLI until EMAIL_PROVIDER is set to resend or brevo.
 services:
   - type: web
     name: care-circle-pilot
@@ -30,3 +31,13 @@ services:
         sync: false
       - key: JWT_SECRET
         sync: false
+      - key: CARE_CIRCLE_PILOT_EMAILS
+        sync: false
+      - key: EMAIL_PROVIDER
+        sync: false
+      - key: EMAIL_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_DAILY_LIMIT
+        value: "80"

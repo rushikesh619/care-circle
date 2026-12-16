@@ -148,3 +148,12 @@ The reconciliation worker now creates in-app SLA, 24-hour and two-hour handover 
 The local worker creates a generic inbox reminder for active scheduled doses from the scheduled instant until the 45-minute unconfirmed deadline. It checks the current regimen revision and group membership, records the reminder in the same transaction as the inbox/audit/outbox intent, and never marks the dose taken. SENT means inbox creation only in staging, not external delivery. Obsolete reminders are hidden at read time. Missed alerts retain their separate deadline and manager-only audience. The reminder audience is all current care-circle roles; no push or clinical instruction is sent.
 
 Forgot test password uses the existing password-reset API contract. Request is generic and rate-limited; no email is sent. The local operator may issue a short-lived code for a verified synthetic account with `node --env-file=.env server/issue-verification.mjs qa@example.test --reset`. Confirm consumes the purpose-bound code once, changes the password, revokes sessions and refresh tokens and retains confirmed MFA. Never share codes or real credentials. Real contact proof, MFA recovery, live transaction tests and production acceptance remain pending.
+
+## Pilot email verification increment (candidate)
+
+Registration and password reset can deliver their eight-digit codes by email when
+`EMAIL_PROVIDER` is set. Real addresses register only if `CARE_CIRCLE_PILOT_EMAILS` invites
+them; `@example.test` remains available. Responses stay generic and delivery happens after the
+response. A persistent daily budget protects the provider's free quota. Without a provider, the
+operator CLI is unchanged. Real delivery acceptance, contact-change re-verification, MFA
+recovery and SMS remain pending. Normative requirements are unchanged.

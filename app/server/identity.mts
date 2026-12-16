@@ -10,6 +10,7 @@ import {
   createDecipheriv,
 } from 'node:crypto';
 import { ensure } from './rules.mts';
+import { type IdentifierPolicy, environmentPolicy, policyAllows } from './pilot-identifiers.mts';
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const derive = (
   password: string,
@@ -27,13 +28,10 @@ export const secret = () => randomBytes(32).toString('base64url');
 export const hash = (x: BinaryLike) => createHash('sha256').update(x).digest('hex');
 export const keyedHash = (key: BinaryLike, x: BinaryLike) =>
   createHmac('sha256', key).update(x).digest('hex');
-export function identifier(raw: string) {
+/** Normalizes an account email; accepts fictional addresses and explicitly invited pilot ones. */
+export function identifier(raw: string, policy: IdentifierPolicy = environmentPolicy()) {
   const x = raw.trim().toLowerCase();
-  ensure(
-    /^[a-z0-9][a-z0-9._+-]{0,63}@example\.test$/.test(x),
-    422,
-    'SYNTHETIC_IDENTIFIER_REQUIRED',
-  );
+  ensure(policyAllows(policy, x), 422, 'SYNTHETIC_IDENTIFIER_REQUIRED');
   return x;
 }
 export async function passwordHash(p: string) {
@@ -61,6 +59,17 @@ export async function passwordMatches(p: string, encoded: unknown) {
 export const resetCodeHash = (key: BinaryLike, email: string, code: string) =>
   keyedHash(key, 'synthetic-password-reset:' + email + ':' + code);
 export const verificationCode = () => String(randomInt(0, 100000000)).padStart(8, '0');
+export type ChallengePurpose = 'SYNTHETIC_VERIFY' | 'SYNTHETIC_PASSWORD_RESET';
+/** Purpose-bound keyed hash; stored values from earlier releases remain valid. */
+export const challengeHash = (
+  purpose: ChallengePurpose,
+  key: BinaryLike,
+  email: string,
+  code: string,
+) =>
+  purpose === 'SYNTHETIC_PASSWORD_RESET'
+    ? resetCodeHash(key, email, code)
+    : keyedHash(key, email + ':' + code);
 export function base32(bytes: Uint8Array) {
   let bits = 0,
     value = 0,

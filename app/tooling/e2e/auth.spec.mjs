@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('signed-out layout does not mount the care workspace', async ({ page }) => {
-  await expect(page.getByLabel('Test email')).toBeVisible();
+  await expect(page.getByLabel('Email address')).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Care workspace' })).toHaveCount(0);
   await expect(page.getByText('Synthetic staging • No real patient data')).toBeVisible();
   const overflow = await page.evaluate(
@@ -31,17 +31,43 @@ test('signed-out layout does not mount the care workspace', async ({ page }) => 
 test('registration and verification tabs expose their expected fields', async ({ page }) => {
   await page.getByRole('button', { name: 'Register', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
-  await expect(page.getByLabel('Fictional display name')).toBeVisible();
+  await expect(page.getByLabel('Display name')).toBeVisible();
   await page.getByRole('button', { name: 'Verify', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Verify test account' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible();
   await expect(page.getByLabel('Verification code')).toBeVisible();
-  await expect(page.getByLabel('Password')).toHaveCount(0);
+  await expect(page.getByLabel('Password')).toBeVisible();
+});
+
+test('verification carries the registered password and keeps the code on mismatch', async ({
+  page,
+}) => {
+  const bodies = [];
+  await page.route('**/api/v2/auth/register', (route) => route.fulfill({ status: 202 }));
+  await page.route('**/api/v2/auth/verify', (route) => {
+    bodies.push(route.request().postDataJSON());
+    return error(route, 401, 'INVALID_CREDENTIALS');
+  });
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await page.getByLabel('Display name').fill('Fictional Pilot');
+  await page.getByLabel('Email address').fill('pilot@example.test');
+  await page.getByLabel('Password').fill('fictional-pilot-password');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible();
+  await expect(page.getByText(/verification code is on its way/)).toBeVisible();
+  await expect(page.getByLabel('Password')).toHaveValue('fictional-pilot-password');
+  await page.getByLabel('Verification code').fill('12345678');
+  await page.getByRole('button', { name: 'Verify and sign in' }).click();
+  await expect(page.getByText('INVALID CREDENTIALS')).toBeVisible();
+  expect(bodies).toEqual([
+    { identifier: 'pilot@example.test', code: '12345678', password: 'fictional-pilot-password' },
+  ]);
+  await expect(page.getByRole('navigation', { name: 'Care workspace' })).toHaveCount(0);
 });
 
 test('MFA challenge is shown only after login requests it', async ({ page }) => {
   await page.route('**/api/v2/auth/login', (route) => error(route, 401, 'MFA_REQUIRED'));
   await expect(page.getByLabel('Authenticator code')).toHaveCount(0);
-  await page.getByLabel('Test email').fill('qa@example.test');
+  await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByLabel('Authenticator code')).toBeVisible();
@@ -121,7 +147,7 @@ test('handover inbox presents reminder and escalation labels with priority', asy
       return route.fulfill({ json: { items: notifications, nextCursor: null } });
     return route.fallback();
   });
-  await page.getByLabel('Test email').fill('qa@example.test');
+  await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
@@ -140,9 +166,9 @@ test('handover inbox presents reminder and escalation labels with priority', asy
 
 test('synthetic password reset returns to sign in without opening a session', async ({ page }) => {
   await page.route('**/api/v2/auth/password-reset/**', (route) => route.fulfill({ status: 204 }));
-  await page.getByRole('button', { name: 'Forgot test password?' }).click();
-  await expect(page.getByRole('heading', { name: 'Reset test password' })).toBeVisible();
-  await page.getByLabel('Test email').fill('qa@example.test');
+  await page.getByRole('button', { name: 'Forgot password?' }).click();
+  await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
+  await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByRole('button', { name: 'Request reset code' }).click();
   await expect(page.getByRole('heading', { name: 'Confirm password reset' })).toBeVisible();
   await page.getByLabel('Reset code').fill('12345678');
@@ -229,7 +255,7 @@ test('authorized vault preview draws raster content and fails closed on access d
         : route.fulfill({ contentType: 'image/png', body: image });
     return route.fallback();
   });
-  await page.getByLabel('Test email').fill('qa@example.test');
+  await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
@@ -300,7 +326,7 @@ test('changed opaque sync revision refreshes the authorized workspace', async ({
     }
     return route.fallback();
   });
-  await page.getByLabel('Test email').fill('qa@example.test');
+  await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();

@@ -63,7 +63,7 @@ export function Identity({
         setNotice(
           confirming
             ? 'Password reset complete. Sign in again; your existing authenticator is still required if enrolled.'
-            : 'Ask the local development operator for a reset code. No email is sent.',
+            : 'If an account exists for this address, a reset code is on its way. Check your inbox and spam folder; the code expires in 10 minutes. Without email delivery, ask the local development operator.',
         );
         return;
       }
@@ -71,13 +71,15 @@ export function Identity({
         mode === 'register'
           ? { name, identifier, password }
           : mode === 'verify'
-            ? { identifier, code }
+            ? { identifier, code, password }
             : { identifier, password, ...(needsMfa ? { mfaCode: code } : {}) };
       const result = await request('/auth/' + mode, { method: 'POST', body: JSON.stringify(body) });
       if (mode === 'register') {
+        const registeredPassword = password;
         change('verify');
+        setPassword(registeredPassword);
         setNotice(
-          'Registration submitted. Ask the local development operator to issue a verification code. No email is sent.',
+          'Registration submitted. If this address can register, a verification code is on its way. Check your inbox and spam folder; the code expires in 10 minutes. Without email delivery, ask the local development operator.',
         );
       } else {
         setPassword('');
@@ -103,16 +105,17 @@ export function Identity({
           : mode === 'register'
             ? 'Create your account'
             : mode === 'verify'
-              ? 'Verify test account'
+              ? 'Verify your email'
               : mode === 'reset-request'
-                ? 'Reset test password'
+                ? 'Reset your password'
                 : mode === 'reset-confirm'
                   ? 'Confirm password reset'
                   : 'Open fixture session'}
       </h1>
       <p className="muted">
-        Development only. Use a fictional name and an @example.test address. Never use a real
-        password or patient information.
+        Pilot with synthetic test data only. Use your invited email address or a fictional
+        @example.test address, and a password you use nowhere else. Never enter real patient
+        information.
       </p>
       <div className="identity-tabs">
         {(['login', 'register', 'verify'] as const).map((m) => (
@@ -128,6 +131,13 @@ export function Identity({
         ))}
       </div>
       {notice && <p role="status">{notice}</p>}
+      {mode === 'verify' && (
+        <p className="muted">
+          Enter the code from your email and the password you registered with. No code? Wait a
+          minute and check spam, then register again with the same email for a new code; the newest
+          registration&apos;s password applies and earlier codes stop working.
+        </p>
+      )}
       <form onSubmit={safeHandler(onError, submit)}>
         {mode === 'fixture' ? (
           <label>
@@ -144,7 +154,7 @@ export function Identity({
           <>
             {mode === 'register' && (
               <label>
-                Fictional display name
+                Display name
                 <input
                   required
                   maxLength={200}
@@ -154,11 +164,11 @@ export function Identity({
               </label>
             )}
             <label>
-              Test email
+              Email address
               <input
                 type="email"
                 required
-                placeholder="alex@example.test"
+                placeholder="you@example.com"
                 autoComplete="username"
                 value={identifier}
                 onChange={(e) => {
@@ -168,7 +178,7 @@ export function Identity({
                 }}
               />
             </label>
-            {mode !== 'verify' && mode !== 'reset-request' && (
+            {mode !== 'reset-request' && (
               <label>
                 {mode === 'reset-confirm' ? 'New password' : 'Password'}
                 <input
@@ -209,7 +219,7 @@ export function Identity({
           {busy
             ? 'Please wait…'
             : mode === 'register'
-              ? 'Create test account'
+              ? 'Create account'
               : mode === 'verify'
                 ? 'Verify and sign in'
                 : mode === 'reset-request'
@@ -224,7 +234,7 @@ export function Identity({
       {mode === 'login' && (
         <p>
           <button type="button" disabled={busy} onClick={() => change('reset-request')}>
-            Forgot test password?
+            Forgot password?
           </button>
         </p>
       )}

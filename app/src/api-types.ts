@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.4.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.5.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };

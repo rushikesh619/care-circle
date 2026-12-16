@@ -21,7 +21,7 @@ async function accessible(page, label) {
 test('QA-UI-01 signed-out keyboard navigation and accessibility', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-  await page.getByLabel('Test email').focus();
+  await page.getByLabel('Email address').focus();
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Password')).toBeFocused();
   await accessible(page, 'sign in');
@@ -46,7 +46,7 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
   try {
     const f = await fixture(db);
     await page.goto('/');
-    await page.getByLabel('Test email').fill(f.actors.caregiver.email);
+    await page.getByLabel('Email address').fill(f.actors.caregiver.email);
     await page.getByLabel('Password').fill(f.actors.caregiver.password);
     const [login] = await Promise.all([
       page.waitForResponse(
@@ -104,7 +104,7 @@ test('QA-UI-03 real medication acknowledgement persists and survives reload', as
   try {
     const f = await fixture(db);
     await page.goto('/');
-    await page.getByLabel('Test email').fill(f.actors.caregiver.email);
+    await page.getByLabel('Email address').fill(f.actors.caregiver.email);
     await page.getByLabel('Password').fill(f.actors.caregiver.password);
     const [login] = await Promise.all([
       page.waitForResponse(
@@ -157,7 +157,7 @@ test('QA-UI-04 live account privacy intake persists with keyboard accessibility'
   try {
     const f = await fixture(db);
     await page.goto('/');
-    await page.getByLabel('Test email').fill(f.actors.caregiver.email);
+    await page.getByLabel('Email address').fill(f.actors.caregiver.email);
     await page.getByLabel('Password').fill(f.actors.caregiver.password);
     const [login] = await Promise.all([
       page.waitForResponse(

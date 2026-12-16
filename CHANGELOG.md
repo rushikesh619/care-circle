@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Pilot Phase 2: self-service email verification and password reset through Resend or Brevo (HTTPS, no new dependency), opt-in invited-address allowlist, generic responses with background delivery, persistent daily send budget, shared challenge service for routes and operator CLI, updated sign-in copy, 20 unit cases, one mocked browser case and integration case QA-ID-04. REST 2.5.0: verify requires the latest registration's password (account pre-hijack defense). Health data stays synthetic.
 - Phase 2: add MongoDB outage recovery, interrupted dose acknowledgement and real scanner timing tests.
 - Phase 2: add isolated Toxiproxy storage/scanner failure recovery and late-write transaction rollback tests.
 - Phase 2: add isolated HTTP vault workflows against Moto, ClamAV and MongoDB, retaining the production bucket guard.

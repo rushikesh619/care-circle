@@ -28,7 +28,7 @@ test('real login, handover mutation, persisted state, reload and logout', async 
     const f = await fixture(db);
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-    await page.getByLabel('Test email').fill(f.actors.caregiver.email);
+    await page.getByLabel('Email address').fill(f.actors.caregiver.email);
     await page.getByLabel('Password').fill(f.actors.caregiver.password);
     const [login] = await Promise.all([
       page.waitForResponse(
@@ -235,7 +235,7 @@ test('QA-ORDER-01 delayed older snapshot cannot replace newer authorized state',
   try {
     const f = await fixture(db);
     await page.goto('/');
-    await page.getByLabel('Test email').fill(f.actors.caregiver.email);
+    await page.getByLabel('Email address').fill(f.actors.caregiver.email);
     await page.getByLabel('Password').fill(f.actors.caregiver.password);
     const [login] = await Promise.all([
       page.waitForResponse(

@@ -31,6 +31,8 @@ import {
 import { dto, input, output } from './contracts.mts';
 import { mountAuth } from './auth.mts';
 import { hostingConfig } from './hosting.mts';
+import { emailConfig, createMailer, createChallengeDelivery } from './email.mts';
+import { issueChallenge, reserveEmailBudget } from './challenges.mts';
 import { redisConfig, createRedisThrottle } from './redis.mts';
 import { mountGroups } from './groups.mts';
 import { mountHandovers } from './handovers.mts';
@@ -147,6 +149,7 @@ function acknowledgement(b: Body): Parameters<typeof dosePatch>[1] {
 }
 const redisOptions = redisConfig();
 const hosting = hostingConfig();
+const emailSettings = emailConfig();
 const startupWatchdog = setInterval(
   () => console.warn('Startup: still initializing after 60 seconds. Check Atlas status.'),
   60000,
@@ -219,7 +222,25 @@ async function sessionCheck(a: Authenticated, s: Session): Promise<SessionRow> {
   ensure(user && session && (user.emailVerifiedAt || user.phoneVerifiedAt), 401, 'SESSION_REVOKED');
   return session;
 }
-mountAuth(api, db, auth, sessionCheck, redis?.throttle);
+const challengeDelivery = emailSettings.enabled
+  ? createChallengeDelivery({
+      mailer: createMailer(emailSettings),
+      appOrigin: emailSettings.appOrigin,
+      issue: (kind, address) =>
+        issueChallenge(
+          db,
+          key,
+          address,
+          kind === 'verify' ? 'SYNTHETIC_VERIFY' : 'SYNTHETIC_PASSWORD_RESET',
+        ),
+      reserveBudget: () => reserveEmailBudget(db, emailSettings.dailyLimit),
+    })
+  : null;
+console.log(
+  'Startup: identity challenges via ' +
+    (emailSettings.enabled ? emailSettings.provider + ' email' : 'operator CLI'),
+);
+mountAuth(api, db, auth, sessionCheck, redis?.throttle, challengeDelivery);
 async function scope(a: Authenticated, g: Id, s: Session, write = false) {
   const session = await sessionCheck(a, s),
     opt = { session: s };
