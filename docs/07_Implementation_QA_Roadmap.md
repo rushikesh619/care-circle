@@ -70,7 +70,7 @@ not production acceptance.
 | --- | --- | --- |
 | QA-VIS-01 sign-in/registration screenshot baselines predate the email-verification copy; the only failing check in every full regression | Owner action needed | Download `carecircle-offline-qa` from a recent full regression run, review the four `*-actual.png`, commit them over `app/tooling/live-e2e/qa-foundation.spec.mjs-snapshots/` |
 | Render deploys are manual (`autoDeployTrigger: off`) | Owner action needed | Deploy the latest `production-foundation` commit after each promotion |
-| `pilot-reconcile.yml` scheduled job has never run; without it the hosted pilot creates no reminders or alerts | Owner action needed | Configure the `pilot` environment and run it manually once (phase 1 row) |
+| `pilot-reconcile.yml` scheduled runs (3 so far, 16–17 Dec) failed because the `pilot` environment has no `MONGO_URI`; since `fix` below they skip with a notice instead of failing. Without it the hosted pilot creates no reminders, alerts or emails | Owner action needed | Add the `pilot` environment secrets/variables and run it manually once (phase 1 row) |
 | `real-qa` environment has no secrets, so real Atlas/AWS QA modules cannot run | Owner action needed (optional) | Add secrets only if provider acceptance is wanted |
 | Temporary branches `qa/verify-*`, `data/audit-fields`, `feature/*`, `docs/phase-tracker` remain on GitHub (this tooling cannot delete branches) | Owner action needed (optional) | Delete them in GitHub when convenient |
 
