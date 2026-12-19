@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import type { Router, Request, Response, CookieOptions } from 'express';
 import type { Auth, SessionCheck, UserRow, SessionRow, Id, Session } from './http-types.mts';
 import { isRecord } from './domain-types.mts';
-import { SignJWT } from 'jose';
+import { loadKeyring, signAccessToken } from './keys.mts';
 import type { AuthThrottle } from './redis.mts';
 import { randomBytes } from 'node:crypto';
 import { tx, oid, type Database } from './db.mts';
@@ -89,7 +89,8 @@ export function mountAuth(
   delivery: ChallengeDelivery | null = null,
 ) {
   const c = <K extends keyof AuthCollections>(n: K) => db.collection<AuthCollections[K]>(n),
-    key = new TextEncoder().encode(process.env.JWT_SECRET);
+    ring = () => loadKeyring(),
+    challengeKey = () => ring().current.key('challenge');
 
   const origin = (req: Request) => {
     const value = req.get('Origin') ?? '';
@@ -129,7 +130,7 @@ export function mountAuth(
   async function limitIdentifier(purpose: string, email: string, max = 8) {
     const now = Date.now(),
       window = Math.floor(now / 600000),
-      k = keyedHash(key, purpose + ':' + email + ':' + window);
+      k = keyedHash(ring().current.key('attempts'), purpose + ':' + email + ':' + window);
     const r = await c('auth_attempts').findOneAndUpdate(
       { _id: k },
       { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date((window + 2) * 600000) } },
@@ -177,14 +178,11 @@ export function mountAuth(
   }
   async function reply(res: Response, result: SessionResult) {
     const { user, sid, raw, expiresAt } = result;
-    const accessToken = await new SignJWT({ sid: sid.toHexString(), epoch: user.sessionEpoch })
-      .setProtectedHeader({ alg: 'HS256' })
-      .setSubject(user._id.toHexString())
-      .setIssuer('carecircle-local')
-      .setAudience('carecircle-api')
-      .setIssuedAt()
-      .setExpirationTime('15m')
-      .sign(key);
+    const accessToken = await signAccessToken(ring(), {
+      sub: user._id.toHexString(),
+      sid: sid.toHexString(),
+      epoch: user.sessionEpoch,
+    });
     res.cookie(cookie, raw, { ...cookieOptions, maxAge: Math.max(0, +expiresAt - Date.now()) });
     res.json(
       output('Auth', {
@@ -273,7 +271,7 @@ export function mountAuth(
           purpose: 'SYNTHETIC_VERIFY',
           consumedAt: null,
           expiresAt: { $gt: now },
-          secretHash: challengeHash('SYNTHETIC_VERIFY', key, email, field(body, 'code')),
+          secretHash: challengeHash('SYNTHETIC_VERIFY', challengeKey(), email, field(body, 'code')),
         },
         { $set: { consumedAt: now } },
         { ...opt, returnDocument: 'after' },
@@ -323,7 +321,7 @@ export function mountAuth(
       if (u.mfaEnabled) {
         ensure(u.mfaSecretEncrypted, 401, 'MFA_REQUIRED');
         const step = matchTotp(
-          unseal(u.mfaSecretEncrypted, key),
+          unseal(u.mfaSecretEncrypted, ring()),
           body.mfaCode,
           Date.now(),
           u.mfaLastStep,
@@ -376,7 +374,7 @@ export function mountAuth(
           purpose: 'SYNTHETIC_PASSWORD_RESET',
           consumedAt: null,
           expiresAt: { $gt: now },
-          secretHash: challengeHash('SYNTHETIC_PASSWORD_RESET', key, email, code),
+          secretHash: challengeHash('SYNTHETIC_PASSWORD_RESET', challengeKey(), email, code),
         },
         { $set: { consumedAt: now } },
         { ...opt, returnDocument: 'after' },
@@ -508,7 +506,7 @@ export function mountAuth(
       );
       ensure(u && u.mfaSecretEncrypted, 403, 'MFA_NOT_ENROLLED');
       const step = matchTotp(
-        unseal(u.mfaSecretEncrypted, key),
+        unseal(u.mfaSecretEncrypted, ring()),
         field(body, 'code'),
         Date.now(),
         u.mfaLastStep,
@@ -544,7 +542,7 @@ export function mountAuth(
       const enrollment = {
         userId: a.userId,
         sessionId: a.sid,
-        secretEncrypted: seal(bytes, key),
+        secretEncrypted: seal(bytes, ring()),
         expiresAt: new Date(Date.now() + 600000),
       };
       // userId is unique and deletes are soft, so a previous (now deleted) pending enrollment
@@ -593,7 +591,7 @@ export function mountAuth(
           opt,
         );
       ensure(en, 422, 'INVALID_REQUEST');
-      const step = matchTotp(unseal(en.secretEncrypted, key), field(body, 'code'));
+      const step = matchTotp(unseal(en.secretEncrypted, ring()), field(body, 'code'));
       ensure(step !== null, 401, 'MFA_REQUIRED');
       const updated = await c('users').updateOne(
         { _id: a.userId, mfaEnabled: false },

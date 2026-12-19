@@ -170,3 +170,21 @@ Setup, once, in GitHub → Settings → Environments → `pilot`:
 GitHub runs schedules only from the default branch, may delay or skip them under load, and
 disables them after 60 days without repository activity. `npm run worker` locally performs the
 same pass every minute.
+
+## Secret rotation (JWT_SECRET)
+
+All keys derive per purpose from `JWT_SECRET` (see `server/keys.mts`); stored secrets and access
+tokens carry a key id. To rotate:
+
+1. Generate a new secret (`node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`).
+2. On the host set `JWT_SECRET_PREVIOUS` to the current value and `JWT_SECRET` to the new one;
+   redeploy. Signed-in users keep working: their tokens name the previous key, and the next
+   refresh issues tokens under the new key.
+3. From a machine with the same two values in `.env`, run `npm run reseal -- --dry-run`, then
+   `npm run reseal`. It re-encrypts authenticator secrets, pending enrollments and invite codes
+   under the new key and prints counts only.
+4. After 72 hours (the invite lifetime), remove `JWT_SECRET_PREVIOUS` and redeploy.
+
+First deployment of this build: deploy, then run `npm run reseal` once to move values written
+before key ids existed. Do not run it before the deploy; the previous build cannot read the new
+format. Access tokens issued by the previous build are refreshed transparently on first use.

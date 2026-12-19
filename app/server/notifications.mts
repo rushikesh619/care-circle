@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { loadKeyring, macSign, macValid } from './keys.mts';
 import type { Router } from 'express';
 import type { Filter } from 'mongodb';
 import mongoose from 'mongoose';
@@ -61,9 +61,7 @@ export function mountNotifications(
   sessionCheck: SessionCheck,
 ) {
   const { c, opt, route, change, event } = careService(api, db, auth, scope);
-  const configuredKey = process.env.JWT_SECRET;
-  ensure(configuredKey, 503, 'DEPENDENCY_UNAVAILABLE');
-  const key = configuredKey;
+  const ring = () => loadKeyring();
   const visible = (n: NotificationRow, x: Pick<RequestContext, 'a' | 'member' | 's'>) =>
     notificationVisible(db, n, { userId: x.a.userId, role: x.member.role }, x.s);
   function encode(a: Authenticated, query: string, r: NotificationRow) {
@@ -75,21 +73,13 @@ export function mountNotifications(
         id: idText(r._id),
       }),
     ).toString('base64url');
-    return data + '.' + createHmac('sha256', key).update(data).digest('base64url');
+    return data + '.' + macSign(ring(), 'cursor', data);
   }
   function decode(a: Authenticated, query: string, raw: unknown) {
     try {
       ensure(typeof raw === 'string' && raw.length <= 2000, 400, 'INVALID_CURSOR');
-      const [p, sig, extra] = raw.split('.'),
-        mac = createHmac('sha256', key).update(p).digest('base64url');
-      ensure(
-        !extra &&
-          sig &&
-          sig.length === mac.length &&
-          timingSafeEqual(Buffer.from(sig), Buffer.from(mac)),
-        400,
-        'INVALID_CURSOR',
-      );
+      const [p, sig, extra] = raw.split('.');
+      ensure(!extra && macValid(ring(), 'cursor', p, sig), 400, 'INVALID_CURSOR');
       const x: unknown = JSON.parse(Buffer.from(p, 'base64url').toString());
       ensure(
         isRecord(x) && x.u === idText(a.userId) && x.q === query && typeof x.at === 'string',

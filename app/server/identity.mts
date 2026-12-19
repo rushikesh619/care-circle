@@ -11,6 +11,7 @@ import {
 } from 'node:crypto';
 import { ensure } from './rules.mts';
 import { type IdentifierPolicy, environmentPolicy, policyAllows } from './pilot-identifiers.mts';
+import type { Keyring } from './keys.mts';
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const derive = (
   password: string,
@@ -60,7 +61,7 @@ export const resetCodeHash = (key: BinaryLike, email: string, code: string) =>
   keyedHash(key, 'synthetic-password-reset:' + email + ':' + code);
 export const verificationCode = () => String(randomInt(0, 100000000)).padStart(8, '0');
 export type ChallengePurpose = 'SYNTHETIC_VERIFY' | 'SYNTHETIC_PASSWORD_RESET';
-/** Purpose-bound keyed hash; stored values from earlier releases remain valid. */
+/** Purpose-bound keyed hash under the ring's challenge key (codes live ten minutes). */
 export const challengeHash = (
   purpose: ChallengePurpose,
   key: BinaryLike,
@@ -99,17 +100,38 @@ export function matchTotp(bytes: Uint8Array, code: unknown, now = Date.now(), la
     if (n > last && timingSafeEqual(Buffer.from(totp(bytes, n)), Buffer.from(code))) return n;
   return null;
 }
-const encryptionKey = (key: BinaryLike) =>
-  createHmac('sha256', key).update('carecircle-synthetic-mfa-v1').digest();
-export function seal(bytes: Uint8Array, key: BinaryLike) {
+// Authenticator secrets at rest: `keyId.iv.tag.data` under the ring's current mfa key. Values
+// written before key ids existed are `iv.tag.data` under an HMAC derivation of the raw secret
+// and are still readable; the reseal script moves them to the current key.
+const legacyMfaKey = (raw: BinaryLike) =>
+  createHmac('sha256', raw).update('carecircle-synthetic-mfa-v1').digest();
+export function seal(bytes: Uint8Array, ring: Keyring) {
   const iv = randomBytes(12),
-    cipher = createCipheriv('aes-256-gcm', encryptionKey(key), iv);
+    cipher = createCipheriv('aes-256-gcm', ring.current.key('mfa'), iv);
   const encrypted = Buffer.concat([cipher.update(bytes), cipher.final()]);
-  return [iv, cipher.getAuthTag(), encrypted].map((x) => x.toString('base64url')).join('.');
+  return [
+    ring.current.id,
+    ...[iv, cipher.getAuthTag(), encrypted].map((x) => x.toString('base64url')),
+  ].join('.');
 }
-export function unseal(value: string, key: BinaryLike) {
-  const [iv, tag, data] = value.split('.').map((x) => Buffer.from(x, 'base64url'));
-  const dec = createDecipheriv('aes-256-gcm', encryptionKey(key), iv);
-  dec.setAuthTag(tag);
-  return Buffer.concat([dec.update(data), dec.final()]);
+export function unseal(value: string, ring: Keyring) {
+  const parts = value.split('.');
+  const keys =
+    parts.length === 4
+      ? [ring.byId(parts[0])?.key('mfa')].filter((k) => k !== undefined)
+      : parts.length === 3
+        ? ring.rawSecrets.map(legacyMfaKey)
+        : [];
+  const [iv, tag, data] = parts.slice(-3).map((x) => Buffer.from(x, 'base64url'));
+  let failure: unknown = new Error('No key for this ciphertext.');
+  for (const key of keys) {
+    try {
+      const dec = createDecipheriv('aes-256-gcm', key, iv);
+      dec.setAuthTag(tag);
+      return Buffer.concat([dec.update(data), dec.final()]);
+    } catch (error) {
+      failure = error;
+    }
+  }
+  throw failure;
 }

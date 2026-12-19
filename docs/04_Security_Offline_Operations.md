@@ -134,3 +134,18 @@ Pilot deviation (16 December 2026): the hosted synthetic pilot may run the vault
 pass; files are marked NOT_SCANNED, users are told, and they become unavailable if scanning is
 re-enabled. The requirement to scan before promotion is unchanged for any non-pilot use and
 remains a release gate.
+
+## Key ring and secret rotation (implemented 19 December 2026)
+
+Every secret-derived key is derived per purpose (HKDF-SHA256) from `JWT_SECRET`: access-token
+signing, authenticator-secret sealing, invite-code encryption, single-use invite binding, cursor
+signatures, rate-limit counters, verification-code hashes and the Redis throttle. The raw secret
+is never used directly. Each key set has a short id carried in the access token header (`kid`),
+as the first segment of every ciphertext and as `bindingKeyId` on bound invites. During a
+rotation `JWT_SECRET_PREVIOUS` holds the retiring secret: tokens, cursors and bound invites made
+under it verify; sealed values decrypt; new values use the current key only. `npm run reseal`
+re-encrypts stored secrets under the current key so the previous one can be removed. Values
+written before key ids existed stay readable through the raw secrets (legacy derivations) until
+resealed or expired. Limits: this separates purposes and enables rotation; it is not an HSM or
+managed KMS, and a compromise of the current secret still exposes every derived key until it is
+rotated.

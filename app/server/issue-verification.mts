@@ -4,20 +4,15 @@ import mongoose from 'mongoose';
 import { connect } from './db.mts';
 import { identifier } from './identity.mts';
 import { issueChallenge } from './challenges.mts';
-import { ensure } from './rules.mts';
-const jwtSecret = process.env.JWT_SECRET;
-ensure(
-  typeof jwtSecret === 'string' && Buffer.byteLength(jwtSecret) >= 32,
-  503,
-  'DEPENDENCY_UNAVAILABLE',
-);
+import { loadKeyring } from './keys.mts';
+const challengeKey = loadKeyring().current.key('challenge');
 const reset = process.argv[3] === '--reset';
 const email = identifier(process.argv[2] || ''),
   db = await connect();
 try {
   const code = await issueChallenge(
     db,
-    jwtSecret,
+    challengeKey,
     email,
     reset ? 'SYNTHETIC_PASSWORD_RESET' : 'SYNTHETIC_VERIFY',
     new Date(),

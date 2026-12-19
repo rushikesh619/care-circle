@@ -14,7 +14,7 @@ import type {
   UserRow,
 } from './http-types.mts';
 import { sameId, idText, isRecord } from './domain-types.mts';
-import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { DateTime } from 'luxon';
 import { tx, oid, type Database } from './db.mts';
 import { Fault, ensure, canonical } from './rules.mts';
@@ -31,7 +31,13 @@ import {
   relationFor,
   relationShown,
 } from './group-rules.mts';
-import { protectInvite, recoverInvite } from './invite-crypto.mts';
+import {
+  protectInvite,
+  recoverInvite,
+  bindIdentifier,
+  boundIdentifierMatches,
+} from './invite-crypto.mts';
+import { loadKeyring, macSign, macValid, type Keyring } from './keys.mts';
 import {
   dateOrders,
   enumParam,
@@ -45,11 +51,7 @@ const id = () => new mongoose.Types.ObjectId(),
   day = 86400000;
 const same = sameId;
 const recent = (s: SessionRow) => s.mfaAt && Date.now() - +s.mfaAt < 600000;
-const key = (): string => {
-  const value = process.env.JWT_SECRET;
-  ensure(value, 503, 'DEPENDENCY_UNAVAILABLE');
-  return value;
-};
+const key = (): Keyring => loadKeyring();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 type InviteRow = {
   _id: Id;
@@ -67,6 +69,7 @@ type InviteRow = {
   createdAt: Date;
   updatedAt: Date;
   intendedIdentifierHash?: string;
+  bindingKeyId?: string;
   tokenEncrypted?: string | null;
 };
 type RedemptionRow = {
@@ -615,21 +618,13 @@ export function mountGroups(
     const p = Buffer.from(
       JSON.stringify({ g: idText(g), u: idText(a.userId), collection, query, last: idText(last) }),
     ).toString('base64url');
-    return p + '.' + createHmac('sha256', key()).update(p).digest('base64url');
+    return p + '.' + macSign(key(), 'cursor', p);
   }
   function decodeCursor(raw: unknown, g: Id, a: Authenticated, n: string, query: string) {
     try {
       ensure(typeof raw === 'string' && raw.length <= 2000, 400, 'INVALID_CURSOR');
       const [p, sig, extra] = raw.split('.');
-      const actual = createHmac('sha256', key()).update(p).digest('base64url');
-      ensure(
-        !extra &&
-          sig &&
-          sig.length === actual.length &&
-          timingSafeEqual(Buffer.from(sig), Buffer.from(actual)),
-        400,
-        'INVALID_CURSOR',
-      );
+      ensure(!extra && macValid(key(), 'cursor', p, sig), 400, 'INVALID_CURSOR');
       const x: unknown = JSON.parse(Buffer.from(p, 'base64url').toString());
       ensure(
         isRecord(x) &&
@@ -881,9 +876,7 @@ export function mountGroups(
           version: 1,
           createdAt: now,
           updatedAt: now,
-          ...(b.maxUses === 1
-            ? { intendedIdentifierHash: keyedHash(key(), identifier(text(b.intendedIdentifier))) }
-            : {}),
+          ...(b.maxUses === 1 ? bindIdentifier(identifier(text(b.intendedIdentifier)), key()) : {}),
         };
       i.tokenEncrypted = protectInvite(token, i, key());
       await c('group_invites').insertOne(i, opt(s));
@@ -1041,7 +1034,12 @@ export function mountGroups(
     ensure(/^[A-Za-z0-9_-]{43}$/.test(token), 404, 'INVITE_NOT_FOUND');
     const window = Math.floor(Date.now() / 600000),
       attempt = await c('auth_attempts').findOneAndUpdate(
-        { _id: keyedHash(key(), 'invite:' + idText(a.userId) + ':' + window) },
+        {
+          _id: keyedHash(
+            key().current.key('attempts'),
+            'invite:' + idText(a.userId) + ':' + window,
+          ),
+        },
         { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date((window + 2) * 600000) } },
         { upsert: true, returnDocument: 'after' },
       );
@@ -1064,7 +1062,7 @@ export function mountGroups(
       if (i.maxUses === 1)
         ensure(
           typeof u.emailNormalized === 'string' &&
-            i.intendedIdentifierHash === keyedHash(key(), u.emailNormalized),
+            boundIdentifierMatches(i, u.emailNormalized, key()),
           404,
           'INVITE_NOT_FOUND',
         );

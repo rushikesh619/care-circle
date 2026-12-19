@@ -54,9 +54,9 @@ cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validat
 | Step | Work | Status | Commit / evidence | Next step |
 | --- | --- | --- | --- | --- |
 | 0.1 | Error boundary: unexpected failures logged with request id, error class, safe code and stack frames (never the message); unmatched `/api/v2` paths 404 `RESOURCE_NOT_FOUND` instead of 503; `/devices` 501 `NOT_IMPLEMENTED` | Verified (scope), 19 Dec | `130c282`; quality run 50466027528 and 50466022778 (184 unit cases, coverage 54.0/88.9/60.6, build, mocked browser) plus local server smoke on Atlas | Deploy with the next Render release |
-| 0.2 | Separate keys per purpose (token signing, MFA secret sealing, invite encryption, cursor signing, attempt hashing) with key ids and a re-encryption script; today all derive from `JWT_SECRET` | Not started | — | Must precede phase 3 recovery codes |
+| 0.2 | Key ring (`server/keys.mts`): one HKDF-derived key per purpose (token signing, MFA sealing, invite encryption, invite binding, cursors, attempts, challenges, Redis throttle), key ids on ciphertexts, bound invites and access tokens, `JWT_SECRET_PREVIOUS` rotation window, `npm run reseal` (with `--dry-run`) | Implemented, verified locally | 192 unit cases incl. `tests/keys.test.mjs` (6) and rotation cases in invite-crypto/identity/privacy; server typecheck and lint; dry-run reseal against the pilot database (1 legacy MFA secret would move); the pilot's real legacy ciphertext decrypts under the ring; local server accepts kid-tagged tokens and rejects raw-signed ones. Quality run id recorded on the next update | After the Render deploy of this commit, run `npm run reseal` once from an operator machine (see app/README "Secret rotation") |
 | 0.3 | QA-VIS-01 sign-in/registration screenshot baselines refreshed | Owner action needed | — | See open items |
-| 0.4 | `actions/checkout`, `actions/setup-node` and `actions/upload-artifact` moved from v4 (deprecated Node 20 annotation on every run) to v7 in all seven workflows | Implemented | Commit after `130c282`; quality run id recorded on the next update; other workflows exercised on their next trigger | Confirm the annotation is gone |
+| 0.4 | `actions/checkout`, `actions/setup-node` and `actions/upload-artifact` moved from v4 (deprecated Node 20 annotation on every run) to v7 in all seven workflows | Verified (scope), 19 Dec | `7f6c9f0`; quality run 50466423650 passed with no annotations; other workflows exercised on their next trigger | — |
 | 0.5 | Coverage gate raised stepwise toward 70% lines on server rules | Not started | — | — |
 | — | Reconcile and email digest end-to-end on the hosted pilot | Deferred by owner (19 Dec) | Manual run 50461480117 | Test later; see open items |
 
@@ -1231,3 +1231,44 @@ typo or the unimplemented `/devices` operation read as an outage on the hosted p
 - Not changed: Render deployment (manual), QA suites (none asserted 503 for unmatched paths),
   OpenAPI document (the device operations keep their declared responses; 501 is documented in
   document 03 only).
+
+## Phase 0.2 key ring and secret rotation — 19 December 2026 IST
+
+Before this change `JWT_SECRET` was used raw for access-token signing, rate-limit and
+challenge hashes, cursor signatures and the Redis throttle, and as the master for the MFA and
+invite encryption keys, with no key identifier anywhere. A leak would have required rotating
+one value that also decrypts every authenticator secret and stored invite code, with no way to
+tell which secret had produced a stored value. Phase 3 (recovery codes) would have added more
+data under the same secret, so this came first.
+
+- `server/keys.mts` (new): `loadKeyring()` derives one 32-byte key per purpose with HKDF-SHA256
+  from `JWT_SECRET`, and from `JWT_SECRET_PREVIOUS` while a rotation completes (validated:
+  32 bytes or more, different from the current secret). Each key set has a 12-hex key id. Helpers:
+  `signAccessToken` (kid header), `accessTokenKey` (jose key resolver by kid), `macSign` /
+  `macValid` (current key signs, current and previous verify), `ciphertextKeyId`, `needsReseal`.
+- `server/identity.mts` `seal`/`unseal` and `server/invite-crypto.mts` `protectInvite` /
+  `recoverInvite`: ciphertexts are `keyId.iv.tag.data`; three-part legacy values decrypt through
+  the raw secrets. `bindIdentifier` / `boundIdentifierMatches`: single-use invites store
+  `bindingKeyId`; legacy hashes (no key id) are checked against the raw secrets until the invite
+  expires (72 hours), because the hashed e-mail is not stored.
+- Callers moved to purpose keys: `auth.mts` (attempts, challenges, MFA, tokens), `index.mts`
+  (verification by kid, challenge issue, Redis throttle), `care-service.mts`, `notifications.mts`,
+  `privacy.mts`, `groups.mts` (cursors; invite binding and rate limit), `seed.mts`,
+  `issue-verification.mts`; QA fixtures and the k6 runner mint tokens through `signAccessToken`;
+  QA identity suites compute challenge hashes with the challenge key.
+- `server/reseal.mts` (`npm run reseal`, `--dry-run`): re-encrypts users' MFA secrets, pending
+  enrollments and invite codes not under the current key; conditional updates; counts only.
+- Behaviour after deploy: access tokens issued by the previous build have no kid and are
+  rejected with 401 `INVALID_TOKEN`; the client's existing refresh path issues a new token
+  (refresh tokens are unkeyed SHA-256 hashes and unaffected). Cursors signed by the previous
+  build are `INVALID_CURSOR` once; lists restart. Challenge hashes change key: a verification or
+  reset code issued minutes before the deploy must be re-requested.
+- Verification (local, targeted): 192 unit cases pass (6 new in `tests/keys.test.mjs`; rotation
+  and legacy cases added to `invite-crypto`, `identity`, `privacy`); server typecheck, ESLint,
+  Prettier; `npm run reseal -- --dry-run` against the pilot database reports 1 legacy MFA secret
+  to move and nothing else; a read-only probe decrypts that real legacy ciphertext (20 bytes)
+  under the new ring; the local server returns `SESSION_REVOKED` for a kid-signed token of an
+  unknown user (signature accepted) and `INVALID_TOKEN` for a raw-signed token.
+- Owner step after the Render deploy: `npm run reseal` once from a machine with the pilot
+  `.env` (do not run it before the deploy; the previous build cannot read four-part values).
+  Rotation procedure: app/README.md "Secret rotation".

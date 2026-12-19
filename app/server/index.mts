@@ -48,6 +48,7 @@ import { mountPrivacy } from './privacy.mts';
 import { mountVault } from './vault.mts';
 import { mountSwagger } from './swagger.mts';
 import { apiNotFound, notImplemented, errorHandler } from './http-errors.mts';
+import { loadKeyring, accessTokenKey } from './keys.mts';
 import type { SyncSignal } from './outbox.mts';
 import mongoose from 'mongoose';
 type Body = Record<string, unknown>;
@@ -162,12 +163,14 @@ const startupWatchdog = setInterval(
   60000,
 );
 startupWatchdog.unref();
-const redis = redisOptions ? createRedisThrottle(redisOptions) : null;
+const ring = loadKeyring(); // validates JWT_SECRET and JWT_SECRET_PREVIOUS before anything else
+const redis = redisOptions
+  ? createRedisThrottle({ ...redisOptions, secret: ring.current.key('throttle').toString('hex') })
+  : null;
 const db = await connect(),
   app = express(),
   api = express.Router();
-const c = <T extends Document>(n: string) => db.collection<T>(n),
-  key = new TextEncoder().encode(process.env.JWT_SECRET);
+const c = <T extends Document>(n: string) => db.collection<T>(n);
 app.disable('x-powered-by');
 if (hosting.trustProxyHops !== false) app.set('trust proxy', hosting.trustProxyHops);
 app.use(helmet(browserSecurity(process.env)));
@@ -204,7 +207,7 @@ async function auth(req: Request): Promise<Authenticated> {
     const header = req.get('Authorization');
     if (!header?.startsWith('Bearer ')) throw Error();
     p = (
-      await jwtVerify(header.slice(7), key, {
+      await jwtVerify(header.slice(7), accessTokenKey(ring), {
         algorithms: ['HS256'],
         issuer: 'carecircle-local',
         audience: 'carecircle-api',
@@ -240,7 +243,7 @@ const challengeDelivery = emailSettings.enabled
       issue: (kind, address) =>
         issueChallenge(
           db,
-          key,
+          ring.current.key('challenge'),
           address,
           kind === 'verify' ? 'SYNTHETIC_VERIFY' : 'SYNTHETIC_PASSWORD_RESET',
         ),

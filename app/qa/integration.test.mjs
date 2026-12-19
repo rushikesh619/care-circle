@@ -6,6 +6,7 @@ import { output } from '../server/contracts.mts';
 import { tx } from '../server/db.mts';
 import { publishOutbox } from '../server/outbox.mts';
 import { seal, totp } from '../server/identity.mts';
+import { loadKeyring } from '../server/keys.mts';
 import { deliverNotificationEmails } from '../server/notification-email.mts';
 import { EmailDeliveryError } from '../server/email.mts';
 import { parsePilotAllowlist } from '../server/pilot-identifiers.mts';
@@ -310,7 +311,7 @@ test('real MFA login accepts a valid code once and rejects its replay', async ()
       $set: {
         mfaEnabled: true,
         mfaLastStep: -1,
-        mfaSecretEncrypted: seal(secret, new TextEncoder().encode(process.env.JWT_SECRET)),
+        mfaSecretEncrypted: seal(secret, loadKeyring()),
       },
     },
   );

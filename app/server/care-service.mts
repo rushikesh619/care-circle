@@ -3,7 +3,8 @@ import type { Router, Request } from 'express';
 import type { Document, Filter } from 'mongodb';
 import type { Auth, Authenticated, Id, Session, Scope, RequestContext } from './http-types.mts';
 import { idText, sameId, isRecord } from './domain-types.mts';
-import { randomUUID, createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
+import { loadKeyring, macSign, macValid } from './keys.mts';
 import { tx, oid, type Database } from './db.mts';
 import { Fault, ensure, canonical } from './rules.mts';
 import { input, output } from './contracts.mts';
@@ -59,9 +60,7 @@ type RouteOptions = {
 export function careService(api: Router, db: Database, auth: Auth, scope: Scope) {
   const c = <T extends Document>(n: string) => db.collection<T>(n),
     opt = (s: Session) => ({ session: s });
-  const configuredKey = process.env.JWT_SECRET;
-  ensure(configuredKey, 503, 'DEPENDENCY_UNAVAILABLE');
-  const key = configuredKey;
+  const ring = () => loadKeyring();
 
   async function event(
     ctx: RequestContext,
@@ -276,21 +275,13 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
   }
   function cursorEncode(binding: string, last: { at: string; id: string }) {
     const data = Buffer.from(JSON.stringify({ binding, last })).toString('base64url');
-    return data + '.' + createHmac('sha256', key).update(data).digest('base64url');
+    return data + '.' + macSign(ring(), 'cursor', data);
   }
   function cursorDecode(raw: unknown, binding: string): { at: string; id: string } {
     try {
       ensure(typeof raw === 'string' && raw.length <= 2000, 400, 'INVALID_CURSOR');
-      const [p, sig, extra] = raw.split('.'),
-        mac = createHmac('sha256', key).update(p).digest('base64url');
-      ensure(
-        !extra &&
-          sig &&
-          sig.length === mac.length &&
-          timingSafeEqual(Buffer.from(sig), Buffer.from(mac)),
-        400,
-        'INVALID_CURSOR',
-      );
+      const [p, sig, extra] = raw.split('.');
+      ensure(!extra && macValid(ring(), 'cursor', p, sig), 400, 'INVALID_CURSOR');
       const x: unknown = JSON.parse(Buffer.from(p, 'base64url').toString());
       ensure(
         isRecord(x) &&

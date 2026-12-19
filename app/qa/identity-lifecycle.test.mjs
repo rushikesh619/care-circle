@@ -4,7 +4,8 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import mongoose from 'mongoose';
 import { baseUrl, fixture, qaDatabase, expectedDatabase } from './fixtures.mjs';
-import { hash, keyedHash, resetCodeHash, totp, unseal } from '../server/identity.mts';
+import { challengeHash, hash, totp, unseal } from '../server/identity.mts';
+import { loadKeyring } from '../server/keys.mts';
 import { output } from '../server/contracts.mts';
 import { issueChallenge, reserveEmailBudget } from '../server/challenges.mts';
 
@@ -18,6 +19,7 @@ after(async () => {
 });
 const oid = () => new mongoose.Types.ObjectId();
 const code = () => String(randomInt(0, 100000000)).padStart(8, '0');
+const challengeKey = () => loadKeyring().current.key('challenge');
 const password = () => randomBytes(24).toString('hex');
 async function request(
   path,
@@ -99,7 +101,7 @@ test('QA-ID-01 real registration, verification, reset and logout revoke old acce
   await challenge(
     user._id,
     'SYNTHETIC_VERIFY',
-    keyedHash(process.env.JWT_SECRET, identifier + ':' + expired),
+    challengeHash('SYNTHETIC_VERIFY', challengeKey(), identifier, expired),
     new Date(Date.now() - 60000),
   );
   deny(
@@ -110,7 +112,7 @@ test('QA-ID-01 real registration, verification, reset and logout revoke old acce
   await challenge(
     user._id,
     'SYNTHETIC_VERIFY',
-    keyedHash(process.env.JWT_SECRET, identifier + ':' + valid),
+    challengeHash('SYNTHETIC_VERIFY', challengeKey(), identifier, valid),
     new Date(Date.now() + 600000),
   );
   deny(
@@ -136,7 +138,7 @@ test('QA-ID-01 real registration, verification, reset and logout revoke old acce
   await challenge(
     user._id,
     'SYNTHETIC_PASSWORD_RESET',
-    resetCodeHash(process.env.JWT_SECRET, identifier, reset),
+    challengeHash('SYNTHETIC_PASSWORD_RESET', challengeKey(), identifier, reset),
     new Date(Date.now() + 600000),
   );
   const wrong = reset === '00000000' ? '00000001' : '00000000';
@@ -247,7 +249,7 @@ test('QA-ID-03 MFA enrollment, consent-bound creator-only group, and code replay
     .collection('mfa_enrollments')
     .findOne({ _id: new mongoose.Types.ObjectId(enrollment.data.enrollmentId), userId: a.userId });
   assert.ok(en);
-  const bytes = unseal(en.secretEncrypted, process.env.JWT_SECRET);
+  const bytes = unseal(en.secretEncrypted, loadKeyring());
   const mfaCode = totp(bytes, Math.floor(Date.now() / 30000));
   assert.equal(
     (
@@ -300,7 +302,7 @@ test('QA-ID-04 issued email challenges replace open codes, honor the resend cool
   // Earlier tests in this file use the per-IP auth allowance (30 per minute); start a new window.
   await delay(61000);
   const identifier = 'qa-' + oid() + '@example.test',
-    secret = process.env.JWT_SECRET,
+    secret = challengeKey(),
     chosen = password();
   const registration = { name: 'Fictional email identity', identifier, password: chosen };
   assert.equal((await request('/auth/register', { body: registration })).status, 202);

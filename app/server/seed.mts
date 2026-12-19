@@ -1,14 +1,8 @@
 // Local synthetic fixture only. Never execute against real care data.
 import { connect } from './db.mts';
 import mongoose from 'mongoose';
-import { SignJWT } from 'jose';
-import { ensure } from './rules.mts';
-const jwtSecret = process.env.JWT_SECRET;
-ensure(
-  typeof jwtSecret === 'string' && Buffer.byteLength(jwtSecret) >= 32,
-  503,
-  'DEPENDENCY_UNAVAILABLE',
-);
+import { loadKeyring, signAccessToken } from './keys.mts';
+const ring = loadKeyring();
 const db = await connect(),
   id = () => new mongoose.Types.ObjectId(),
   now = new Date();
@@ -137,14 +131,11 @@ await db.collection('medication_logs').insertOne({
   instructions: 'No medication instructions',
   ...common,
 });
-const token = await new SignJWT({ sid: sid.toHexString(), epoch: 1 })
-  .setProtectedHeader({ alg: 'HS256' })
-  .setSubject(user.toHexString())
-  .setIssuer('carecircle-local')
-  .setAudience('carecircle-api')
-  .setIssuedAt()
-  .setExpirationTime('15m')
-  .sign(new TextEncoder().encode(jwtSecret));
+const token = await signAccessToken(ring, {
+  sub: user.toHexString(),
+  sid: sid.toHexString(),
+  epoch: 1,
+});
 console.log(
   'One-time local test session (15 minutes). Paste into staging UI, never commit or share:\n' +
     token,

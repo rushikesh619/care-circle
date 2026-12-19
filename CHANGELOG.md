@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Security: key ring with one derived key per purpose (access tokens, authenticator secrets, invite codes, invite binding, cursors, rate-limit counters, verification codes, Redis throttle) instead of the raw `JWT_SECRET` everywhere; ciphertexts, bound invites and access tokens carry a key id; optional `JWT_SECRET_PREVIOUS` keeps old values readable during a rotation; `npm run reseal` (`--dry-run` to preview) re-encrypts stored secrets under the current key. Legacy values stay readable; access tokens issued before the deploy are refreshed transparently.
 - CI: GitHub Actions `checkout`, `setup-node` and `upload-artifact` moved from v4 to v7 in every workflow (removes the deprecated Node 20 annotation).
 - API: unexpected failures are logged with request id, error class, safe code and stack frames (never the message, which can quote document values); unmatched `/api/v2` paths return 404 RESOURCE_NOT_FOUND instead of 503; device registration (`/devices`) returns 501 NOT_IMPLEMENTED (out of pilot scope).
 - Notifications: opt-in email digests of inbox notifications (dose reminders and alerts, handover reminders, escalations), sent by the scheduled reconcile job, only for still-visible items, with no names or health details, exactly-once claims, bounded retries and a reserved share of the daily budget for account codes; Account security gains Email notifications (REST 2.11.0 `/account/notification-preferences`).

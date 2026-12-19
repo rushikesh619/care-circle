@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import mongoose from 'mongoose';
-import { SignJWT } from 'jose';
+import { loadKeyring, signAccessToken } from '../server/keys.mts';
 import { connect } from '../server/db.mts';
 import { databaseConfig } from '../server/config.mts';
 import { passwordHash } from '../server/identity.mts';
@@ -71,14 +71,11 @@ export async function fixture(db) {
         updatedAt: now,
         version: 1,
       });
-    const token = await new SignJWT({ sid: String(sid), epoch: 1 })
-      .setProtectedHeader({ alg: 'HS256' })
-      .setSubject(String(userId))
-      .setIssuer('carecircle-local')
-      .setAudience('carecircle-api')
-      .setIssuedAt()
-      .setExpirationTime('15m')
-      .sign(new TextEncoder().encode(process.env.JWT_SECRET));
+    const token = await signAccessToken(loadKeyring(), {
+      sub: String(userId),
+      sid: String(sid),
+      epoch: 1,
+    });
     actors[label] = { userId, sid, token, email, password };
   }
   const common = { createdAt: now, updatedAt: now, version: 1, createdBy: actors.admin.userId };

@@ -1,4 +1,5 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash } from 'node:crypto';
+import { loadKeyring, macSign, macValid, type Keyring } from './keys.mts';
 import type { Router } from 'express';
 import type { Filter } from 'mongodb';
 import mongoose from 'mongoose';
@@ -29,7 +30,7 @@ type PrivacyRow = {
   details?: string;
 };
 export function privacyCursor(
-  key: string,
+  ring: Keyring,
   userId: string,
   query: string,
   row: { requestedAt: Date; _id: Id },
@@ -37,26 +38,14 @@ export function privacyCursor(
   const payload = Buffer.from(
     JSON.stringify({ userId, query, at: row.requestedAt.toISOString(), id: idText(row._id) }),
   ).toString('base64url');
-  return (
-    payload +
-    '.' +
-    createHmac('sha256', key)
-      .update('privacy:' + payload)
-      .digest('base64url')
-  );
+  return payload + '.' + macSign(ring, 'cursor', 'privacy:' + payload);
 }
-export function readPrivacyCursor(key: string, userId: string, query: string, cursor: unknown) {
+export function readPrivacyCursor(ring: Keyring, userId: string, query: string, cursor: unknown) {
   try {
     ensure(typeof cursor === 'string' && cursor.length <= 2000, 400, 'INVALID_CURSOR');
     const [payload, signature, extra] = cursor.split('.');
-    const expected = createHmac('sha256', key)
-      .update('privacy:' + payload)
-      .digest('base64url');
     ensure(
-      !extra &&
-        signature &&
-        signature.length === expected.length &&
-        timingSafeEqual(Buffer.from(signature), Buffer.from(expected)),
+      !extra && macValid(ring, 'cursor', 'privacy:' + payload, signature),
       400,
       'INVALID_CURSOR',
     );
@@ -83,8 +72,7 @@ export function mountPrivacy(
   scope: Scope,
   sessionCheck: SessionCheck,
 ) {
-  const key = process.env.JWT_SECRET;
-  ensure(key, 503, 'DEPENDENCY_UNAVAILABLE');
+  const key = () => loadKeyring();
   api.post('/privacy-requests', async (req, res) => {
     const body: unknown = req.body;
     input('/privacy-requests', 'post', body);
@@ -163,7 +151,7 @@ export function mountPrivacy(
     if (status) filter.status = status;
     if (type) filter.type = type;
     if (req.query.cursor !== undefined) {
-      const cursor = readPrivacyCursor(key, idText(a.userId), query, req.query.cursor);
+      const cursor = readPrivacyCursor(key(), idText(a.userId), query, req.query.cursor);
       filter.$or = [
         { requestedAt: { [past]: cursor.at } },
         { requestedAt: cursor.at, _id: { [past]: cursor.id } },
@@ -183,7 +171,7 @@ export function mountPrivacy(
           items: page.map((row) => dto('PrivacyRequest', row)),
           nextCursor:
             rows.length > limit && page.length
-              ? privacyCursor(key, idText(a.userId), query, page[page.length - 1])
+              ? privacyCursor(key(), idText(a.userId), query, page[page.length - 1])
               : null,
         });
       }),

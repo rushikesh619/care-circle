@@ -10,6 +10,7 @@ import {
   seal,
   unseal,
 } from '../server/identity.mjs';
+import { loadKeyring } from '../server/keys.mts';
 test('staging identifier restricted and normalized', () => {
   assert.equal(identifier(' Test@EXAMPLE.TEST '), 'test@example.test');
   assert.throws(() => identifier('test@gmail.com'));
@@ -29,7 +30,9 @@ test('TOTP RFC test vector, replay prevention and encrypted secret', () => {
   assert.equal(totp(b, 1), '287082');
   assert.equal(matchTotp(b, '287082', 59000), 1);
   assert.equal(matchTotp(b, '287082', 59000, 1), null);
-  const encrypted = seal(b, 'test-key');
-  assert.deepEqual(unseal(encrypted, 'test-key'), b);
-  assert.throws(() => unseal(encrypted, 'other-key'));
+  const ring = loadKeyring({ JWT_SECRET: 'fictional-identity-test-secret-a-of-32-bytes-plus' });
+  const other = loadKeyring({ JWT_SECRET: 'fictional-identity-test-secret-b-of-32-bytes-plus' });
+  const encrypted = seal(b, ring);
+  assert.deepEqual(unseal(encrypted, ring), b);
+  assert.throws(() => unseal(encrypted, other));
 });

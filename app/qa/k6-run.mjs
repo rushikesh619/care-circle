@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import mongoose from 'mongoose';
-import { SignJWT } from 'jose';
+import { loadKeyring, signAccessToken } from '../server/keys.mts';
 import { secret, hash } from '../server/identity.mts';
 import { baseUrl, fixture, qaDatabase } from './fixtures.mjs';
 
@@ -39,14 +39,11 @@ try {
         { _id: a.sid, userId: a.userId },
         { $set: { familyId, expiresAt, revokedAt: null } },
       );
-    const token = await new SignJWT({ sid: String(a.sid), epoch: 1 })
-      .setProtectedHeader({ alg: 'HS256' })
-      .setSubject(String(a.userId))
-      .setIssuer('carecircle-local')
-      .setAudience('carecircle-api')
-      .setIssuedAt()
-      .setExpirationTime('15m')
-      .sign(new TextEncoder().encode(process.env.JWT_SECRET));
+    const token = await signAccessToken(loadKeyring(), {
+      sub: String(a.userId),
+      sid: String(a.sid),
+      epoch: 1,
+    });
     const actor = { token, group: String(f.group), task: String(f.task), item: String(f.check) };
     if (profile === 'soak') {
       const raw = secret();

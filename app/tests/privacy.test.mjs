@@ -2,18 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { privacyCursor, readPrivacyCursor } from '../server/privacy.mts';
+import { loadKeyring } from '../server/keys.mts';
 import { dto, input } from '../server/contracts.mts';
 
 test('privacy cursor is signed and scoped to the requesting account', () => {
   const row = { _id: new mongoose.Types.ObjectId(), requestedAt: new Date('2030-01-01T00:00:00Z') };
-  const key = 'synthetic-qa-key';
+  const key = loadKeyring({ JWT_SECRET: 'fictional-privacy-test-secret-of-32-bytes-or-more' });
+  const other = loadKeyring({ JWT_SECRET: 'fictional-privacy-other-secret-of-32-bytes-or-more' });
   const query = '[["status","PENDING"]]';
   const cursor = privacyCursor(key, 'owner', query, row);
   const decoded = readPrivacyCursor(key, 'owner', query, cursor);
   assert.equal(decoded.id.toHexString(), row._id.toHexString());
   assert.equal(+decoded.at, +row.requestedAt);
   assert.throws(() => readPrivacyCursor(key, 'other', query, cursor), /INVALID_CURSOR/);
-  assert.throws(() => readPrivacyCursor('wrong-key', 'owner', query, cursor), /INVALID_CURSOR/);
+  assert.throws(() => readPrivacyCursor(other, 'owner', query, cursor), /INVALID_CURSOR/);
   assert.throws(() => readPrivacyCursor(key, 'owner', query, cursor + 'x'), /INVALID_CURSOR/);
   // A cursor issued for one filter or sort cannot continue a different list.
   assert.throws(() => readPrivacyCursor(key, 'owner', '[]', cursor), /INVALID_CURSOR/);

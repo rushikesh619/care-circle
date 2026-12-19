@@ -917,3 +917,17 @@ Audit status changes, with detail in docs/07 (same date):
   in all seven workflows. Covered by the quality workflow on push (all three actions, `cache: npm`,
   artifact upload). Not covered until their next trigger: preflight, targeted, full, Phase 2,
   Redis review and pilot reconcile workflows.
+
+## Key ring and secret rotation — 19 December 2026 IST
+
+- Covered: unit (`tests/keys.test.mjs`: validation, per-purpose distinct deterministic keys,
+  key ids and lookup, seal/unseal across rotation and after reseal, legacy three-part ciphertext,
+  access token kid verification across rotation and rejection without kid, MAC verification
+  across rotation and purpose binding; `tests/invite-crypto.test.mjs`: rotation, legacy
+  ciphertext, bound-invite matching by key id and legacy hash; identity and privacy cursor cases
+  on rings); dry-run reseal and a read-only legacy-ciphertext probe against the pilot database;
+  local server token smoke.
+- Not covered: the hosted deploy itself (manual on Render) and the one-time `npm run reseal`
+  after it; QA suites edited mechanically (`fixtures`, `k6-run`, `integration`,
+  `identity-lifecycle`) run on the next full regression; a real rotation (`JWT_SECRET_PREVIOUS`
+  set on the host) has not been exercised end to end.
