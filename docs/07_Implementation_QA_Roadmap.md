@@ -1369,3 +1369,4 @@ address.
   (`SESSION_REVOKED`), shown as "(deleted)" by `privacy-admin show`; registering the same e-mail
   again returns 202 and creates a new unverified account beside the deleted row; the old password
   no longer signs in; the circle roster is intact for the admin. No pilot-database write was made.
+- Commit `a448122`; quality runs 50475537736 and 50475534400 passed.
