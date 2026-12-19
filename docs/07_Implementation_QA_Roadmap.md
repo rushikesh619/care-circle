@@ -67,7 +67,7 @@ cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validat
 | 1 | Email reminders and alerts: opt-in digest emails for inbox notifications, sent by the scheduled reconcile job; Account security → Email notifications | A07 (email channel), A06 | Verified (scope), promoted 17 Dec 2026 · Scheduled job disabled until owner setup | `c2e986e` code, `439bbc6` evidence; full regression run 49878598997 (all MongoDB suites 0 failures incl. QA-EXIST-12, QA-NOTIFY-01) | Set the `pilot` environment secrets/variables (app/README "Email notifications and the scheduled reconcile job"), run **Pilot reconcile** once manually, deploy `439bbc6` or later on Render. The scheduled job has not run yet. |
 | 2 | Privacy request fulfilment: operator CLI review (`npm run privacy-admin`), JSON data export download in the app for access/export requests (REST 2.12.0), soft-delete account closure for delete requests, name correction for rectify, circle consent withdrawal, SYSTEM-actor audit and outbox events | A08 | Verified (scope), 19 Dec | `9c4cff3` (QA-AUTH-PENDING 501), `6eb826c`; quality runs 50474044998 and 50474041297 passed (205 unit cases, coverage 57.6 / 89.5 / 62.5, build, mocked browser); local end-to-end on a disposable replica set, see "Phase 2 privacy request fulfilment — 19 December 2026" below | Deploy with the next Render release; QA suites (incl. the corrected QA-AUTH-PENDING) run on the next full regression. Owner decisions 19 Dec: soft delete only, operator CLI as the only reviewer, in-app JSON download |
 | 3 | Account security: MFA recovery codes (sign-in, in-app confirmation and authenticator replacement), change password, change name, delete account through the privacy DELETE flow | A06 | Verified (scope), 19 Dec | `2c3890e`; quality runs 50477901221 and 50477897668 passed; follow-up (recovery code at the confirmation prompt) `4317624`, quality runs 50480739198 and 50480734915 passed (213 unit cases, full mocked browser suite, build); local end-to-end on a disposable replica set, see "Phase 3 account security — 19 December 2026" below | Deploy with the next Render release; QA identity suites run on the next full regression |
-| 4 | Offline mode: read-only team roster with last-sync time, pending-sync dose overlay, conflict review (AC-05 to AC-07). Increments: 4a offline read-only view (AC-06); 4b durable dose queue with pending-sync overlay (AC-07); 4c reconnect replay, conflict review and revoked purge (AC-05) | A04 | In progress, 19 Dec: 4a verified (scope); 4b done locally | 4b: see "Phase 4b offline dose queue — 19 December 2026" below. 4a: `7176936`, quality runs 50481538348 and 50481534996 passed; see "Phase 4a offline read-only view — 19 December 2026" below | 4c |
+| 4 | Offline mode: read-only team roster with last-sync time, pending-sync dose overlay, conflict review (AC-05 to AC-07). Increments: 4a offline read-only view (AC-06); 4b durable dose queue with pending-sync overlay (AC-07); 4c reconnect replay, conflict review and revoked purge (AC-05) | A04 | In progress, 19 Dec: 4a and 4b verified (scope); 4c done locally | 4c: see "Phase 4c offline replay, revoked purge, account switch and tabs — 19 December 2026" below. 4b: `cb68fd8`, quality runs 50488110766 and 50488114438 passed (with `d6b27fb`). 4a: `7176936`, quality runs 50481538348 and 50481534996 passed | Push 4c; after its quality runs pass, Phase 4 is verified (scope) and Phase 5 starts |
 | 5 | Care recipient profile, SOS details with explicit unknowns, consent steps (APP-02, AC-09) | — | Not started | — | — |
 | B1 | Branding: rename the product to **Ovi** with the Care ring mark (provisional, trademark check pending), favicon and icons, user-facing text in the app, emails, API docs and new authenticator enrolments; rotating Care ring loading screen. Infrastructure names unchanged | — | Done locally, 19 Dec, branch `branding/ovi` | See "Branding: Ovi and the loading screen — 19 December 2026" below | Merge the pull request; refresh QA-VIS-01 baselines from the next full regression after review; set the `EMAIL_FROM_NAME` variable to Ovi where it is set to CareCircle |
 | — | Out of pilot scope: Redis (A01 beyond the existing foundation), BullMQ (A02), Socket.IO (A03), SMS (A06), device push (A07), production deployment (A09) | A01–A03, A07, A09 | Deferred by pilot decision | — | Revisit before any non-pilot release |
@@ -122,7 +122,7 @@ applicable green checks. The latest full QA failure is not a formatting failure.
 | A01 | Redis | Partial; foundation verified | Partial | Distributed cache, authorization invalidation, rate limits, isolation and outage recovery |
 | A02 | BullMQ | Pending | Pending | Durable jobs, reminders, escalation, retries, dedupe, failed jobs and worker recovery |
 | A03 | Socket.IO | Pending; Mongo polling is staging transport | Pending | Authenticated minimal invalidations, group authorization, reconnect, multi-node delivery and revocation |
-| A04 | IndexedDB offline synchronization | Partial | Partial | Persistent queue, cache restoration, multiple tabs, conflicts, partial replay, expiry, account isolation and revocation purge |
+| A04 | IndexedDB offline synchronization | Partial; pilot Phase 4 (19 Dec): read-only offline view, durable encrypted dose queue with overlay, replay with review, expiry, account isolation, revocation purge and multi-tab refresh | Partial; unit and mocked browser cases, one real-server end-to-end run (4b) | Offline access after a page reload (snapshot not persisted, by design for now), offline actions other than doses, real-device and hosted pilot checks |
 | A05 | PDF preview and file hardening | Partial; raster preview and vault exist | Partial; external image gate blocked | Authorized PDF preview, parser limits, malformed and malicious file rejection, real browser upload, real AWS acceptance |
 | A06 | Email and SMS verification | Partial; pilot email verification/reset verified (scope) and promoted; operator codes retained; SMS out of pilot scope | Partial; unit and isolated integration cases, provider acceptance pending | Controlled provider delivery, contact-change re-verification, MFA recovery (pilot phase 3), bounce handling; SMS later |
 | A07 | External push notifications | Partial; inbox exists; opt-in email digest channel verified (scope) and promoted 17 Dec 2026 (pilot phase 1); device push pending, out of pilot scope | Partial; QA-EXIST-12, QA-NOTIFY-01, unit and mocked cases; real provider and scheduled hosted run not yet observed | Device registration and push delivery, real provider acceptance, bounce/complaint handling |
@@ -1594,3 +1594,36 @@ Account security), so most accounts with two-step sign-in had none.
   first setup with exact call order, reminder with no codes), 6 passed; `auth.spec.mjs` 48 passed.
 - Open: there is no operator procedure yet to reset two-step sign-in for someone with neither
   phone nor codes; until one exists, such an account cannot sign in.
+
+## Phase 4c offline replay, revoked purge, account switch and tabs — 19 December 2026 IST
+
+Completes Phase 4 (AC-05; the open items of 4b). Reconnect order stays: session first, then the
+authorized circles and snapshot, then replay, then the canonical records again (document 03).
+
+- `src/dose-queue-rules.mts`: `replayFailure(status, code)` now has three outcomes. 403
+  `NOT_GROUP_MEMBER` or `CONSENT_REQUIRED` is **revoked**; 403 `MFA_REQUIRED` now stops the replay
+  and keeps the entry (it was marked for review, although it is a step-up, not a refusal); other
+  refusals still go to review. Counts-only wording for the revoked notice and the account
+  question; `currentRecord` for the canonical state next to a refused action.
+- Revoked purge (AC-05), `src/main.tsx` replay: the server reauthorizes each action (membership is
+  checked before the dose is read for change, so a removed member gets 403 and nothing is
+  written). On a revoked answer the entry and every other entry of that circle, including ones
+  under review, are removed without being sent, and the authorized circles are reloaded, which
+  drops the revoked circle's snapshot. The notice gives only a count. The circle list itself is
+  not used to purge, because it leaves out circles that only need an authenticator confirmation.
+- Refused actions: after a replay with sent or refused entries the snapshot reloads, and Sync shows
+  "Current record: Taken at … by …" under each refused action.
+- Account switch: on sign-in (and session restore) the app counts records another account left on
+  this browser. If there are any, the user is asked (counts only) to delete them or to Cancel,
+  which signs this account out so the other one can sign in and send them. They are never sent
+  by another account (the encryption binding already prevented reading them).
+- Tabs: queue changes and completed sends are announced on a BroadcastChannel (no contents);
+  other tabs reload their queue and, after a send, their snapshot. A Web Lock lets only one tab
+  replay at a time. "Send now" replays interactively, so an authenticator prompt can appear.
+- Verification (local, targeted): 227 unit cases (3 new, 1 extended), preflight (coverage
+  58.3 / 90.1 / 64.0, build). Mocked browser, desktop and mobile Chromium: 3 new tests (revoked
+  purge; another account's action kept on Cancel and deleted on confirmation, never sent; two
+  tabs) and the refused-action test now checks the current record. Whole suite 56 tests: 48
+  passed in one run that overlapped the preflight build; the 8 desktop failures were timeouts
+  under load and all passed when rerun alone (one, the fixture-entry test, 8 of 8 repeats).
+- Not planned: offline access after a page reload; offline actions other than doses.

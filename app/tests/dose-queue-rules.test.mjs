@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   QUEUE_LIFETIME_MS,
+  currentRecord,
   doseCommand,
+  otherAccountQuestion,
+  revokedNotice,
   entryForDose,
   expiredEntry,
   overlayLabel,
@@ -105,6 +108,47 @@ test('connection, session and server trouble stop a replay; refusals go to revie
   for (const s of [null, 401, 429, 500, 503]) assert.equal(replayFailure(s), 'stop', String(s));
   for (const s of [400, 403, 404, 409, 410, 422])
     assert.equal(replayFailure(s), 'review', String(s));
+  assert.equal(replayFailure(403, 'MFA_REQUIRED'), 'stop');
+  assert.equal(replayFailure(403, 'FORBIDDEN'), 'review');
+});
+
+test('lost access to the circle removes the action instead of keeping it for review (AC-05)', () => {
+  assert.equal(replayFailure(403, 'NOT_GROUP_MEMBER'), 'revoked');
+  assert.equal(replayFailure(403, 'CONSENT_REQUIRED'), 'revoked');
+  assert.equal(replayFailure(409, 'NOT_GROUP_MEMBER'), 'review');
+  assert.equal(
+    revokedNotice(1),
+    '1 offline dose action was removed without being recorded: you no longer have access to that care circle.',
+  );
+  assert.match(revokedNotice(3), /^3 offline dose actions were removed/);
+});
+
+test('another account on this device is asked about with counts only', () => {
+  assert.match(otherAccountQuestion(1), /1 unsent offline dose action saved by another account/);
+  assert.match(otherAccountQuestion(1), /delete it\?.*send it\.$/);
+  assert.match(otherAccountQuestion(2), /2 unsent offline dose actions.*delete them\?/);
+});
+
+test('the current record of a refused dose names status, time and who recorded it', () => {
+  const fmt = (iso) => iso.slice(11, 16);
+  const names = (id) => (id === 'u1' ? 'Asha' : undefined);
+  assert.equal(
+    currentRecord(
+      { status: 'TAKEN', actedAt: '2026-12-19T08:05:00.000Z', actedBy: 'u1' },
+      names,
+      fmt,
+    ),
+    'Current record: Taken at 08:05 by Asha.',
+  );
+  assert.equal(
+    currentRecord(
+      { status: 'SKIPPED', actedAt: '2026-12-19T08:05:00.000Z', actedBy: 'u9' },
+      names,
+      fmt,
+    ),
+    'Current record: Skipped at 08:05.',
+  );
+  assert.equal(currentRecord({ status: 'SCHEDULED' }, names, fmt), 'Current record: Scheduled.');
 });
 
 test('overlay and review wording', () => {

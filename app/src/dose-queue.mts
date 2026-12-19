@@ -125,6 +125,7 @@ async function write(db: IDBDatabase, key: string, value?: Envelope) {
   if (value) tx.objectStore(storeName).put(value, key);
   else tx.objectStore(storeName).delete(key);
   await complete;
+  announce('changed');
 }
 async function mine(db: IDBDatabase, owner: string) {
   const out: QueuedDose[] = [];
@@ -136,9 +137,84 @@ async function mine(db: IDBDatabase, owner: string) {
   return out.sort((a, b) => a.createdAt - b.createdAt);
 }
 
+// Other tabs of this browser refresh their queue (and, after a send, their records) when told;
+// the message carries no dose, circle or account details.
+const channelName = 'carecircle-dose-queue';
+function announce(kind: 'changed' | 'synced') {
+  try {
+    const ch = new BroadcastChannel(channelName);
+    ch.postMessage({ kind });
+    ch.close();
+  } catch {
+    // No BroadcastChannel: other tabs catch up on their 30-second check.
+  }
+}
+/** Calls `fn` when another tab changed the queue ("changed") or sent actions ("synced"). */
+export function onQueueMessage(fn: (kind: 'changed' | 'synced') => void) {
+  if (typeof BroadcastChannel === 'undefined') return () => {};
+  const ch = new BroadcastChannel(channelName);
+  ch.onmessage = (e: MessageEvent<unknown>) => {
+    const kind =
+      typeof e.data === 'object' && e.data !== null && 'kind' in e.data ? e.data.kind : null;
+    if (kind === 'changed' || kind === 'synced') fn(kind);
+  };
+  return () => ch.close();
+}
+/** Tells other tabs that this tab sent queued actions, so they reload their records. */
+export function announceSynced() {
+  announce('synced');
+}
+
 /** This account's queued dose actions, oldest first. Unreadable records are skipped. */
 export function listQueued(userId: string) {
   return exclusive(userId, (db, owner) => mine(db, owner));
+}
+
+/** Number of stored records that belong to any other account on this browser. */
+export function countOtherAccounts(userId: string) {
+  return exclusive(userId, async (db, owner) => {
+    return (await readAll(db)).filter((v) => v.owner !== owner).length;
+  });
+}
+
+/** Deletes every record of other accounts (after this account's user confirmed it). */
+export function removeOtherAccounts(userId: string) {
+  return exclusive(userId, async (db, owner) => {
+    const tx = db.transaction(storeName, 'readwrite'),
+      complete = done(tx),
+      store = tx.objectStore(storeName);
+    const req = store.openCursor();
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor) return;
+      const value = envelope(cursor.value);
+      if (!value || value.owner !== owner) cursor.delete();
+      cursor.continue();
+    };
+    await complete;
+    announce('changed');
+  });
+}
+
+/**
+ * Sends one waiting replay at a time across all tabs: `fn` runs only if no other tab is replaying
+ * (returns false when another tab holds the replay).
+ */
+export async function withReplayLock(fn: () => Promise<void>): Promise<boolean> {
+  if (!navigator.locks) {
+    await fn();
+    return true;
+  }
+  const ran: unknown = await navigator.locks.request(
+    'carecircle-dose-replay',
+    { ifAvailable: true },
+    async (lock) => {
+      if (!lock) return false;
+      await fn();
+      return true;
+    },
+  );
+  return ran === true;
 }
 
 /**

@@ -1211,9 +1211,11 @@ test('Ovi branding and the rotating Care ring loading screen', async ({ page }) 
 });
 
 // Phase 4b: offline dose queue (AC-07).
-async function doseWorkspace(page, { ack } = {}) {
-  const userId = '000000000000000000000001',
-    groupId = '000000000000000000000002',
+async function doseWorkspace(
+  page,
+  { ack, userId = '000000000000000000000001', signIn = true, shared = false } = {},
+) {
+  const groupId = '000000000000000000000002',
     doseId = '000000000000000000000010',
     timestamp = new Date().toISOString();
   const token =
@@ -1250,17 +1252,33 @@ async function doseWorkspace(page, { ack } = {}) {
       instructions: 'With water',
     },
     acks: [],
+    // Phase 4c: the account lost access to the circle (AC-05).
+    revoked: false,
   };
+  const revokedError = (route) =>
+    route.fulfill({
+      status: 403,
+      json: {
+        error: {
+          code: 'NOT_GROUP_MEMBER',
+          message: 'NOT_GROUP_MEMBER',
+          details: {},
+          requestId: 'synthetic-qa',
+        },
+      },
+    });
   await page.route('**/health/live', (route) =>
     route.fulfill({ json: { status: 'ok', stage: 'synthetic-qa' } }),
   );
-  await page.route('**/api/v2/**', async (route) => {
+  const api = async (route, fallback) => {
     const request = route.request(),
       path = new URL(request.url()).pathname;
     if (path === '/api/v2/auth/login')
       return route.fulfill({ json: { accessToken: token, expiresIn: 900, user } });
+    if (path === '/api/v2/auth/logout') return route.fulfill({ status: 204 });
     if (path === '/api/v2/groups')
-      return route.fulfill({ json: { items: [group], nextCursor: null } });
+      return route.fulfill({ json: { items: state.revoked ? [] : [group], nextCursor: null } });
+    if (state.revoked && path.includes(groupId)) return revokedError(route);
     if (path === '/api/v2/groups/' + groupId + '/snapshot')
       return route.fulfill({
         json: {
@@ -1281,6 +1299,10 @@ async function doseWorkspace(page, { ack } = {}) {
     if (path === '/api/v2/groups/' + groupId + '/medications')
       return route.fulfill({ json: { items: [], nextCursor: null } });
     if (path === '/api/v2/medication-logs/' + doseId + '/ack') {
+      if (state.revoked) {
+        state.acks.push({ revoked: true });
+        return revokedError(route);
+      }
       state.acks.push({
         key: request.headers()['idempotency-key'],
         match: request.headers()['if-match'],
@@ -1296,13 +1318,30 @@ async function doseWorkspace(page, { ack } = {}) {
       };
       return route.fulfill({ json: state.dose });
     }
-    return route.fallback();
-  });
+    return fallback(route);
+  };
+  await page.route('**/api/v2/**', (route) => api(route, (r) => r.fallback()));
+  // Shared: other tabs of this browser reach the same mocked server; anything else fails closed.
+  if (shared) {
+    await page
+      .context()
+      .route('**/health/live', (route) =>
+        route.fulfill({ json: { status: 'ok', stage: 'synthetic-qa' } }),
+      );
+    await page
+      .context()
+      .route('**/api/v2/**', (route) => api(route, (r) => error(r, 503, 'DEPENDENCY_UNAVAILABLE')));
+  }
+  if (signIn) {
+    await signInDoses(page);
+    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  }
+  return state;
+}
+async function signInDoses(page) {
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  return state;
 }
 async function storedQueue(page) {
   return page.evaluate(
@@ -1372,8 +1411,15 @@ test('a refused offline action needs review, is not resent, and is discarded onl
 }) => {
   test.setTimeout(90000);
   const state = await doseWorkspace(page, {
-    ack: (route) =>
-      route.fulfill({
+    ack: (route, s) => {
+      s.dose = {
+        ...s.dose,
+        version: 2,
+        status: 'TAKEN',
+        actedBy: '000000000000000000000001',
+        actedAt: s.dose.scheduledAt,
+      };
+      return route.fulfill({
         status: 409,
         json: {
           error: {
@@ -1383,7 +1429,8 @@ test('a refused offline action needs review, is not resent, and is discarded onl
             requestId: 'synthetic-qa',
           },
         },
-      }),
+      });
+    },
   });
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Medications', exact: true }).click();
@@ -1406,6 +1453,10 @@ test('a refused offline action needs review, is not resent, and is discarded onl
 
   await page.getByRole('button', { name: 'Sync', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Send now' })).toHaveCount(0);
+  // The canonical record is shown next to the refused action (Phase 4c).
+  await expect(page.locator('.current-record')).toHaveText(
+    /^Current record: Taken at .+ by QA carer\.$/,
+  );
   answers.push((d) => d.dismiss());
   await page.getByRole('button', { name: 'Discard' }).click();
   await expect(page.getByText('Fictional tablet · Skipped — needs review')).toBeVisible();
@@ -1434,4 +1485,125 @@ test('when the device cannot store the action, nothing is shown as recorded', as
   await expect(page.getByText('Taken — pending sync')).toHaveCount(0);
   await expect(page.getByText('Last confirmed: Scheduled')).toBeVisible();
   expect(state.acks).toHaveLength(0);
+});
+
+// Phase 4c: revoked purge (AC-05), account switch and two tabs.
+test('after losing access, queued actions are removed unrecorded and the circle is cleared (AC-05)', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90000);
+  const state = await doseWorkspace(page);
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Medications', exact: true }).click();
+  page.on('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Taken' }).click();
+  await expect(page.getByText('Taken — pending sync')).toBeVisible();
+  expect(await storedQueue(page)).toHaveLength(1);
+
+  // Removed from the circle while offline.
+  state.revoked = true;
+  await context.setOffline(false);
+  await expect(
+    page.getByText(
+      '1 offline dose action was removed without being recorded: you no longer have access to that care circle.',
+    ),
+  ).toBeVisible({ timeout: 20000 });
+  expect(await storedQueue(page)).toHaveLength(0);
+  expect(state.acks).toEqual([{ revoked: true }]);
+  // The revoked circle's records are gone; nothing of the dose is shown.
+  await expect(page.getByText('Fictional tablet')).toHaveCount(0);
+  await expect(page.getByText('Synthetic QA circle')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Offline dose actions' })).toHaveCount(0);
+});
+
+test('another account never sends stored actions; the user deletes them or signs out', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90000);
+  // The first account records offline; the server is unavailable when it reconnects.
+  const first = await doseWorkspace(page, {
+    ack: (route) =>
+      route.fulfill({
+        status: 503,
+        json: {
+          error: {
+            code: 'DEPENDENCY_UNAVAILABLE',
+            message: 'x',
+            details: {},
+            requestId: 'synthetic-qa',
+          },
+        },
+      }),
+  });
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Medications', exact: true }).click();
+  const answers = [(d) => d.accept()];
+  page.on('dialog', (d) => (answers.shift() ?? ((x) => x.dismiss()))(d));
+  await page.getByRole('button', { name: 'Taken' }).click();
+  await expect(page.getByText('Taken — pending sync')).toBeVisible();
+  await context.setOffline(false);
+  await expect.poll(() => first.acks.length, { timeout: 20000 }).toBe(1);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+
+  // A second account signs in on the same browser and cancels: it is signed out, the entry stays.
+  const second = await doseWorkspace(page, { userId: '000000000000000000000003', signIn: false });
+  let question = '';
+  answers.push((d) => {
+    question = d.message();
+    return d.dismiss();
+  });
+  await signInDoses(page);
+  await expect(
+    page.getByText('Signed out. The other account can now sign in and send its offline actions.'),
+  ).toBeVisible();
+  expect(question).toMatch(/1 unsent offline dose action saved by another account/);
+  expect(question).not.toContain('Fictional');
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  expect(await storedQueue(page)).toHaveLength(1);
+
+  // Signing in again and accepting deletes it; nothing was sent by the second account.
+  answers.push((d) => d.accept());
+  await signInDoses(page);
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect.poll(() => storedQueue(page)).toHaveLength(0);
+  expect(second.acks).toHaveLength(0);
+  await expect(page.getByText('Taken — pending sync')).toHaveCount(0);
+});
+
+test('two tabs share the queue: the other tab shows the pending action and only one sends it', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120000);
+  const state = await doseWorkspace(page, { shared: true });
+  const other = await context.newPage();
+  await other.goto('/');
+  await expect(other.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await signInDoses(other);
+  await expect(other.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await other.getByRole('button', { name: 'Medications', exact: true }).click();
+
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Medications', exact: true }).click();
+  page.on('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Taken' }).click();
+  await expect(page.getByText('Taken — pending sync')).toBeVisible();
+  // The second tab learns of it without a reload and offers no second Taken.
+  await expect(other.getByText('Taken — pending sync')).toBeVisible();
+  await expect(
+    other
+      .locator('article', { hasText: 'Fictional tablet' })
+      .getByRole('button', { name: 'Taken' }),
+  ).toHaveCount(0);
+
+  await context.setOffline(false);
+  await expect(page.getByText('Taken — pending sync')).toHaveCount(0, { timeout: 20000 });
+  await expect(other.getByText('Taken — pending sync')).toHaveCount(0, { timeout: 20000 });
+  expect(await storedQueue(page)).toHaveLength(0);
+  // One send per key: a second tab may resend the same key at most (the server deduplicates).
+  expect(new Set(state.acks.map((a) => a.key)).size).toBe(1);
+  expect(state.acks.length).toBe(1);
 });

@@ -1012,3 +1012,14 @@ Audit status changes, with detail in docs/07 (same date):
 - Not covered: AC-05 revoked replay purge (4c); two tabs recording at once (Web Locks serialise
   writes, the other tab's overlay refreshes on its next load); offline period longer than the
   session lock followed by a new sign-in (covered by design, not by a test).
+
+## Offline replay, revoked purge, account switch and tabs (Phase 4c) — 19 December 2026 IST
+
+- Covered: unit (`tests/dose-queue-rules.test.mjs`: revoked and authenticator-needed refusal
+  classes, counts-only notices and account question, current record wording); mocked browser on
+  desktop and mobile Chromium (AC-05 refusal removes the entry unsent and clears the circle; a
+  refused action shows the current record; another account's stored action is never sent and is
+  kept on Cancel, deleted on confirmation; a second tab shows the pending action without a reload
+  and the action is sent once).
+- Not covered: revocation and a concurrent update against the real server (the server's 403 and
+  409 paths are unchanged and covered by its own suites); the hosted pilot (deploy pending).

@@ -138,12 +138,55 @@ export function replayOrder(queue: readonly QueuedDose[]) {
 
 /**
  * What a failed replay means: "stop" keeps the entry and ends this replay (connection lost,
- * signed out, rate limited or server unavailable); "review" keeps it for the user and never resends
- * it (the server refused this action: access, conflict or validation).
+ * signed out, rate limited, server unavailable, or an authenticator confirmation is needed first);
+ * "revoked" means the account lost access to the care circle (AC-05): the entry and every other
+ * entry of that circle are removed unsent and the circle's cached records are dropped; "review"
+ * keeps it for the user and never resends it (the server refused this action: conflict or
+ * validation).
  */
-export function replayFailure(status: number | null): 'stop' | 'review' {
+export function replayFailure(status: number | null, code?: string): 'stop' | 'revoked' | 'review' {
   if (status === null || status === 401 || status === 429 || status >= 500) return 'stop';
+  if (status === 403 && code === 'MFA_REQUIRED') return 'stop';
+  if (status === 403 && (code === 'NOT_GROUP_MEMBER' || code === 'CONSENT_REQUIRED'))
+    return 'revoked';
   return 'review';
+}
+
+/** Counts-only notice for actions removed because access ended; no dose or circle details. */
+export function revokedNotice(count: number) {
+  return (
+    (count === 1 ? '1 offline dose action was' : count + ' offline dose actions were') +
+    ' removed without being recorded: you no longer have access to that care circle.'
+  );
+}
+
+/** Counts-only question when another account left unsent actions on this device. */
+export function otherAccountQuestion(count: number) {
+  return (
+    'This device holds ' +
+    (count === 1 ? '1 unsent offline dose action' : count + ' unsent offline dose actions') +
+    ' saved by another account. Continue and delete ' +
+    (count === 1 ? 'it' : 'them') +
+    '? Choose Cancel to sign out so that account can sign in and send ' +
+    (count === 1 ? 'it.' : 'them.')
+  );
+}
+
+/** "Current record: Taken at 08:05 by Asha" for a refused action, from the latest snapshot. */
+export function currentRecord(
+  d: { status: string; actedAt?: string; actedBy?: string },
+  nameOf: (userId: string) => string | undefined,
+  fmt: (iso: string) => string,
+) {
+  const status = d.status.charAt(0) + d.status.slice(1).toLowerCase();
+  const who = d.actedBy ? nameOf(d.actedBy) : undefined;
+  return (
+    'Current record: ' +
+    status +
+    (d.actedAt && d.status !== 'SCHEDULED' ? ' at ' + fmt(d.actedAt) : '') +
+    (who ? ' by ' + who : '') +
+    '.'
+  );
 }
 
 /** "Taken — pending sync" / "Skipped — needs review", as shown on the dose card. */

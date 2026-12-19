@@ -29,13 +29,26 @@ import { Toasts, StepUp, type Toast } from './Feedback';
 import { Brand, Loader } from './Brand';
 import { sessionIdentity, selectGroup, isRevokedGroup, isSessionError } from './session-rules.mjs';
 import type { Dose, Group, Snapshot } from './api-types';
-import { enqueueDose, listQueued, removeQueued, updateQueued } from './dose-queue.mts';
 import {
+  announceSynced,
+  countOtherAccounts,
+  enqueueDose,
+  listQueued,
+  onQueueMessage,
+  removeOtherAccounts,
+  removeQueued,
+  updateQueued,
+  withReplayLock,
+} from './dose-queue.mts';
+import {
+  currentRecord,
   doseCommand,
   expiredEntry,
+  otherAccountQuestion,
   overlayLabel,
   replayFailure,
   replayOrder,
+  revokedNotice,
   reviewReason,
   type DoseAck,
   type QueuedDose,
@@ -509,9 +522,35 @@ function App() {
     setSecurity(false);
     setReplaceFirst(false);
     setFirstChoice(null);
+    if (!(await settleOtherAccounts())) return;
     await reloadGroups('', true, true);
     await loadQueue();
     void replayQueue();
+  }
+  /**
+   * Account switch: offline actions another account left on this device are never sent by this
+   * one. This account's user either deletes them or signs out so the other account can send them.
+   * Returns false when the user chose to sign out.
+   */
+  async function settleOtherAccounts() {
+    const owner = queueOwner();
+    if (!owner) return true;
+    const others = await countOtherAccounts(owner).catch(() => 0);
+    if (!others) return true;
+    if (window.confirm(otherAccountQuestion(others))) {
+      await removeOtherAccounts(owner).catch(() =>
+        setError('Offline actions of another account could not be removed from this device.'),
+      );
+      return true;
+    }
+    try {
+      await authenticated('/auth/logout', { method: 'POST' });
+    } catch {
+      // The session ends locally either way; the server session expires on its own.
+    }
+    clear();
+    toast('info', 'Signed out. The other account can now sign in and send its offline actions.');
+    return false;
   }
   const restoreSession = useLatestCallback(async () => {
     const a = await authRefresh();
@@ -890,46 +929,75 @@ function App() {
     await loadQueue();
     toast('success', 'Saved on this device. It will be sent when you reconnect.');
   }
-  /** Sends waiting dose actions oldest first, each with its original key, version and payload. */
-  const replayQueue = useLatestCallback(async () => {
+  /**
+   * Sends waiting dose actions oldest first, each with its original key, version and payload.
+   * One tab replays at a time. The server reauthorizes every action: a circle the account lost
+   * access to has all its entries removed unsent and its cached records dropped (AC-05).
+   * `interactive` (Send now) lets an authenticator confirmation prompt appear.
+   */
+  const replayQueue = useLatestCallback(async (interactive: boolean = false) => {
     const owner = queueOwner();
     if (!owner || replaying.current || offlineRef.current || !navigator.onLine) return;
     replaying.current = true;
     let sent = 0,
-      review = 0;
+      review = 0,
+      removed = 0;
+    const revoked = new Set<string>();
     try {
-      for (const q of replayOrder(await listQueued(owner))) {
-        if (queueOwner() !== owner || offlineRef.current) break;
-        if (expiredEntry(q)) {
-          await updateQueued(owner, { ...q, state: 'NEEDS_REVIEW', reason: 'EXPIRED' });
-          review++;
-          continue;
-        }
-        await updateQueued(owner, { ...q, state: 'SENDING' });
-        const c = doseCommand(q);
-        try {
-          await request(
-            c.path,
-            {
-              method: c.method,
-              headers: { 'Idempotency-Key': c.key, 'If-Match': '"' + c.version + '"' },
-              body: JSON.stringify(c.body),
-            },
-            false,
-          );
-          await removeQueued(owner, q.key);
-          sent++;
-        } catch (e) {
-          const status = e instanceof ApiError ? e.status : null;
-          if (replayFailure(status) === 'stop') {
-            await updateQueued(owner, { ...q, state: 'PENDING' });
-            break;
+      await withReplayLock(async () => {
+        for (const q of replayOrder(await listQueued(owner))) {
+          if (queueOwner() !== owner || offlineRef.current) break;
+          if (revoked.has(q.group)) {
+            await removeQueued(owner, q.key);
+            removed++;
+            continue;
           }
-          const code = e instanceof ApiError && /^[A-Z_]{1,64}$/.test(e.code) ? e.code : undefined;
-          await updateQueued(owner, { ...q, state: 'NEEDS_REVIEW', reason: code });
-          review++;
+          if (expiredEntry(q)) {
+            await updateQueued(owner, { ...q, state: 'NEEDS_REVIEW', reason: 'EXPIRED' });
+            review++;
+            continue;
+          }
+          await updateQueued(owner, { ...q, state: 'SENDING' });
+          const c = doseCommand(q);
+          try {
+            await request(
+              c.path,
+              {
+                method: c.method,
+                headers: { 'Idempotency-Key': c.key, 'If-Match': '"' + c.version + '"' },
+                body: JSON.stringify(c.body),
+              },
+              interactive,
+            );
+            await removeQueued(owner, q.key);
+            sent++;
+          } catch (e) {
+            const status = e instanceof ApiError ? e.status : null,
+              code = e instanceof ApiError && /^[A-Z_]{1,64}$/.test(e.code) ? e.code : undefined,
+              outcome = replayFailure(status, code);
+            if (outcome === 'stop') {
+              await updateQueued(owner, { ...q, state: 'PENDING' });
+              break;
+            }
+            if (outcome === 'revoked') {
+              // No details are kept for a circle this account can no longer read.
+              revoked.add(q.group);
+              await removeQueued(owner, q.key);
+              removed++;
+              continue;
+            }
+            await updateQueued(owner, { ...q, state: 'NEEDS_REVIEW', reason: code });
+            review++;
+          }
         }
-      }
+        // Entries under review for a revoked circle are removed too.
+        if (revoked.size && queueOwner() === owner)
+          for (const q of await listQueued(owner))
+            if (revoked.has(q.group)) {
+              await removeQueued(owner, q.key);
+              removed++;
+            }
+      });
     } catch {
       // Offline storage unavailable: the queue stays as it is and is retried later.
     } finally {
@@ -941,15 +1009,21 @@ function App() {
         'success',
         sent === 1 ? '1 offline dose action synced.' : sent + ' offline dose actions synced.',
       );
-      const g = current.current.gid;
-      if (g) await loadSnapshot(g, true, false);
+      announceSynced();
     }
+    if (removed) toast('info', revokedNotice(removed));
     if (review)
       toast(
         'error',
         (review === 1 ? '1 offline dose action needs' : review + ' offline dose actions need') +
           ' review in Sync.',
       );
+    if (queueOwner() !== owner) return;
+    // Lost access: reload the authorized circles, which drops the revoked circle's records.
+    if (revoked.size) await reloadGroups('', false);
+    else if ((sent || review) && current.current.gid)
+      // Show the canonical state next to sent and refused actions.
+      await loadSnapshot(current.current.gid, true, false);
   });
   // Retry waiting actions every 30 seconds while online (after a 503 or a rate limit).
   const waiting = queue.some((q) => q.state !== 'NEEDS_REVIEW');
@@ -958,6 +1032,16 @@ function App() {
     const timer = window.setInterval(() => void replayQueue(), 30000);
     return () => clearInterval(timer);
   }, [token, online, waiting, replayQueue]);
+  // Another tab changed the queue or sent actions: show the same queue and the canonical records.
+  const queueLatest = useLatestCallback(loadQueue);
+  useEffect(() => {
+    if (!token) return;
+    return onQueueMessage((kind) => {
+      void queueLatest();
+      const g = current.current.gid;
+      if (kind === 'synced' && g && !offlineRef.current) void snapshotLatest(g, true, false);
+    });
+  }, [token, queueLatest, snapshotLatest]);
   async function discardQueued(q: QueuedDose) {
     const owner = queueOwner();
     if (
@@ -1540,6 +1624,15 @@ function App() {
                             discard this action and record it again if needed.
                           </p>
                         )}
+                        {q.state === 'NEEDS_REVIEW' && d && (
+                          <p className="current-record">
+                            {currentRecord(
+                              d,
+                              (id) => snap.members.find((m) => m.userId === id)?.name,
+                              fmt,
+                            )}
+                          </p>
+                        )}
                         <button
                           disabled={busy}
                           onClick={safeHandler(setError, () => discardQueued(q))}
@@ -1553,7 +1646,7 @@ function App() {
                     <button
                       className="primary"
                       disabled={busy}
-                      onClick={safeHandler(setError, () => replayQueue())}
+                      onClick={safeHandler(setError, () => replayQueue(true))}
                     >
                       Send now
                     </button>
