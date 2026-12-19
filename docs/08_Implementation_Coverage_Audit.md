@@ -903,3 +903,13 @@ Audit status changes, with detail in docs/07 (same date):
   environment secrets); provider bounce/complaint handling; per-user digest frequency beyond the
   pass interval.
 
+
+## Error boundary and unmatched routes — 19 December 2026 IST
+
+- Covered: unit (`tests/http-errors.test.mjs`, 7 cases: envelope shape and request id, 404 for
+  unmatched paths, 501 for `/devices`, client faults not logged, malformed JSON 400 not logged,
+  unexpected error 503 logged with class/code/frames and without message or query string,
+  503 `Fault` from a shape check logged with call site); local server smoke on Atlas (health,
+  unknown path, both device operations, unauthenticated protected route, non-API path).
+- Not covered: the new log line as seen in Render's log stream (deploy pending); no QA suite
+  change was needed because none asserted the previous 503 for unmatched paths.

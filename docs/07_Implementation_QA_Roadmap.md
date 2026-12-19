@@ -1,6 +1,6 @@
 # CareCircle implementation and QA roadmap
 
-Last reconciled: 17 December 2026 (pilot phase tracker below). This is the operational progress tracker, not a replacement
+Last reconciled: 19 December 2026 (pilot phase tracker below). This is the operational progress tracker, not a replacement
 for the six normative specifications, API contracts or the 78-finding acceptance matrix in
 [document 06](06_QA_Traceability_Verification.md). Production release remains NO-GO.
 
@@ -34,9 +34,31 @@ no SMS or push. Development branch and deployment source: `production-foundation
 are manual. One phase at a time, each promoted only after its CI evidence passes and continued
 only after owner confirmation.
 
+Owner decisions, 19 December 2026: SMS, device push and Socket.IO real-time delivery are not
+required for launch; Redis, BullMQ and Socket.IO are dropped from the v1 scope (Mongo polling
+and the reconcile worker remain; documents 02–04 still need this amendment); hosting stays free
+(Render free web service, Atlas M0, Mumbai); legal, privacy and government-policy review starts
+in the final production phase; target for all functionality working, with notification syncing
+and reminders, is 26 December 2026. Working rule: change, verify locally with targeted checks,
+commit, push; full QA at promotion points only. Every increment is recorded in this tracker.
+
 Phase status values: Not started · In progress · Verified (scope), promoted · Owner action
 needed · Blocked. "Verified (scope)" means synthetic-staging CI evidence for the stated scope,
 not production acceptance.
+
+### Phase 0 — foundation hardening (agreed 19 December 2026)
+
+Small, path-independent fixes that every later phase relies on. Baseline on 19 Dec: 177 unit
+cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validate` green.
+
+| Step | Work | Status | Commit / evidence | Next step |
+| --- | --- | --- | --- | --- |
+| 0.1 | Error boundary: unexpected failures logged with request id, error class, safe code and stack frames (never the message); unmatched `/api/v2` paths 404 `RESOURCE_NOT_FOUND` instead of 503; `/devices` 501 `NOT_IMPLEMENTED` | Implemented, verified locally | 7 unit cases (`tests/http-errors.test.mjs`), server typecheck, lint, local server smoke on Atlas; quality workflow run id recorded after push | Record the run id |
+| 0.2 | Separate keys per purpose (token signing, MFA secret sealing, invite encryption, cursor signing, attempt hashing) with key ids and a re-encryption script; today all derive from `JWT_SECRET` | Not started | — | Must precede phase 3 recovery codes |
+| 0.3 | QA-VIS-01 sign-in/registration screenshot baselines refreshed | Owner action needed | — | See open items |
+| 0.4 | `actions/checkout` and `actions/setup-node` moved off deprecated Node 20 (annotation on every run) | Not started | — | — |
+| 0.5 | Coverage gate raised stepwise toward 70% lines on server rules | Not started | — | — |
+| — | Reconcile and email digest end-to-end on the hosted pilot | Deferred by owner (19 Dec) | Manual run 50461480117 | Test later; see open items |
 
 ### Remaining roadmap (agreed 17 December 2026)
 
@@ -70,7 +92,7 @@ not production acceptance.
 | --- | --- | --- |
 | QA-VIS-01 sign-in/registration screenshot baselines predate the email-verification copy; the only failing check in every full regression | Owner action needed | Download `carecircle-offline-qa` from a recent full regression run, review the four `*-actual.png`, commit them over `app/tooling/live-e2e/qa-foundation.spec.mjs-snapshots/` |
 | Render deploys are manual (`autoDeployTrigger: off`) | Owner action needed | Deploy the latest `production-foundation` commit after each promotion |
-| `pilot-reconcile.yml` is **disabled in GitHub** (owner request, 17 Dec 2026) until the `pilot` environment is configured. Earlier scheduled runs failed for lack of `MONGO_URI`; since `96486fe` an unconfigured run skips with a notice. While disabled, the hosted pilot creates no reminders, alerts or emails | Owner action needed (later) | Add the `pilot` environment secrets/variables, then Actions → Pilot reconcile → **Enable workflow** and **Run workflow** once (phase 1 row) |
+| `pilot-reconcile.yml` re-enabled 19 Dec 2026. The `pilot` environment now holds `MONGO_URI`, `EMAIL_API_KEY`, `CARE_CIRCLE_PILOT_EMAILS` (secrets) and `EMAIL_PROVIDER`, `EMAIL_FROM`, `EMAIL_FROM_NAME`, `EMAIL_DAILY_LIMIT`, `CARE_CIRCLE_PUBLIC_ORIGIN` (variables). Manual run 50461480117 on `fda8ddf` succeeded before the email settings existed: dose slots regenerated to 21 Dec, 5 unconfirmed doses marked MISSED, 15 missed-dose alerts created, 50 outbox events published, no errors, 2 min 23 s (backlog). Its log reads "No external notifications are sent", so the email pass has not yet run on the hosted pilot; no user has opted in | Deferred by owner (19 Dec) | Later: confirm a scheduled run appears, opt one invited account in, check the `Notification email:` count line |
 | `real-qa` environment has no secrets, so real Atlas/AWS QA modules cannot run | Owner action needed (optional) | Add secrets only if provider acceptance is wanted |
 | Temporary branches `qa/verify-*`, `data/audit-fields`, `feature/*`, `docs/phase-tracker` remain on GitHub (this tooling cannot delete branches) | Owner action needed (optional) | Delete them in GitHub when convenient |
 
@@ -1181,3 +1203,31 @@ free pilot. Push (A07 device delivery), BullMQ and Socket.IO stay out of pilot s
   ZAP 0 failures, live browser 6 of 7 per viewport. Only the known QA-VIS-01 baseline review
   fails.
 
+
+## Phase 0.1 error boundary and unmatched routes — 19 December 2026 IST
+
+First Phase 0 step (owner go-ahead 19 December). Before this change the final error handler in
+`server/index.mts` turned every non-`Fault` exception into `503 DEPENDENCY_UNAVAILABLE` without
+logging anything, and the `/api/v2` catch-all answered unmatched paths with the same 503, so a
+typo or the unimplemented `/devices` operation read as an outage on the hosted pilot
+(confirmed live: `POST /api/v2/devices` → 503 before the change).
+
+- `server/http-errors.mts` (new): `apiNotFound` (404 `RESOURCE_NOT_FOUND`), `notImplemented`
+  (501 `NOT_IMPLEMENTED`), `resolveError` (same status/code mapping as before, including the
+  body-parser 400/413 cases), `describeError` (error class, numeric or `[A-Z0-9_]` code, up to
+  eight stack frames; the message is never included because driver messages can quote document
+  values) and `errorHandler(log)` which logs for 5xx other than 501 as
+  `Request <id> <METHOD> <path without query> failed with <status> <code>: <description>`.
+- `server/index.mts`: `/devices` and `/devices/{deviceId}` mounted as 501; catch-all replaced by
+  `apiNotFound`; inline handler replaced by `errorHandler()`. No route, DTO or contract change;
+  the error envelope is unchanged.
+- Document 03 error catalog: 404 now also covers unmatched paths; 501 row added.
+- Verification (local, targeted): `tests/http-errors.test.mjs` 7 cases and
+  `tests/routes-migration.test.mjs` pass; server typecheck, ESLint and Prettier clean on the
+  changed files; the real server started against Atlas on loopback: `/health/live` 200,
+  `/api/v2/no-such-route` 404, `POST /api/v2/devices` 501, `DELETE /api/v2/devices/abc` 501,
+  `/api/v2/groups` without token 401, non-API path 404 text. Quality workflow run id to be
+  recorded after push.
+- Not changed: Render deployment (manual), QA suites (none asserted 503 for unmatched paths),
+  OpenAPI document (the device operations keep their declared responses; 501 is documented in
+  document 03 only).

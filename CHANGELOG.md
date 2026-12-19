@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- API: unexpected failures are logged with request id, error class, safe code and stack frames (never the message, which can quote document values); unmatched `/api/v2` paths return 404 RESOURCE_NOT_FOUND instead of 503; device registration (`/devices`) returns 501 NOT_IMPLEMENTED (out of pilot scope).
 - Notifications: opt-in email digests of inbox notifications (dose reminders and alerts, handover reminders, escalations), sent by the scheduled reconcile job, only for still-visible items, with no names or health details, exactly-once claims, bounded retries and a reserved share of the daily budget for account codes; Account security gains Email notifications (REST 2.11.0 `/account/notification-preferences`).
 - Lists: sort (newest/oldest) and filters on every listing through one shared toolbar: doses, regimens (name search), vault, timeline and audit trail (type and date range), notifications (state), team roster, invitations, join requests, privacy requests and task notes (REST 2.10.0); cursors bound to their filters; audit log now honours `from`/`to`.
 - Data: all collections get createdAt/updatedAt (Mongoose timestamps), createdBy/updatedBy (request actor from the token) and isDeleted (default false, excluded from every query; deletes are soft) through one audited data layer, with no query call-site changes.

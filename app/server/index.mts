@@ -1,5 +1,5 @@
 import express from 'express';
-import type { Request, Response, NextFunction, RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
 import type { Document } from 'mongodb';
 import type {
   Authenticated,
@@ -47,6 +47,7 @@ import { mountNotifications } from './notifications.mts';
 import { mountPrivacy } from './privacy.mts';
 import { mountVault } from './vault.mts';
 import { mountSwagger } from './swagger.mts';
+import { apiNotFound, notImplemented, errorHandler } from './http-errors.mts';
 import type { SyncSignal } from './outbox.mts';
 import mongoose from 'mongoose';
 type Body = Record<string, unknown>;
@@ -929,7 +930,10 @@ api.patch(
     },
   }),
 );
-api.use((_req, _res, next) => next(new Fault(503, 'DEPENDENCY_UNAVAILABLE')));
+// Device push is in the contract but out of pilot scope; say so instead of faking an outage.
+api.post('/devices', notImplemented);
+api.delete('/devices/:deviceId', notImplemented);
+api.use(apiNotFound);
 app.use('/api/v2', api);
 app.use(
   express.static(fileURLToPath(new URL('../dist', import.meta.url)), {
@@ -940,28 +944,7 @@ app.use(
 app.use((_req, res) => {
   res.status(404).type('text').send('Not found');
 });
-app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
-  if (res.headersSent) return next(err);
-  const status =
-    err instanceof Fault
-      ? err.status
-      : isRecord(err) && err.type === 'entity.parse.failed'
-        ? 400
-        : isRecord(err) && err.type === 'entity.too.large'
-          ? 413
-          : 503;
-  const code =
-    err instanceof Fault
-      ? err.code
-      : status === 400
-        ? 'INVALID_REQUEST'
-        : status === 413
-          ? 'FILE_TOO_LARGE'
-          : 'DEPENDENCY_UNAVAILABLE';
-  res
-    .status(status)
-    .json({ error: { code, message: code, details: {}, requestId: req.requestId } });
-});
+app.use(errorHandler());
 app.listen(hosting.port, hosting.host, () => {
   clearInterval(startupWatchdog);
   console.log(
