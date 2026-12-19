@@ -1089,3 +1089,84 @@ test('offline: last snapshot stays read-only with freshness; reconnect replaces 
   expect(groupsServed).toBeGreaterThan(before.groupsServed);
   expect(snapshots).toBeGreaterThan(before.snapshots);
 });
+
+test('offline: a dropped connection the browser still calls online is detected and recovered', async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const userId = '000000000000000000000001',
+    groupId = '000000000000000000000002',
+    timestamp = new Date().toISOString();
+  const token =
+    'test.' +
+    Buffer.from(
+      JSON.stringify({ sub: userId, sid: userId, n: 1, exp: Math.floor(Date.now() / 1000) + 900 }),
+    ).toString('base64url') +
+    '.test';
+  const group = {
+    id: groupId,
+    version: 1,
+    membershipVersion: 1,
+    name: 'Synthetic QA circle',
+    timezone: 'Asia/Kolkata',
+    recipient: { name: 'Fictional recipient' },
+    emergencyContacts: [],
+    role: 'CAREGIVER',
+    updatedAt: timestamp,
+  };
+  const user = { id: userId, name: 'QA carer', timezone: 'Asia/Kolkata', mfaEnabled: false };
+  // Wi-Fi stays connected (navigator.onLine stays true) but nothing reaches the server.
+  let down = false,
+    snapshots = 0;
+  await page.route('**/health/live', (route) =>
+    down
+      ? route.abort('internetdisconnected')
+      : route.fulfill({ json: { status: 'ok', stage: 'synthetic-qa' } }),
+  );
+  await page.route('**/api/v2/**', async (route) => {
+    if (down) return route.abort('internetdisconnected');
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v2/auth/login')
+      return route.fulfill({ json: { accessToken: token, expiresIn: 900, user } });
+    if (path === '/api/v2/groups')
+      return route.fulfill({ json: { items: [group], nextCursor: null } });
+    if (path === '/api/v2/groups/' + groupId + '/snapshot') {
+      snapshots++;
+      return route.fulfill({
+        json: {
+          snapshotId: '11111111-1111-4111-8111-111111111111',
+          serverTime: timestamp,
+          group,
+          tasks: [],
+          medications: [],
+          doseLogs: [],
+          truncated: false,
+          members: [{ userId, name: 'QA carer', role: 'CAREGIVER', version: 1 }],
+        },
+      });
+    }
+    if (path === '/api/v2/groups/' + groupId + '/sync-status')
+      return route.fulfill({ json: { membershipVersion: 1, revision: null } });
+    return route.fallback();
+  });
+  await page.getByLabel('Email address').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+
+  down = true;
+  // The 5-second sync check fails to reach the server: offline view, snapshot kept.
+  const banner = page.locator('.offline-banner');
+  await expect(banner).toContainText('Offline · read-only', { timeout: 20000 });
+  expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Workspace unavailable' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Team', exact: true }).click();
+  await expect(page.getByText('QA carer (you)')).toBeVisible();
+
+  const before = snapshots;
+  down = false;
+  // The health check (every 10 seconds) sees the server again and the workspace reloads.
+  await expect(banner).toBeHidden({ timeout: 25000 });
+  await expect(page.getByLabel('Select care recipient')).toBeVisible();
+  await expect.poll(() => snapshots).toBeGreaterThan(before);
+});

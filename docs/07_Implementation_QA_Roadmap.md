@@ -1484,3 +1484,22 @@ unavailable". AC-06 asks for the authorized roster to stay visible, read-only, w
 - Open in Phase 4: durable dose queue and overlay (4b), reconnect replay with conflict review and
   revoked purge (4c). Not planned: offline access after a page reload (tokens are memory-only).
 - CI: commit `7176936`; quality runs 50481538348 and 50481534996 passed.
+
+### Phase 4a fix: real connection loss — 19 December 2026 IST
+
+Owner report after deploying `55349b0`: DevTools "Offline" showed the offline view, but dropping the
+internet connection did not. Cause: the view was entered only from the browser's `offline` event,
+which does not fire while the network adapter stays connected (Wi-Fi or hotspot without
+internet). The background sync check then failed with a network error, and the snapshot loader
+treated that as an ordinary failure, cleared the snapshot and showed "Workspace unavailable".
+
+- `src/offline-rules.mts`: `ConnectionError` for a fetch that could not reach the server (network
+  failure or request timeout; a deliberate abort is not one).
+- `src/main.tsx`: any request failing that way enters the offline view (once, with one notice); the
+  snapshot loader keeps the snapshot on such failures. While offline, `/health/live` is checked
+  every 10 seconds; only its own JSON answer (`status: ok`) returns the app to online, which
+  reloads circles and the snapshot as before. `vite.config.ts` proxies `/health` in development.
+- Verification (local, targeted): 217 unit cases (one new: failure classification), preflight
+  (coverage 57.4 / 89.7 / 63.0, build), mocked browser suite 36 passed including a new test where
+  the server becomes unreachable while `navigator.onLine` stays true: offline view within one
+  sync check, roster still readable, back online within one health check.

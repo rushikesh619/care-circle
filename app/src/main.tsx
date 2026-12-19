@@ -18,7 +18,13 @@ import { clearAllDrafts } from './checklist-drafts.mts';
 import { Identity, Onboarding } from './Identity';
 import { AccountSecurity } from './AccountSecurity';
 import { RedeemInvite, TeamManagement, GroupProfile, OfflineTeam } from './Groups';
-import { offlineSnapshotUsable, offlineTab, syncAge } from './offline-rules.mts';
+import {
+  connectionFailure,
+  isConnectionFailure,
+  offlineSnapshotUsable,
+  offlineTab,
+  syncAge,
+} from './offline-rules.mts';
 import { Toasts, StepUp, type Toast } from './Feedback';
 import { sessionIdentity, selectGroup, isRevokedGroup, isSessionError } from './session-rules.mjs';
 import type { Group, Snapshot } from './api-types';
@@ -57,6 +63,8 @@ async function api(token: string, path: string, options: RequestInit = {}): Prom
     cache: 'no-store',
     credentials: 'same-origin',
     signal: options.signal ?? AbortSignal.timeout(15000),
+  }).catch((e: unknown) => {
+    throw connectionFailure(e);
   });
   if (!res.ok) {
     const body: unknown = await res.json().catch(() => ({}));
@@ -92,6 +100,7 @@ function App() {
     [stepUpOpen, setStepUpOpen] = useState(false),
     [busy, setBusy] = useState(false),
     [online, setOnline] = useState(navigator.onLine);
+  const offlineRef = useRef(!navigator.onLine);
   const [pending, setPending] = useState<CareCommand | null>(null);
   const [needsReview, setNeedsReview] = useState(false);
   const generation = useRef(0),
@@ -258,6 +267,7 @@ function App() {
     try {
       result = await authenticated(path, o);
     } catch (e) {
+      if (isConnectionFailure(e)) goOffline();
       if (
         !(
           interactive &&
@@ -355,7 +365,9 @@ function App() {
         seq !== generation.current ||
         sessionIdentity(current.current.token) !== identity ||
         current.current.gid !== g ||
-        !navigator.onLine
+        !navigator.onLine ||
+        // Unreachable server: keep the snapshot for the offline view (goOffline already ran).
+        isConnectionFailure(e)
       )
         return;
       setSnap(null);
@@ -542,31 +554,59 @@ function App() {
   const reloadLatest = useLatestCallback(reloadGroups);
   const snapshotLatest = useLatestCallback(loadSnapshot);
   const errorLatest = useLatestCallback(setError);
-  const toastLatest = useLatestCallback(toast);
   const clearLatest = useLatestCallback(clear);
   const renewLatest = useLatestCallback(renewSession);
+  // Offline is entered from the browser's offline event or from a request that could not reach
+  // the server (the browser often still reports "online" when Wi-Fi stays up without internet).
+  const goOffline = useLatestCallback(() => {
+    if (offlineRef.current) return;
+    offlineRef.current = true;
+    setOnline(false);
+    // Drop in-flight loads; keep the last authorized snapshot for the read-only offline view.
+    generation.current++;
+    toast(
+      'info',
+      'You are offline. Showing the last synced records, read-only. Reconnect to record actions.',
+    );
+  });
+  const goOnline = useLatestCallback(() => {
+    if (!offlineRef.current) return;
+    offlineRef.current = false;
+    setOnline(true);
+    const c = current.current;
+    if (c.token) void reloadGroups('', false);
+  });
   useEffect(() => {
-    function offline() {
-      setOnline(false);
-      // Drop in-flight loads; keep the last authorized snapshot for the read-only offline view.
-      generation.current++;
-      toastLatest(
-        'info',
-        'You are offline. Showing the last synced records, read-only. Reconnect to record actions.',
-      );
-    }
-    function reconnect() {
-      setOnline(true);
-      const c = current.current;
-      if (c.token) void reloadLatest('', false);
-    }
+    const offline = () => goOffline();
+    const reconnect = () => goOnline();
     window.addEventListener('offline', offline);
     window.addEventListener('online', reconnect);
     return () => {
       window.removeEventListener('offline', offline);
       window.removeEventListener('online', reconnect);
     };
-  }, [reloadLatest, toastLatest]);
+  }, [goOffline, goOnline]);
+  // While offline, a light unauthenticated health check notices when the server is reachable again.
+  useEffect(() => {
+    if (online) return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      if (!navigator.onLine) return;
+      void fetch('/health/live', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+        .then(async (r) => {
+          // Only the API's own answer counts: a captive portal or another page may also say 200.
+          const body: unknown = r.ok ? await r.json().catch(() => null) : null;
+          if (active && isRecord(body) && body.status === 'ok') goOnline();
+        })
+        .catch(() => {
+          // Still unreachable; try again on the next tick.
+        });
+    }, 10000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [online, goOnline]);
   useEffect(() => {
     if (!token || !online) return;
     const tick = () => {

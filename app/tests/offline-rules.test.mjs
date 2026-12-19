@@ -39,3 +39,22 @@ test('sync age reads naturally and never goes negative', () => {
   assert.equal(syncAge(t, at + 5 * 3600000 + 1), '5 hours ago');
   assert.equal(syncAge('garbage', at), 'at an unknown time');
 });
+
+test('only an unreachable server counts as offline, never a server answer or a deliberate abort', async () => {
+  const { ConnectionError, connectionFailure, isConnectionFailure } = await import(
+    '../src/offline-rules.mts'
+  );
+  // What fetch throws when the network is gone, and the request timeout.
+  assert.ok(connectionFailure(new TypeError('Failed to fetch')) instanceof ConnectionError);
+  assert.ok(
+    connectionFailure(new DOMException('signal timed out', 'TimeoutError')) instanceof
+      ConnectionError,
+  );
+  // A caller's abort (switching circles, unmounting) is not a lost connection.
+  const abort = new DOMException('aborted', 'AbortError');
+  assert.equal(connectionFailure(abort), abort);
+  assert.equal(isConnectionFailure(new ConnectionError()), true);
+  assert.equal(new ConnectionError().message, 'NETWORK_UNAVAILABLE');
+  for (const other of [new TypeError('x is undefined'), new Error('SESSION_REVOKED'), null, 'x'])
+    assert.equal(isConnectionFailure(other), false);
+});

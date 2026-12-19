@@ -1000,3 +1000,4 @@ Audit status changes, with detail in docs/07 (same date):
   read-only, other sections need a connection, reconnect reloads circles and snapshot).
 - Not covered: live QA-OFFLINE-02 with the new expectation (next full regression); revoked access
   during the offline period is exercised by the existing reconnect logic but not by a new test.
+- Added (Phase 4a fix): unit classification of connection failures; mocked browser test of a connection lost while the browser still reports online, and recovery through the health check. A real network drop on a phone is checked by hand.

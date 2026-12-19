@@ -27,3 +27,19 @@ export function syncAge(serverTime: string, now = Date.now()): string {
   const hours = Math.floor(minutes / 60);
   return hours === 1 ? '1 hour ago' : hours + ' hours ago';
 }
+
+/** The server could not be reached: fetch failed on the network or the request timed out. */
+export class ConnectionError extends Error {
+  constructor() {
+    super('NETWORK_UNAVAILABLE');
+    this.name = 'ConnectionError';
+  }
+}
+/** What fetch threw, as ConnectionError unless the caller aborted the request on purpose. */
+export function connectionFailure(e: unknown): unknown {
+  const name = typeof e === 'object' && e !== null ? (e as { name?: unknown }).name : undefined;
+  return name === 'AbortError' ? e : new ConnectionError();
+}
+export function isConnectionFailure(e: unknown): boolean {
+  return e instanceof ConnectionError;
+}
