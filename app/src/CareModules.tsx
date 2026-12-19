@@ -11,6 +11,13 @@ import {
   type Page,
 } from './api-response';
 import { useLatestCallback } from './use-latest-callback';
+import {
+  entryForDose,
+  overlayLabel,
+  reviewReason,
+  type DoseAck,
+  type QueuedDose,
+} from './dose-queue-rules.mts';
 import { ListControls } from './ListControls';
 import { emptyFilters, withDayRange, withListQuery, type ListFilters } from './list-query.mts';
 import { loadDraft, pendingChanges, saveDraft, toggleDraft } from './checklist-drafts.mts';
@@ -41,8 +48,65 @@ type Props = {
   onError: (s: string) => void;
   fmt: (v: unknown) => string;
   setTransferBusy?: (b: boolean) => void;
+  /** Offline dose actions waiting to sync (Medications only). */
+  queue?: QueuedDose[];
+  /** Opens Sync to review queued actions. */
+  onReview?: () => void;
 };
 const title = human;
+/**
+ * The questions asked before recording a dose, online or offline. Null when the user cancels or
+ * leaves a required reason empty.
+ */
+export function askDoseAck(d: Dose, next: 'TAKEN' | 'SKIPPED', me: string): DoseAck | null {
+  if (
+    !window.confirm(
+      'Record only an action that already happened. This does not confirm whether another person administered a dose.',
+    )
+  )
+    return null;
+  const b: DoseAck = { status: next, actedAt: new Date().toISOString() };
+  if (next === 'SKIPPED') {
+    const x = window.prompt('Reason for skipped dose');
+    if (!x?.trim()) return null;
+    b.skipReason = x.trim();
+  }
+  if (d.status === 'MISSED') {
+    const x = window.prompt('Reason for late recording');
+    if (!x?.trim()) return null;
+    b.lateReason = x.trim();
+  }
+  const claim = d.claim && new Date(d.claim.expiresAt) > new Date() ? d.claim : null;
+  if (claim && claim.userId !== me) {
+    if (
+      !window.confirm(
+        'Another member has a recorded claim. Confirm this is an action that already occurred.',
+      )
+    )
+      return null;
+    b.claimConflictAcknowledged = true;
+  }
+  return b;
+}
+/** Overlay for a dose with a queued offline action: intended status, last confirmed, review link. */
+function PendingDose({ q, d, onReview }: { q: QueuedDose; d: Dose; onReview?: () => void }) {
+  return (
+    <div className={'pending-sync' + (q.state === 'NEEDS_REVIEW' ? ' needs-review' : '')}>
+      <p className="status" role="status">
+        {overlayLabel(q)}
+      </p>
+      <p>
+        Last confirmed: {title(d.status)}
+        {q.state === 'NEEDS_REVIEW' ? ' · ' + reviewReason(q.reason) : ''}
+      </p>
+      {onReview && (
+        <button type="button" className="link-button" onClick={onReview}>
+          Review in Sync
+        </button>
+      )}
+    </div>
+  );
+}
 const manager = (p: Props) => ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(p.group.role);
 const active = (t: Task) => !['COMPLETED', 'CANCELLED'].includes(t.executionStatus);
 const run = (p: Props, path: string, method: string, body?: RequestBody, version?: number) =>
@@ -1173,34 +1237,11 @@ function DoseCard({ p, d }: { p: Props; d: Dose }) {
   const path = '/medication-logs/' + d.id,
     unresolved = ['SCHEDULED', 'MISSED'].includes(d.status),
     claim = d.claim && new Date(d.claim.expiresAt) > new Date() ? d.claim : null;
-  async function ack(next: string) {
-    if (
-      !window.confirm(
-        'Record only an action that already happened. This does not confirm whether another person administered a dose.',
-      )
-    )
-      return;
-    const b: RequestBody = { status: next, actedAt: new Date().toISOString() };
-    if (next === 'SKIPPED') {
-      const x = window.prompt('Reason for skipped dose');
-      if (!x?.trim()) return;
-      b.skipReason = x.trim();
-    }
-    if (d.status === 'MISSED') {
-      const x = window.prompt('Reason for late recording');
-      if (!x?.trim()) return;
-      b.lateReason = x.trim();
-    }
-    if (claim && claim.userId !== p.me) {
-      if (
-        !window.confirm(
-          'Another member has a recorded claim. Confirm this is an action that already occurred.',
-        )
-      )
-        return;
-      b.claimConflictAcknowledged = true;
-    }
-    await run(p, path + '/ack', 'POST', b, d.version);
+  // An offline action waiting to sync (or needing review) replaces every dose action here.
+  const queued = entryForDose(p.queue ?? [], d.id);
+  async function ack(next: 'TAKEN' | 'SKIPPED') {
+    const b = askDoseAck(d, next, p.me);
+    if (b) await run(p, path + '/ack', 'POST', b, d.version);
   }
   return (
     <article className="card">
@@ -1208,7 +1249,11 @@ function DoseCard({ p, d }: { p: Props; d: Dose }) {
       <p>
         {d.dosage} · {p.fmt(d.scheduledAt || d.actedAt)}
       </p>
-      <p className="status">{title(d.status)}</p>
+      {queued ? (
+        <PendingDose q={queued} d={d} onReview={p.onReview} />
+      ) : (
+        <p className="status">{title(d.status)}</p>
+      )}
       {claim && (
         <p>
           Claimed by {p.members.find((m) => m.userId === claim.userId)?.name || 'Member'} until{' '}
@@ -1220,7 +1265,7 @@ function DoseCard({ p, d }: { p: Props; d: Dose }) {
       )}
       {d.actedAt && <p>Reported time: {p.fmt(d.actedAt)}</p>}
       {d.skipReason && <p>Reason: {d.skipReason}</p>}
-      {unresolved && (
+      {unresolved && !queued && (
         <div className="actions">
           <button
             disabled={p.disabled || !!claim}
@@ -1252,7 +1297,7 @@ function DoseCard({ p, d }: { p: Props; d: Dose }) {
           </button>
         </div>
       )}
-      {manager(p) && ['TAKEN', 'SKIPPED'].includes(d.status) && (
+      {manager(p) && !queued && ['TAKEN', 'SKIPPED'].includes(d.status) && (
         <button disabled={p.disabled} onClick={() => setCorrect(!correct)}>
           Correct record
         </button>
@@ -1339,12 +1384,37 @@ export function OfflineDoses({
   members,
   fmt,
   syncedAt,
+  me,
+  queue,
+  canRecord,
+  onRecord,
+  onReview,
+  onError,
 }: {
   doses: Dose[];
   members: Member[];
   fmt: (iso?: string | null) => string;
   syncedAt: string;
+  me: string;
+  queue: QueuedDose[];
+  /** False when this browser cannot store offline actions or another action is being saved. */
+  canRecord: boolean;
+  /** Saves the action on this device; rejects when it could not be stored. */
+  onRecord: (d: Dose, ack: DoseAck) => Promise<void>;
+  onReview: () => void;
+  onError: (message: string) => void;
 }) {
+  const [saving, setSaving] = useState(false);
+  async function record(d: Dose, next: 'TAKEN' | 'SKIPPED') {
+    const b = askDoseAck(d, next, me);
+    if (!b) return;
+    setSaving(true);
+    try {
+      await onRecord(d, b);
+    } finally {
+      setSaving(false);
+    }
+  }
   const at = (d: Dose) => Date.parse(d.scheduledAt || d.actedAt || '1970-01-01T00:00:00Z');
   const sorted = [...doses].sort((a, b) => at(a) - at(b));
   return (
@@ -1352,7 +1422,7 @@ export function OfflineDoses({
       <h2>Dose tracker</h2>
       <p className="muted" role="status">
         Offline copy of today&apos;s doses from {syncedAt}. Someone else may have recorded a dose
-        since then. Reconnect to record doses.
+        since then. Taken and Skipped are saved on this device and sent when you reconnect.
       </p>
       {sorted.length ? (
         sorted.map((d) => (
@@ -1361,13 +1431,36 @@ export function OfflineDoses({
             <p>
               {d.dosage} · {fmt(d.scheduledAt || d.actedAt)}
             </p>
-            <p className="status">Last confirmed: {title(d.status)}</p>
+            {entryForDose(queue, d.id) ? (
+              <PendingDose q={entryForDose(queue, d.id)!} d={d} onReview={onReview} />
+            ) : (
+              <p className="status">Last confirmed: {title(d.status)}</p>
+            )}
             {d.actedBy && d.actedAt && (
               <p>
                 Recorded by {members.find((m) => m.userId === d.actedBy)?.name || 'a member'} at{' '}
                 {fmt(d.actedAt)}
               </p>
             )}
+            {!entryForDose(queue, d.id) &&
+              d.doseType === 'SCHEDULED' &&
+              ['SCHEDULED', 'MISSED'].includes(d.status) && (
+                <div className="actions">
+                  <button
+                    className="primary"
+                    disabled={!canRecord || saving}
+                    onClick={safeHandler(onError, () => record(d, 'TAKEN'))}
+                  >
+                    Taken
+                  </button>
+                  <button
+                    disabled={!canRecord || saving}
+                    onClick={safeHandler(onError, () => record(d, 'SKIPPED'))}
+                  >
+                    Skipped
+                  </button>
+                </div>
+              )}
           </article>
         ))
       ) : (

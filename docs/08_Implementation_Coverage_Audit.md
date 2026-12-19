@@ -1001,3 +1001,14 @@ Audit status changes, with detail in docs/07 (same date):
 - Not covered: live QA-OFFLINE-02 with the new expectation (next full regression); revoked access
   during the offline period is exercised by the existing reconnect logic but not by a new test.
 - Added (Phase 4a fix): unit classification of connection failures; mocked browser test of a connection lost while the browser still reports online, and recovery through the health check. A real network drop on a phone is checked by hand.
+
+## Offline dose queue (Phase 4b) — 19 December 2026 IST
+
+- Covered: unit (`tests/dose-queue-rules.test.mjs`: entry validation, replay command, one entry per
+  dose, ordering, expiry, failure classes, wording); mocked browser on desktop and mobile Chromium
+  (AC-07 pending overlay, no duplicate actions, encrypted storage, replay, review and discard,
+  storage failure); end to end on a disposable replica set with a real browser (replay accepted
+  and refused against a concurrent update).
+- Not covered: AC-05 revoked replay purge (4c); two tabs recording at once (Web Locks serialise
+  writes, the other tab's overlay refreshes on its next load); offline period longer than the
+  session lock followed by a new sign-in (covered by design, not by a test).

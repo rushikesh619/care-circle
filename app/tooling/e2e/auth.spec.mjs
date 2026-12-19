@@ -1077,7 +1077,9 @@ test('offline: last snapshot stays read-only with freshness; reconnect replaces 
   await page.getByRole('button', { name: 'Medications', exact: true }).click();
   await expect(page.getByText('Fictional tablet')).toBeVisible();
   await expect(page.getByText('Last confirmed: Scheduled')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Taken' })).toHaveCount(0);
+  // Since 4b an unresolved dose can be recorded offline (saved on the device until reconnect).
+  await expect(page.getByRole('button', { name: 'Taken' })).toBeVisible();
+  await expect(page.getByText('sent when you reconnect')).toBeVisible();
 
   await page.getByRole('button', { name: 'Vault', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Needs a connection' })).toBeVisible();
@@ -1206,4 +1208,230 @@ test('Ovi branding and the rotating Care ring loading screen', async ({ page }) 
   await expect(page.getByText('Ovi · Synthetic staging foundation')).toBeVisible();
   const favicon = await page.request.get('/favicon.svg');
   expect(favicon.ok()).toBe(true);
+});
+
+// Phase 4b: offline dose queue (AC-07).
+async function doseWorkspace(page, { ack } = {}) {
+  const userId = '000000000000000000000001',
+    groupId = '000000000000000000000002',
+    doseId = '000000000000000000000010',
+    timestamp = new Date().toISOString();
+  const token =
+    'test.' +
+    Buffer.from(
+      JSON.stringify({ sub: userId, sid: userId, n: 1, exp: Math.floor(Date.now() / 1000) + 900 }),
+    ).toString('base64url') +
+    '.test';
+  const group = {
+    id: groupId,
+    version: 1,
+    membershipVersion: 1,
+    name: 'Synthetic QA circle',
+    timezone: 'Asia/Kolkata',
+    recipient: { name: 'Fictional recipient' },
+    emergencyContacts: [],
+    role: 'CAREGIVER',
+    updatedAt: timestamp,
+  };
+  const user = { id: userId, name: 'QA carer', timezone: 'Asia/Kolkata', mfaEnabled: false };
+  const state = {
+    dose: {
+      id: doseId,
+      groupId,
+      medicationId: '000000000000000000000011',
+      version: 1,
+      scheduleVersion: 1,
+      doseType: 'SCHEDULED',
+      scheduledAt: timestamp,
+      status: 'SCHEDULED',
+      reminderState: 'PENDING',
+      medicationName: 'Fictional tablet',
+      dosage: '1 tablet',
+      instructions: 'With water',
+    },
+    acks: [],
+  };
+  await page.route('**/health/live', (route) =>
+    route.fulfill({ json: { status: 'ok', stage: 'synthetic-qa' } }),
+  );
+  await page.route('**/api/v2/**', async (route) => {
+    const request = route.request(),
+      path = new URL(request.url()).pathname;
+    if (path === '/api/v2/auth/login')
+      return route.fulfill({ json: { accessToken: token, expiresIn: 900, user } });
+    if (path === '/api/v2/groups')
+      return route.fulfill({ json: { items: [group], nextCursor: null } });
+    if (path === '/api/v2/groups/' + groupId + '/snapshot')
+      return route.fulfill({
+        json: {
+          snapshotId: '11111111-1111-4111-8111-111111111111',
+          serverTime: new Date().toISOString(),
+          group,
+          tasks: [],
+          medications: [],
+          doseLogs: [state.dose],
+          truncated: false,
+          members: [{ userId, name: 'QA carer', role: 'CAREGIVER', version: 1 }],
+        },
+      });
+    if (path === '/api/v2/groups/' + groupId + '/sync-status')
+      return route.fulfill({ json: { membershipVersion: 1, revision: null } });
+    if (path === '/api/v2/groups/' + groupId + '/medication-logs')
+      return route.fulfill({ json: { items: [state.dose], nextCursor: null } });
+    if (path === '/api/v2/groups/' + groupId + '/medications')
+      return route.fulfill({ json: { items: [], nextCursor: null } });
+    if (path === '/api/v2/medication-logs/' + doseId + '/ack') {
+      state.acks.push({
+        key: request.headers()['idempotency-key'],
+        match: request.headers()['if-match'],
+        body: request.postDataJSON(),
+      });
+      if (ack) return ack(route, state);
+      state.dose = {
+        ...state.dose,
+        version: 2,
+        status: request.postDataJSON().status,
+        actedBy: userId,
+        actedAt: request.postDataJSON().actedAt,
+      };
+      return route.fulfill({ json: state.dose });
+    }
+    return route.fallback();
+  });
+  await page.getByLabel('Email address').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  return state;
+}
+async function storedQueue(page) {
+  return page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const open = globalThis.indexedDB.open('carecircle-dose-queue-v1');
+        open.onerror = () => reject(new Error('open failed'));
+        open.onsuccess = () => {
+          const db = open.result;
+          if (!db.objectStoreNames.contains('queue')) return resolve([]);
+          const all = db.transaction('queue').objectStore('queue').getAll();
+          all.onsuccess = () =>
+            resolve(
+              all.result.map((r) => ({
+                owner: r.owner,
+                plain: new TextDecoder().decode(r.ciphertext),
+                keyExtractable: r.key.extractable,
+              })),
+            );
+        };
+      }),
+  );
+}
+
+test('offline Taken is saved encrypted, shown as pending, never twice, and sent on reconnect', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90000);
+  const state = await doseWorkspace(page);
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Medications', exact: true }).click();
+  page.on('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Taken' }).click();
+
+  const card = page.locator('article', { hasText: 'Fictional tablet' });
+  await expect(card.getByText('Taken — pending sync')).toBeVisible();
+  await expect(card.getByText('Last confirmed: Scheduled')).toBeVisible();
+  // No second Taken/Skipped while the first is waiting (AC-07).
+  await expect(card.getByRole('button', { name: 'Taken' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Skipped' })).toHaveCount(0);
+  const stored = await storedQueue(page);
+  expect(stored).toHaveLength(1);
+  expect(stored[0].plain).not.toContain('TAKEN');
+  expect(stored[0].keyExtractable).toBe(false);
+
+  await card.getByRole('button', { name: 'Review in Sync' }).click();
+  await expect(page.getByRole('heading', { name: 'Offline dose actions' })).toBeVisible();
+  await expect(page.getByText('Fictional tablet · Taken — pending sync')).toBeVisible();
+  expect(state.acks).toHaveLength(0);
+
+  await context.setOffline(false);
+  await expect(page.getByText('1 offline dose action synced.')).toBeVisible({ timeout: 20000 });
+  expect(state.acks).toHaveLength(1);
+  expect(state.acks[0].match).toBe('"1"');
+  expect(state.acks[0].key).toMatch(/^[0-9a-f-]{36}$/);
+  expect(state.acks[0].body.status).toBe('TAKEN');
+  await expect(page.getByRole('heading', { name: 'Offline dose actions' })).toHaveCount(0);
+  expect(await storedQueue(page)).toHaveLength(0);
+  await page.getByRole('button', { name: 'Medications', exact: true }).click();
+  await expect(page.getByText('Taken — pending sync')).toHaveCount(0);
+});
+
+test('a refused offline action needs review, is not resent, and is discarded only on confirmation', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90000);
+  const state = await doseWorkspace(page, {
+    ack: (route) =>
+      route.fulfill({
+        status: 409,
+        json: {
+          error: {
+            code: 'DOSE_ALREADY_RESOLVED',
+            message: 'DOSE_ALREADY_RESOLVED',
+            details: {},
+            requestId: 'synthetic-qa',
+          },
+        },
+      }),
+  });
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Medications', exact: true }).click();
+  // Answer the dialogs in order: confirmation, then the skip reason, then the discard prompts.
+  const answers = [(d) => d.accept(), (d) => d.accept('Felt unwell')];
+  page.on('dialog', (d) => (answers.shift() ?? ((x) => x.dismiss()))(d));
+  await page.getByRole('button', { name: 'Skipped' }).click();
+  await expect(page.getByText('Skipped — pending sync')).toBeVisible();
+
+  await context.setOffline(false);
+  await expect(page.getByText('1 offline dose action needs review in Sync.')).toBeVisible({
+    timeout: 20000,
+  });
+  expect(state.acks).toHaveLength(1);
+  expect(state.acks[0].body).toMatchObject({ status: 'SKIPPED', skipReason: 'Felt unwell' });
+  const card = page.locator('article', { hasText: 'Fictional tablet' }).first();
+  await expect(card.getByText('Skipped — needs review')).toBeVisible();
+  await expect(card.getByText('Someone already recorded this dose.')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Taken' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Sync', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Send now' })).toHaveCount(0);
+  answers.push((d) => d.dismiss());
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await expect(page.getByText('Fictional tablet · Skipped — needs review')).toBeVisible();
+  answers.push((d) => d.accept());
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await expect(page.getByRole('heading', { name: 'Offline dose actions' })).toHaveCount(0);
+  expect(await storedQueue(page)).toHaveLength(0);
+  expect(state.acks).toHaveLength(1);
+});
+
+test('when the device cannot store the action, nothing is shown as recorded', async ({
+  page,
+  context,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'locks', { value: undefined });
+  });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  const state = await doseWorkspace(page);
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Medications', exact: true }).click();
+  page.on('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Taken' }).click();
+  await expect(page.getByText(/Not saved on this device/)).toBeVisible();
+  await expect(page.getByText('Taken — pending sync')).toHaveCount(0);
+  await expect(page.getByText('Last confirmed: Scheduled')).toBeVisible();
+  expect(state.acks).toHaveLength(0);
 });

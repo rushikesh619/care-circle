@@ -28,7 +28,18 @@ import {
 import { Toasts, StepUp, type Toast } from './Feedback';
 import { Brand, Loader } from './Brand';
 import { sessionIdentity, selectGroup, isRevokedGroup, isSessionError } from './session-rules.mjs';
-import type { Group, Snapshot } from './api-types';
+import type { Dose, Group, Snapshot } from './api-types';
+import { enqueueDose, listQueued, removeQueued, updateQueued } from './dose-queue.mts';
+import {
+  doseCommand,
+  expiredEntry,
+  overlayLabel,
+  replayFailure,
+  replayOrder,
+  reviewReason,
+  type DoseAck,
+  type QueuedDose,
+} from './dose-queue-rules.mts';
 import { human, isRecord, parseResponse, tokenClaims } from './api-response';
 import { useLatestCallback } from './use-latest-callback';
 import { syncRevision } from './sync-status.mts';
@@ -102,6 +113,9 @@ function App() {
     [busy, setBusy] = useState(false),
     [online, setOnline] = useState(navigator.onLine);
   const offlineRef = useRef(!navigator.onLine);
+  // Offline dose actions of the signed-in account (Phase 4b), and a guard against two replays.
+  const [queue, setQueue] = useState<QueuedDose[]>([]);
+  const replaying = useRef(false);
   const [pending, setPending] = useState<CareCommand | null>(null);
   const [needsReview, setNeedsReview] = useState(false);
   const generation = useRef(0),
@@ -141,6 +155,7 @@ function App() {
     pending?.reject(new ApiError(403, 'MFA_CONFIRMATION_CANCELLED'));
   }
   function clear() {
+    setQueue([]);
     const identity = sessionIdentity(current.current.token);
     if (journalIdentity(identity) && !fixtureMode.current)
       void removeRetry(identity).catch(() => {});
@@ -494,6 +509,8 @@ function App() {
     setReplaceFirst(false);
     setFirstChoice(null);
     await reloadGroups('', true, true);
+    await loadQueue();
+    void replayQueue();
   }
   const restoreSession = useLatestCallback(async () => {
     const a = await authRefresh();
@@ -518,10 +535,24 @@ function App() {
   }, [restoreSession, openLatestSession]);
   async function signOut(all = false) {
     if (lock.current || pending) return;
+    const owner = queueOwner(),
+      unsynced = queue.length;
+    if (
+      unsynced &&
+      !window.confirm(
+        (unsynced === 1
+          ? '1 offline dose action has not been sent.'
+          : unsynced + ' offline dose actions have not been sent.') +
+          ' Signing out deletes them from this device. Sign out anyway?',
+      )
+    )
+      return;
     lock.current = true;
     setBusy(true);
     try {
       await authenticated(all ? '/auth/logout-all' : '/auth/logout', { method: 'POST' });
+      if (owner)
+        for (const q of await listQueued(owner).catch(() => [])) await removeQueued(owner, q.key);
       clearAllDrafts();
       clear();
       toast('success', all ? 'All sessions signed out.' : 'Signed out successfully.');
@@ -575,7 +606,7 @@ function App() {
     offlineRef.current = false;
     setOnline(true);
     const c = current.current;
-    if (c.token) void reloadGroups('', false);
+    if (c.token) void reloadGroups('', false).then(() => replayQueue());
   });
   useEffect(() => {
     const offline = () => goOffline();
@@ -806,6 +837,139 @@ function App() {
       lock.current = false;
       setBusy(false);
     }
+  }
+  /** Account that owns the offline queue; empty for fixture sessions or without a session. */
+  function queueOwner() {
+    if (fixtureMode.current) return '';
+    try {
+      const sub = tokenClaims(current.current.token).sub;
+      return /^[a-f0-9]{24}$/i.test(sub) ? sub : '';
+    } catch {
+      return '';
+    }
+  }
+  async function loadQueue() {
+    const owner = queueOwner();
+    if (!owner) return setQueue([]);
+    try {
+      const items = await listQueued(owner);
+      if (queueOwner() === owner) setQueue(items);
+    } catch {
+      setQueue([]);
+    }
+  }
+  /** Offline Taken/Skipped: shown as pending only after the encrypted record is committed. */
+  async function recordOffline(d: Dose, ack: DoseAck) {
+    const owner = queueOwner(),
+      g = current.current.gid;
+    if (!owner || !g || d.groupId !== g || (d.status !== 'SCHEDULED' && d.status !== 'MISSED')) {
+      setError('This action cannot be saved for offline use. Nothing was recorded.');
+      return;
+    }
+    try {
+      await enqueueDose(owner, {
+        key: crypto.randomUUID(),
+        group: g,
+        doseId: d.id,
+        version: d.version,
+        body: ack,
+        confirmedStatus: d.status,
+        createdAt: Date.now(),
+        state: 'PENDING',
+      });
+    } catch (e) {
+      setError(
+        'Not saved on this device: ' +
+          (e instanceof Error ? e.message : 'offline storage failed.') +
+          ' Nothing was recorded.',
+      );
+      await loadQueue();
+      return;
+    }
+    await loadQueue();
+    toast('success', 'Saved on this device. It will be sent when you reconnect.');
+  }
+  /** Sends waiting dose actions oldest first, each with its original key, version and payload. */
+  const replayQueue = useLatestCallback(async () => {
+    const owner = queueOwner();
+    if (!owner || replaying.current || offlineRef.current || !navigator.onLine) return;
+    replaying.current = true;
+    let sent = 0,
+      review = 0;
+    try {
+      for (const q of replayOrder(await listQueued(owner))) {
+        if (queueOwner() !== owner || offlineRef.current) break;
+        if (expiredEntry(q)) {
+          await updateQueued(owner, { ...q, state: 'NEEDS_REVIEW', reason: 'EXPIRED' });
+          review++;
+          continue;
+        }
+        await updateQueued(owner, { ...q, state: 'SENDING' });
+        const c = doseCommand(q);
+        try {
+          await request(
+            c.path,
+            {
+              method: c.method,
+              headers: { 'Idempotency-Key': c.key, 'If-Match': '"' + c.version + '"' },
+              body: JSON.stringify(c.body),
+            },
+            false,
+          );
+          await removeQueued(owner, q.key);
+          sent++;
+        } catch (e) {
+          const status = e instanceof ApiError ? e.status : null;
+          if (replayFailure(status) === 'stop') {
+            await updateQueued(owner, { ...q, state: 'PENDING' });
+            break;
+          }
+          const code = e instanceof ApiError && /^[A-Z_]{1,64}$/.test(e.code) ? e.code : undefined;
+          await updateQueued(owner, { ...q, state: 'NEEDS_REVIEW', reason: code });
+          review++;
+        }
+      }
+    } catch {
+      // Offline storage unavailable: the queue stays as it is and is retried later.
+    } finally {
+      replaying.current = false;
+    }
+    await loadQueue();
+    if (sent) {
+      toast(
+        'success',
+        sent === 1 ? '1 offline dose action synced.' : sent + ' offline dose actions synced.',
+      );
+      const g = current.current.gid;
+      if (g) await loadSnapshot(g, true, false);
+    }
+    if (review)
+      toast(
+        'error',
+        (review === 1 ? '1 offline dose action needs' : review + ' offline dose actions need') +
+          ' review in Sync.',
+      );
+  });
+  // Retry waiting actions every 30 seconds while online (after a 503 or a rate limit).
+  const waiting = queue.some((q) => q.state !== 'NEEDS_REVIEW');
+  useEffect(() => {
+    if (!token || !online || !waiting) return;
+    const timer = window.setInterval(() => void replayQueue(), 30000);
+    return () => clearInterval(timer);
+  }, [token, online, waiting, replayQueue]);
+  async function discardQueued(q: QueuedDose) {
+    const owner = queueOwner();
+    if (
+      !owner ||
+      !window.confirm(
+        'Discard this offline action? It has not been sent. If the dose really was taken or skipped, record it again.',
+      )
+    )
+      return;
+    await removeQueued(owner, q.key).catch(() =>
+      setError('The offline action could not be removed.'),
+    );
+    await loadQueue();
   }
   async function discardPending() {
     if (
@@ -1289,10 +1453,18 @@ function App() {
                   members={snap.members}
                   fmt={fmt}
                   syncedAt={fmt(snap.serverTime)}
+                  me={me}
+                  queue={queue}
+                  canRecord={!fixtureMode.current && !busy}
+                  onRecord={recordOffline}
+                  onReview={() => setTab('Sync')}
+                  onError={setError}
                 />
               )}
               {online && tab === 'Medications' && (
                 <Medications
+                  queue={queue}
+                  onReview={() => setTab('Sync')}
                   key={gid + ':' + role}
                   group={snap.group}
                   members={snap.members}
@@ -1317,6 +1489,50 @@ function App() {
                   members={snap.members}
                   me={me}
                 />
+              )}
+              {tab === 'Sync' && queue.length > 0 && (
+                <article className="card">
+                  <h2>Offline dose actions</h2>
+                  <p>
+                    Saved on this device and sent in the order they were recorded, each with its
+                    original request key, when you are online.
+                  </p>
+                  {queue.map((q) => {
+                    const d = snap.doseLogs.find((x) => x.id === q.doseId);
+                    return (
+                      <div className="sync-entry" key={q.key}>
+                        <strong>
+                          {d ? d.medicationName : 'A dose'} · {overlayLabel(q)}
+                        </strong>
+                        <p>
+                          Recorded {fmt(q.body.actedAt)}
+                          {q.group !== gid ? ' · in another care circle' : ''}
+                        </p>
+                        {q.state === 'NEEDS_REVIEW' && (
+                          <p role="status">
+                            {reviewReason(q.reason)} It will not be sent again. Check the dose, then
+                            discard this action and record it again if needed.
+                          </p>
+                        )}
+                        <button
+                          disabled={busy}
+                          onClick={safeHandler(setError, () => discardQueued(q))}
+                        >
+                          Discard
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {online && waiting && (
+                    <button
+                      className="primary"
+                      disabled={busy}
+                      onClick={safeHandler(setError, () => replayQueue())}
+                    >
+                      Send now
+                    </button>
+                  )}
+                </article>
               )}
               {tab === 'Sync' && (
                 <article className="card">
