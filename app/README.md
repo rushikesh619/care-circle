@@ -171,6 +171,30 @@ GitHub runs schedules only from the default branch, may delay or skip them under
 disables them after 60 days without repository activity. `npm run worker` locally performs the
 same pass every minute.
 
+## Privacy requests (operator review)
+
+Users file privacy requests from Account security. Nothing happens until an operator with the
+pilot `.env` resolves them (owner decision: no reviewer role in the app, soft delete only):
+
+```
+npm run privacy-admin -- list [--status PENDING] [--limit 50]
+npm run privacy-admin -- show <requestId>
+npm run privacy-admin -- review <requestId>
+npm run privacy-admin -- reject <requestId> --note "Reason the requester will see"
+npm run privacy-admin -- resolve <requestId> [--note "..."] [--name "Corrected name"] [--dry-run]
+```
+
+`resolve` acts by type: ACCESS and EXPORT open a 72-hour window in which the requester can
+download a JSON export from the Privacy panel; RECTIFY applies `--name` and/or records
+`--note`; DELETE (and WITHDRAW with no circle) disables the account, signs it out everywhere,
+removes its authenticator and e-mail settings, revokes its pending invitations and ends its
+memberships (open handovers are released and admins notified); WITHDRAW with a circle withdraws
+that circle's consent so every member gets `CONSENT_REQUIRED`. Deletion is refused with
+`LAST_ADMIN_REQUIRED` while the account is the only admin of a circle that still has members:
+appoint another admin first. `--dry-run` runs every step inside a transaction and aborts it.
+The CLI prints ids, names and masked e-mail addresses only. Records of a deleted account remain
+in the database; a disabled address cannot register again.
+
 ## Secret rotation (JWT_SECRET)
 
 All keys derive per purpose from `JWT_SECRET` (see `server/keys.mts`); stored secrets and access

@@ -55,7 +55,7 @@ cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validat
 | --- | --- | --- | --- | --- |
 | 0.1 | Error boundary: unexpected failures logged with request id, error class, safe code and stack frames (never the message); unmatched `/api/v2` paths 404 `RESOURCE_NOT_FOUND` instead of 503; `/devices` 501 `NOT_IMPLEMENTED` | Verified (scope), 19 Dec | `130c282`; quality run 50466027528 and 50466022778 (184 unit cases, coverage 54.0/88.9/60.6, build, mocked browser) plus local server smoke on Atlas | Deploy with the next Render release |
 | 0.2 | Key ring (`server/keys.mts`): one HKDF-derived key per purpose (token signing, MFA sealing, invite encryption, invite binding, cursors, attempts, challenges, Redis throttle), key ids on ciphertexts, bound invites and access tokens, `JWT_SECRET_PREVIOUS` rotation window, `npm run reseal` (with `--dry-run`) | Implemented, verified locally | 192 unit cases incl. `tests/keys.test.mjs` (6) and rotation cases in invite-crypto/identity/privacy; server typecheck and lint; dry-run reseal against the pilot database (1 legacy MFA secret would move); the pilot's real legacy ciphertext decrypts under the ring; local server accepts kid-tagged tokens and rejects raw-signed ones. `a569838`, quality run 50468214465 passed | Verified (scope), 19 Dec. After the Render deploy, run `npm run reseal` once from an operator machine (see app/README "Secret rotation") |
-| 0.3 | QA-VIS-01 sign-in/registration screenshot baselines refreshed from the `carecircle-offline-qa` artifact of full regression 49878598997 (reviewed: copy changes only, layout intact; auth screens unchanged since that run) | Implemented | Four PNGs in `app/tooling/live-e2e/qa-foundation.spec.mjs-snapshots/`; verified by the next full regression run (the quality workflow does not run the live visual check) | Trigger a full regression at the next promotion point |
+| 0.3 | QA-VIS-01 sign-in/registration screenshot baselines refreshed from the `carecircle-offline-qa` artifact of full regression 49878598997 (reviewed: copy changes only, layout intact; auth screens unchanged since that run) | Verified (scope), 19 Dec | Four PNGs in `app/tooling/live-e2e/qa-foundation.spec.mjs-snapshots/` (`32c9238`); full regression 50468866651 on `32c9238`: QA-VIS-01 passed on both viewports, live browser 7 of 7 per viewport, mocked browser 52, ZAP clean. That run's only failure was QA-AUTH-PENDING, which still asserted the pre-0.1 `503` for `/devices`; corrected to `501 NOT_IMPLEMENTED` with Phase 2 | — |
 | 0.4 | `actions/checkout`, `actions/setup-node` and `actions/upload-artifact` moved from v4 (deprecated Node 20 annotation on every run) to v7 in all seven workflows | Verified (scope), 19 Dec | `7f6c9f0`; quality run 50466423650 passed with no annotations; other workflows exercised on their next trigger | — |
 | 0.5 | Coverage gate ratcheted from lines 47 / branches 85 / functions 60 to 52 / 87 / 60 (measured 54.0 / 88.9 / 60.6 after 0.2); further steps toward 70% lines need route-level tests and follow the pilot phases | Implemented (first step) | `npm run test:coverage:gate` passes locally; quality workflow on push | Raise again after phases 2 and 3 add server tests |
 | — | Reconcile and email digest end-to-end on the hosted pilot | Deferred by owner (19 Dec) | Manual run 50461480117 | Test later; see open items |
@@ -65,7 +65,7 @@ cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validat
 | Phase | Work | Roadmap ID | Status | Commit / evidence | Owner action / next step |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Email reminders and alerts: opt-in digest emails for inbox notifications, sent by the scheduled reconcile job; Account security → Email notifications | A07 (email channel), A06 | Verified (scope), promoted 17 Dec 2026 · Scheduled job disabled until owner setup | `c2e986e` code, `439bbc6` evidence; full regression run 49878598997 (all MongoDB suites 0 failures incl. QA-EXIST-12, QA-NOTIFY-01) | Set the `pilot` environment secrets/variables (app/README "Email notifications and the scheduled reconcile job"), run **Pilot reconcile** once manually, deploy `439bbc6` or later on Render. The scheduled job has not run yet. |
-| 2 | Privacy request handling: review screen, data download for access/export, real deletion for delete requests, rectify/withdraw handling, audit | A08 | Not started · awaiting owner go-ahead | — | Confirm start; decide who may review requests in the pilot (operator account) |
+| 2 | Privacy request fulfilment: operator CLI review (`npm run privacy-admin`), JSON data export download in the app for access/export requests (REST 2.12.0), soft-delete account closure for delete requests, name correction for rectify, circle consent withdrawal, SYSTEM-actor audit and outbox events | A08 | Implemented, verified locally (unit + end-to-end on a disposable replica set) | Commit pending push; see "Phase 2 privacy request fulfilment — 19 December 2026" below | Push; quality workflow; deploy with the next Render release. Owner decisions 19 Dec: soft delete only, operator CLI as the only reviewer, in-app JSON download |
 | 3 | Account security: MFA recovery codes, change password, change name, delete account | A06 | Not started | — | — |
 | 4 | Offline mode: read-only team roster with last-sync time, pending-sync dose overlay, conflict review (AC-05 to AC-07) | A04 | Not started | — | — |
 | 5 | Care recipient profile, SOS details with explicit unknowns, consent steps (APP-02, AC-09) | — | Not started | — | — |
@@ -90,7 +90,8 @@ cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validat
 
 | Item | Status | Owner action / next step |
 | --- | --- | --- |
-| QA-VIS-01 sign-in/registration screenshot baselines predated the email-verification copy; the only failing check in every full regression. Refreshed 19 Dec (Phase 0.3) from the run 49878598997 artifact; confirmation needs the next full regression run | Implemented, awaiting full-regression evidence | Download `carecircle-offline-qa` from a recent full regression run, review the four `*-actual.png`, commit them over `app/tooling/live-e2e/qa-foundation.spec.mjs-snapshots/` |
+| QA-VIS-01 sign-in/registration screenshot baselines predated the email-verification copy; the only failing check in every full regression until 19 Dec. Refreshed (Phase 0.3) and confirmed by full regression 50468866651 | Closed 19 Dec | — |
+| Soft-delete-only erasure (Phase 2, owner decision 19 Dec): a deleted account's records stay in the database with `deletedAt`; a data-protection review for production will need real erasure or a documented retention basis. Disabled accounts keep their e-mail, so the same address cannot register again (unique index) | Deferred to the production phase | Decide retention periods and an erasure job with the legal and privacy review |
 | Render deploys are manual (`autoDeployTrigger: off`) | Owner action needed | Deploy the latest `production-foundation` commit after each promotion |
 | `pilot-reconcile.yml` re-enabled 19 Dec 2026. The `pilot` environment now holds `MONGO_URI`, `EMAIL_API_KEY`, `CARE_CIRCLE_PILOT_EMAILS` (secrets) and `EMAIL_PROVIDER`, `EMAIL_FROM`, `EMAIL_FROM_NAME`, `EMAIL_DAILY_LIMIT`, `CARE_CIRCLE_PUBLIC_ORIGIN` (variables). Manual run 50461480117 on `fda8ddf` succeeded before the email settings existed: dose slots regenerated to 21 Dec, 5 unconfirmed doses marked MISSED, 15 missed-dose alerts created, 50 outbox events published, no errors, 2 min 23 s (backlog). Its log reads "No external notifications are sent", so the email pass has not yet run on the hosted pilot; no user has opted in | Deferred by owner (19 Dec) | Later: confirm a scheduled run appears, opt one invited account in, check the `Notification email:` count line |
 | `real-qa` environment has no secrets, so real Atlas/AWS QA modules cannot run | Owner action needed (optional) | Add secrets only if provider acceptance is wanted |
@@ -1272,3 +1273,60 @@ data under the same secret, so this came first.
 - Owner step after the Render deploy: `npm run reseal` once from a machine with the pilot
   `.env` (do not run it before the deploy; the previous build cannot read four-part values).
   Rotation procedure: app/README.md "Secret rotation".
+
+## Phase 2 privacy request fulfilment — 19 December 2026 IST
+
+Before this change privacy requests were intake only: any signed-in user could file ACCESS,
+EXPORT, RECTIFY, DELETE or WITHDRAW requests, but nothing could act on them. Owner decisions
+(19 Dec, in answer to three design questions): erasure is a soft delete only; the only reviewer in
+the pilot is an operator on the command line; access and export requests end in a JSON download
+inside the app. Full regression 50468866651 (dispatched after Phase 0) was reviewed first: the
+QA-VIS-01 baselines passed, and its single failure was QA-AUTH-PENDING still asserting the
+pre-Phase-0.1 `503` for `/devices`; that assertion now expects `501 NOT_IMPLEMENTED`.
+
+- Contract (REST 2.12.0, `contracts/openapi.json`, generated client types): `PrivacyRequest`
+  gains optional `resolvedAt`, `note` (reviewer note shown to the requester) and
+  `exportAvailableUntil`; new `GET /privacy-requests/{requestId}/export` returning
+  `PrivacyExport` (account, circles, records keyed by collection, truncation list); 409
+  `INVALID_TRANSITION` before resolution or for other types, 410 `EXPORT_EXPIRED` after the
+  72-hour window.
+- `server/privacy-fulfilment.mts` (new): pure rules (`nextStatus`, `exportState`,
+  `resolutionKind`, `leavingBlocked`, `exportRecord`, `ownedRecordFilters`) and the
+  transactional operations `reviewRequest`, `rejectRequest`, `resolveRequest` (by type:
+  export window; name correction; account soft delete; circle consent withdrawal) and
+  `buildExport`. Account soft delete: `disabledAt`/`deletedAt`, session epoch bump, every
+  session and refresh token revoked, MFA enrolments and the sealed authenticator secret removed,
+  e-mail preferences cleared, pending invitations revoked, each membership ended the way
+  REMOVE_MEMBER does (open tasks released with TASK_UNASSIGNED notices to admins and creators,
+  membership version, MEMBER_REMOVED and GROUP_SCOPE_CHANGED audit + outbox, timeline entry);
+  a circle left with no members is archived (the reconcile job skips it). Refused with
+  `LAST_ADMIN_REQUIRED` and no writes while the account is the only admin of a circle that
+  still has members. Consent withdrawal sets `withdrawnAt` on the circle's consent record, so
+  `scope()` answers 403 `CONSENT_REQUIRED` to every member and the client clears that circle.
+  All operator writes are audited as actor SYSTEM with the privacy request id in metadata.
+- `server/privacy-admin.mts` (`npm run privacy-admin -- list | show | review | reject |
+  resolve`, with `--note`, `--name`, `--dry-run`): prints ids, names and masked e-mail
+  addresses only; a dry run performs every step inside the transaction and aborts it.
+- `server/privacy.mts`: export route (requester only, state checks, audit row
+  `PRIVACY_EXPORT_DOWNLOADED`, `Content-Disposition` attachment). The export projects stored
+  domain fields, converts ids and dates, and drops any key matching hash, secret, encrypted,
+  token or fence; credential collections are never read.
+- `src/Privacy.tsx`: explanatory copy, reviewer note per request, "Download my data" button
+  while the window is open (Blob download of the validated JSON), closed-window note.
+- Verification (local, targeted): 205 unit cases (13 new: `tests/privacy-fulfilment.test.mjs`
+  rules, CLI parsing, DTO and export schema; `tests/privacy-fulfilment-db.test.mjs` drives the
+  operations against an in-memory stand-in for the audited database), coverage 57.6 / 89.5 /
+  62.5 (gate 52 / 87 / 60), contract check, both typechecks, ESLint, Prettier. End to end on a
+  disposable MongoDB 8 replica set in Docker with the real server and CLI, QA fixture of admin,
+  caregiver and family: export refused before resolution (409) and for another account (404);
+  CLI list, show (masked e-mail), review, dry run (no write), resolve; download 200 with 17
+  collections, the caregiver's task, no other member's address, audited; sole-admin deletion
+  refused with `LAST_ADMIN_REQUIRED` and no change; reject with note; caregiver deletion →
+  `SESSION_REVOKED`, roster without them, task `UNASSIGNED`, admin `TASK_UNASSIGNED`
+  notification, SYSTEM audit row and timeline entry readable, login 401; rectify name; circle
+  withdrawal → snapshot 403 `CONSENT_REQUIRED` for both remaining members; re-resolution
+  refused. No pilot-database write was made.
+- Not changed: `groups.mts` REMOVE_MEMBER (the system-actor equivalent lives in the new module;
+  a shared helper is a refactor for when route tests exist); no notification or e-mail tells the
+  requester that a request was resolved (the request list shows it); soft delete keeps records
+  (open item above).

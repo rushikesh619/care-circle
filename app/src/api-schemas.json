@@ -2086,6 +2086,22 @@
       "requestedAt": {
         "type": "string",
         "format": "date-time"
+      },
+      "resolvedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Set when the request is RESOLVED or REJECTED."
+      },
+      "note": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000,
+        "description": "Reviewer note recorded at resolution, shown to the requester."
+      },
+      "exportAvailableUntil": {
+        "type": "string",
+        "format": "date-time",
+        "description": "ACCESS and EXPORT requests only: the requester may download the export until this instant."
       }
     },
     "required": ["id", "version", "type", "status", "requestedAt"]
@@ -2490,6 +2506,163 @@
       }
     },
     "required": ["items", "nextCursor"]
+  },
+  "PrivacyExport": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "Machine-readable copy of the records the requester owns or authored. Record fields are the stored domain fields; identifiers of other people appear only as ids.",
+    "properties": {
+      "requestId": {
+        "type": "string",
+        "minLength": 24,
+        "maxLength": 24,
+        "pattern": "^[a-fA-F0-9]{24}$"
+      },
+      "exportedAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "availableUntil": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "account": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "timezone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "email": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 320
+          },
+          "emailVerifiedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mfaEnabled": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["id", "name", "timezone", "mfaEnabled", "createdAt"]
+      },
+      "circles": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "role": {
+              "type": "string",
+              "enum": ["PRIMARY_ADMIN", "FAMILY_MEMBER", "CARE_RECIPIENT", "CAREGIVER"]
+            },
+            "relationLabel": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "joinedAt": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "removedAt": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": ["id", "name", "role", "relationLabel", "joinedAt", "removedAt"]
+        }
+      },
+      "records": {
+        "type": "object",
+        "description": "Keyed by collection. Each list holds at most 1000 of the newest records.",
+        "additionalProperties": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "truncated": {
+        "type": "array",
+        "maxItems": 50,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": "Collections whose list hit the limit."
+      }
+    },
+    "required": [
+      "requestId",
+      "exportedAt",
+      "availableUntil",
+      "account",
+      "circles",
+      "records",
+      "truncated"
+    ]
   },
   "AdminRedemption": {
     "type": "object",

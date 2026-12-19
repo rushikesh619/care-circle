@@ -16,19 +16,8 @@ import {
   privacyTypes,
   queryFingerprint,
 } from './list-order.mts';
+import { buildExport, exportState, type PrivacyRow } from './privacy-fulfilment.mts';
 
-type PrivacyRow = {
-  _id: Id;
-  userId: Id;
-  groupId?: Id;
-  type: string;
-  status: string;
-  requestedAt: Date;
-  version: number;
-  requestKey: string;
-  requestHash: string;
-  details?: string;
-};
 export function privacyCursor(
   ring: Keyring,
   userId: string,
@@ -190,5 +179,44 @@ export function mountPrivacy(
         return dto('PrivacyRequest', row);
       }),
     );
+  });
+  // The export a reviewer opened on an own ACCESS/EXPORT request; 72-hour window, audited.
+  api.get('/privacy-requests/:requestId/export', async (req, res) => {
+    const a = await auth(req);
+    const id = oid(req.params.requestId);
+    const body = await tx(async (s) => {
+      await sessionCheck(a, s);
+      const row = await db
+        .collection<PrivacyRow>('privacy_requests')
+        .findOne({ _id: id, userId: a.userId }, { session: s });
+      ensure(row, 404, 'RESOURCE_NOT_FOUND');
+      const now = new Date(),
+        state = exportState(row, now);
+      ensure(state !== 'NOT_READY', 409, 'INVALID_TRANSITION');
+      ensure(state === 'READY', 410, 'EXPORT_EXPIRED');
+      const data = await buildExport(db, s, row, now);
+      await db.collection('audit_logs').insertOne(
+        {
+          groupId: null,
+          actorType: 'USER',
+          actorId: a.userId,
+          action: 'PRIVACY_EXPORT_DOWNLOADED',
+          entityType: 'PRIVACY_REQUEST',
+          entityId: row._id,
+          requestId: req.requestId,
+          metadata: { collections: Object.keys(data.records).length },
+          occurredAt: now,
+          createdAt: now,
+        },
+        { session: s },
+      );
+      return output('PrivacyExport', data);
+    });
+    res
+      .set(
+        'Content-Disposition',
+        'attachment; filename="carecircle-export-' + idText(id) + '.json"',
+      )
+      .json(body);
   });
 }

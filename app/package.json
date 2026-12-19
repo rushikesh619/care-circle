@@ -15,6 +15,7 @@
     "worker": "node --env-file=.env server/reconcile.mjs --watch",
     "reconcile": "node --env-file=.env server/reconcile.mjs",
     "reseal": "node --env-file=.env server/reseal.mjs",
+    "privacy-admin": "node --env-file=.env server/privacy-admin.mjs",
     "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix --max-warnings=0",
     "format": "prettier --write .",

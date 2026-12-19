@@ -5,6 +5,7 @@ import type { Group, PrivacyRequest } from './api-types';
 import { useLatestCallback } from './use-latest-callback';
 import { ListControls } from './ListControls';
 import { emptyFilters, withListQuery, type ListFilters } from './list-query.mts';
+import { exportFileName, exportView } from './privacy-rules.mts';
 
 const labels = {
   ACCESS: 'Access my data',
@@ -77,7 +78,7 @@ export function Privacy({
       });
       setCommand(null);
       setItems((old) => [row, ...old.filter((r) => r.id !== row.id)]);
-      setNotice('Request recorded for review. No records have been erased or exported.');
+      setNotice('Request recorded for review. Nothing changes until a reviewer resolves it.');
     } catch (e) {
       // Preserve the exact command and key after an uncertain network response.
       if (
@@ -92,12 +93,38 @@ export function Privacy({
       setBusy(false);
     }
   }
+  async function download(r: PrivacyRequest) {
+    if (disabled || busy) return;
+    setBusy(true);
+    try {
+      const data = await readResponse(
+        request,
+        'PrivacyExport',
+        '/privacy-requests/' + encodeURIComponent(r.id) + '/export',
+      );
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+      );
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = exportFileName(r.id);
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice('Your data export was downloaded as ' + exportFileName(r.id) + '.');
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <article className="card">
       <h2>Privacy requests</h2>
       <p className="muted">
-        Synthetic test requests only. Requests need authorized review; submitting one does not
-        export, erase or withdraw access automatically.
+        Synthetic test requests only. A reviewer handles each request: access and export requests
+        become a file you can download here for 72 hours; deletion disables the account and ends its
+        circle memberships; withdrawal freezes the chosen circle. Nothing changes on submission.
       </p>
       <form className="group-form" onSubmit={safeHandler(onError, submit)}>
         <label>
@@ -156,11 +183,29 @@ export function Privacy({
       />
       {items.length ? (
         <ul>
-          {items.map((r) => (
-            <li key={r.id}>
-              {labels[r.type]} · {human(r.status)} · {new Date(r.requestedAt).toLocaleString()}
-            </li>
-          ))}
+          {items.map((r) => {
+            const view = exportView(r);
+            return (
+              <li key={r.id}>
+                {labels[r.type]} · {human(r.status)} · {new Date(r.requestedAt).toLocaleString()}
+                {r.note && <p className="muted">Reviewer note: {r.note}</p>}
+                {view === 'AVAILABLE' && r.exportAvailableUntil && (
+                  <div className="actions">
+                    <button
+                      type="button"
+                      disabled={disabled || busy}
+                      onClick={safeHandler(onError, () => download(r))}
+                    >
+                      Download my data (until {new Date(r.exportAvailableUntil).toLocaleString()})
+                    </button>
+                  </div>
+                )}
+                {view === 'CLOSED' && (
+                  <p className="muted">Download window closed. Submit a new request if needed.</p>
+                )}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="muted">No requests match this filter.</p>

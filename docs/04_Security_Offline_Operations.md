@@ -149,3 +149,26 @@ written before key ids existed stay readable through the raw secrets (legacy der
 resealed or expired. Limits: this separates purposes and enables rotation; it is not an HSM or
 managed KMS, and a compromise of the current secret still exposes every derived key until it is
 rotated.
+
+## Privacy request fulfilment (implemented 19 December 2026, pilot scope)
+
+Owner decisions: the only reviewer is an operator at a terminal with the pilot `.env`
+(`npm run privacy-admin`); there is no reviewer role in the application. Erasure is a soft
+delete: the account row stays with `disabledAt`, `deletedAt` and the request id, the session
+epoch is bumped and every session and refresh token revoked, MFA enrolments and the sealed
+authenticator secret are removed, e-mail preferences cleared, pending invitations revoked, and
+each circle membership ended as REMOVE_MEMBER would (open tasks released, members notified, audit
+and outbox events) with a circle left empty archived. The operation refuses, writing nothing,
+while the account is the only admin of a circle that still has other members
+(`LAST_ADMIN_REQUIRED`). Consent withdrawal for one circle sets `withdrawnAt` on its consent
+record, which `scope()` already treats as `CONSENT_REQUIRED` for every member and the
+reconcile job as a stop signal; it does not delete the circle. Access and export requests open a
+72-hour download window; the export is built on demand inside a snapshot transaction from the
+requester's own records only, projected to plain JSON with credential, integrity and fence keys
+removed and credential collections never read, and each download is audited. Every operator
+write is audited as actor SYSTEM with the privacy request id. The CLI prints ids, names and
+masked e-mail addresses only, and `--dry-run` executes the whole resolution inside a transaction
+that is then aborted. Limits: records of a deleted account remain in the database (names in
+timeline and audit rows, documents, notes); a disabled address cannot register again; the
+requester is not notified of the outcome beyond the request list; a production release needs
+real erasure or a documented retention basis from the legal and privacy review.

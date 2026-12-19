@@ -165,7 +165,7 @@ requirements are complete.
 | APP-09 | Notifications and reminders | In-app inbox, read state, Mongo-based reconciliation and alert rules | Partial | Initial rules and UI; durable BullMQ jobs, external push and worker recovery pending |
 | APP-10 | Real-time and synchronization | Mongo polling, snapshot/invalidation, transactional outbox | Partial | Scoped consistency checks; Socket.IO multi-node, reconnect ordering and revocation pending |
 | APP-11 | Offline | Initial queue/sync and IndexedDB-related staging capability | Partial | Persistent restore, multi-tab, conflicts, privacy purge and expiry acceptance pending |
-| APP-12 | Privacy requests | Authenticated request intake, listing and idempotency; no automatic erasure/export | Partial | Live browser intake passed on desktop/mobile; authorized staff fulfillment and approved retention/consent policy pending |
+| APP-12 | Privacy requests | Authenticated request intake, listing and idempotency; operator CLI review and resolution (export window, name correction, account soft delete, circle consent withdrawal); in-app JSON export download | Implemented (pilot scope) | Live browser intake passed on desktop/mobile; fulfilment verified by unit cases and an end-to-end run on a disposable replica set (19 Dec). Real erasure and the retention/consent policy stay with the production legal review |
 | APP-13 | UI/UX | Responsive React workspace, forms, feedback, account/security and navigation | Partial | Initial desktop/mobile live plus mocked cross-browser verified; full UX, visual and accessibility coverage pending |
 | APP-14 | Persistence and API | Express, Mongo replica-set transactions, indexes, API v2 schemas, audit/outbox/idempotency | Partial | Local replica-set/contract and scoped transactions verified; full migration, multi-node, audit immutability and production DB acceptance pending |
 | APP-15 | Security and operations | Synthetic-only environment, browser security headers, dependency/security scans | Partial | Initial gates verified; authenticated security assessment, monitoring, deployment, backup and operational approval pending |
@@ -935,3 +935,24 @@ Audit status changes, with detail in docs/07 (same date):
   from full regression 49878598997 (`c2e986e`; no auth-screen source changed since). Covered when
   the next full regression runs. Coverage gate ratcheted to 52 / 87 / 60 (measured 55.2 / 89.3 /
   61.4 with the key-ring tests); covered by the quality workflow on every push.
+
+## Privacy request fulfilment — 19 December 2026 IST
+
+- Covered: unit (`tests/privacy-fulfilment.test.mjs`: status transitions, 72-hour export
+  window and readiness states on server and client, resolution kind per type, last-admin guard,
+  export projection drops hash/secret/token/fence keys and never reads credential collections,
+  `PrivacyRequest` DTO with resolution fields, `PrivacyExport` schema accepts free-form
+  records and rejects extra keys, operator command parsing and e-mail masking;
+  `tests/privacy-fulfilment-db.test.mjs`: soft delete end state across users, sessions, refresh
+  tokens, MFA enrolments, challenges, invites, membership, group version, released task,
+  assignment history, notifications, audit and outbox order and SYSTEM actor; last-admin refusal
+  with no writes; archiving of an emptied circle; second admin unblocks; circle withdrawal and
+  its refusals; export, rectify, review and reject paths; export contents, ownership filters,
+  truncation at 1000 and absence of other members' addresses). End to end with the real server
+  and CLI on a disposable MongoDB replica set (14 checks, listed in document 07). Contract check,
+  typecheck, lint, Prettier, coverage gate.
+- Not covered: the hosted pilot (deploy pending); browser test of the download button (mocked
+  browser suite unchanged; the button appears only for a resolved export); concurrent operator
+  commands on the same request (version-guarded updates fail the loser with
+  `VERSION_CONFLICT`, not exercised live); QA suites run on the next full regression, including
+  the corrected QA-AUTH-PENDING assertion (501 for `/devices`).

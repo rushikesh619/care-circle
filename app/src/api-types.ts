@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.11.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.12.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
@@ -351,6 +351,9 @@ export type PrivacyRequest = {
   type: 'ACCESS' | 'EXPORT' | 'RECTIFY' | 'DELETE' | 'WITHDRAW';
   status: 'PENDING' | 'IN_REVIEW' | 'RESOLVED' | 'REJECTED';
   requestedAt: string;
+  resolvedAt?: string;
+  note?: string;
+  exportAvailableUntil?: string;
 };
 export type Snapshot = {
   snapshotId: string;
@@ -376,6 +379,30 @@ export type TimelinePage = { items: Array<Timeline>; nextCursor: string | null }
 export type AuditPage = { items: Array<Audit>; nextCursor: string | null };
 export type NotificationPage = { items: Array<Notification>; nextCursor: string | null };
 export type PrivacyRequestPage = { items: Array<PrivacyRequest>; nextCursor: string | null };
+export type PrivacyExport = {
+  requestId: string;
+  exportedAt: string;
+  availableUntil: string;
+  account: {
+    id: string;
+    name: string;
+    timezone: string;
+    email?: string;
+    emailVerifiedAt?: string | null;
+    mfaEnabled: boolean;
+    createdAt: string;
+  };
+  circles: Array<{
+    id: string;
+    name: string;
+    role: 'PRIMARY_ADMIN' | 'FAMILY_MEMBER' | 'CARE_RECIPIENT' | 'CAREGIVER';
+    relationLabel: string | null;
+    joinedAt: string | null;
+    removedAt: string | null;
+  }>;
+  records: Record<string, Array<Record<string, unknown>>>;
+  truncated: Array<string>;
+};
 export type AdminRedemption = {
   id: string;
   groupId: string;
@@ -439,6 +466,7 @@ export interface ApiSchemas {
   AuditPage: AuditPage;
   NotificationPage: NotificationPage;
   PrivacyRequestPage: PrivacyRequestPage;
+  PrivacyExport: PrivacyExport;
   AdminRedemption: AdminRedemption;
   AdminRedemptionPage: AdminRedemptionPage;
   NotificationPreferencesUpdate: NotificationPreferencesUpdate;

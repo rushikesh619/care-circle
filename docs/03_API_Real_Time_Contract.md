@@ -17,7 +17,7 @@ OpenAPI lists methods, paths, DTOs and status families. FSD §2 controls resourc
 | Vault | POST groups/{groupId}/documents/presign-upload; GET upload-sessions/{uploadId}; POST upload-sessions/{uploadId}/validate; POST groups/{groupId}/documents; GET groups/{groupId}/documents; GET documents/{docId}; GET documents/{docId}/content; PATCH documents/{docId}/sharing; DELETE documents/{docId}; POST documents/{docId}/restore | uploader session + validated object; metadata commit; gateway streams authorized bytes; no v2 direct presigned GET |
 | History/SOS | GET groups/{groupId}/timeline, audit-logs; POST groups/{groupId}/emergency-notes | source-filtered timeline; audit A/F; manual note by A/F |
 | Notifications | GET notifications; POST notifications/{notificationId}/read; POST devices; DELETE devices/{deviceId} | current user only; current source authorization; revoke device on logout |
-| Sync/privacy | GET groups/{groupId}/snapshot; POST privacy-requests; GET privacy-requests; GET privacy-requests/{requestId} | snapshot scoped, current membership; own privacy requests; staff process outside user API |
+| Sync/privacy | GET groups/{groupId}/snapshot; POST privacy-requests; GET privacy-requests; GET privacy-requests/{requestId}; GET privacy-requests/{requestId}/export | snapshot scoped, current membership; own privacy requests; review and resolution by the operator CLI outside the user API; export download only by the requester while the window is open |
 
 ## Real-time protocol
 Socket.IO handshake auth token, verify issuer/audience/session/MFA, join only server-managed `user:{userId}` and internal per-session room. No client join/group-room subscriptions. Every emission resolves current authorized audience and current session; no clinical free text, titles, names, dose status or file URLs in socket event. Generic `state:invalidated` contains eventId UUID, schemaVersion=2, eventType (domain enum), groupId, aggregateType/id/version, occurredAt, actorType, optional actorId (omit if unnecessary), correlationId. Resource-specific event only if recipient can currently read source; access lost receives coarse GROUP_SCOPE_CHANGED (group id, group version; no revoked resource details), group removal receives `access:revoked` minimal group ID via current user's room, including formerly authorized user, not group payload. No arbitrary client→server events except authenticated heartbeat/reauth transport; client mutations REST only. Expired token disconnect at TTL; reconnect with refresh, no stale-room rejoin. Session-specific disconnect on logout; logout-all all sessions. Socket rate limits and origin allowlist.
@@ -47,8 +47,8 @@ GROUP_CREATED, GROUP_PROFILE_UPDATED, GROUP_SCOPE_CHANGED, MEMBER_JOINED, MEMBER
 | 401 | TOKEN_EXPIRED, INVALID_TOKEN, SESSION_REVOKED, MFA_REQUIRED: refresh once or sign in |
 | 403 | NOT_GROUP_MEMBER, INSUFFICIENT_GROUP_ROLE, FORBIDDEN_RESOURCE_OWNER, CAREGIVER_DOC_RESTRICTED, CONSENT_REQUIRED: reject and purge unauthorized local data |
 | 404 | RESOURCE_NOT_FOUND, INVITE_NOT_FOUND: no existence leak; also any unmatched `/api/v2` path |
-| 409 | VERSION_CONFLICT, ASSIGNMENT_CHANGED, DOSE_ALREADY_RESOLVED, DOSE_CLAIMED, INVITE_USED, LAST_ADMIN_REQUIRED, DUPLICATE_MEMBER, IDEMPOTENCY_KEY_REUSED, UPLOAD_STATE_CONFLICT, PRN_WARNING_ACK_REQUIRED: show authorized current state, reconcile |
-| 410 | INVITE_EXPIRED, DOCUMENT_PURGED: cannot retry |
+| 409 | VERSION_CONFLICT, ASSIGNMENT_CHANGED, DOSE_ALREADY_RESOLVED, DOSE_CLAIMED, INVITE_USED, LAST_ADMIN_REQUIRED, DUPLICATE_MEMBER, IDEMPOTENCY_KEY_REUSED, UPLOAD_STATE_CONFLICT, PRN_WARNING_ACK_REQUIRED, INVALID_TRANSITION (privacy export requested before resolution or for a non-export request): show authorized current state, reconcile |
+| 410 | INVITE_EXPIRED, DOCUMENT_PURGED, EXPORT_EXPIRED (privacy export window of 72 hours closed; file a new request): cannot retry |
 | 413/415 | FILE_TOO_LARGE, UNSUPPORTED_MEDIA: choose valid file |
 | 422 | COMPLETION_DOC_REQUIRED, INVALID_DOCUMENT_LINK, SKIP_REASON_REQUIRED, DECLINE_REASON_REQUIRED, LATE_REASON_REQUIRED, INVALID_SCHEDULE, INVALID_TRANSITION, CHECKLIST_CONFIRMATION_REQUIRED, VALIDATION_FAILED: explicit correction |
 | 429 | RATE_LIMITED: Retry-After |
@@ -91,7 +91,7 @@ The local worker creates a generic inbox reminder for active scheduled doses fro
 
 Forgot test password uses the existing password-reset API contract. Request is generic and rate-limited; no email is sent. The local operator may issue a short-lived code for a verified synthetic account with `node --env-file=.env server/issue-verification.mjs qa@example.test --reset`. Confirm consumes the purpose-bound code once, changes the password, revokes sessions and refresh tokens and retains confirmed MFA. Never share codes or real credentials. Real contact proof, MFA recovery, live transaction tests and production acceptance remain pending.
 
-Privacy request intake is available from Account security and first-circle onboarding. The existing three privacy endpoints validate the contract, require current sessions, bind reads to the requesting account, support signed cursor pagination and deduplicate creation by request key. Requests optionally reference a currently authorized circle. Intake is not fulfillment: all new requests are PENDING, and no user API automatically erases/exports data, approves withdrawal or changes access. Staff review and approved retention/withdrawal procedures remain pending.
+Privacy request intake is available from Account security and first-circle onboarding. The existing three privacy endpoints validate the contract, require current sessions, bind reads to the requesting account, support signed cursor pagination and deduplicate creation by request key. Requests optionally reference a currently authorized circle. Intake is not fulfillment: all new requests are PENDING, and no user API automatically erases/exports data, approves withdrawal or changes access. Since 19 December 2026 an operator resolves requests on the command line (document 04, "Privacy request fulfilment"); the user API shows the outcome and serves the export download (REST 2.12.0 below).
 
 ## MongoDB outbox refresh publisher (synthetic staging)
 
@@ -140,3 +140,24 @@ REST 2.11.0: `GET /account/notification-preferences` returns `{emailEnabled, ema
 emailDeliverable}` for the caller; `PUT` replaces `{emailEnabled, emailScope}` (`ALL` or
 `HIGH_PRIORITY`), idempotent, no If-Match. Defaults: off, `ALL`. `emailDeliverable` is true only
 when the deployment sends email and the verified address is invited and not `@example.test`.
+
+REST 2.12.0 (19 December 2026): `PrivacyRequest` carries optional `resolvedAt`, `note`
+(reviewer text shown to the requester) and `exportAvailableUntil`. New
+`GET /privacy-requests/{requestId}/export` returns `PrivacyExport` for an own ACCESS or
+EXPORT request that a reviewer resolved: `account` (id, name, timezone, e-mail, verification,
+MFA flag, created), `circles` (every membership with role and dates), `records` keyed by
+collection (memberships, consents recorded, privacy requests, sessions, notifications, tasks
+created or assigned, task notes, assignment history, medications created, doses acted on, dose
+history, documents uploaded, emergency notes, timeline and audit entries authored, invites
+created, redemptions; at most 1000 newest each, `truncated` names the collections that hit the
+limit) and e-mail preferences. Fields are the stored domain fields with ids and dates as
+strings; keys matching hash, secret, encrypted, token or fence are dropped, and credential
+collections are never read. Replies 409 `INVALID_TRANSITION` before resolution or for another
+type, 410 `EXPORT_EXPIRED` after 72 hours, 404 for another account's request; each download is
+audited (`PRIVACY_EXPORT_DOWNLOADED`). Operator resolutions write audit rows as actor SYSTEM:
+`PRIVACY_REQUEST_IN_REVIEW`, `PRIVACY_REQUEST_RESOLVED`, `PRIVACY_REQUEST_REJECTED`,
+`ACCOUNT_DELETED`, `ACCOUNT_RECTIFIED`, `CONSENT_WITHDRAWN`, and for each ended
+membership the existing `MEMBER_REMOVED`, `GROUP_SCOPE_CHANGED` and `TASK_ASSIGNED`
+events (audit and outbox), so other members' clients refresh. A deleted account's tokens
+answer 401 `SESSION_REVOKED`; a circle whose consent was withdrawn answers 403
+`CONSENT_REQUIRED` to every member.

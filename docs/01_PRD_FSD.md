@@ -161,3 +161,19 @@ recovery and SMS remain pending. Normative requirements are unchanged.
 Pilot change (16 December 2026): caregivers have no relationship label, because they are hired
 or professional helpers rather than relatives; other roles keep a required relationship to the
 recipient. Verification and reset screens offer Resend code after a 60-second wait.
+
+## Privacy request fulfilment (pilot, 19 December 2026)
+
+A signed-in user may request access to or an export of their data, a correction, deletion of
+their account, or withdrawal of consent for one circle or for the whole account. An operator
+reviews each request (statuses PENDING → IN_REVIEW → RESOLVED or REJECTED; review may be
+skipped; terminal states are final) and may record a note the requester sees. Resolution by
+type: access and export produce a JSON download in the Privacy panel for 72 hours; correction
+changes the display name when the reviewer supplies one; deletion disables the account, signs it
+out everywhere, removes its authenticator and ends its circle memberships, releasing open
+handovers assigned to it and notifying the circle's admins, but keeps records (soft delete, owner
+decision for the pilot); withdrawal for a circle freezes that circle for every member
+(`CONSENT_REQUIRED`) without deleting it; withdrawal for the account is a deletion. An account
+that is the only admin of a circle with other members cannot be deleted until another admin
+exists. Production acceptance needs real erasure and a retention policy from the legal and
+privacy review.
