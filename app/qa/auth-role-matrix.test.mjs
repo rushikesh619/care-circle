@@ -230,16 +230,17 @@ test('QA-AUTH-INVENTORY every protected mutation has an explicit authentication 
 });
 test('QA-AUTH-PENDING devices remain unavailable until delivery integration is implemented', async () => {
   const f = await fixture(db);
+  // Device registration is deliberately absent from the pilot build: 501, never a 503 outage.
   for (const token of [undefined, 'invalid', f.actors.admin.token]) {
     deny(
       await request('/devices', { method: 'POST', token, body: mutationBodies.post_devices }),
-      503,
-      'DEPENDENCY_UNAVAILABLE',
+      501,
+      'NOT_IMPLEMENTED',
     );
     deny(
       await request('/devices/000000000000000000000001', { method: 'DELETE', token }),
-      503,
-      'DEPENDENCY_UNAVAILABLE',
+      501,
+      'NOT_IMPLEMENTED',
     );
   }
 });
