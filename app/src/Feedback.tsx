@@ -1,5 +1,6 @@
 import { safeHandler } from './safe-handler';
 import { useEffect, useRef, useState } from 'react';
+import { RECOVERY_CODE_HELP } from './account-rules.mts';
 export type Toast = { id: string; kind: 'success' | 'error' | 'info'; message: string };
 function ToastItem({ item, dismiss }: { item: Toast; dismiss: (id: string) => void }) {
   useEffect(() => {
@@ -107,6 +108,7 @@ export function StepUp({
             onChange={(e) => setCode(e.target.value)}
           />
         </label>
+        {recovery && <p className="muted">{RECOVERY_CODE_HELP}</p>}
         <button
           type="button"
           className="link-button"

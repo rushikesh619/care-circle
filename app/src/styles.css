@@ -1096,3 +1096,13 @@ footer {
   font-size: 1rem;
   letter-spacing: 0.04em;
 }
+.recovery-help {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 16px;
+}
+.recovery-help p {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}

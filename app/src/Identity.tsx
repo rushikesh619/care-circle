@@ -1,6 +1,10 @@
 import { safeHandler } from './safe-handler';
 import React, { useEffect, useState } from 'react';
 import { AuthenticatorQr } from './AuthenticatorQr';
+import { readResponse } from './api-response';
+import type { MfaRecoveryCodes } from './api-types';
+import { RecoveryCodeList } from './RecoveryCodeList';
+import { RECOVERY_CODE_HELP } from './account-rules.mts';
 import { RESEND_COOLDOWN_SECONDS, resendLabel, resendWait } from './resend-timer.mts';
 import {
   parseAuthSession,
@@ -272,18 +276,21 @@ export function Identity({
               </label>
             )}
             {mode === 'login' && needsMfa && (
-              <button
-                type="button"
-                className="link-button"
-                onClick={() => {
-                  setUseRecovery(!useRecovery);
-                  setCode('');
-                }}
-              >
-                {useRecovery
-                  ? 'Use my authenticator app instead'
-                  : 'Lost your phone? Use a recovery code'}
-              </button>
+              <div className="recovery-help">
+                {useRecovery && <p className="muted">{RECOVERY_CODE_HELP}</p>}
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    setUseRecovery(!useRecovery);
+                    setCode('');
+                  }}
+                >
+                  {useRecovery
+                    ? 'Use my authenticator app instead'
+                    : 'Lost your phone? Use a recovery code'}
+                </button>
+              </div>
             )}
           </>
         )}
@@ -346,13 +353,15 @@ export function MfaSetup({
   busy: boolean;
   setBusy: (b: boolean) => void;
   onError: (s: string) => void;
-  onConfirmed: () => void;
+  /** `recoveryCodesSaved`: a first set of recovery codes was shown and acknowledged. */
+  onConfirmed: (recoveryCodesSaved?: boolean) => void;
   /** Replace an enrolled authenticator instead of adding the first one. */
   replacing?: boolean;
   onCancel?: () => void;
 }) {
   const [enrollment, setEnrollment] = useState<MfaEnrollment | null>(null),
-    [code, setCode] = useState('');
+    [code, setCode] = useState(''),
+    [codes, setCodes] = useState<MfaRecoveryCodes | null>(null);
   async function run(fn: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -364,13 +373,32 @@ export function MfaSetup({
       setBusy(false);
     }
   }
+  // A first authenticator comes with recovery codes, so a lost phone never locks the account.
+  if (codes)
+    return (
+      <div className="mfa-setup">
+        <h3>Save your recovery codes</h3>
+        <p className="muted">
+          Your authenticator is set up. These codes are your way back in if you lose or replace your
+          phone.
+        </p>
+        <RecoveryCodeList
+          codes={codes}
+          onError={onError}
+          onDone={() => {
+            setCodes(null);
+            onConfirmed(true);
+          }}
+        />
+      </div>
+    );
   return (
     <div className="mfa-setup">
       <h3>{replacing ? 'Replace your authenticator' : 'Set up your authenticator'}</h3>
       <p className="muted">
         {replacing
           ? 'Scan the new code with the app on your new device. The old authenticator stops working once you confirm; your recovery codes stay valid.'
-          : 'Required for primary administrators. Family members, caregivers and recipients can sign in without enrolling MFA.'}
+          : 'Required for primary administrators. Family members, caregivers and recipients can sign in without enrolling MFA. After you confirm, you get 10 recovery codes to keep in case you lose your phone.'}
       </p>
       {!enrollment ? (
         <div className="actions">
@@ -406,7 +434,23 @@ export function MfaSetup({
               });
               setEnrollment(null);
               setCode('');
-              onConfirmed();
+              if (replacing) return onConfirmed();
+              // The confirmation counts as a fresh second factor, so codes can be issued now.
+              let issued: MfaRecoveryCodes | null = null;
+              try {
+                issued = await readResponse(
+                  request,
+                  'MfaRecoveryCodes',
+                  '/auth/mfa/recovery-codes',
+                  {
+                    method: 'POST',
+                  },
+                );
+              } catch {
+                // Still enabled; Account security offers the codes later.
+              }
+              if (issued) setCodes(issued);
+              else onConfirmed(false);
             });
           }}
         >
@@ -470,7 +514,7 @@ export function Onboarding({
   setBusy: (b: boolean) => void;
   onError: (s: string) => void;
   mfaEnabled: boolean;
-  onMfaConfirmed: () => void;
+  onMfaConfirmed: (recoveryCodesSaved?: boolean) => void;
 }) {
   const [group, setGroup] = useState(''),
     [recipient, setRecipient] = useState(''),

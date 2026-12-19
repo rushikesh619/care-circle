@@ -13,8 +13,8 @@ import {
   nameToSave,
   openDeletion,
   passwordProblem,
-  recoveryCodesText,
 } from './account-rules.mts';
+import { RecoveryCodeList } from './RecoveryCodeList';
 
 type Props = {
   request: ApiRequest;
@@ -24,7 +24,7 @@ type Props = {
   onError: (message: string) => void;
   onAccount: (user: User) => void;
   onSession: (session: AuthSession) => void;
-  onMfaConfirmed: () => void;
+  onMfaConfirmed: (recoveryCodesSaved?: boolean) => void;
   onPrivacyChanged: () => void;
   /** Open with "Replace authenticator" already started (after a recovery-code sign-in). */
   startReplacing?: boolean;
@@ -261,18 +261,6 @@ function RecoveryCodes({ request, busy, setBusy, onError }: Props) {
       setBusy(false);
     }
   }
-  function download(codes: MfaRecoveryCodes) {
-    const url = URL.createObjectURL(
-      new Blob([recoveryCodesText(codes.codes, codes.createdAt)], { type: 'text/plain' }),
-    );
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'carecircle-recovery-codes.txt';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
   return (
     <div className="mfa-setup">
       <h3>Recovery codes</h3>
@@ -281,32 +269,7 @@ function RecoveryCodes({ request, busy, setBusy, onError }: Props) {
         losing your phone. Keep them somewhere safe and offline.
       </p>
       {fresh ? (
-        <>
-          <p role="status">Save these now. They are shown only once; each works one time.</p>
-          <ol className="recovery-codes">
-            {fresh.codes.map((c) => (
-              <li key={c}>
-                <code>{c}</code>
-              </li>
-            ))}
-          </ol>
-          <div className="actions">
-            <button type="button" onClick={() => download(fresh)}>
-              Download as text file
-            </button>
-            <button
-              type="button"
-              onClick={safeHandler(onError, async () => {
-                await navigator.clipboard.writeText(fresh.codes.join('\n'));
-              })}
-            >
-              Copy codes
-            </button>
-            <button type="button" className="primary" onClick={() => setFresh(null)}>
-              I have saved them
-            </button>
-          </div>
-        </>
+        <RecoveryCodeList codes={fresh} onError={onError} onDone={() => setFresh(null)} />
       ) : !status ? (
         <p>Loading…</p>
       ) : (

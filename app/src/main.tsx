@@ -41,6 +41,7 @@ import {
   type QueuedDose,
 } from './dose-queue-rules.mts';
 import { human, isRecord, parseResponse, tokenClaims } from './api-response';
+import { RECOVERY_WARNING_AT } from './account-rules.mts';
 import { useLatestCallback } from './use-latest-callback';
 import { syncRevision } from './sync-status.mts';
 import { checklistCommand, journalIdentity } from './retry-journal-rules.mts';
@@ -1023,9 +1024,31 @@ function App() {
     else if (path === '/auth/login') toast('success', 'Signed in successfully.');
     return r;
   }
-  const mfaConfirmed = () => {
+  // Two-step sign-in without recovery codes: one lost phone locks the account.
+  async function recoveryCodeReminder() {
+    try {
+      const status = parseResponse(
+        'MfaRecoveryStatus',
+        await request('/auth/mfa/recovery-codes', {}, false),
+      );
+      if (status.remaining === 0)
+        toast(
+          'info',
+          'You have no recovery codes. Generate them in Account security so a lost phone does not lock you out.',
+        );
+      else if (status.remaining <= RECOVERY_WARNING_AT)
+        toast(
+          'info',
+          `Only ${status.remaining} recovery code${status.remaining === 1 ? '' : 's'} left. Generate a new set in Account security.`,
+        );
+    } catch {
+      // A reminder only; signing in already succeeded.
+    }
+  }
+  const mfaConfirmed = (recoveryCodesSaved?: boolean) => {
     setAccount((a) => (a ? { ...a, mfaEnabled: true } : a));
-    toast('info', 'Generate recovery codes in Account security in case you lose this device.');
+    if (recoveryCodesSaved === false)
+      toast('info', 'Generate recovery codes in Account security in case you lose this device.');
   };
   // A password change keeps this browser's session (same session id) under a new token.
   const sessionRenewed = (a: { accessToken: string; user: User }) => {
@@ -1066,7 +1089,10 @@ function App() {
               onAuthenticated={async (a, usedRecoveryCode) => {
                 const identity = sessionIdentity(a.accessToken);
                 await openSession(a.accessToken, a.user);
-                if (!usedRecoveryCode) return;
+                if (!usedRecoveryCode) {
+                  if (a.user.mfaEnabled) void recoveryCodeReminder();
+                  return;
+                }
                 // Account security lives in the workspace shell, which needs a circle.
                 if (
                   current.current.gid &&

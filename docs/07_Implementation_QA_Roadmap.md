@@ -1570,3 +1570,27 @@ the confirmed state, cannot be recorded twice, and reconciles with the canonical
   review with its reason, the admin's record untouched; a reload did not resend it.
 - Open (4c): revoked circle purge (AC-05) with the authoritative state shown next to a refused
   action, account switch handling for another account's stored entries, multi-tab refresh.
+
+## Phase 3 follow-up: where recovery codes come from — 19 December 2026 IST
+
+Pilot feedback: choosing "Lost your phone? Use a recovery code" at sign-in gave no hint where the
+code comes from, and setting up an authenticator did not hand out codes (they were opt-in in
+Account security), so most accounts with two-step sign-in had none.
+
+- Setup: confirming the first authenticator now issues the 10 recovery codes straight away (the
+  confirmation counts as a fresh second factor) and shows "Save your recovery codes" with
+  download (`ovi-recovery-codes.txt`), copy and "I have saved them". If issuing fails, the
+  authenticator stays enabled and the earlier reminder points to Account security. Replacing an
+  authenticator keeps the existing codes, as before. No API change.
+- Sign-in and the "Confirm your identity" prompt: in recovery-code mode a short explanation says
+  what the codes look like, where they were saved, that each works once, and that without saved
+  codes the authenticator app is needed (contact the pilot team). The toggle link now sits on its
+  own line above the submit button instead of beside it.
+- Reminder: after a normal sign-in with two-step sign-in on, the app checks the recovery code count
+  and shows a notice when none are left (accounts set up before codes existed) or three or fewer.
+- `src/RecoveryCodeList.tsx` (new) is the one code list used by setup and Account security.
+- Verification (local, targeted): typecheck, lint, format, 224 unit cases; mocked browser, desktop
+  and mobile Chromium: new `tooling/e2e/recovery-codes.spec.mjs` (help text and layout, codes at
+  first setup with exact call order, reminder with no codes), 6 passed; `auth.spec.mjs` 48 passed.
+- Open: there is no operator procedure yet to reset two-step sign-in for someone with neither
+  phone nor codes; until one exists, such an account cannot sign in.

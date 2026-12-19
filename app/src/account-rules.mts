@@ -3,6 +3,14 @@ type RequestLike = { type: string; status: string };
 
 export const DELETE_CONFIRMATION = 'DELETE';
 export const RECOVERY_WARNING_AT = 3;
+export const RECOVERY_FILE_NAME = 'ovi-recovery-codes.txt';
+/** Shown when someone chooses a recovery code at sign-in or in the confirmation prompt. */
+export const RECOVERY_CODE_HELP =
+  'Use one of the 10 one-time codes (like ABCD-EFGH-JKLM) you saved when you set up two-step ' +
+  'sign-in: the file ' +
+  RECOVERY_FILE_NAME +
+  ', a copy, or a printout. Each code works once. ' +
+  'No codes saved? You need your authenticator app to sign in; contact the pilot team for help.';
 
 /** First problem with a password change form, or null when it can be sent. */
 export function passwordProblem(current: string, next: string, confirm: string): string | null {
