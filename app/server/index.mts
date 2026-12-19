@@ -951,7 +951,7 @@ app.use(errorHandler());
 app.listen(hosting.port, hosting.host, () => {
   clearInterval(startupWatchdog);
   console.log(
-    'CareCircle synthetic-only server connected to Atlas; listening on ' +
+    'Ovi synthetic-only server connected to Atlas; listening on ' +
       (hosting.hosted ? 'the hosted interface behind HTTPS' : 'loopback'),
   );
 });

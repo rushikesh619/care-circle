@@ -1170,3 +1170,40 @@ test('offline: a dropped connection the browser still calls online is detected a
   await expect(page.getByLabel('Select care recipient')).toBeVisible();
   await expect.poll(() => snapshots).toBeGreaterThan(before);
 });
+
+test('Ovi branding and the rotating Care ring loading screen', async ({ page }) => {
+  // Hold the session check so the loading screen stays up long enough to inspect.
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route('**/api/v2/auth/refresh', async (route) => {
+    await held;
+    return error(route, 401, 'SESSION_REVOKED');
+  });
+  await page.goto('/');
+  const loader = page.getByRole('status').filter({ hasText: 'Checking your session…' });
+  await expect(loader).toBeVisible();
+  const ring = loader.locator('.ovi-loader-ring');
+  await expect(ring).toHaveCount(1);
+  expect(
+    await ring.evaluate((el) => el.ownerDocument.defaultView.getComputedStyle(el).animationName),
+  ).toBe('ovi-spin');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(
+    await ring.evaluate((el) => el.ownerDocument.defaultView.getComputedStyle(el).animationName),
+  ).toBe('none');
+  release();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await expect(loader).toHaveCount(0);
+
+  await expect(page).toHaveTitle('Ovi — Staging');
+  await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute(
+    'href',
+    '/favicon.svg',
+  );
+  const brand = page.locator('.brand');
+  await expect(brand.locator('strong')).toHaveText('ovi');
+  await expect(brand.locator('img')).toHaveAttribute('src', '/ovi-mark.svg');
+  await expect(page.getByText('Ovi · Synthetic staging foundation')).toBeVisible();
+  const favicon = await page.request.get('/favicon.svg');
+  expect(favicon.ok()).toBe(true);
+});

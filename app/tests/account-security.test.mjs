@@ -132,7 +132,7 @@ test('display name, recovery file and open deletion request rules', () => {
   assert.equal(nameToSave('   ', 'Old'), null);
   assert.equal(nameToSave('x'.repeat(201), 'Old'), null);
   const text = recoveryCodesText(['AAAA-BBBB-CCCC', 'DDDD-EEEE-FFFF'], '2030-01-01T00:00:00Z');
-  assert.match(text, /^CareCircle recovery codes\nCreated 2030-01-01T00:00:00.000Z\n/);
+  assert.match(text, /^Ovi recovery codes\nCreated 2030-01-01T00:00:00.000Z\n/);
   assert.ok(text.includes('\nAAAA-BBBB-CCCC\nDDDD-EEEE-FFFF\n'));
   assert.equal(DELETE_CONFIRMATION, 'DELETE');
   const rows = [

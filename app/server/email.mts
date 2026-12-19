@@ -59,7 +59,7 @@ export function emailConfig(env: NodeJS.ProcessEnv = process.env): EmailConfig {
   const fromAddress = (env.EMAIL_FROM ?? '').trim().toLowerCase();
   if (!isMailbox(fromAddress))
     throw new Error('Set EMAIL_FROM to a sender address verified with the email provider.');
-  const fromName = (env.EMAIL_FROM_NAME || 'CareCircle').trim();
+  const fromName = (env.EMAIL_FROM_NAME || 'Ovi').trim();
   if (!/^[\p{L}\p{N} .'-]{1,64}$/u.test(fromName))
     throw new Error("EMAIL_FROM_NAME must be 1-64 letters, digits, spaces or . ' -");
   return {
@@ -170,15 +170,14 @@ export function challengeEmail(
 ): EmailMessage {
   if (!/^[0-9]{8}$/.test(code)) throw new Error('Challenge codes must be eight digits.');
   const purpose = kind === 'verify' ? 'verify your email address' : 'reset your password';
-  const subject =
-    kind === 'verify' ? 'Your CareCircle verification code' : 'Your CareCircle password reset code';
+  const subject = kind === 'verify' ? 'Your Ovi verification code' : 'Your Ovi password reset code';
   const where = appOrigin ? ' at ' + appOrigin : '';
   const ignore =
     kind === 'verify'
-      ? 'If you did not create a CareCircle pilot account, you can ignore this email.'
+      ? 'If you did not create an Ovi pilot account, you can ignore this email.'
       : 'If you did not ask to reset your password, you can ignore this email; your password is unchanged.';
   const notice =
-    'CareCircle is a pilot using synthetic test data only. Never enter real patient information.';
+    'Ovi is a pilot using synthetic test data only. Never enter real patient information.';
   const text = [
     'Use this code to ' + purpose + where + ':',
     '',

@@ -98,7 +98,7 @@ export function notificationDigest(
   const high = items.filter((i) => i.priority === 'HIGH').length;
   const subject =
     (high ? 'Action needed: ' : '') +
-    (items.length === 1 ? label(items[0].type) : items.length + ' new CareCircle notifications');
+    (items.length === 1 ? label(items[0].type) : items.length + ' new Ovi notifications');
   // Same type listed once with a count, high priority first.
   const counts = new Map<string, { text: string; high: boolean; n: number }>();
   for (const i of items) {
@@ -112,16 +112,16 @@ export function notificationDigest(
     (r.high ? 'High priority: ' : '') + r.text + (r.n > 1 ? ' (' + r.n + ')' : '');
   const link = appOrigin ? appOrigin.replace(/\/+$/, '') + '/' : null;
   const open = link
-    ? 'Open CareCircle to see details: ' + link
-    : 'Open CareCircle to see details in your notification inbox.';
+    ? 'Open Ovi to see details: ' + link
+    : 'Open Ovi to see details in your notification inbox.';
   const settings =
-    'You receive these emails because you turned on email notifications in CareCircle. ' +
-    'To stop them, open Account in CareCircle and turn email notifications off.';
+    'You receive these emails because you turned on email notifications in Ovi. ' +
+    'To stop them, open Account in Ovi and turn email notifications off.';
   const notice =
-    'CareCircle is a coordination tool using synthetic pilot data. It is not an emergency or ' +
+    'Ovi is a coordination tool using synthetic pilot data. It is not an emergency or ' +
     'medical service and does not guarantee reminder delivery.';
   const text = [
-    'You have new notifications in your CareCircle inbox:',
+    'You have new notifications in your Ovi inbox:',
     '',
     ...rows.map((r) => '- ' + line(r)),
     '',
@@ -132,7 +132,7 @@ export function notificationDigest(
   ].join('\n');
   const html =
     '<!doctype html><html><body style="font-family:system-ui,sans-serif;color:#1f2933">' +
-    '<p>You have new notifications in your CareCircle inbox:</p><ul>' +
+    '<p>You have new notifications in your Ovi inbox:</p><ul>' +
     rows
       .map(
         (r) =>
@@ -144,9 +144,7 @@ export function notificationDigest(
       )
       .join('') +
     '</ul><p>' +
-    (link
-      ? '<a href="' + escapeHtml(link) + '">Open CareCircle</a> to see details.'
-      : escapeHtml(open)) +
+    (link ? '<a href="' + escapeHtml(link) + '">Open Ovi</a> to see details.' : escapeHtml(open)) +
     '</p><p style="color:#52606d;font-size:13px">' +
     escapeHtml(settings) +
     '</p><p style="color:#52606d;font-size:13px">' +

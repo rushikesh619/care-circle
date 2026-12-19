@@ -42,7 +42,7 @@ test('valid configuration is normalized with defaults', () => {
     provider: 'resend',
     apiKey,
     fromAddress: 'pilot@mail.example.org',
-    fromName: 'CareCircle',
+    fromName: 'Ovi',
     dailyLimit: 80,
     appOrigin: 'https://care-circle-pilot.onrender.com',
   });
@@ -58,7 +58,7 @@ test('valid configuration is normalized with defaults', () => {
   assert.equal(brevo.appOrigin, null);
   // CI passes unset repository variables as empty strings; they mean "use the default".
   const blanks = enabled({ EMAIL_FROM_NAME: '', EMAIL_DAILY_LIMIT: '' });
-  assert.equal(blanks.fromName, 'CareCircle');
+  assert.equal(blanks.fromName, 'Ovi');
   assert.equal(blanks.dailyLimit, 80);
 });
 
@@ -100,7 +100,7 @@ test('Resend adapter sends one bearer-authenticated JSON message', async () => {
   assert.equal(init.headers.Authorization, 'Bearer ' + apiKey);
   assert.equal(init.headers['api-key'], undefined);
   assert.deepEqual(body, {
-    from: 'CareCircle <pilot@mail.example.org>',
+    from: 'Ovi <pilot@mail.example.org>',
     to: ['priya@gmail.com'],
     subject: 'S',
     text: 'T',
@@ -124,7 +124,7 @@ test('Brevo adapter uses the api-key header and transactional payload', async ()
   assert.equal(init.headers['api-key'], apiKey);
   assert.equal(init.headers.Authorization, undefined);
   assert.deepEqual(body, {
-    sender: { name: 'CareCircle', email: 'pilot@mail.example.org' },
+    sender: { name: 'Ovi', email: 'pilot@mail.example.org' },
     to: [{ email: 'priya@gmail.com' }],
     subject: 'S',
     textContent: 'T',
@@ -199,14 +199,14 @@ test('mailer refuses malformed recipients before contacting the provider', async
 test('challenge emails carry only the code, expiry and synthetic-data notice', () => {
   const verify = challengeEmail('verify', 'a@example.org', '01234567', 'https://pilot.example.org');
   assert.equal(verify.to, 'a@example.org');
-  assert.equal(verify.subject, 'Your CareCircle verification code');
+  assert.equal(verify.subject, 'Your Ovi verification code');
   assert.match(verify.text, /verify your email address at https:\/\/pilot\.example\.org/);
   assert.match(verify.text, /\n01234567\n/);
   assert.match(verify.text, /10 minutes/);
   assert.match(verify.text, /synthetic test data only/);
   assert.match(verify.html, />01234567</);
   const reset = challengeEmail('reset', 'a@example.org', '76543210', null);
-  assert.equal(reset.subject, 'Your CareCircle password reset code');
+  assert.equal(reset.subject, 'Your Ovi password reset code');
   assert.match(reset.text, /^Use this code to reset your password:/);
   assert.match(reset.text, /password is unchanged/);
   const hostile = challengeEmail('verify', 'a@example.org', '01234567', 'https://x"><script>');
@@ -251,7 +251,7 @@ test('delivery sends issued codes until the daily budget is exhausted', async ()
     ['verify', 'a@example.org'],
   ]);
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].subject, 'Your CareCircle password reset code');
+  assert.equal(sent[0].subject, 'Your Ovi password reset code');
   assert.match(sent[0].text, /24681357/);
   assert.deepEqual(events, ['RESET_SENT', 'DAILY_BUDGET_EXHAUSTED']);
 });

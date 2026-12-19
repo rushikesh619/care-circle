@@ -21,7 +21,7 @@ export function nameToSave(value: string, current: string): string | null {
 /** Plain-text file the user can keep with their recovery codes. */
 export function recoveryCodesText(codes: string[], createdAt: string): string {
   return [
-    'CareCircle recovery codes',
+    'Ovi recovery codes',
     'Created ' + new Date(createdAt).toISOString(),
     'Each code signs you in once when your authenticator is unavailable.',
     'Generating new codes makes all of these stop working.',

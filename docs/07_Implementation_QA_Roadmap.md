@@ -69,6 +69,7 @@ cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validat
 | 3 | Account security: MFA recovery codes (sign-in, in-app confirmation and authenticator replacement), change password, change name, delete account through the privacy DELETE flow | A06 | Verified (scope), 19 Dec | `2c3890e`; quality runs 50477901221 and 50477897668 passed; follow-up (recovery code at the confirmation prompt) `4317624`, quality runs 50480739198 and 50480734915 passed (213 unit cases, full mocked browser suite, build); local end-to-end on a disposable replica set, see "Phase 3 account security — 19 December 2026" below | Deploy with the next Render release; QA identity suites run on the next full regression |
 | 4 | Offline mode: read-only team roster with last-sync time, pending-sync dose overlay, conflict review (AC-05 to AC-07). Increments: 4a offline read-only view (AC-06); 4b durable dose queue with pending-sync overlay (AC-07); 4c reconnect replay, conflict review and revoked purge (AC-05) | A04 | In progress, 19 Dec: 4a verified (scope) | 4a: `7176936`, quality runs 50481538348 and 50481534996 passed; see "Phase 4a offline read-only view — 19 December 2026" below | 4b, 4c |
 | 5 | Care recipient profile, SOS details with explicit unknowns, consent steps (APP-02, AC-09) | — | Not started | — | — |
+| B1 | Branding: rename the product to **Ovi** with the Care ring mark (provisional, trademark check pending), favicon and icons, user-facing text in the app, emails, API docs and new authenticator enrolments; rotating Care ring loading screen. Infrastructure names unchanged | — | Done locally, 19 Dec, branch `branding/ovi` | See "Branding: Ovi and the loading screen — 19 December 2026" below | Merge the pull request; refresh QA-VIS-01 baselines from the next full regression after review; set the `EMAIL_FROM_NAME` variable to Ovi where it is set to CareCircle |
 | — | Out of pilot scope: Redis (A01 beyond the existing foundation), BullMQ (A02), Socket.IO (A03), SMS (A06), device push (A07), production deployment (A09) | A01–A03, A07, A09 | Deferred by pilot decision | — | Revisit before any non-pilot release |
 
 ### Completed pilot increments
@@ -1503,3 +1504,33 @@ treated that as an ordinary failure, cleared the snapshot and showed "Workspace 
   (coverage 57.4 / 89.7 / 63.0, build), mocked browser suite 36 passed including a new test where
   the server becomes unreachable while `navigator.onLine` stays true: offline view within one
   sync check, roster still readable, back online within one health check.
+
+## Branding: Ovi and the loading screen — 19 December 2026 IST
+
+Owner decision 19 Dec: present the app as **Ovi** with the Care ring mark, following the brand kit
+(now `assets/brand/BRAND.md`), and show a loading screen with the logo rotating. Provisional until
+the trademark check; done as one branch and pull request so it can be reversed in one step.
+
+- Brand files copied to `assets/brand/` (source) and `app/public/` (served); SVGs checked for
+  scripts and external references (none). `carecircle-logo.png` removed from `app/public/`.
+- `index.html`: SVG favicon with dark-mode colours, PNG fallback, touch icon, theme colour, title
+  "Ovi — Staging", and a boot loader inside `#root` that shows until the app script replaces it.
+- `public/boot.css` (new): loader styles, a separate file because the Content Security Policy
+  allows only same-origin stylesheets. The six arcs turn (1.6 s per turn) around the still dot;
+  `prefers-reduced-motion` stops the turn.
+- `src/Brand.tsx` (new): `Brand` (replaces three copies of the brand block) and `Loader`, used while
+  the session is checked, while a care workspace opens and while it loads.
+- User-facing text "CareCircle" → "Ovi": footers, emails (verification, reset, digest; default
+  sender name), API docs page, recovery codes file, server log lines, QA report titles.
+  `server/identity.mts` `otpauthUri` builds the enrolment URI with issuer "Ovi"; only new
+  enrolments show the new label, existing secrets keep working. Infrastructure identifiers are
+  unchanged (repository, packages, `CARE_CIRCLE_*`, `X-CareCircle-QA-Run`, databases, services).
+- Verification (local, targeted): 218 unit cases including the new issuer case and updated email,
+  digest, QR and recovery-file expectations; preflight; mocked browser suite including a new test
+  (loader visible with the turning ring while the session check is held, still under reduced
+  motion, removed afterwards; title, SVG favicon, "ovi" wordmark, Ovi footer), 38 passed. Built app
+  under the real server and Content Security Policy on a disposable replica set: loader styled
+  and turning, icons and `boot.css` served with the right types, no policy violations.
+- Follow-ups: QA-VIS-01 signed-out screenshots will differ (new mark and wordmark) until refreshed
+  from a reviewed full-regression artifact. If the `pilot` environment or Render sets
+  `EMAIL_FROM_NAME=CareCircle`, change it to Ovi (the code default only applies when unset).

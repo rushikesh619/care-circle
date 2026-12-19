@@ -26,6 +26,7 @@ import {
   syncAge,
 } from './offline-rules.mts';
 import { Toasts, StepUp, type Toast } from './Feedback';
+import { Brand, Loader } from './Brand';
 import { sessionIdentity, selectGroup, isRevokedGroup, isSessionError } from './session-rules.mjs';
 import type { Group, Snapshot } from './api-types';
 import { human, isRecord, parseResponse, tokenClaims } from './api-response';
@@ -889,20 +890,12 @@ function App() {
     return (
       <div className="auth-shell">
         <header className="auth-header">
-          <div className="brand">
-            <img className="brand-logo" src="/carecircle-logo.png" alt="" />
-            <div>
-              <strong>CareCircle</strong>
-              <small>CARE COORDINATION</small>
-            </div>
-          </div>
+          <Brand />
         </header>
         <main className="auth-main">
           <div className="notice">Synthetic staging • No real patient data</div>
           {restoring ? (
-            <article className="card login" role="status" aria-live="polite">
-              Checking session…
-            </article>
+            <Loader label="Checking your session…" />
           ) : (
             <Identity
               request={publicRequest}
@@ -934,7 +927,7 @@ function App() {
               onFixture={(t) => openSession(t, null)}
             />
           )}
-          <footer>CareCircle · Synthetic staging foundation · Not for clinical use</footer>
+          <footer>Ovi · Synthetic staging foundation · Not for clinical use</footer>
         </main>
         <Toasts items={toasts} dismiss={dismiss} />
         {token && stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
@@ -945,13 +938,7 @@ function App() {
     return (
       <div className="auth-shell">
         <header className="auth-header">
-          <div className="brand">
-            <img className="brand-logo" src="/carecircle-logo.png" alt="" />
-            <div>
-              <strong>CareCircle</strong>
-              <small>CARE COORDINATION</small>
-            </div>
-          </div>
+          <Brand />
           <button disabled={disabled} onClick={safeHandler(setError, () => signOut())}>
             Sign out
           </button>
@@ -959,9 +946,8 @@ function App() {
         <main className="auth-main onboarding-main">
           <div className="notice">Synthetic staging • No real patient data</div>
           {!onboard ? (
-            <article className="card login" role="status">
-              <h2>Opening your care workspace</h2>
-              <p>Checking authorized care circles.</p>
+            <article className="card login">
+              <Loader label="Opening your care workspace…" />
               <button disabled={disabled} onClick={safeHandler(setError, () => reloadGroups())}>
                 Refresh
               </button>
@@ -1023,7 +1009,7 @@ function App() {
               onError={setError}
             />
           )}
-          <footer>CareCircle · Synthetic staging foundation · Not for clinical use</footer>
+          <footer>Ovi · Synthetic staging foundation · Not for clinical use</footer>
         </main>
         <Toasts items={toasts} dismiss={dismiss} />
         {stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
@@ -1032,13 +1018,7 @@ function App() {
   return (
     <div className="shell">
       <aside>
-        <div className="brand">
-          <img className="brand-logo" src="/carecircle-logo.png" alt="" />
-          <div>
-            <strong>CareCircle</strong>
-            <small>CARE COORDINATION</small>
-          </div>
-        </div>
+        <Brand />
         <nav aria-label="Care workspace">
           {tabs.map((t) => (
             <button
@@ -1181,9 +1161,11 @@ function App() {
               onMfaConfirmed={mfaConfirmed}
               onGroup={groupCreated}
             />
+          ) : (!view || !snap) && busy ? (
+            <Loader label="Loading your care workspace…" />
           ) : !view || !snap ? (
             <article className="card">
-              <h1>{busy ? 'Loading workspace' : 'Workspace unavailable'}</h1>
+              <h1>Workspace unavailable</h1>
               <p>
                 {online
                   ? 'Select an authorized group or refresh.'
@@ -1419,7 +1401,7 @@ function App() {
               )}
             </>
           )}
-          <footer>CareCircle · Synthetic staging foundation · Not for clinical use</footer>
+          <footer>Ovi · Synthetic staging foundation · Not for clinical use</footer>
         </section>
       </main>
       <Toasts items={toasts} dismiss={dismiss} />

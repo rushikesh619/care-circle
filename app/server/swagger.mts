@@ -8,12 +8,12 @@ const html = `<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CareCircle API — synthetic development</title>
+  <title>Ovi API — synthetic development</title>
   <link rel="stylesheet" href="/api-docs/swagger-ui.css">
 </head>
 <body>
   <header>
-    <h1>CareCircle API</h1>
+    <h1>Ovi API</h1>
     <p>Synthetic development only. The contract includes planned endpoints.
        Try it out can modify your synthetic data. Never enter real patient information.</p>
   </header>

@@ -492,8 +492,8 @@ const publishing = process.argv.includes('--watch') ? setInterval(publishTick, 2
 try {
   console.log(
     notificationMailer
-      ? 'CareCircle synthetic reconciliation process started. Opted-in users receive digest emails.'
-      : 'CareCircle synthetic reconciliation process started. No external notifications are sent.',
+      ? 'Ovi synthetic reconciliation process started. Opted-in users receive digest emails.'
+      : 'Ovi synthetic reconciliation process started. No external notifications are sent.',
   );
   if (publishing) publishTick();
   do {
