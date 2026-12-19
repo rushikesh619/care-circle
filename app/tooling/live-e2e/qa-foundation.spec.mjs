@@ -1,0 +1,195 @@
+import { expect, test } from '@playwright/test';
+import axe from 'axe-core';
+import mongoose from 'mongoose';
+import { fixture, qaDatabase } from '../../qa/fixtures.mjs';
+
+async function accessible(page, label) {
+  await page.evaluate(axe.source);
+  const violations = await page.evaluate(async () => {
+    const result = await globalThis.axe.run({
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+    });
+    return result.violations.map(({ id, impact, nodes }) => ({
+      id,
+      impact,
+      targets: nodes.map((node) => node.target),
+    }));
+  });
+  expect.soft(violations, label + ' accessibility violations').toEqual([]);
+}
+
+test('QA-UI-01 signed-out keyboard navigation and accessibility', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await page.getByLabel('Email address').focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Password')).toBeFocused();
+  await accessible(page, 'sign in');
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
+  await accessible(page, 'registration');
+});
+
+test('QA-VIS-01 signed-out reference screenshots require baseline review', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await expect.soft(page).toHaveScreenshot('sign-in.png', { animations: 'disabled' });
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
+  await expect.soft(page).toHaveScreenshot('registration.png', { animations: 'disabled' });
+});
+
+test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive layout', async ({
+  page,
+}, testInfo) => {
+  const db = await qaDatabase();
+  try {
+    const f = await fixture(db);
+    await page.goto('/');
+    await page.getByLabel('Email address').fill(f.actors.caregiver.email);
+    await page.getByLabel('Password').fill(f.actors.caregiver.password);
+    const [login] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/api/v2/auth/login') && response.request().method() === 'POST',
+      ),
+      page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
+    ]);
+    expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
+    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+    const nav = page.getByRole('navigation', { name: 'Care workspace' });
+    // Capture content without temporary sign-in toasts obscuring the mobile header.
+    const dismiss = page.getByRole('button', { name: 'Dismiss notification' });
+    if (await dismiss.count()) await dismiss.first().click();
+    await expect(dismiss).toHaveCount(0);
+    for (const tab of [
+      'Overview',
+      'Handovers',
+      'Medications',
+      'Vault',
+      'Timeline',
+      'Team',
+      'Notifications',
+      'Sync',
+    ]) {
+      const button = nav.getByRole('button', { name: tab, exact: true });
+      await button.click();
+      await expect(button).toHaveAttribute('aria-current', 'page');
+      await expect(
+        page.getByRole('heading', {
+          name: tab === 'Overview' ? 'Care overview' : tab,
+          exact: true,
+        }),
+      ).toBeVisible();
+      await accessible(page, tab);
+      const overflow = await page.evaluate(
+        () => globalThis.document.documentElement.scrollWidth > globalThis.innerWidth + 1,
+      );
+      expect.soft(overflow, tab + ' horizontal overflow').toBe(false);
+      await page.screenshot({
+        path: testInfo.outputPath(tab + '.png'),
+        animations: 'disabled',
+        fullPage: true,
+      });
+    }
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  } finally {
+    await mongoose.disconnect();
+  }
+});
+
+test('QA-UI-03 real medication acknowledgement persists and survives reload', async ({ page }) => {
+  const db = await qaDatabase();
+  try {
+    const f = await fixture(db);
+    await page.goto('/');
+    await page.getByLabel('Email address').fill(f.actors.caregiver.email);
+    await page.getByLabel('Password').fill(f.actors.caregiver.password);
+    const [login] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/api/v2/auth/login') && response.request().method() === 'POST',
+      ),
+      page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
+    ]);
+    expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
+    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+    await page.getByRole('button', { name: 'Medications', exact: true }).click();
+    const confirmed = page.waitForEvent('dialog').then(async (dialog) => {
+      const type = dialog.type();
+      const message = dialog.message();
+      await dialog.accept();
+      expect(type).toBe('confirm');
+      expect(message).toContain('Record only an action that already happened');
+    });
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url().endsWith('/medication-logs/' + f.dose + '/ack') &&
+          r.request().method() === 'POST',
+      ),
+      page.getByRole('button', { name: 'Taken', exact: true }).click(),
+      confirmed,
+    ]);
+    expect(response.status()).toBe(200);
+    await expect
+      .poll(async () => (await db.collection('medication_logs').findOne({ _id: f.dose }))?.status)
+      .toBe('TAKEN');
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+    await page.getByRole('button', { name: 'Medications', exact: true }).click();
+    const recorded = page
+      .getByRole('article')
+      .filter({ has: page.getByRole('heading', { name: 'Synthetic regimen', exact: true }) })
+      .filter({ has: page.getByText('TAKEN', { exact: true }) });
+    await expect(recorded).toBeVisible();
+    await expect(recorded.getByRole('button', { name: 'Taken', exact: true })).toHaveCount(0);
+    await accessible(page, 'medication acknowledged');
+  } finally {
+    await mongoose.disconnect();
+  }
+});
+test('QA-UI-04 live account privacy intake persists with keyboard accessibility', async ({
+  page,
+}) => {
+  const db = await qaDatabase();
+  try {
+    const f = await fixture(db);
+    await page.goto('/');
+    await page.getByLabel('Email address').fill(f.actors.caregiver.email);
+    await page.getByLabel('Password').fill(f.actors.caregiver.password);
+    const [login] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith('/api/v2/auth/login') && response.request().method() === 'POST',
+      ),
+      page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
+    ]);
+    expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
+    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+    await page.getByRole('button', { name: 'Account security', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Privacy requests' })).toBeVisible();
+    await page.getByLabel('Request type').selectOption('ACCESS');
+    const submit = page.getByRole('button', { name: 'Submit request for review' });
+    await submit.focus();
+    await expect(submit).toBeFocused();
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().endsWith('/privacy-requests') && r.request().method() === 'POST',
+      ),
+      page.keyboard.press('Enter'),
+    ]);
+    expect(response.status()).toBe(201);
+    await expect
+      .poll(async () =>
+        db
+          .collection('privacy_requests')
+          .countDocuments({ userId: f.actors.caregiver.userId, type: 'ACCESS', status: 'PENDING' }),
+      )
+      .toBe(1);
+    await accessible(page, 'privacy intake');
+  } finally {
+    await mongoose.disconnect();
+  }
+});

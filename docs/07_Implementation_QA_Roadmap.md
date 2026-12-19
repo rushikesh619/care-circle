@@ -1,0 +1,1630 @@
+# CareCircle implementation and QA roadmap
+
+Last reconciled: 19 December 2026 (pilot phase tracker below). This is the operational progress tracker, not a replacement
+for the six normative specifications, API contracts or the 78-finding acceptance matrix in
+[document 06](06_QA_Traceability_Verification.md). Production release remains NO-GO.
+
+For the living combined QA and application implementation coverage audit, see
+[document 08](08_Implementation_Coverage_Audit.md). Update both audit sections with every
+implementation increment and reconcile exact-SHA evidence after workflow completion.
+
+## Status rules
+
+- Pending: implementation or evidence not established.
+- Partial: an existing staging capability covers some, not all, requirements.
+- Implemented: candidate code exists; verification may still be pending.
+- Verified (scope): exact commit and relevant CI evidence passed for the stated scope only.
+- Blocked: an identified failure or dependency prevents acceptance.
+- Production accepted: requires the applicable release evidence and approvals; no such acceptance
+  is claimed here.
+
+Feature status and QA status are independent. Never close an audit finding solely because a
+workflow passes. Update this tracker, applicable specifications and evidence on each increment.
+
+## Pilot development phase tracker (current)
+
+**Read this section first for current development status. Update it in the same commit as every
+pilot increment:** set the phase status, commit and evidence, and move finished work into the
+completed table. Detailed increment notes stay in the dated sections at the end of this document.
+
+Pilot decisions (owner, 16 December 2026, see the project's branch-consolidation note): synthetic
+data only; free hosting (Render free web service, Atlas M0, about $1–2/month); no Redis, BullMQ
+or Socket.IO (Mongo polling and the scheduled GitHub Actions reconcile job instead); email only,
+no SMS or push. Development branch and deployment source: `production-foundation`; Render deploys
+are manual. One phase at a time, each promoted only after its CI evidence passes and continued
+only after owner confirmation.
+
+Owner decisions, 19 December 2026: SMS, device push and Socket.IO real-time delivery are not
+required for launch; Redis, BullMQ and Socket.IO are dropped from the v1 scope (Mongo polling
+and the reconcile worker remain; documents 02–04 still need this amendment); hosting stays free
+(Render free web service, Atlas M0, Mumbai); legal, privacy and government-policy review starts
+in the final production phase; target for all functionality working, with notification syncing
+and reminders, is 26 December 2026. Working rule: change, verify locally with targeted checks,
+commit, push; full QA at promotion points only. Every increment is recorded in this tracker.
+
+Phase status values: Not started · In progress · Verified (scope), promoted · Owner action
+needed · Blocked. "Verified (scope)" means synthetic-staging CI evidence for the stated scope,
+not production acceptance.
+
+### Phase 0 — foundation hardening (agreed 19 December 2026)
+
+Small, path-independent fixes that every later phase relies on. Baseline on 19 Dec: 177 unit
+cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validate` green.
+
+| Step | Work | Status | Commit / evidence | Next step |
+| --- | --- | --- | --- | --- |
+| 0.1 | Error boundary: unexpected failures logged with request id, error class, safe code and stack frames (never the message); unmatched `/api/v2` paths 404 `RESOURCE_NOT_FOUND` instead of 503; `/devices` 501 `NOT_IMPLEMENTED` | Verified (scope), 19 Dec | `130c282`; quality run 50466027528 and 50466022778 (184 unit cases, coverage 54.0/88.9/60.6, build, mocked browser) plus local server smoke on Atlas | Deploy with the next Render release |
+| 0.2 | Key ring (`server/keys.mts`): one HKDF-derived key per purpose (token signing, MFA sealing, invite encryption, invite binding, cursors, attempts, challenges, Redis throttle), key ids on ciphertexts, bound invites and access tokens, `JWT_SECRET_PREVIOUS` rotation window, `npm run reseal` (with `--dry-run`) | Implemented, verified locally | 192 unit cases incl. `tests/keys.test.mjs` (6) and rotation cases in invite-crypto/identity/privacy; server typecheck and lint; dry-run reseal against the pilot database (1 legacy MFA secret would move); the pilot's real legacy ciphertext decrypts under the ring; local server accepts kid-tagged tokens and rejects raw-signed ones. `a569838`, quality run 50468214465 passed | Verified (scope), 19 Dec. After the Render deploy, run `npm run reseal` once from an operator machine (see app/README "Secret rotation") |
+| 0.3 | QA-VIS-01 sign-in/registration screenshot baselines refreshed from the `carecircle-offline-qa` artifact of full regression 49878598997 (reviewed: copy changes only, layout intact; auth screens unchanged since that run) | Verified (scope), 19 Dec | Four PNGs in `app/tooling/live-e2e/qa-foundation.spec.mjs-snapshots/` (`32c9238`); full regression 50468866651 on `32c9238`: QA-VIS-01 passed on both viewports, live browser 7 of 7 per viewport, mocked browser 52, ZAP clean. That run's only failure was QA-AUTH-PENDING, which still asserted the pre-0.1 `503` for `/devices`; corrected to `501 NOT_IMPLEMENTED` with Phase 2 | — |
+| 0.4 | `actions/checkout`, `actions/setup-node` and `actions/upload-artifact` moved from v4 (deprecated Node 20 annotation on every run) to v7 in all seven workflows | Verified (scope), 19 Dec | `7f6c9f0`; quality run 50466423650 passed with no annotations; other workflows exercised on their next trigger | — |
+| 0.5 | Coverage gate ratcheted from lines 47 / branches 85 / functions 60 to 52 / 87 / 60 (measured 54.0 / 88.9 / 60.6 after 0.2); further steps toward 70% lines need route-level tests and follow the pilot phases | Implemented (first step) | `npm run test:coverage:gate` passes locally; quality workflow on push | Raise again after phases 2 and 3 add server tests |
+| — | Reconcile and email digest end-to-end on the hosted pilot | Deferred by owner (19 Dec) | Manual run 50461480117 | Test later; see open items |
+
+### Remaining roadmap (agreed 17 December 2026)
+
+| Phase | Work | Roadmap ID | Status | Commit / evidence | Owner action / next step |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Email reminders and alerts: opt-in digest emails for inbox notifications, sent by the scheduled reconcile job; Account security → Email notifications | A07 (email channel), A06 | Verified (scope), promoted 17 Dec 2026 · Scheduled job disabled until owner setup | `c2e986e` code, `439bbc6` evidence; full regression run 49878598997 (all MongoDB suites 0 failures incl. QA-EXIST-12, QA-NOTIFY-01) | Set the `pilot` environment secrets/variables (app/README "Email notifications and the scheduled reconcile job"), run **Pilot reconcile** once manually, deploy `439bbc6` or later on Render. The scheduled job has not run yet. |
+| 2 | Privacy request fulfilment: operator CLI review (`npm run privacy-admin`), JSON data export download in the app for access/export requests (REST 2.12.0), soft-delete account closure for delete requests, name correction for rectify, circle consent withdrawal, SYSTEM-actor audit and outbox events | A08 | Verified (scope), 19 Dec | `9c4cff3` (QA-AUTH-PENDING 501), `6eb826c`; quality runs 50474044998 and 50474041297 passed (205 unit cases, coverage 57.6 / 89.5 / 62.5, build, mocked browser); local end-to-end on a disposable replica set, see "Phase 2 privacy request fulfilment — 19 December 2026" below | Deploy with the next Render release; QA suites (incl. the corrected QA-AUTH-PENDING) run on the next full regression. Owner decisions 19 Dec: soft delete only, operator CLI as the only reviewer, in-app JSON download |
+| 3 | Account security: MFA recovery codes (sign-in, in-app confirmation and authenticator replacement), change password, change name, delete account through the privacy DELETE flow | A06 | Verified (scope), 19 Dec | `2c3890e`; quality runs 50477901221 and 50477897668 passed; follow-up (recovery code at the confirmation prompt) `4317624`, quality runs 50480739198 and 50480734915 passed (213 unit cases, full mocked browser suite, build); local end-to-end on a disposable replica set, see "Phase 3 account security — 19 December 2026" below | Deploy with the next Render release; QA identity suites run on the next full regression |
+| 4 | Offline mode: read-only team roster with last-sync time, pending-sync dose overlay, conflict review (AC-05 to AC-07). Increments: 4a offline read-only view (AC-06); 4b durable dose queue with pending-sync overlay (AC-07); 4c reconnect replay, conflict review and revoked purge (AC-05) | A04 | Verified (scope), 19 Dec (4a, 4b, 4c) | 4c: `129ac27`, quality runs 50492013664 and 50492017191 passed; see "Phase 4c offline replay, revoked purge, account switch and tabs — 19 December 2026" below. 4b: `cb68fd8`, quality runs 50488110766 and 50488114438 passed (with `d6b27fb`). 4a: `7176936`, quality runs 50481538348 and 50481534996 passed | Deploy with the next Render release; live QA-OFFLINE-02 runs on the next full regression. Next: Phase 5 |
+| 5 | Care recipient profile, SOS details with explicit unknowns, consent steps (APP-02, AC-09) | — | Not started | — | — |
+| B1 | Branding: rename the product to **Ovi** with the Care ring mark (provisional, trademark check pending), favicon and icons, user-facing text in the app, emails, API docs and new authenticator enrolments; rotating Care ring loading screen. Infrastructure names unchanged | — | Done locally, 19 Dec, branch `branding/ovi` | See "Branding: Ovi and the loading screen — 19 December 2026" below | Merge the pull request; refresh QA-VIS-01 baselines from the next full regression after review; set the `EMAIL_FROM_NAME` variable to Ovi where it is set to CareCircle |
+| — | Out of pilot scope: Redis (A01 beyond the existing foundation), BullMQ (A02), Socket.IO (A03), SMS (A06), device push (A07), production deployment (A09) | A01–A03, A07, A09 | Deferred by pilot decision | — | Revisit before any non-pilot release |
+
+### Completed pilot increments
+
+| Increment | Roadmap ID | Status | Commit | CI evidence |
+| --- | --- | --- | --- | --- |
+| Branch consolidation and hosted synthetic pilot mode | A09 (pilot only) | Verified (scope), promoted 16 Dec | `a02997a`, `25a897c`, `8c23b99` | 49749414136, 49749419505, 49760273184, 49769187009 |
+| Pilot email verification and password reset (Resend/Brevo), invite allowlist | A06 | Verified (scope), promoted 16 Dec | `f39a8b7` | 49784131082, 49784136240 |
+| Resend code after 60 s; no relationship for caregivers | A06 | Verified (scope), promoted 16 Dec | `80994c1` | 49796781633, 49796785963 |
+| Pilot vault on the owner's S3 bucket without antivirus (`VAULT_SCANNER=none`) | A05 | Verified (scope), promoted 16 Dec | `807601b` | 49806212480, 49806218164 |
+| Handover checklist local draft and single Save | APP-05 | Verified (scope), promoted 16 Dec | `e1d4928` | 49808851844, 49808858639 |
+| Completion evidence only from vault uploads (fixes 400 on typed IDs) | APP-05 | Verified (scope), promoted 16 Dec | `8a2ed3c` | 49811086665, 49811091354 |
+| Handover sort/filters, prerequisite document picker, save bar styling | APP-05 | Verified (scope), promoted 16 Dec | `5d17c2e`, `0f50335` | 49817530483, 49817538257 |
+| Audit fields (createdAt/updatedAt/createdBy/updatedBy) and soft delete on all collections | APP-14 | Verified (scope), promoted 16 Dec | `8e39356`, `d9c340c` | full regression 49841181700 |
+| Sort and filters on every list (REST 2.10.0) | APP-13 | Verified (scope), promoted 17 Dec | `e035aed`, `7cf3cab` | full regression 49872156910 |
+| Email notification digests (phase 1 above, REST 2.11.0) | A07 email, A06 | Verified (scope), promoted 17 Dec | `c2e986e`, `439bbc6` | full regression 49878598997 |
+
+### Open items across phases
+
+| Item | Status | Owner action / next step |
+| --- | --- | --- |
+| QA-VIS-01 sign-in/registration screenshot baselines predated the email-verification copy; the only failing check in every full regression until 19 Dec. Refreshed (Phase 0.3) and confirmed by full regression 50468866651 | Closed 19 Dec | — |
+| Soft-delete-only erasure (owner rule 19 Dec: soft delete is the only delete and behaves as a real delete everywhere; the e-mail of a deleted account can register again): a deleted account's records stay in the database flagged `isDeleted`/`deletedAt`; a data-protection review for production will need real erasure or a documented retention basis | Deferred to the production phase | Decide retention periods and an erasure job with the legal and privacy review |
+| Render deploys are manual (`autoDeployTrigger: off`) | Owner action needed | Deploy the latest `production-foundation` commit after each promotion |
+| `pilot-reconcile.yml` re-enabled 19 Dec 2026. The `pilot` environment now holds `MONGO_URI`, `EMAIL_API_KEY`, `CARE_CIRCLE_PILOT_EMAILS` (secrets) and `EMAIL_PROVIDER`, `EMAIL_FROM`, `EMAIL_FROM_NAME`, `EMAIL_DAILY_LIMIT`, `CARE_CIRCLE_PUBLIC_ORIGIN` (variables). Manual run 50461480117 on `fda8ddf` succeeded before the email settings existed: dose slots regenerated to 21 Dec, 5 unconfirmed doses marked MISSED, 15 missed-dose alerts created, 50 outbox events published, no errors, 2 min 23 s (backlog). Its log reads "No external notifications are sent", so the email pass has not yet run on the hosted pilot; no user has opted in | Deferred by owner (19 Dec) | Later: confirm a scheduled run appears, opt one invited account in, check the `Notification email:` count line |
+| `real-qa` environment has no secrets, so real Atlas/AWS QA modules cannot run | Owner action needed (optional) | Add secrets only if provider acceptance is wanted |
+| Temporary branches `qa/verify-*`, `data/audit-fields`, `feature/*`, `docs/phase-tracker` remain on GitHub (this tooling cannot delete branches) | Owner action needed (optional) | Delete them in GitHub when convenient |
+
+## Historical checkpoint before container remediation and Redis promotion
+
+| Item | Evidence / status |
+| --- | --- |
+| Verified integration baseline | [ddbbf49](https://github.com/rushikesh619/care-circle/commit/ddbbf49b10882863ad34b9164f0094abfdbc23bc), promoted to production-foundation |
+| Baseline candidate preflight | [49135973994](https://github.com/rushikesh619/care-circle/actions/runs/49135973994) passed |
+| Baseline quality | [49135974016](https://github.com/rushikesh619/care-circle/actions/runs/49135974016) passed |
+| Baseline targeted Phase 2 | [49135974026](https://github.com/rushikesh619/care-circle/actions/runs/49135974026) passed |
+| Baseline full QA | [49135974001](https://github.com/rushikesh619/care-circle/actions/runs/49135974001) passed |
+| Blocked candidate | [f719f68](https://github.com/rushikesh619/care-circle/commit/f719f68ca1294cc08175f90c3d8b1be9da457ac9), qa/preflight-phase2 |
+| Candidate preflight / quality / targeted | [49136843994](https://github.com/rushikesh619/care-circle/actions/runs/49136843994), [49136844002](https://github.com/rushikesh619/care-circle/actions/runs/49136844002), [49136843979](https://github.com/rushikesh619/care-circle/actions/runs/49136843979) passed |
+| Candidate full QA | [49136843966](https://github.com/rushikesh619/care-circle/actions/runs/49136843966) failed: external image vulnerability gates; [evidence artifact](https://github.com/rushikesh619/care-circle/actions/runs/49136843966/artifacts/16686056277) |
+| Immediate blocker | Harden or replace pinned Moto, ClamAV and Toxiproxy images; preserve actual service behavior and all high/critical security gates |
+
+Do not promote the blocked candidate. Container remediation requires a new candidate and all
+applicable green checks. The latest full QA failure is not a formatting failure.
+
+## A. Application feature roadmap
+
+| ID | Feature | Feature status | QA status | Remaining acceptance scope |
+| --- | --- | --- | --- | --- |
+| A01 | Redis | Partial; foundation verified | Partial | Distributed cache, authorization invalidation, rate limits, isolation and outage recovery |
+| A02 | BullMQ | Pending | Pending | Durable jobs, reminders, escalation, retries, dedupe, failed jobs and worker recovery |
+| A03 | Socket.IO | Pending; Mongo polling is staging transport | Pending | Authenticated minimal invalidations, group authorization, reconnect, multi-node delivery and revocation |
+| A04 | IndexedDB offline synchronization | Partial; pilot Phase 4 (19 Dec): read-only offline view, durable encrypted dose queue with overlay, replay with review, expiry, account isolation, revocation purge and multi-tab refresh | Partial; unit and mocked browser cases, one real-server end-to-end run (4b) | Offline access after a page reload (snapshot not persisted, by design for now), offline actions other than doses, real-device and hosted pilot checks |
+| A05 | PDF preview and file hardening | Partial; raster preview and vault exist | Partial; external image gate blocked | Authorized PDF preview, parser limits, malformed and malicious file rejection, real browser upload, real AWS acceptance |
+| A06 | Email and SMS verification | Partial; pilot email verification/reset verified (scope) and promoted; operator codes retained; SMS out of pilot scope | Partial; unit and isolated integration cases, provider acceptance pending | Controlled provider delivery, contact-change re-verification, MFA recovery (pilot phase 3), bounce handling; SMS later |
+| A07 | External push notifications | Partial; inbox exists; opt-in email digest channel verified (scope) and promoted 17 Dec 2026 (pilot phase 1); device push pending, out of pilot scope | Partial; QA-EXIST-12, QA-NOTIFY-01, unit and mocked cases; real provider and scheduled hosted run not yet observed | Device registration and push delivery, real provider acceptance, bounce/complaint handling |
+| A08 | Privacy-request fulfillment | Partial; intake, own-request listing with filters; fulfillment is pilot phase 2 (not started) | Partial | Authorized staff workflow, export, deletion, consent withdrawal, retention, audit and approved policy |
+| A09 | Production deployment and acceptance | Pending | Pending | Infrastructure, monitoring, backup/restore, security and privacy approvals, UAT and release gates |
+
+## B. QA strategy — five phases
+
+| Phase | Scope | Status | Remaining work |
+| --- | --- | --- | --- |
+| 1 | Existing failure remediation and security | Initial scope verified | Maintain npm audits, Gitleaks, Semgrep, Trivy and passive ZAP; expand authenticated DAST and independent assessment |
+| 2 | External service integration | Partial; hardened local baseline verified | MongoDB, S3 emulator, ClamAV and proxy regression; hardened images; Redis/BullMQ/Socket.IO and email/SMS/push integrations; actual provider acceptance separately |
+| 3 | Functional and UI | Partial | Positive/negative/boundary API cases, full-stack browser vault, accessibility, visual regression, offline and responsive cases |
+| 4 | Performance and resilience | Partial | Realistic load, stress, soak, concurrency, failure recovery, multi-node and disaster recovery |
+| 5 | Production release gates | Pending | UAT, production infrastructure acceptance, penetration testing, compliance, deployment and release sign-off |
+
+These phases describe the agreed working roadmap; they may overlap when a feature needs its
+corresponding tests. They do not redefine the normative requirements.
+
+## C. Testing category coverage
+
+| Category | Current evidence / status |
+| --- | --- |
+| Unit, smoke, regression | Initial automated suites verified |
+| ESLint, Prettier, TypeScript, syntax | Verified on baseline and blocked candidate |
+| Static analysis, dependency audit, secret scanning, SAST | Initial gates verified |
+| DAST | Partial; passive ZAP verified, authenticated coverage pending |
+| Container vulnerability scanning | MongoDB, Moto, ClamAV, Toxiproxy and Redis QA images verified |
+| Functional, positive, negative, boundary | Partial |
+| API contracts | Partial; generated types and schema/reference checks exist |
+| MongoDB integration | Initial real replica-set suite verified |
+| S3 and ClamAV integration | Verified on previous local-service baseline; hardened candidate blocked |
+| Redis, BullMQ, Socket.IO integration | Redis foundation verified; BullMQ and Socket.IO pending |
+| Email, SMS, external push integration | Pending |
+| Transactions, concurrency, idempotency | Partial; initial real database and HTTP cases verified |
+| Full-stack E2E | Partial; real browser vault upload pending |
+| Code coverage | Baseline floors: lines 47%, branches 85%, functions 60%; loaded modules only |
+| Cross-browser | Initial mocked cross-browser suite verified |
+| Responsive and accessibility | Partial |
+| Visual regression | Pending |
+| IndexedDB/offline synchronization | Partial |
+| Performance/load | Initial bounded sample verified; production targets pending |
+| Stress and endurance/soak | Pending |
+| Failure injection | Partial; local MongoDB, storage, scanner and timeout cases verified on baseline |
+| Disaster recovery | Pending |
+| Penetration, UAT, production acceptance | Pending |
+
+## D. Agreed execution order
+
+| Order | Work item | Exit gate |
+| --- | --- | --- |
+| 1 | External container remediation | All four candidate workflows pass; no security waivers or functional regressions |
+| 2 | Redis | Real local service integration, isolation and failure tests |
+| 3 | BullMQ | Durable job and worker retry/recovery tests |
+| 4 | Socket.IO | Authorized real-time and multi-node tests |
+| 5 | IndexedDB offline synchronization | Real browser offline/reconnect and privacy regression |
+| 6 | PDF preview and file hardening | Adversarial file tests and secure browser upload/preview |
+| 7 | Email and SMS | Local delivery/OTP/recovery tests; controlled provider acceptance separately |
+| 8 | External push | Delivery, privacy, dedupe and recovery tests |
+| 9 | Privacy fulfillment | Approved policy, authorization, retention and audit evidence |
+| 10 | Complete Phase 3 QA | Functional/UI/accessibility acceptance matrix |
+| 11 | Complete Phase 4 QA | Load, stress, soak and recovery evidence |
+| 12 | Complete Phase 5 QA | Production acceptance and explicit release approval |
+
+For the hosted synthetic pilot, the phase tracker at the top of this document supersedes this
+order: Redis, BullMQ, Socket.IO, SMS and push are deferred by pilot decision.
+
+Redis, BullMQ and Socket.IO are a coordinated infrastructure increment. Prefer isolated local
+services without new paid subscriptions for routine QA. Emulator or mock evidence does not
+establish actual provider IAM, CORS, signing, encryption, delivery or availability behavior.
+Provider usage charges may apply during controlled acceptance.
+
+## E. Development and promotion rules
+
+Follow [engineering standards](../CODING_STANDARDS.md) and [QA automation](../app/QA_AUTOMATION.md).
+Run local preflight before commits/pushes when available; API edits bypass hooks and require
+exact-SHA candidate CI. Preserve required checks, test assertions and security thresholds.
+Use failed-job reruns only for transient failures on unchanged source. Source changes require a
+new commit. Promote via non-force fast-forward only after all applicable checks pass. Do not
+skip security scans for documentation changes without an approved dependency/branch policy.
+
+For each increment record the feature ID, affected CC IDs, exact commit, tests, workflow links,
+actual result, remaining limitations and next action. Keep production acceptance separate from
+synthetic staging verification. Do not use actual patient data in QA.
+
+## F. Current remediation increment — candidate
+
+External image remediation (order 1): QA-only Dockerfiles for Moto, ClamAV and
+Toxiproxy, exact built-image Trivy gates, matching targeted service recipes and
+run-specific cleanup. Based on artifact 16686056277: 15 Moto, seven ClamAV and
+two Toxiproxy HIGH package findings. Existing upload, scanner, rollback and
+network fault assertions are retained. Related CC IDs: CC-051, CC-054, CC-071,
+CC-072 and CC-078. Candidate verification pending; order 1 remains blocked
+until all four checks pass. Redis remains the next feature increment.
+
+Remediation follow-up: run 49139665603 confirmed zero HIGH/CRITICAL findings
+in rebuilt ClamAV and Toxiproxy, but Moto's exact package-version assertion
+failed and Trivy found root runtime users in two Dockerfiles (DS-0002).
+The next candidate compares Moto metadata before and after patching the same
+pinned base, uses non-root runtime users and ClamAV's upstream unprivileged
+entrypoint, and corrects the Prettier layout. Functional and full security
+verification remain mandatory; no findings or assertions are waived.
+
+Remediation follow-up (run 49141043041, artifact 16687494183): all three
+patched images built; ClamAV, Toxiproxy and filesystem configuration scans
+passed. Moto still reported five HIGH findings against older msgpack,
+setuptools and urllib3 versions, despite patched installed distributions.
+Moto's package version remained 5.2.5.dev0. The pip vendored package inventory
+is a suspected additional source (Trivy discussion #11031). The repair candidate
+records pip's vendor inventory, uninstalls the unnecessary pip distribution,
+asserts that pip is no longer importable and smoke-imports Moto and the runtime
+libraries. No scanner exclusions are introduced. Existing functional service
+and HTTP tests passed in targeted run 49141043034 (6 and 5 cases), but the
+workflow failed formatting and the full service suite was blocked by the
+image gate. A separate verification branch checks exact candidate formatting,
+preflight and full QA before promotion to the main candidate branch.
+
+Redis foundation increment (candidate, verification pending): container remediation
+verified on 6d788ac by runs 49144112009, 49144112091, 49144112123 and 49144112045;
+that exact commit was promoted to production-foundation. A01 is partial:
+opt-in loopback Redis with node-redis, opaque run-scoped keys and atomic shared
+30/minute authentication IP limits. Existing MongoDB identifier counters,
+transactional session and membership checks remain authoritative. Redis-enabled
+rate limiting fails closed on unavailable Redis; no silent local fallback.
+Health reporting and actual disposable Redis integration plus image scanning are
+added. Redis persistence, distributed authorization cache/invalidation, real
+multi-process HTTP regression and production TLS/ACL remain pending. BullMQ and
+Socket.IO remain pending. Related acceptance cases CC-054, CC-065, CC-077, CC-078.
+The isolated review workflow generates the npm lock and exact formatting, then
+runs preflight and full QA; generated source must be imported and validated
+before candidate promotion. Redis is disabled unless explicitly enabled.
+
+Redis review follow-up: run 49145196052 failed on a repository-relative file
+path; run 49145771712 passed dependency installation, formatting, lint and
+strict types but failed invalid-port validation (URL constructor threw before
+the controlled configuration error). The generated lockfile and formatter
+output from artifact 16689134590 are incorporated with matching Git blob
+identities; numeric port validation and boundary tests are corrected. The
+review now checks out the triggering SHA, installs the committed lockfile and
+checks formatting without rewriting source. Full Redis QA remains pending.
+
+## G. QA-first consolidated candidate — 14 December 2026
+
+The verified Redis foundation 577680b was promoted to production-foundation after all five
+workflows passed (49146195381, 49147818483, 49147818415, 49147818401, 49147818482).
+The earlier isolated repair workflow commit 8db3eb8 is intentionally excluded. The original
+execution order in section D is superseded for current work by this QA-first sequence; feature
+requirements and the five QA phases are unchanged. No new application feature is promoted until
+the agreed existing-functionality QA baseline is verified.
+
+| Increment | Candidate scope | Status |
+| --- | --- | --- |
+| QA-F01 | Traceability inventory of REST operations and audit findings | Candidate; case-by-case mapping incomplete |
+| QA-F02 | Protected GET authentication, response schemas, role/assignment checks, pagination, malformed input | Candidate |
+| QA-F03 | Dose transaction failure at four write collections and exactly-once retry | Candidate |
+| QA-F04 | Live caregiver screen journeys, keyboard checks and axe accessibility | Candidate |
+| QA-F05 | Visual evidence for workspace and signed-out screenshot comparison | Candidate; reviewed baselines pending |
+| QA-F06 | k6 authenticated snapshot smoke, load, stress, spike and segmented soak | Candidate; extended profiles not run |
+| QA-F07 | Scoped BSON backup/restore, concurrent Mongo outage and latency regression | Candidate; full DR and replica failover pending |
+| QA-F08 | Complete positive/negative/boundary and user journey mapping, multi-role and multi-node coverage | Pending |
+| QA-F09 | Complete acceptance evidence and resume feature work | On hold |
+
+All changes are grouped in one candidate before CI triage. Review generated visual baselines
+before committing them; never accept screenshots automatically. The synthetic QA results do not
+establish production SLOs, WCAG conformance, full disaster recovery or provider acceptance.
+
+## H. Consolidated QA first-run evidence and correction
+
+Run 49149732914 on f1dbf19 passed 91 unit tests, 48 expanded API tests,
+five transaction/recovery tests, three Mongo fault tests, 32 mocked browser tests and
+all existing security/service gates. k6 smoke completed 150 authenticated iterations
+plus one health check, 300/300 checks, zero HTTP errors and p95 22.418056 ms.
+Four of eight live browser tests passed. Desktop/mobile signed-out accessibility failed
+on aria-prohibited-attr at the toast stack; visual checks failed because references were absent.
+The correction gives the named toast container a group role, preserves child alert/status
+semantics, and imports four visually reviewed, SHA-256-checked viewport screenshots from
+artifact 16691542506. These are initial sign-in/registration references, not full-page or
+workspace visual acceptance. Snapshot updates are disabled in normal live QA. The exact
+formatter and preflight must pass before the correction is submitted for full verification.
+No accessibility rule, assertion, security gate or performance threshold is waived.
+
+## I. Consolidated QA expansion candidate
+
+The prepared correction f5264ce passed preparation run 49151672007 and was synchronized to the
+QA candidate. This increment adds request-body schema rejection and boundary checks, real handover
+lifecycle, group edit role matrix, checklist rollback at three write stages, cross-module concurrent
+writes, Mongo bandwidth/intermittent outage testing, S3 object backup/restore, live medication and
+privacy intake journeys, and mixed read/write k6 with independent synthetic users and staggered
+refresh rotation for a continuous two-hour soak. Resource sampling and post-load persistence checks
+are included. An independent disposable three-node Mongo replica election test checks majority
+committed data before/after loss of a primary and recovery of the paused node. This tests database
+behavior only; the application's current single-node direct-connection QA topology is unchanged.
+All new scenarios await candidate CI. Visual comparisons remain limited to reviewed signed-out
+screenshots; complete role-by-operation and CC acceptance mapping, remaining functional journeys,
+packet-loss/multi-service faults, API-level failover and full infrastructure recovery remain open.
+No production acceptance or new feature development is claimed.
+
+## J. Expansion execution and corrective increment
+
+Candidate ab2597e passed preflight 49153706245, quality 49153706261 and targeted 49153706311.
+Full QA 49153706227 failed four cases (290/294 tests passed). Contract boundaries 65/65,
+replica election, S3 round-trip, checklist rollback, concurrent writes, privacy intake and mixed
+k6 smoke passed. Correct task optional-outcome DTO serialization, enforce explicit browser
+confirmation with persisted dose status, and measure repeated Mongo recovery using a bounded
+30-second synthetic budget with fail-closed intermediate assertions. See
+[document 08](08_Implementation_Coverage_Audit.md) for evidence and remaining scope. No
+promotion or extended profile execution until the correction passes exact candidate CI.
+
+## K. Corrective QA checkpoint verified — 14 December 2026 IST
+
+Exact e3e9269 passed preflight 49155499955, quality 49155499992, targeted 49155500066 and full QA
+49155499985 (artifact 16693499902). All 295 reported tests and 71 full QA stages passed. Four
+previous failed cases now pass; the new legacy-null regression also passes. Mixed k6 smoke:
+181 requests, 360/360 checks, zero errors, p95 29.662317 ms. Three-node election/majority write
+18.498 s; Mongo reconnect 10.018 s and 0.017 s. See [living audit](08_Implementation_Coverage_Audit.md).
+This is a verified scoped synthetic checkpoint, not full requirements or production acceptance.
+Next: consolidate remaining coverage and execute extended load/stress/spike/soak; preserve
+production-foundation at 577680b until agreed QA acceptance and promotion (historical checkpoint; see latest synchronization below). No feature work yet.
+
+## L. Auth and dependency coverage increment — verified
+
+Extend authentication rejection to 46 mounted bearer-protected write operations, separate fail-closed checks for two unimplemented device operations, plus refresh
+cookie cases, explicit read role matrix for 17 operations, revocation and simultaneous storage/
+scanner failure recovery. Preserve existing assertions and verified checkpoint. The new suites
+passed exact-SHA preflight and full execution on bb2c994. Complete operation/role/CC acceptance remains open.
+
+The contract boundary suite also adds explicit FIXED_TIMES, INTERVAL_HOURS and PRN variants,
+conditional invitation identity, declined-assignment reason and skipped-dose reason cases. These
+are request-schema tests rather than complete business acceptance. The two device operations
+remain pending feature implementation; unavailability checks do not establish authentication coverage.
+
+## M. Latest verified checkpoint — 14 December 2026 IST
+
+bb2c994 passed preflight 49216277161, quality 49216277238, targeted 49216277100 and full QA
+49216277132 (artifact 16718788048). 369/369 reported tests, 72/72 stages passed. 67 auth/role
+cases, 71 schema cases, six vault fault cases. Mixed k6 smoke: 181 requests, 360 checks,
+zero errors, p95 26.981482 ms. 20/78 findings have scoped case mappings, 58 unmapped.
+Remaining: complete write role and business journeys, CC acceptance evidence, workspace visual/
+accessibility and offline recovery, broader DR and extended performance profiles. Device
+registration/deletion remain unimplemented; verified unavailability is not feature acceptance.
+Production remains at 577680b; no production promotion or release acceptance.
+
+## N. Consolidated business-write and rollback candidate
+
+From verified bb2c994, add six lifecycle/role cases and nine collection-fault cases covering
+handover decline/reassign/cancel and completion, invite approval/concurrent bound redemption,
+last-admin/removal/unassignment, medication PRN/revision/stop and claim/correction,
+privacy intake ownership/idempotency. Expand scoped CC mapping to 32/78. All 15 new tests passed on aaf4100 in full QA 49219303410; remaining write matrix, visual,
+offline, DR and extended load remain open. No production release or new feature acceptance.
+
+## O. Business-write execution and browser login isolation correction
+
+Candidate aaf4100 passed three workflows; full QA 49219303410 (artifact 16721215069)
+reported 383/384 tests and 71/72 stages. All 22 business cases passed; one mobile workspace
+login failed with RATE LIMITED visible in the captured screenshot. Preserve the real 30/60s
+IP limit: isolate auth-heavy suites using logged 61-second expiry stages; assert real login HTTP
+status before UI checks. Full QA must pass on the correction before promotion or new scope.
+See document 08. Last all-green checkpoint remains bb2c994. No production change.
+
+## P. Corrective business-write checkpoint verified — 14 December 2026 IST
+
+7a7cec7 passed 49221441207 (preflight), 49221441586 (quality), 49221441298 (targeted),
+49221441188 (full QA), artifact 16720873872. 384/384 reported tests, 74/74 stages; both auth
+windows and 12/12 live browser tests passed, including QA-UI-02 mobile. 22/22 business tests.
+Mixed k6 smoke 181 requests, 360 checks, zero errors, p95 35.883228 ms. 32/78 scoped CC mappings;
+46 unmapped. See document 08. Remaining full write matrix, CC acceptance, workspace visuals,
+accessibility/offline, application-level recovery and extended performance remain open.
+No production promotion; production-foundation remains 577680b.
+
+## Q. Identity, privacy and reconnect increment — candidate
+
+From verified 7a7cec7, add seven real API tests and extend the two live workflow cases with
+lost-response replay, offline lock and authorized reconnect. Include identity verification/reset,
+refresh rotation, MFA/consent, cross-circle roles, contact attestation, invite expiry and
+private document timeline/cross-group upload isolation. Expand scoped CC mappings to 50/78.
+No new provider subscriptions or real data. All new checks passed exact-SHA full QA in isolated preparation run 49225208253.
+Remaining visual references, broader accessibility, offline persistence, distributed recovery,
+extended profiles and final acceptance remain open.
+
+Browser recovery cases additionally check automated axe rules on the unconfirmed, locked and
+reconnected screens, keyboard activation of exact replay, and retain three screenshot artifacts
+per viewport for review; these are review captures, not approved pixel-comparison baselines.
+
+### Preparation failure and formatting stabilization
+
+Preparation run [49224319045](https://github.com/rushikesh619/care-circle/actions/runs/49224319045)
+failed after the first Prettier write pass: `qa/business-journeys.test.mjs` and
+`qa/identity-lifecycle.test.mjs` remained noncompliant. No new runtime tests executed.
+The isolated preparation workflow now applies up to three bounded write/check passes on
+only the six changed source files, then requires the entire repository formatting check,
+full preflight, contract checks and full synthetic QA before publishing a result.
+No formatter version, lint rule, test assertion or quality gate is relaxed. The last
+all-green candidate is still 7a7cec7 (384 tests); production remains unchanged.
+
+## Latest isolated preparation and runtime verification — 14 December 2026 IST
+
+Prepared commit b56c55b passed [preparation/full synthetic QA 49225208253](https://github.com/rushikesh619/care-circle/actions/runs/49225208253).
+[Evidence artifact 16723457680](https://github.com/rushikesh619/care-circle/actions/runs/49225208253/artifacts/16723457680).
+391/391 reported tests, 76/76 stages, zero failures or blocked stages. Identity lifecycle 3/3,
+business journeys 25/25, vault HTTP 7/7, live browsers 12/12 including desktop and mobile
+lost-response replay, offline lock, reconnect, keyboard retry and automated accessibility.
+Six recovery screenshots retained as review evidence, not approved pixel baselines.
+50/78 scoped audit mappings confirmed in the artifact inventory; 28 unmapped, not full acceptance.
+Loaded-module coverage 53.67% lines, 87.66% branches, 65.54% functions; all floors passed.
+Bounded 100-request test at concurrency 10: zero errors, p95 90 ms.
+Mixed k6 smoke: 5 VUs, 150 iterations, 181 HTTP requests, 360/360 checks, zero errors,
+p95 32.405349 ms. Mongo replica election and majority write 21.127 s; reconnection 10.272 s
+and 0.018 s. No blocking security findings. Extended profiles remain not run.
+The first-pass formatting failure was corrected by bounded stabilization and mandatory full checks.
+The prepared candidate was fast-forwarded to qa/preflight-qa-foundation after full verification.
+Standard push workflows [preflight](https://github.com/rushikesh619/care-circle/actions/runs/49227576870),
+[quality](https://github.com/rushikesh619/care-circle/actions/runs/49227577032),
+[targeted](https://github.com/rushikesh619/care-circle/actions/runs/49227576993),
+and [full QA](https://github.com/rushikesh619/care-circle/actions/runs/49227576910)
+are in progress at this documentation checkpoint. 7a7cec7 remains the previous all-four-green
+checkpoint; b56c55b is fully verified in isolated preparation. No production promotion.
+Remaining: full CC acceptance, remaining applicable business/write authorization and rollback,
+reviewed workspace visual baselines, durable offline storage, application-level distributed
+recovery, extended performance profiles and provider/production acceptance.
+
+## Next isolated increment — distributed application and worker recovery
+
+Candidate based on b56c55b / audit 5196a6f. Four new executable cases use a distinct run-named scratch database on the disposable loopback Mongo replica, and two actual API processes. QA-DR-03 tests abrupt post-commit process termination, exact retry on another process, restart, cross-process version races and immediate membership denial. QA-WORKER-01 injects a notification write fault, verifies rollback, advances the scheduled deadline, runs competing reconciliation workers and checks missed-dose inbox audience/deduplication/read. QA-WORKER-02 tests unique recurring slots and post-stop reconciliation; QA-WORKER-03 checks stale assignment notification denial. No automatic failover router, multi-node replica application connection, full backup restore, durable offline storage, push or socket delivery claimed. Eleven additional scoped CC mappings authored (61/78; 17 unmapped). Prior 22 desktop/mobile screenshots reviewed from artifact 16723457680: transient notifications obscure parts of mobile header and viewport-only captures omit lower content. New workspace review captures dismiss sign-in notification and use full-page screenshots. Pixel baselines remain subject to review and deterministic capture, not automatically approved. Expected 395 reported tests after successful execution. Preparation and full synthetic QA required before publication; no production change.
+
+## Distributed-recovery first execution and notification contract correction
+
+The previous b56c55b checkpoint passed all four standard workflows (49227576870,
+49227577032, 49227576993, 49227576910). Distributed candidate preparation run
+[49228622110](https://github.com/rushikesh619/care-circle/actions/runs/49228622110)
+passed locked formatting, lint, type checks and preflight, but failed full synthetic QA.
+[Evidence artifact 16725028031](https://github.com/rushikesh619/care-circle/actions/runs/49228622110/artifacts/16725028031).
+394/395 reported tests passed. QA-DR-03 (76 ms process-stop-to-replay), QA-WORKER-02,
+QA-WORKER-03 and all 12 live browser cases passed. QA-WORKER-01 passed notification write
+rollback, missed-dose state/history and persisted recipient/deduplication assertions, then failed
+at assert.ok(alert): test queried sourceId, which the public Notification schema deliberately omits.
+Correction matches the database-backed notification id, verifies type/group/state/priority,
+checks absence of internal source/user IDs, both authorized inboxes, caregiver denial by public
+group/type and cross-user read denial, and verifies only the owning alert changes to READ.
+No API schema, permission, runtime logic or test gate weakened. The correction requires complete
+isolated QA before publication; the previous 391-test checkpoint remains all-green.
+
+## Distributed recovery correction verified — 14 December 2026 IST
+
+Exact prepared commit 9cbad0e passed [isolated preparation and full QA 49232860383](https://github.com/rushikesh619/care-circle/actions/runs/49232860383).
+[Full evidence artifact 16726533474](https://github.com/rushikesh619/care-circle/actions/runs/49232860383/artifacts/16726533474).
+Artifact summary: 395/395 reported tests, 77/77 PASS stages, zero failed or blocked stages.
+All four distributed recovery cases passed, including corrected notification projection and
+recipient isolation, concurrent generation and stale assignment protection. API process
+stop-to-replay 78 ms; Mongo replica election and majority write 22.918 s; reconnect
+10.269 s and 0.036 s. Bounded load 100 requests at concurrency 10, zero errors, p95 71 ms.
+Mixed k6 smoke: 181 requests, 150 iterations, 360/360 checks, zero HTTP errors, p95
+29.044241 ms. Loaded-module coverage 53.67% lines, 87.66% branches, 65.54% functions.
+All coverage and security gates passed; no blocking ZAP findings. Inventory artifact
+confirms 61/78 scoped audit mappings; 17 unmapped. This is not full acceptance.
+All 12 live browser cases passed; full-page workspace captures await baseline review.
+Candidate was fast-forwarded with six intended changed files, without force push.
+Standard push workflows [preflight](https://github.com/rushikesh619/care-circle/actions/runs/49235523627),
+[quality](https://github.com/rushikesh619/care-circle/actions/runs/49235523683),
+[targeted](https://github.com/rushikesh619/care-circle/actions/runs/49235523606),
+[full QA](https://github.com/rushikesh619/care-circle/actions/runs/49235523694)
+are running at this checkpoint. Previous b56c55b remains the last all-four-green standard
+checkpoint. Production remains 577680b; no real patient data or production acceptance.
+Remaining: full business/CC acceptance, approved workspace visual baselines, durable offline
+storage, automatic API routing and app connectivity across database election, complete DR,
+extended load/stress/spike/soak and provider/production acceptance.
+
+## Further isolated acceptance and load verification increment
+
+Base: 9cbad0e (395 tests passed isolated QA), audit 7ca9c68. Add five executable cases:
+QA-BIZ-12 real final membership-slot concurrency (one grant, one capacity rejection), QA-BIZ-13
+stale client-clock mutation denial, QA-VAULT-08 recipient private document access, explicit
+summary provenance, assignment write denial and linked-document sharing projection,
+QA-WORKER-04 competing acknowledgment and missed-dose reconciliation with alert resolution,
+QA-DB-01 actual initialized indexes, TTL definitions, unique active dose slot and hinted task
+lookup explain. Add nine scoped mappings including prior vault rollback/replay evidence (70/78
+mapped; eight unmapped). Scope does not equal acceptance. Expected 400 reported tests.
+Preparation uses the existing 50-VU, ten-minute load profile instead of smoke, with unchanged
+zero-error, 100% checks, p95 <=2s and post-run integrity gates. This is synthetic local load,
+not production capacity. Stress, spike and two-hour soak remain pending. No new paid service
+or production change; runner quota/cost not independently known. Full isolated verification
+required before publishing. Remaining unmapped findings depend on event ordering, archive
+purge, audit-writer privileges, phone identity, durable partial sync, offline SOS, socket expiry
+and telemetry/push redaction. No unsupported full-coverage claims.
+
+## Extended acceptance and 50-VU load verification — 14 December 2026 IST
+
+Exact prepared commit 9ffca19 passed [isolated preparation and full QA 49236398836](https://github.com/rushikesh619/care-circle/actions/runs/49236398836).
+[Full evidence artifact 16728128264](https://github.com/rushikesh619/care-circle/actions/runs/49236398836/artifacts/16728128264).
+Artifact summary verifies 400/400 reported tests, 77/77 PASS stages, zero failed or blocked stages.
+All five new cases passed: QA-BIZ-12/13, QA-VAULT-08, QA-WORKER-04, QA-DB-01.
+Business journeys 27/27, vault HTTP 8/8, distributed recovery 6/6, live browser 12/12.
+Inventory confirms 70/78 scoped audit mappings; eight unmapped. Full acceptance remains distinct.
+Loaded-module coverage 53.67% lines, 87.66% branches, 65.54% functions; floors passed.
+Bounded 100-request test, concurrency 10, zero errors, p95 74 ms.
+Ten-minute mixed load: actual 600.072 s, peak 50 VUs, 26669 iterations, 32023 HTTP requests,
+53.365 requests/s overall, 64044/64044 functional checks, zero HTTP errors,
+mean 11.486 ms, p95 18.618 ms, maximum 59.545 ms. Thresholds and post-load integrity passed.
+40 resource samples: API RSS 161088–208120 KB; Mongo connections 15 throughout; first/last
+Mongo memory 353.1/399.9 MiB. Memory growth is not sufficient to establish leak or no leak;
+continuous soak remains outstanding. Process stop-to-replay 92 ms; replica election and
+majority write 10.573 s; Mongo reconnect 10.276 s and 0.048 s.
+No blocking ZAP findings. No production capacity claim from isolated local workloads.
+Previous 9cbad0e passed all four standard workflows. 9ffca19 fast-forwarded without force push.
+Standard workflows [preflight](https://github.com/rushikesh619/care-circle/actions/runs/49245156460),
+[quality](https://github.com/rushikesh619/care-circle/actions/runs/49245156451),
+[targeted](https://github.com/rushikesh619/care-circle/actions/runs/49245156454),
+[full QA](https://github.com/rushikesh619/care-circle/actions/runs/49245156408) running at this checkpoint.
+Remaining stress/spike/soak, archive cleanup, audit privileges, missing identity/socket/offline
+features, workspace visual baselines, full DR, production/provider acceptance. Production
+remains 577680b. No real patient data. No paid external service introduced; hosted CI quota unknown.
+
+## Verified integration branch synchronization — 14 December 2026 IST
+
+At the user's request to synchronize the required branch structure before proceeding,
+the exact tested SHA 9ffca19 was fast-forwarded to production-foundation from 577680b
+(28 commits ahead, zero behind, expected-head check, no force push). All four standard
+workflows passed on 9ffca19: [preflight](https://github.com/rushikesh619/care-circle/actions/runs/49245156460),
+[quality](https://github.com/rushikesh619/care-circle/actions/runs/49245156451),
+[targeted](https://github.com/rushikesh619/care-circle/actions/runs/49245156454),
+[full QA](https://github.com/rushikesh619/care-circle/actions/runs/49245156408).
+Full QA logs confirm 400/400 reported tests, no failures, no blocking ZAP findings.
+[Standard regression evidence](https://github.com/rushikesh619/care-circle/actions/runs/49245156408/artifacts/16731898618).
+The earlier extended load run 49236398836 on the same prepared SHA also passed.
+This is synchronization of the synthetic integration baseline, NOT production release approval.
+
+| Branch | Role / exact checkpoint |
+| --- | --- |
+| main | Unchanged at 60bae996; release merge remains pending |
+| production-foundation | Verified synthetic integration baseline 9ffca19 |
+| qa/preflight-qa-foundation | Verified active QA candidate 9ffca19 |
+| qa/acceptance-load-qa-result | Immutable-in-practice historical result 9ffca19 |
+| qa/coverage-audit-checkpoint | Living evidence documentation, based on 9ffca19 |
+| Older prepare/result/review/phase2 refs | Historical evidence; retained unchanged |
+
+PR #1 production-foundation -> main remains open and unmerged, with updated head 9ffca19.
+No branch deleted or rewritten. Branch list reports protected=false for main and integration
+branch; server-enforced protection has not been configured by this change. The existing
+non-force promotion procedure and exact-SHA quality gates remain mandatory.
+Post-sync workflows on production-foundation:
+[quality 49248332955](https://github.com/rushikesh619/care-circle/actions/runs/49248332955),
+[targeted 49248332842](https://github.com/rushikesh619/care-circle/actions/runs/49248332842),
+[full QA 49248332915](https://github.com/rushikesh619/care-circle/actions/runs/49248332915)
+were in progress when recorded. Keep new development isolated from this baseline.
+Production/real patient data remains NO-GO; no deployment or main merge authorized.
+Next: stress and spike then continuous soak, remaining applicable QA/feature gaps,
+visual baselines and disaster recovery; retain acceptance and provider gates.
+
+## Archive, audit and remaining performance verification increment
+
+Base synchronized integration 9ffca19 / documentation d13324a. Three new executable cases:
+QA-VAULT-09 checks exact 30-day retention, aged synthetic cutoff, legal hold preservation,
+external byte deletion followed by injected audit-write failure, blocked restore, purge retry
+and single system audit. QA-VAULT-10 checks strict one-hour expired-upload cleanup boundary,
+multiple orphan object versions, committed object preservation, exact prefix-neighbor isolation
+and idempotent cleanup. QA-AUDIT-01 checks earlier audit rows remain unchanged after mutations,
+replay dedupe, manager-only audit access and absence of synthetic note/credential markers from
+audit and outbox metadata. Database-level restricted writer privileges, telemetry and push
+remain unaccepted. Three new scoped mappings authored, 73/78 total; five unmapped. Expected
+403 reported tests. No production data or storage credentials; cleanup only in disposable QA
+Mongo and run-named loopback S3. Existing 250-VU stress profile is selected for isolated full
+QA on the new candidate. Separate spike and continuous two-hour soak execute on exact verified
+9ffca19 in isolated runners. All thresholds remain mandatory, no gate relaxed. Results pending;
+runner allowance/cost not independently known. No main or integration branch change.
+
+## Retention and stress verified; parallel polling-order increment — 14 December 2026 IST
+
+Prepared SHA 7080495 passed [retention/audit and stress run 49249606974](https://github.com/rushikesh619/care-circle/actions/runs/49249606974).
+[Evidence artifact 16735021293](https://github.com/rushikesh619/care-circle/actions/runs/49249606974/artifacts/16735021293).
+Full QA logs show all 403 reported tests passed, including QA-VAULT-09/10 and QA-AUDIT-01.
+Stress: 250 peak VUs, 83,426 iterations, 100,213 HTTP requests, 200,424/200,424 checks,
+zero errors, p95 51.016 ms, max 116.266 ms; complete synthetic QA passed.
+Independent baseline 9ffca19 spike job passed in [run 49249606698](https://github.com/rushikesh619/care-circle/actions/runs/49249606698):
+[spike evidence 16733209433](https://github.com/rushikesh619/care-circle/actions/runs/49249606698/artifacts/16733209433),
+250 peak VUs, 18,617 iterations, 22,442 requests, 44,882/44,882 checks, zero errors,
+p95 61.996 ms, max 110.217 ms. The independent two-hour soak job remains in progress.
+Post-sync baseline regression 49248332915 also succeeded, with quality and targeted green.
+73/78 scoped mappings authored on verified retention candidate; scope is not full acceptance.
+7080495 fast-forwarded into qa/preflight-qa-foundation after exact five-file comparison.
+Standard regression runs: Candidate preflight 49255787018 (in_progress); Phase 2 targeted verification 49255786816 (in_progress); CareCircle full synthetic QA 49255786765 (in_progress); CareCircle quality 49255786763 (in_progress).
+Integration branch remains 9ffca19 and main remains 60bae996; no production release.
+
+Parallel polling-order draft 0757e34 based on d13324a is running in
+[isolated preparation 49255617075](https://github.com/rushikesh619/care-circle/actions/runs/49255617075).
+Adds two real publisher cases and a desktop/mobile delayed snapshot case; hardens browser
+snapshot/group guards and stale polling error handling. Expected independent count 404.
+The branches diverged intentionally; integrate source and traceability/documentation changes
+onto verified retention baseline, rerun all quality gates before publishing a combined candidate.
+Expected combined count 407; combined scoped mappings 74/78 if verified. No durable offline
+cache, phone verification or socket delivery acceptance claimed; four unmapped findings
+after successful combination (CC-035, CC-053, CC-057, CC-066). No test waivers.
+
+## Combined polling-order correction and browser auth isolation
+
+All four standard regressions on retention/stress checkpoint 7080495 passed:
+49255787018, 49255786763, 49255786816, 49255786765. Isolated polling candidate
+[49255617075](https://github.com/rushikesh619/care-circle/actions/runs/49255617075)
+passed formatting, lint, types, build and all eight distributed-recovery cases, including
+QA-SIGNAL-01 and QA-SIGNAL-02. Full QA failed 2 of 404 reported cases (402 passed;
+76 PASS and one FAIL stage). Live desktop and ten other live cases passed; total live
+browser 12/14. Mobile prior workflow logout was not confirmed, and QA-ORDER-01 login
+returned HTTP 429. The error contexts in artifact 16736359766 confirm the login RATE LIMITED
+and unconfirmed logout. Logout's exact HTTP status was not recorded. The local API has
+30 auth calls per 60s per IP and the browser projects share loopback. Corrected harness
+runs desktop and mobile separately with a mandatory full 61-second window before each,
+retaining actual auth limits, all assertions, zero retries and distinct HTML/JUnit/screenshots.
+Aggregate live-browser counts still reported once in summary.json; both project stages
+must pass. Both workflow tests now assert actual logout HTTP 204 before sign-in heading.
+The successful retention candidate and independent polling changes are reconciled here,
+including traceability (74/78 scoped mappings) and documentation; expected 407 reported
+tests. No merge into active QA or integration until full isolated verification succeeds.
+Soak remains running on exact baseline 9ffca19; no release promotion, no real data.
+
+## Combined polling correction verified — 14 December 2026 IST
+
+Exact prepared SHA a530cef passed [isolated full QA 49261834600](https://github.com/rushikesh619/care-circle/actions/runs/49261834600).
+[Evidence artifact 16740316479](https://github.com/rushikesh619/care-circle/actions/runs/49261834600/artifacts/16740316479).
+Artifact summary independently confirms 407/407 reported tests, 79 PASS stages, zero failed or blocked.
+Live desktop 7/7, mobile 7/7, distributed recovery 8/8; both signal cases and both delayed snapshot
+cases passed. Separate full authentication windows resolved mobile suite interference without
+loosening rate limits. Smoke k6 181 requests, 150 iterations, 360/360 checks, zero errors,
+p95 32.70438 ms. Bounded 100 requests/concurrency 10, zero errors, p95 90 ms.
+Loaded-module coverage 53.67% lines, 87.66% branches, 65.54% functions; no blocking ZAP findings.
+Traceability artifact: 74/78 scoped mappings, four unmapped (CC-035/053/057/066); not full acceptance.
+Fast-forwarded active QA to a530cef with exact eight-file comparison, no force push.
+Four standard regressions on a530cef now running: preflight 49265211624, quality 49265211564,
+targeted 49265211626, full QA 49265211572. Integration stays 9ffca19 until combined standard
+regressions pass, avoiding a redundant intermediate promotion of 7080495 (already all-green).
+Main unchanged; no production release or real patient data.
+Stress and spike passed on prior exact commits as recorded above; soak remains running on 9ffca19.
+Remaining: durable offline queue/cache, offline SOS, phone proof, sockets, reviewed workspace
+visual baselines, database writer privileges, full DR and acceptance. User-requested inspection
+of database and storage records led to a proposed sanitized synthetic evidence export; not
+implemented yet. Current artifacts are QA reports, not data dumps or retained uploaded bytes.
+
+## Synthetic data evidence export increment
+
+At the user's request, add automatic pre-cleanup data-evidence/index.html, MongoDB collection
+counts, allowlisted record projections (maximum 5,000 per collection, explicitly marked sample
+when truncated), indexes, S3 version inventory and per-document exact-version checksum and size
+verification. Export only the exact known benign synthetic PNG bytes, never arbitrary staged,
+rejected or malware-test content. Count-only for identity/session/invite/idempotency collections;
+no secrets, email, names, note text, raw payloads or signed upload URLs. Record IDs retained
+for synthetic correlation; not a BSON backup or production data exporter. Main run database
+only, scratch databases cleaned by their own tests excluded. Intentional archived missing
+object identified via actual fault-test checkpoint, purged object must be absent, unexpected
+missing/mismatched document fails QA. Unreferenced service-test objects classified, not
+automatically claimed to be unexpected or deleted. Intermediate actual database projections
+record dose rollback/retry, document commit rollback/retry, purge failure/recovery and orphan
+cleanup. Existing artifact upload and cleanup unchanged. Four new projection/classification
+unit cases plus a mandatory real export stage. Expected 411 reported tests and 80 PASS stages
+on successful isolated verification. No paid services, no production data; GitHub runner
+allowance unknown. Base combined a530cef; standard regressions and two-hour soak were still
+running when implementation started. Production/main remain unchanged pending approved gates.
+
+Evidence checks also correlate each document with its actual committed upload record (group, document ID, object key/version, SHA-256 and size). Exported records and counts are bounded, sanitized snapshots rather than complete recoverable database dumps. Historical fault fixture with intentionally deleted archived bytes must match the captured test checkpoint.
+
+## Verified synthetic data evidence and completed soak — 14 December 2026 IST
+
+Prepared bcc4cd2 passed [isolated QA 49266438439](https://github.com/rushikesh619/care-circle/actions/runs/49266438439).
+[Evidence 16740678591](https://github.com/rushikesh619/care-circle/actions/runs/49266438439/artifacts/16740678591).
+Artifact summary confirms 411/411 reported tests, 80 PASS stages, zero failed or blocked.
+Unit 95/95, desktop/mobile 7/7 each; all previous functional suites passed.
+Loaded-module coverage 54.56% lines, 87.90% branches, 66.19% functions. Smoke 181 requests,
+360/360 checks, zero errors, p95 26.493355 ms. Bounded 100 requests concurrency 10,
+zero errors, p95 73 ms. Evidence export gate passed. Actual snapshot: 29 collections,
+2,479 records counted, 1,835 allowlisted records exported across 21 collections, remaining
+644 records count-only across eight collections. 99 groups, 489 users, 402 memberships,
+101 tasks, 99 medications, 100 medication logs, 156 audit records. 35 stored object versions,
+six unreferenced test objects classified (not blanket orphan-free acceptance).
+All 15 document/upload references verified; 13 retained clean PNGs, one intentionally
+missing archived fixture, one correctly purged. Independently recalculated SHA-256 on all
+13 downloaded PNGs; all matched both recorded checksums. 16 intermediate checkpoints.
+Extract artifact and open qa-results/<run-folder>/data-evidence/index.html. Not a full
+database dump or production backup; scratch DBs and authentication secrets excluded.
+
+[Soak run 49249606698](https://github.com/rushikesh619/care-circle/actions/runs/49249606698)
+on exact prior baseline 9ffca19 passed both spike and continuous soak.
+[Soak evidence 16742134256](https://github.com/rushikesh619/care-circle/actions/runs/49249606698/artifacts/16742134256).
+400/400 tests and 77 PASS stages on that baseline. Soak duration 7200.953 s, 50 VUs,
+353951 iterations, 425508 HTTP requests (59.0905/s), 850269/850269 checks, zero HTTP errors,
+p95 21.952 ms, mean 13.658 ms, max 366.746 ms. 70811 successful checklist mutations and
+745 successful session refreshes; post-run integrity passed. 480 resource samples,
+API RSS min/max 205580/261640 KB, first/last 206932/261636 KB; Mongo first/last
+368.4/682.7 MiB, 15 connections throughout. Growth warrants profiling and comparison,
+not proof of leak or leak absence. All five performance profiles passed on respective
+synthetic checkpoints, not all on latest source or production infrastructure.
+
+Branch synchronization: a530cef passed all four standard regressions (49265211624,
+49265211564, 49265211626, 49265211572), fast-forwarded production-foundation from
+9ffca19 with expected SHA, no force push. bcc4cd2 fast-forwarded active QA from a530cef
+after exact ten-file comparison. Main unchanged 60bae996, release PR remains unmerged.
+New QA workflows preflight 49274022750, quality 49274022825, targeted 49274022791,
+full 49274022741 running; integration post-sync quality 49274036578, targeted
+49274036552, full 49274036566 running. Latest evidence scope 74/78 mapped, four unmapped;
+remaining real-time/socket, verified phone, durable offline sync/offline emergency data,
+workspace visual baseline approval, audit DB privileges, full disaster recovery and
+provider/production acceptance. No release or real patient data; no new paid provider.
+
+## Existing-development QA closure increment — 14 December 2026 IST
+
+Policy: freeze verified application functionality at bcc4cd2 while closing QA debt.
+Do not count undeveloped features as failed existing-functionality QA; never equate
+pass rate, code coverage, scoped CC mappings or operation inventory with acceptance coverage.
+All four bcc4cd2 standard workflows passed (49274022750/49274022825/49274022791/49274022741).
+production-foundation fast-forwarded from a530cef to bcc4cd2, exact SHA gates and no force push.
+Main remains unchanged. Separate offline candidate 49276361964 failed ESLint no-unsafe-return;
+no runtime results and no promotion. Offline work remains isolated.
+
+Add ten explicit role/ownership mutation matrices on nine already implemented REST operations:
+QA-EXIST-01 edit task; 02 assign; 03/04 cancel (creator-specific family policy); 05 note;
+06 checklist; 07 stop regimen; 08 dose correction; 09 dose acknowledgement; 10 emergency note.
+Positive role/ownership fixtures, cross-group and prohibited roles, stale version where
+applicable, exact replay and no unauthorized database side effects; non-admin actor revocation
+after commit. Five QA-TX-EMERGENCY collection failure cases: note, timeline, audit, outbox,
+idempotency. Each requires rollback of entire group scope and successful exact retry.
+Expected 426 tests on unchanged application code (411 + 15). No new clinical feature.
+Traceability JSON adds implementedScope and coverageSummary: 78 contract operations,
+two known undeveloped device operations, nine explicitly reviewed mutation scopes, 67
+remaining operation reviews. Existing auth/schema case inventories retained. These counts
+do NOT establish complete operation acceptance or a project/QA completion percentage.
+Full per-role, positive/negative/boundary, concurrency, fault, UI and security acceptance
+still requires a granular applicable scenario denominator. All 74 scoped CC mappings retained.
+No external service, no waiver, no release. Runtime evidence pending.
+
+## Opt-in real Atlas and AWS provider acceptance (separate from routine QA)
+
+New isolated provider runner: app/qa/provider-acceptance.mjs. Source-only candidate; cloud
+acceptance NOT RUN. No cloud credentials embedded in repository, workflow, or evidence.
+Rotate any credentials shared in chat or elsewhere. Set new secrets in an ignored
+app/.env.provider locally or securely injected environment. Configure a dedicated Atlas
+database user for carecircle_synthetic, narrow temporary IP allowlist, dedicated stage
+bucket with versioning and all four Block Public Access settings, least privilege IAM
+(or short-lived role credentials). ClamAV must actually listen on loopback port 3310
+(or explicitly configured local port). Do not enable automatic vault cleanup or point
+the runner at production. The stage, bucket and region are explicitly allowlisted.
+
+From app/ after npm ci, with Node >=22.18 within major 22:
+```bash
+node --env-file=.env.provider qa/provider-acceptance.mjs
+```
+
+Required nonsecret settings in that ignored file: NODE_ENV=stage,
+CARE_CIRCLE_STAGE=synthetic-atlas, QA_PROVIDER_ACCEPTANCE=CONFIRM_SYNTHETIC_CLOUD,
+AWS_REGION=ap-south-1, VAULT_ENABLED=true, VAULT_BUCKET=carecircle-vault-assets-stage,
+VAULT_CLAMD_PORT=3310, VAULT_CLEANUP_ENABLED=false. Supply rotated MONGO_URI
+and AWS credentials privately; prefer short-lived AWS role credentials.
+JWT secret is ephemeral when absent in this provider-only runner; no app tokens are issued.
+
+Validates actual scanner, bucket safeguards, TLS Atlas connection/replica set, transaction
+rollback, real presigned POST, validated immutable S3 object, exact version/SHA-256/size,
+AES256 and unsigned-read denial, then majority-commits a matching proof record.
+One unique synthetic record in qa_provider_acceptance and two unique staging/validated
+keys per run; retains these for manual inspection, even if later checks fail.
+No broad deletes, fixture seeding, app collection mutation, full QA override, or cloud
+fault injection. Reports in ignored app/qa-results/provider-<uuid>/summary.json plus
+verified-record.json and synthetic.png on successful commit. No secrets or signed forms
+logged; failure reports identify the failing stage. The user can inspect Atlas and
+S3 console using exact recorded ID/keys. Delete only those test records/object versions
+when finished, or dismantle dedicated resources. Deleting an IAM user does not delete
+S3 objects/versions or stop bucket charges. Actual provider charges depend on usage.
+
+Existing Docker QA remains mandatory, including failure injection, load and destructive
+recovery. This small provider probe does NOT establish full real-provider API/UI, IAM
+policy or production acceptance. Future real API vault journeys require separate isolated
+synthetic account/group fixtures and cloud-safe cleanup. No real patient data.
+
+## Real-cloud destructive and failure testing extension
+
+Requested direction: real Atlas/S3 as the cloud acceptance target for all applicable
+scenarios, including destructive and fault testing. Do not substitute a cloud probe for
+the existing full suite or report unported cases as passed. The opt-in provider runner
+now accepts QA_PROVIDER_DESTRUCTIVE=CONFIRM_RUN_OWNED_DELETION in addition to the original
+synthetic cloud confirmation. It creates a unique qa_fault_<run> collection with a
+validator and tests real MongoDB error 121 after a preceding transactional write,
+checks complete rollback, deletes/restores a run-owned record and checks a neighbor.
+On actual AWS S3 it checks a missing staging object, checksum rejection for a deliberately
+altered synthetic PNG, corrected upload, exact-version permanent deletion, and deletion
+of all versions of ONLY the newly generated fault staging key. A separate retained
+verified document must still be readable. No database drop, bucket deletion, arbitrary
+key deletion, IAM policy change or cluster-wide disruption. Both scratch record IDs
+and the generated S3 keys/versions can be inspected using the run report. The primary
+proof remains retained. Failure resources may remain for manual inspection.
+
+Provider permissions required for these extra cases include scoped collection creation
+and writes, S3 ListBucket/ListBucketVersions, GetObject/GetObjectVersion, PutObject,
+DeleteObjectVersion for disposable test keys. Do not use an account with production access.
+Real Atlas primary election testing requires supported cluster tier and administrative
+control; physical host pause/kill, provider outage, and application-wide transaction
+fault matrix are not implemented by this runner. Port each existing case to a dedicated
+run-owned environment, retaining its original assertion. Actual cloud acceptance remains
+NOT RUN; rotate shared credentials including JWT signing secret. Supply new JWT_SECRET
+privately in ignored .env.provider or secure secret manager; do not commit it.
+Previous source preflight failed only QA_AUTOMATION.md formatting; corrected workflow
+formats both touched app files before mandatory repository preflight.
+
+## Durable checklist retry journal increment (synthetic staging only)
+
+Adds one encrypted IndexedDB slot for an already-authorized online checklist request.
+Persist exact key, expected version, assignment revision, target and original boolean/timestamp
+before sending; Web Locks serialize journal operations across tabs. Bind to SHA-256 of account
+and session identity; same-origin nonextractable AES-GCM key stored alongside ciphertext.
+This is not platform-protected key custody, protection against XSS or stolen profile, nor
+a general offline queue. No credentials, notes, cached snapshots, document bytes, or medication
+commands persisted. After successful online session and group discovery, restore only an
+authorized group request; no automatic replay. Seven-day expiry blocks retry pending explicit
+review/discard. Server reauthorizes each replay; confirmed action or revoked scope removes
+local entry; terminal conflict/validation needs review. Explicit discard never undoes a
+server action. Other commands retain existing in-memory handling. Offline recipient header
+locked, protected account/onboarding panels hidden. No new offline writes, SOS, read cache,
+FIFO batch replay, dose overlays or multi-tab UI invalidation claim. CC-053 remains unmapped;
+CC-026/074 scoped coverage extended. Three new unit cases; existing real desktop/mobile lost
+response test now reloads before retry, inspects encrypted envelope and confirms deletion.
+Expected 414 tests if full isolated QA passes. Base bcc4cd2 / c125033; existing regression
+workflows not interrupted. No new dependency, cloud provider, release or real patient data.
+
+## Real infrastructure QA increment — candidate, not accepted
+
+| Workstream | Candidate status |
+| --- | --- |
+| Infrastructure configuration and protected workflow | Implemented; cloud verification pending |
+| Real Atlas and AWS S3 orchestration | Implemented; live validation pending |
+| Retained run fixtures and normal-stage manual accounts | Implemented; acceptance pending |
+| Existing API, vault, browser and recovery suites | Adapted; regression results pending |
+| Real cloud network interruption | Implemented with isolated TLS routing; live verification pending |
+| Atlas provider election | BLOCKED pending supported tier and approved control |
+| Performance | DEFERRED; all five profiles and embedded load sample |
+| Evidence and private manifests | Candidate; access and redaction verification pending |
+| Preflight, repeatability and final promotion | Pending |
+
+See app/QA_AUTOMATION.md for configuration, safety constraints and acceptance gaps.
+
+## Parallel targeted QA acceptance
+
+Baseline: 8c41dc4 passed the local regression, not cloud acceptance. Implementation candidate
+adds targeted selection and a fail-fast quality gate ahead of independent matrix jobs. Cloud
+jobs require the protected real-qa environment; matrix concurrency is bounded at three cloud
+jobs and three non-cloud jobs. The dedicated DEV deployment remains on hold.
+
+| Module | Acceptance evidence | Status |
+| --- | --- | --- |
+| quality | Exact locked candidate preflight | Pending verification |
+| atlas | TLS replica-set connectivity, retained write and rollback | Pending live verification |
+| atlas-election | Actual authorized provider election | BLOCKED |
+| api | Integration, expanded API and business journeys | Pending live verification |
+| auth | Role matrix and identity lifecycle | Pending live verification |
+| recovery | Transaction rollback, scoped restore and API process recovery | Pending live verification |
+| vault | Real S3, ClamAV, invalid credential rejection, vault lifecycle, data evidence | Pending live verification |
+| fixtures | Normal-stage manual accounts and actual upload/download | Pending live verification |
+| browser | Actual desktop/mobile browser regression | Pending live verification |
+| dast | Loopback candidate ZAP baseline | Pending live verification |
+| faults | Actual Atlas/S3 TCP interruption, scanner faults and recovery | Pending live verification |
+| redis | Isolated actual Redis and image scan | Pending verification |
+| source-security | Gitleaks, Semgrep and Trivy source checks | Pending verification |
+| mocked-browser | Existing frontend regression, not real cloud acceptance | Pending verification |
+| performance | Smoke, load, stress, spike, soak and bounded sample | DEFERRED |
+| final combined regression | Explicit real acceptance run after module verification | Pending |
+
+No acceptance evidence is inferred from implementation. Only a successful run against the
+exact reviewed commit closes its applicable gate. The final consolidated commit remains
+unpromoted until required real acceptance passes.
+
+## Persistent database slot optimization
+
+The Atlas diagnostic on 5701566 connected and verified replica-set availability but received
+provider error 8000 during index creation. The exact provider reason is unconfirmed. Replace
+run-named databases with bounded persistent module slots and read-only manual index verification.
+Create only missing indexes, refuse incompatible definitions, preserve previous data, and
+scope cleanup/reconciliation and evidence to run-owned groups. Exclusive slot leases guard
+overlapping executions. Atlas-only, repeat-run and module regression acceptance remain pending;
+no existing databases are automatically deleted. See app/QA_AUTOMATION.md for the slot allowlist.
+
+## Branch consolidation and hosted synthetic pilot — 16 December 2026 IST
+
+Reconciles the roadmap with work that had been spread across QA branches, and records the first
+hosted synthetic-data pilot. `production-foundation` is the single development branch;
+promotion remains non-force fast-forward only after verified CI.
+
+Consolidation (candidate a02997a, fast-forwarded from bcc4cd2): merged
+`qa/existing-scope-qa-result`, `qa/cloud-provider-acceptance-result`,
+`qa/offline-journal-qa-result` and `qa/verify-atlas`. Documentation conflicts were resolved by
+keeping both sides. Superseded `prepare-*` drafts and `qa/verify-all` (older draft of
+verify-atlas) were not merged. The full branch-to-SHA record is kept in the Care-circle
+Project document `branch-consolidation-2026-12-16`.
+
+Hosted pilot increment (25a897c, 8c23b99): adds opt-in hosted mode enabled only by
+`CARE_CIRCLE_PUBLIC_ORIGIN` (https origin, public bind, trust proxy 1–3 hops, Secure refresh
+cookie, single allowed origin, validated PORT), `render.yaml` for a free Render web service
+without Redis, worker or vault, and startup stage logging with a 60-second stall warning.
+Defaults keep loopback behaviour. The synthetic-data stage guard is unchanged. Redis, BullMQ,
+Socket.IO and vault code are retained and disabled by configuration, not removed. Four new unit
+cases (`tests/hosting.test.mjs`).
+
+Verification evidence (GitHub Actions, public API):
+
+| Commit  | Run                                         | Result                                                                                                  |
+| ------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| a02997a | 49749414136 `qa/verify-mocked-browser`      | Success: preflight and mocked-browser suite                                                             |
+| a02997a | 49749419505 `qa/verify-source-security`     | Success: preflight, Gitleaks, Semgrep, Trivy                                                            |
+| a02997a | quality (push and pull_request)             | Success                                                                                                 |
+| 25a897c | 49760273184 `qa/verify-source-security`     | Success: preflight (contracts, syntax, ESLint, Prettier, typecheck, coverage-gated tests, build), scans |
+| 8c23b99 | 49769187009 `qa/verify-source-security`     | Success: same gates                                                                                     |
+
+Manual observation, not automated evidence: the free Render web service built from
+`production-foundation`, connected to a free Atlas M0 cluster, answered `/health/live`
+(`stage: synthetic-atlas`), kept a logged-in session across a page refresh over HTTPS, and
+logged the hosted listening line. The M0 index step completed on this occasion; the earlier
+provider error 8000 cause remains unconfirmed.
+
+Not run on these commits: real Atlas/AWS acceptance modules, full local-Docker QA, ZAP DAST,
+fault injection and performance. No acceptance beyond the table is claimed. Production and real
+patient data remain NO-GO. Known pilot limits: the free service sleeps after idle (first request
+is slow), and nothing processes the reconciler or reminders while no worker runs.
+
+## Pilot email verification (A06, email only) — verified scope, 16 December 2026 IST
+
+Phase 2 of the hosted synthetic pilot. Owner decision: verification is email-only; SMS stays
+out of scope. Health data remains synthetic; this increment admits real, explicitly invited
+email addresses as account identifiers only.
+
+- Identifier policy (`server/pilot-identifiers.mts`): `@example.test` is always accepted; a real
+  address is accepted only when `CARE_CIRCLE_PILOT_EMAILS` lists it or its `@domain`. Unset
+  keeps the previous closed behaviour. The error code is unchanged
+  (`SYNTHETIC_IDENTIFIER_REQUIRED`). Invitation binding uses the same policy.
+- Delivery (`server/email.mts`): Resend or Brevo transactional HTTPS APIs through built-in
+  `fetch` (no new dependency; free hosts commonly block SMTP). 10-second timeout, no redirects,
+  failures mapped to `PROVIDER_REJECTED`, `PROVIDER_UNAVAILABLE` or `PROVIDER_TIMEOUT` without
+  key, recipient or code in logs. Refused for `NODE_ENV=test` and the `synthetic-qa` stage.
+- Challenges (`server/challenges.mts`): one service issues purpose-bound eight-digit codes for
+  the HTTP routes and the operator CLI; each new code consumes earlier open codes of the same
+  purpose. Stored hashes are unchanged, so codes issued before this release stay valid.
+- Routes: `register` (new or still-unverified account) and `password-reset/request` (verified
+  account) send the code after the generic 202/204 response, so neither response nor timing
+  reveals account state. Existing per-identifier limits apply (4 per 10 minutes).
+- Pre-hijack defense (REST 2.5.0): re-registering an unverified address replaces its pending
+  name and password and sends a fresh code; `POST /auth/verify` now also requires that
+  password. Verifying therefore needs both mailbox access and the latest registration's
+  password, so a first registrant cannot keep an address they do not control. The password is
+  checked before the code is consumed. Verified accounts are never changed by registration.
+  QA-ID-01 now asserts this (it previously asserted that duplicate registration never changed
+  credentials).
+- Free-quota guard: persistent per-UTC-day send budget (`EMAIL_DAILY_LIMIT`, default 80) in
+  `auth_attempts`, with TTL cleanup.
+- UI copy no longer says that no email is sent; the verify form asks for the password and
+  keeps the one just entered at registration; labels are now "Email address", "Display name",
+  "Verify your email", "Reset your password" and "Forgot password?". Browser specs updated.
+- Configuration: `render.yaml` and `.env.example` list `CARE_CIRCLE_PILOT_EMAILS`,
+  `EMAIL_PROVIDER`, `EMAIL_API_KEY`, `EMAIL_FROM`, `EMAIL_FROM_NAME` and `EMAIL_DAILY_LIMIT`.
+  Without `EMAIL_PROVIDER` the operator CLI remains the only issuer.
+
+Tests: one new mocked browser case (verify request carries the registered password), 20 new unit cases (`tests/email.test.mjs`, `tests/pilot-identifiers.test.mjs`) cover
+configuration validation, allowlist parsing and enforcement, both provider request formats,
+failure mapping and redaction, header-injection refusal, message escaping, budget exhaustion
+and background failure logging. New isolated integration case QA-ID-04 covers code
+replacement, eligibility and concurrent budget reservation against the MongoDB replica set.
+
+Verification evidence for f39a8b7 (GitHub Actions, public API):
+
+| Commit  | Run                                     | Result                                                                    |
+| ------- | --------------------------------------- | ------------------------------------------------------------------------- |
+| f39a8b7 | 49784131082 `qa/verify-source-security` | Success: preflight (incl. coverage-gated unit tests), Gitleaks, Semgrep, Trivy |
+| f39a8b7 | 49784136240 `qa/verify-mocked-browser`  | Success: preflight and mocked cross-browser suite (incl. new verify case) |
+
+Not run on this commit: QA-ID-01 and QA-ID-04 (isolated Docker or real Atlas QA), ZAP DAST and
+provider delivery.
+
+Not covered: real provider delivery, inbox placement, sender-domain setup (SPF/DKIM) and bounce
+handling, which require the owner's provider account. Contact-change re-verification, MFA
+recovery and SMS remain open. A06 stays Partial until a controlled provider acceptance is
+recorded. Production and real patient data remain NO-GO.
+
+## Resend code and caregiver relationship — verified scope, 16 December 2026 IST
+
+Owner requests after the first pilot verification. REST 2.6.0.
+
+- Resend code: new public `POST /auth/verify/resend` (generic 202, per-identifier limit 4 per
+  10 minutes) and a "Resend code" button on the verify and reset-confirm screens. The button
+  counts down 60 seconds after registration, a reset request or a resend. The server enforces
+  the same 60-second cooldown per account and purpose in the shared challenge service (issue
+  time derived from the fixed 10-minute TTL, so existing records need no migration); the
+  operator CLI is exempt. Reset reuses `password-reset/request`.
+- Caregiver relationship: caregivers are hired or professional helpers, so the relationship
+  field is hidden for them in the invite form and member editor, never sent, discarded by the
+  server if supplied (`relationFor`), stored as null and omitted from Member and Invite
+  responses, including labels stored earlier (`relationShown`). Every other role still requires
+  a relationship. Contract: `relationLabel` is optional in Member, Invite and the invite request.
+- Tests: 2 new group-rule unit cases, 2 UI-rule unit cases, 2 mocked browser cases (countdown
+  with a fake clock; caregiver roster, editor and invite body), reset-screen countdown
+  assertion, and QA-ID-04 extended with cooldown and resend endpoint checks (not executed here).
+
+Evidence for 80994c1: runs 49796781633 (`qa/verify-source-security`: preflight, Gitleaks, Semgrep,
+Trivy) and 49796785963 (`qa/verify-mocked-browser`: preflight and mocked cross-browser suite
+including both new cases) passed. QA-ID-04 was not executed.
+
+Not changed: care recipient permissions and the privacy-request intake (A08, still intake
+only). Production and real patient data remain NO-GO.
+
+## Pilot vault without antivirus (A05) — verified scope, 16 December 2026 IST
+
+Owner decision: enable the document vault on the free hosted pilot with the owner's private S3
+bucket, without ClamAV (the 512 MB free instance cannot run it). REST 2.7.0.
+
+- `VAULT_SCANNER` (`server/vault-scanner.mts`): `clamav` by default; `none` is accepted only
+  with `CARE_CIRCLE_STAGE=synthetic-atlas` and never with `NODE_ENV=test`, so QA keeps scanning.
+- Under `none`, uploads skip only the antivirus pass. Size, SHA-256 checksum, file-signature,
+  private versioned bucket (`VAULT_BUCKET_UNSAFE` guard), SSE-S3, create-only promotion and
+  download-only delivery are unchanged. Files are recorded as `NOT_SCANNED`, never `CLEAN`.
+- Read, list, link and archive rules accept `NOT_SCANNED` only while the pilot policy is active;
+  re-enabling ClamAV hides those files until they are uploaded again.
+- `GET /groups/{groupId}/vault-status` adds optional `virusScanning`; the upload form shows a
+  "not virus-scanned" notice when it is false. Startup logs the active policy.
+- `render.yaml` lists `VAULT_ENABLED`, `AWS_REGION`, `VAULT_BUCKET`, `AWS_ACCESS_KEY_ID`,
+  `AWS_SECRET_ACCESS_KEY` and `VAULT_SCANNER` as dashboard values; `VAULT_SETUP.md` section 5
+  covers bucket CORS for the pilot origin and a dedicated IAM user.
+- Tests: 4 scanner-policy unit cases (including document visibility) and 1 object-store case
+  (NOT_SCANNED recorded; signature check still rejects a spoofed PDF).
+
+Evidence for 807601b: runs 49806212480 (`qa/verify-source-security`: preflight, Gitleaks,
+Semgrep, Trivy) and 49806218164 (`qa/verify-mocked-browser`) passed.
+
+Not covered: real S3 upload from the hosted browser (owner's bucket and CORS), malware
+detection (deliberately absent), PDF preview and parser hardening. A05 stays Partial; the
+antivirus requirement in document 04 remains a release gate. Production and real patient data
+remain NO-GO.
+
+## Handover checklist draft and Save — verified scope, 16 December 2026 IST
+
+Owner request: the Handovers tab was slow because every checklist tick wrote an encrypted retry
+entry, sent a PATCH and reloaded the whole care snapshot while the screen was locked. REST 2.8.0.
+
+- Ticks are now a local draft (`src/checklist-drafts.mts`), kept per user, circle and task in
+  browser storage with a memory fallback, so they survive tab switches and reloads. Only task
+  and item ids, booleans and the assignment version are stored; no labels or notes. Drafts are
+  dropped when the assignment changes or the server already matches, and all drafts are cleared
+  on explicit sign-out.
+- "Save checklist" sends one `PATCH /tasks/{taskId}/checklist` with only the changed items;
+  "Discard changes" drops the draft. Complete is disabled while changes are unsaved.
+- Server (`server/checklist-rules.mts`): 1-100 unique items, all must exist (404), at least one
+  must change (409 `NO_CHANGES`), only changed items are stamped, newly ticked items move the
+  task to IN_PROGRESS. Same idempotency, If-Match, assignment-version, audit and outbox handling
+  as the single-item route, which is kept for compatibility.
+- The encrypted durable retry journal accepts the batch request with the same strict shape
+  checks.
+- Tests: 4 batch-rule, 5 draft-store and 1 journal unit cases; 1 mocked browser case (no request
+  while ticking, draft kept across tab switch, exactly one save request with If-Match); QA-EXIST-11
+  integration role/replay case and role-matrix fixture (not executed here).
+- Evidence for e1d4928: runs 49808851844 (`qa/verify-source-security`: preflight, Gitleaks,
+  Semgrep, Trivy) and 49808858639 (`qa/verify-mocked-browser`) passed. The first candidate
+  68ea5a5 failed format:check only (`qa/run.mjs` reformatted by a newer local Prettier); the
+  file was restored unchanged.
+
+## Completion evidence input fix — verified scope, 16 December 2026 IST
+
+Owner report: `POST /tasks/{taskId}/complete` returned 400 `INVALID_REQUEST` because the
+completion form's free-text "Evidence document receipt IDs" box sent a value that is not a
+24-character document id, which the contract rejects. The box is replaced by a list filled only
+by vault uploads (or the existing outcome for corrections), with a Remove button per document.
+No server or contract change. The mocked browser checklist case now also completes the task and
+asserts the exact request body. Runs 49811086665 (source-security) and
+49811091354 (mocked-browser) passed on 8a2ed3c.
+
+## Handover list sort and filters, document picker, save bar — verified scope, 16 December 2026 IST
+
+Owner requests. REST 2.9.0.
+
+- `GET /groups/{groupId}/tasks` adds `sort` (`newest`, `scheduled-desc` default, `scheduled-asc`)
+  and `type`. Named sorts map to fixed fields (`server/list-order.mts`), so clients cannot sort by
+  arbitrary fields. The shared pager gains an ascending direction and creation order by `_id`;
+  the default descending behaviour of every existing list is unchanged. The sort choice is bound
+  into the signed cursor like other query parameters.
+- Handovers tab: newest-first by default, with a toolbar for sort, status, assignment, type,
+  assignee (not shown to caregivers, who only see their own) and overdue, plus Clear filters.
+- Prerequisite documents: the multi-select box (which looked like an input and stayed empty with
+  no vault documents) is replaced by a checkbox list of vault documents with an empty-state hint.
+- Checklist save bar restyled as one highlighted row; changed items get a left accent.
+- Tests: 3 unit cases (sort parsing and rejection, query building); mocked browser case asserts
+  the default `sort=newest`, a filter reaching the request and Clear filters.
+- Evidence for 5d17c2e: runs 49817530483 (source-security) and 49817538257 (mocked-browser)
+  passed.
+
+Other listings (members, invites, requests, notes, medications, dose logs, documents, timeline,
+audit, notifications, privacy requests) are proposed as follow-up increments and not changed here.
+
+## Audit fields and soft delete on all collections — promoted, 16 December 2026 IST
+
+Owner decision: every collection carries `createdAt`, `updatedAt`, `createdBy`, `updatedBy` and
+`isDeleted` (boolean, default false); every query excludes deleted records; Mongoose schema
+timestamps own the dates; the actor comes from the access token; existing records without the
+field count as not deleted; unique-key collisions are handled case by case.
+
+- MongoDB has no database-level defaults, so `connect()` now returns an audited database
+  (`server/data-store.mts`). Its `collection()` keeps the native driver API and types. Writes
+  (insertOne, updateOne, updateMany, findOneAndUpdate) run through one Mongoose model per
+  collection (timestamps, `strict: false`, `minimize: false`, no version key, Mixed `_id`).
+  Aggregation-pipeline updates (vault cleanup claims), which Mongoose timestamps do not cover, use
+  the native driver with a final stage stamping `updatedAt` (`$$NOW`) and `updatedBy`. Reads
+  (findOne, find, countDocuments) use the native driver with the soft-delete filter, keeping the
+  full cursor API. No query call site changed. Index management and unused driver methods pass
+  through unaudited.
+- `server/audit-fields.mts`: reads and updates add `isDeleted != true` unless the caller sets
+  `isDeleted`; inserts set `_id`, `createdBy`, `updatedBy`, `isDeleted: false`; updates set
+  `updatedBy` and, on upsert, `createdBy` and `isDeleted: false`; `createdAt`/`updatedAt` written
+  by call sites are dropped so Mongoose timestamps own them (MongoDB rejects the same path in
+  `$set` and `$setOnInsert`). Explicit domain values such as a task's `createdBy` are kept.
+- Deletes are soft (`isDeleted: true`). TTL indexes still remove expiring records physically.
+- `server/request-context.mts`: per-request actor via AsyncLocalStorage: the token's user after
+  `auth()`, the signing-in account during login/verify, `ANONYMOUS` for other public requests and
+  `SYSTEM` for the reconcile job and scripts.
+- Unique-key case handled: MFA enrollment (`userId` unique) revives the user's soft-deleted
+  enrollment instead of inserting a duplicate (`includingDeleted`). No other code path deletes
+  and re-inserts a unique key today.
+- Tests: 8 unit cases (filters, insert/update/upsert and pipeline stamping, conflict
+  avoidance, refusal of replacement updates, per-request actor isolation). Integration evidence
+  comes from the offline full regression (`full-qa.yml`, `infrastructure=local`): MongoDB
+  replica-set suites, vault, faults, recovery, auth, live browser and DAST.
+- Found by that regression and fixed: QA inventory counts for the two operations added earlier
+  today (80 operations, 49 protected writes); snapshot members now omit the caregiver
+  relationship like the team list (a stored `null` failed the Member contract); QA-ID-04 waits
+  for a fresh per-IP auth window; the QA runner prints every failing TAP block. The
+  `real-qa` environment currently has no secrets, so real Atlas/AWS modules cannot run.
+- Evidence: offline full regression run 49841181700 on `8e39356` (`full-qa.yml`,
+  `infrastructure=local`): lint, Prettier check and both typechecks clean; every unit and
+  integration suite 0 failures (MongoDB replica set, vault, Toxiproxy faults, recovery, auth,
+  business journeys); mocked browser 48 passed; live browser desktop and mobile 6 of 7; ZAP
+  baseline 0 failures. The one failure is QA-VIS-01: the signed-out screenshots differ from the
+  committed baselines because the sign-in and registration copy changed in the email
+  verification increment already on `production-foundation`. Not caused by this change; the four
+  PNGs need owner review and regeneration (see doc 08).
+
+## Sort and filters on every list — promoted, 17 December 2026 IST
+
+Owner request: filtering and sorting in every listing. REST 2.10.0.
+
+- Server (`server/list-order.mts`): shared `dateOrders`, `enumParam`, `textSearch` (escaped
+  regex), `queryFingerprint` (signed into hand-built cursors) and `inviteStatusFilter`. Applied to
+  the ten paginated lists listed in document 03. Fixed on the way: the audit log ignored its
+  documented `from`/`to`.
+- UI: one `ListControls` toolbar (`src/ListControls.tsx`, `src/list-query.mts`) with Sort by,
+  select, debounced search and date-range fields, and Clear filters back to each list's own
+  defaults. Used on doses (status, regimen, time order; default earliest first as before),
+  regimens (name search, active/stopped/all; default active), timeline and audit trail (type,
+  from/to days converted at the circle's time zone), notifications (state), team roster (name
+  search, role, A–Z/Z–A, in the browser), invitations and join requests (status), privacy requests
+  (type, status) and task notes. The vault gains Sort by next to its existing filters. Default
+  requests are byte-for-byte unchanged.
+- Tests: 15 unit cases (`tests/list-filters.test.mjs`, `tests/list-query.test.mjs`, privacy cursor
+  binding), integration case QA-API-04 (search, order, enum validation, cursor binding across ten
+  lists) and the mocked inbox case now drives the toolbar.
+- Evidence: offline full regression run 49872156910 on `e035aed`: lint, Prettier, typechecks,
+  171 unit cases, coverage, build, mocked browser 48 passed, every MongoDB integration suite
+  0 failures (including QA-API-04), ZAP 0 failures, live browser 6 of 7 on desktop and mobile.
+  The only failure is the known QA-VIS-01 baseline review. An earlier run found the toolbar
+  widening the two-column Medications page on desktop (QA-UI-02 overflow); fixed by letting
+  columns and toolbar fields shrink (`.columns > *`, `.list-toolbar` selects and inputs).
+
+## Email notifications (A07 pilot scope) — promoted, 17 December 2026 IST
+
+Owner-approved phase 1 of the remaining roadmap: email delivery for in-app notifications on the
+free pilot. Push (A07 device delivery), BullMQ and Socket.IO stay out of pilot scope.
+
+- `server/notification-visibility.mts`: the inbox visibility rules, extracted unchanged and now
+  shared by the inbox read model and email delivery.
+- `server/notification-email.mts`: preferences, reachability (verified, invited, not
+  `@example.test`), budget cap (three quarters of `EMAIL_DAILY_LIMIT`, conditional increment of
+  the shared counter), privacy-safe digest, and the delivery pass with atomic claims, expiry
+  (3 hours), stale-claim UNKNOWN (15 minutes), bounded retries (3) and per-pass limits.
+- `server/reconcile.mts` runs the delivery pass after reconciliation when a provider is set and
+  logs counts only. `.github/workflows/pilot-reconcile.yml` passes email settings from the
+  `pilot` environment and generates a throwaway JWT_SECRET per run (nothing is signed).
+- `server/account.mts`: `GET`/`PUT /account/notification-preferences` (REST 2.11.0);
+  `src/NotificationSettings.tsx` on Account security.
+- Fixed: an empty `EMAIL_FROM_NAME` (as CI passes unset variables) now means the default name.
+- Tests: 6 unit cases (`tests/notification-email.test.mjs`) and one email config case;
+  QA-EXIST-12 (preferences API) and QA-NOTIFY-01 (opt-in, visibility, membership removal,
+  expiry, exactly-once, retry limit, budget cap) against MongoDB; one mocked browser case.
+- Observation: the scheduled `pilot-reconcile` workflow had no runs since it was added; schedules
+  need the `pilot` environment secrets and may take time to start. A manual run verifies setup.
+- Evidence: targeted QA on `c2e986e` (contract drift, lint, Prettier, both typechecks, 177 unit
+  cases, coverage gate, build; mocked browser) and offline full regression run 49878598997: every
+  MongoDB suite 0 failures including QA-EXIST-12 and QA-NOTIFY-01, mocked browser 52 passed,
+  ZAP 0 failures, live browser 6 of 7 per viewport. Only the known QA-VIS-01 baseline review
+  fails.
+
+
+## Phase 0.1 error boundary and unmatched routes — 19 December 2026 IST
+
+First Phase 0 step (owner go-ahead 19 December). Before this change the final error handler in
+`server/index.mts` turned every non-`Fault` exception into `503 DEPENDENCY_UNAVAILABLE` without
+logging anything, and the `/api/v2` catch-all answered unmatched paths with the same 503, so a
+typo or the unimplemented `/devices` operation read as an outage on the hosted pilot
+(confirmed live: `POST /api/v2/devices` → 503 before the change).
+
+- `server/http-errors.mts` (new): `apiNotFound` (404 `RESOURCE_NOT_FOUND`), `notImplemented`
+  (501 `NOT_IMPLEMENTED`), `resolveError` (same status/code mapping as before, including the
+  body-parser 400/413 cases), `describeError` (error class, numeric or `[A-Z0-9_]` code, up to
+  eight stack frames; the message is never included because driver messages can quote document
+  values) and `errorHandler(log)` which logs for 5xx other than 501 as
+  `Request <id> <METHOD> <path without query> failed with <status> <code>: <description>`.
+- `server/index.mts`: `/devices` and `/devices/{deviceId}` mounted as 501; catch-all replaced by
+  `apiNotFound`; inline handler replaced by `errorHandler()`. No route, DTO or contract change;
+  the error envelope is unchanged.
+- Document 03 error catalog: 404 now also covers unmatched paths; 501 row added.
+- Verification (local, targeted): `tests/http-errors.test.mjs` 7 cases and
+  `tests/routes-migration.test.mjs` pass; server typecheck, ESLint and Prettier clean on the
+  changed files; the real server started against Atlas on loopback: `/health/live` 200,
+  `/api/v2/no-such-route` 404, `POST /api/v2/devices` 501, `DELETE /api/v2/devices/abc` 501,
+  `/api/v2/groups` without token 401, non-API path 404 text. Quality workflow run id to be
+  recorded after push.
+- Not changed: Render deployment (manual), QA suites (none asserted 503 for unmatched paths),
+  OpenAPI document (the device operations keep their declared responses; 501 is documented in
+  document 03 only).
+
+## Phase 0.2 key ring and secret rotation — 19 December 2026 IST
+
+Before this change `JWT_SECRET` was used raw for access-token signing, rate-limit and
+challenge hashes, cursor signatures and the Redis throttle, and as the master for the MFA and
+invite encryption keys, with no key identifier anywhere. A leak would have required rotating
+one value that also decrypts every authenticator secret and stored invite code, with no way to
+tell which secret had produced a stored value. Phase 3 (recovery codes) would have added more
+data under the same secret, so this came first.
+
+- `server/keys.mts` (new): `loadKeyring()` derives one 32-byte key per purpose with HKDF-SHA256
+  from `JWT_SECRET`, and from `JWT_SECRET_PREVIOUS` while a rotation completes (validated:
+  32 bytes or more, different from the current secret). Each key set has a 12-hex key id. Helpers:
+  `signAccessToken` (kid header), `accessTokenKey` (jose key resolver by kid), `macSign` /
+  `macValid` (current key signs, current and previous verify), `ciphertextKeyId`, `needsReseal`.
+- `server/identity.mts` `seal`/`unseal` and `server/invite-crypto.mts` `protectInvite` /
+  `recoverInvite`: ciphertexts are `keyId.iv.tag.data`; three-part legacy values decrypt through
+  the raw secrets. `bindIdentifier` / `boundIdentifierMatches`: single-use invites store
+  `bindingKeyId`; legacy hashes (no key id) are checked against the raw secrets until the invite
+  expires (72 hours), because the hashed e-mail is not stored.
+- Callers moved to purpose keys: `auth.mts` (attempts, challenges, MFA, tokens), `index.mts`
+  (verification by kid, challenge issue, Redis throttle), `care-service.mts`, `notifications.mts`,
+  `privacy.mts`, `groups.mts` (cursors; invite binding and rate limit), `seed.mts`,
+  `issue-verification.mts`; QA fixtures and the k6 runner mint tokens through `signAccessToken`;
+  QA identity suites compute challenge hashes with the challenge key.
+- `server/reseal.mts` (`npm run reseal`, `--dry-run`): re-encrypts users' MFA secrets, pending
+  enrollments and invite codes not under the current key; conditional updates; counts only.
+- Behaviour after deploy: access tokens issued by the previous build have no kid and are
+  rejected with 401 `INVALID_TOKEN`; the client's existing refresh path issues a new token
+  (refresh tokens are unkeyed SHA-256 hashes and unaffected). Cursors signed by the previous
+  build are `INVALID_CURSOR` once; lists restart. Challenge hashes change key: a verification or
+  reset code issued minutes before the deploy must be re-requested.
+- Verification (local, targeted): 192 unit cases pass (6 new in `tests/keys.test.mjs`; rotation
+  and legacy cases added to `invite-crypto`, `identity`, `privacy`); server typecheck, ESLint,
+  Prettier; `npm run reseal -- --dry-run` against the pilot database reports 1 legacy MFA secret
+  to move and nothing else; a read-only probe decrypts that real legacy ciphertext (20 bytes)
+  under the new ring; the local server returns `SESSION_REVOKED` for a kid-signed token of an
+  unknown user (signature accepted) and `INVALID_TOKEN` for a raw-signed token.
+- Owner step after the Render deploy: `npm run reseal` once from a machine with the pilot
+  `.env` (do not run it before the deploy; the previous build cannot read four-part values).
+  Rotation procedure: app/README.md "Secret rotation".
+
+## Phase 2 privacy request fulfilment — 19 December 2026 IST
+
+Before this change privacy requests were intake only: any signed-in user could file ACCESS,
+EXPORT, RECTIFY, DELETE or WITHDRAW requests, but nothing could act on them. Owner decisions
+(19 Dec, in answer to three design questions): erasure is a soft delete only; the only reviewer in
+the pilot is an operator on the command line; access and export requests end in a JSON download
+inside the app. Full regression 50468866651 (dispatched after Phase 0) was reviewed first: the
+QA-VIS-01 baselines passed, and its single failure was QA-AUTH-PENDING still asserting the
+pre-Phase-0.1 `503` for `/devices`; that assertion now expects `501 NOT_IMPLEMENTED`.
+
+- Contract (REST 2.12.0, `contracts/openapi.json`, generated client types): `PrivacyRequest`
+  gains optional `resolvedAt`, `note` (reviewer note shown to the requester) and
+  `exportAvailableUntil`; new `GET /privacy-requests/{requestId}/export` returning
+  `PrivacyExport` (account, circles, records keyed by collection, truncation list); 409
+  `INVALID_TRANSITION` before resolution or for other types, 410 `EXPORT_EXPIRED` after the
+  72-hour window.
+- `server/privacy-fulfilment.mts` (new): pure rules (`nextStatus`, `exportState`,
+  `resolutionKind`, `leavingBlocked`, `exportRecord`, `ownedRecordFilters`) and the
+  transactional operations `reviewRequest`, `rejectRequest`, `resolveRequest` (by type:
+  export window; name correction; account soft delete; circle consent withdrawal) and
+  `buildExport`. Account soft delete: `disabledAt`/`deletedAt`, session epoch bump, every
+  session and refresh token revoked, MFA enrolments and the sealed authenticator secret removed,
+  e-mail preferences cleared, pending invitations revoked, each membership ended the way
+  REMOVE_MEMBER does (open tasks released with TASK_UNASSIGNED notices to admins and creators,
+  membership version, MEMBER_REMOVED and GROUP_SCOPE_CHANGED audit + outbox, timeline entry);
+  a circle left with no members is archived (the reconcile job skips it). Refused with
+  `LAST_ADMIN_REQUIRED` and no writes while the account is the only admin of a circle that
+  still has members. Consent withdrawal sets `withdrawnAt` on the circle's consent record, so
+  `scope()` answers 403 `CONSENT_REQUIRED` to every member and the client clears that circle.
+  All operator writes are audited as actor SYSTEM with the privacy request id in metadata.
+- `server/privacy-admin.mts` (`npm run privacy-admin -- list | show | review | reject |
+  resolve`, with `--note`, `--name`, `--dry-run`): prints ids, names and masked e-mail
+  addresses only; a dry run performs every step inside the transaction and aborts it.
+- `server/privacy.mts`: export route (requester only, state checks, audit row
+  `PRIVACY_EXPORT_DOWNLOADED`, `Content-Disposition` attachment). The export projects stored
+  domain fields, converts ids and dates, and drops any key matching hash, secret, encrypted,
+  token or fence; credential collections are never read.
+- `src/Privacy.tsx`: explanatory copy, reviewer note per request, "Download my data" button
+  while the window is open (Blob download of the validated JSON), closed-window note.
+- Verification (local, targeted): 205 unit cases (13 new: `tests/privacy-fulfilment.test.mjs`
+  rules, CLI parsing, DTO and export schema; `tests/privacy-fulfilment-db.test.mjs` drives the
+  operations against an in-memory stand-in for the audited database), coverage 57.6 / 89.5 /
+  62.5 (gate 52 / 87 / 60), contract check, both typechecks, ESLint, Prettier. End to end on a
+  disposable MongoDB 8 replica set in Docker with the real server and CLI, QA fixture of admin,
+  caregiver and family: export refused before resolution (409) and for another account (404);
+  CLI list, show (masked e-mail), review, dry run (no write), resolve; download 200 with 17
+  collections, the caregiver's task, no other member's address, audited; sole-admin deletion
+  refused with `LAST_ADMIN_REQUIRED` and no change; reject with note; caregiver deletion →
+  `SESSION_REVOKED`, roster without them, task `UNASSIGNED`, admin `TASK_UNASSIGNED`
+  notification, SYSTEM audit row and timeline entry readable, login 401; rectify name; circle
+  withdrawal → snapshot 403 `CONSENT_REQUIRED` for both remaining members; re-resolution
+  refused. No pilot-database write was made.
+- CI: quality runs 50474044998 and 50474041297 on `6eb826c` passed.
+- Not changed: `groups.mts` REMOVE_MEMBER (the system-actor equivalent lives in the new module;
+  a shared helper is a refactor for when route tests exist); no notification or e-mail tells the
+  requester that a request was resolved (the request list shows it); soft delete keeps records
+  (open item above).
+
+## Soft delete as the only delete — 19 December 2026 IST
+
+Owner rule after Phase 2: every collection keeps soft delete, a soft-deleted document must behave
+as a deleted one across the whole application, and it must never block functionality; in
+particular a deleted account's e-mail address must be free to register again. The first Phase 2
+build disabled the account but left the row live, so the unique e-mail index still refused the
+address.
+
+- `server/db.mts`: every unique index now carries `isDeleted: false` in its partial filter
+  (`softDeleteAware`), so deleted documents are outside uniqueness: users' e-mail, refresh
+  tokens, MFA enrolments, memberships, care-recipient slot, invites, redemptions, privacy request
+  keys, notification dedupe keys, alert receipts, outcome and medication revisions, dose slots,
+  idempotency records, document upload ids, staging keys, outbox event ids, sync signals.
+  `ensureDatabaseIndexes` with `createMissing` also stamps `isDeleted: false` on documents that
+  predate the audit fields (so the partial indexes cover them) and replaces a unique index still
+  in its previous definition; any other difference still throws, and read-only verification
+  (`qa/atlas-probe.mjs`) never writes.
+- `server/audit-fields.mts`: `softDeleteUpdate` also sets `deletedAt`.
+- `server/privacy-fulfilment.mts`: account deletion ends with the audited `deleteOne` on the
+  user row (after the epoch bump, secret removal and revocations), so reads skip the account and
+  registration with the same address inserts a new user. `privacy-admin show` reads the
+  requester including deleted rows and marks it "(deleted)".
+- Deploy note: the first start of this build on the pilot database drops and recreates the
+  unique indexes (small collections, seconds) and backfills `isDeleted`; the previous build would
+  then report "incompatible index" if restarted, so do not roll back without reverting indexes.
+- Verification: unit (`tests/db-indexes.test.mjs`: every unique index soft-delete aware, backfill
+  on startup only, migration of the previous definition, refusal of anything else and of
+  read-only mode; `tests/audit-fields.test.mjs`; `tests/privacy-fulfilment-db.test.mjs`:
+  deleted account hidden from reads and flagged); 208 unit cases, coverage 57.8 / 89.5 / 62.8.
+  End to end on a disposable MongoDB 8 replica set seeded with the previous `users` and
+  `refresh_tokens` unique indexes and a user document without `isDeleted`: the server start
+  replaced both indexes (18 unique indexes soft-delete aware afterwards) and backfilled the legacy
+  row; registering a live address twice still yields one account; a caregiver deleted through a
+  privacy request is flagged `isDeleted`/`deletedAt`, hidden from audited reads, signed out
+  (`SESSION_REVOKED`), shown as "(deleted)" by `privacy-admin show`; registering the same e-mail
+  again returns 202 and creates a new unverified account beside the deleted row; the old password
+  no longer signs in; the circle roster is intact for the admin. No pilot-database write was made.
+- Commit `a448122`; quality runs 50475537736 and 50475534400 passed.
+
+## Phase 3 account security — 19 December 2026 IST
+
+Before this change an account could not change its password or name while signed in, and a
+primary admin who lost the phone holding the authenticator was locked out for good (no recovery
+path and no way to enrol a new authenticator). Owner instruction: account deletion goes through
+the Phase 2 privacy flow rather than a second deletion path.
+
+- Contract REST 2.13.0: `POST /auth/login` accepts `recoveryCode` instead of `mfaCode`;
+  `GET /auth/mfa/recovery-codes` (remaining count and creation time, never codes);
+  `POST /auth/mfa/recovery-codes` (ten new codes, shown once, earlier set invalidated; needs an
+  enrolled authenticator, 403 `MFA_NOT_ENROLLED`, and a confirmation in the last 10 minutes,
+  403 `MFA_REQUIRED`); `POST /auth/password` (`PasswordChange` body, returns `Auth`);
+  `PATCH /account/profile` (`ProfileUpdate`, returns `User`). `/auth/mfa/enroll` and
+  `/confirm` now also replace an enrolled authenticator after a recent confirmation.
+- `server/recovery-codes.mts` (new): ten codes of 12 base32 characters (60 random bits) shown as
+  `XXXX-XXXX-XXXX`; input normalised (case, spaces, dashes); stored as unkeyed SHA-256 hashes, as
+  refresh tokens are, so a `JWT_SECRET` rotation does not invalidate them.
+- `server/auth.mts`: login with a recovery code removes that hash atomically (`$pull` guarded by
+  the hash and session epoch) and counts as an authenticator confirmation; recovery code routes;
+  authenticator replacement (the old secret stays until the new one is confirmed; recovery codes
+  survive); password change checks the current password (422 `CURRENT_PASSWORD_INCORRECT`) and,
+  with an authenticator, a recent confirmation; it bumps the session epoch, revokes every other
+  session, every refresh token and pending reset codes, and renews the current session in place
+  (same session id, new access token and refresh cookie) so the browser keeps its state. The
+  revive-a-deleted-enrolment workaround is gone: soft-deleted enrolments no longer hold the unique
+  key. Account-level audit rows (no circle): `MFA_RECOVERY_CODE_USED`,
+  `MFA_RECOVERY_CODES_GENERATED`, `MFA_REPLACED`, `PASSWORD_CHANGED`, `ACCOUNT_RENAMED`.
+- `server/account.mts`: display name change (trimmed, 1 to 200 characters); rosters read names
+  live. `server/privacy-fulfilment.mts`: account deletion also removes recovery code hashes.
+- Client: `src/AccountSecurity.tsx` (new) replaces the single authenticator card with Your name,
+  Password, Authenticator (setup, "Replace authenticator (new phone)", recovery codes with remaining
+  count, warning at 3 or fewer, one-time display with download and copy) and Delete account (type
+  DELETE to confirm; files a privacy DELETE request with an idempotency key, shows an open request
+  instead of the form, refreshes the Privacy requests list). Sign-in offers "Lost your phone? Use a
+  recovery code" after `MFA_REQUIRED`, then a reminder to replace the authenticator. The shell
+  asks for an authenticator confirmation on 403 `MFA_REQUIRED` from the new routes, swaps in the
+  renewed token after a password change, and suggests generating recovery codes after a first
+  enrolment.
+- Limit (closed by the follow-up below): the in-app confirmation dialog took authenticator codes
+  only, so someone without the phone whose recovery sign-in was older than 10 minutes had to sign
+  out and in again with another recovery code.
+- Verification (local, targeted): 213 unit cases (5 new in `tests/account-security.test.mjs`:
+  code shape and uniqueness, normalisation and hashing, contract bodies and responses, form rules,
+  open deletion request), coverage 57.3 / 89.6 / 62.8, contract check, both typechecks, ESLint,
+  Prettier. Mocked browser, desktop and mobile Chromium: 2 new tests (recovery-code sign-in
+  toggle and request body; Account security rename, recovery code generation, wrong and correct
+  password change, deletion request appearing in Privacy requests) plus the existing Account
+  security and MFA sign-in tests, 8 passed. End to end with the real server on a disposable
+  MongoDB 8 replica set: rename (trimmed, visible in another member's roster, blank refused,
+  audited); recovery codes refused before enrolment, ten after confirmation, `no-store`, stored as
+  hashes only, refused with a stale confirmation; recovery sign-in with a lower-case spaced code,
+  reuse refused, 9 left, admin snapshot allowed; authenticator replaced with codes kept, refused
+  when the confirmation is stale; password change refused without recent confirmation, with a
+  wrong or unchanged password and a short one, then succeeds keeping the same session id with a
+  new refresh cookie, while the old access token, another session and the old refresh cookie get
+  401 `SESSION_REVOKED` and the old password no longer signs in; deletion request filed once for
+  a repeated idempotency key and listed as PENDING. The sign-in limits (8 per address per 10
+  minutes, 30 auth requests per minute per address) stopped the test's own repeated sign-ins until
+  it reset its disposable counters and paced itself. No pilot-database write was made.
+- CI: commit `2c3890e`; quality runs 50477901221 and 50477897668 passed.
+
+## Phase 3 follow-up: recovery code at the confirmation prompt — 19 December 2026 IST
+
+Owner decision 19 Dec: let the in-app confirmation accept a recovery code, as sign-in does, and
+after a recovery sign-in open Account security with the replacement already started. Not chosen:
+a longer confirmation window after recovery sign-in (narrows the gap without closing it).
+
+- Contract REST 2.14.0: `POST /auth/mfa/step-up` takes exactly one of `code` or
+  `recoveryCode`.
+- `server/auth.mts`: one helper spends a recovery code for sign-in and confirmation (hash, session
+  epoch and enrolment guard, atomic `$pull`, audit `MFA_RECOVERY_CODE_USED` with `purpose`);
+  step-up with a recovery code sets the session's confirmation time like a TOTP code.
+- Client: the "Confirm your identity" dialog has the sign-in toggle ("Lost your phone? Use a
+  recovery code" / "Use my authenticator app instead") and a specific refusal message. After a
+  recovery sign-in with a circle, Account security opens with "Replace your authenticator" shown
+  and the Authenticator heading focused; without a circle the previous reminder stays.
+- Verification (local, targeted): 213 unit cases (the account-security contract case extended),
+  contract check, both typechecks, ESLint, Prettier. Mocked browser, desktop and mobile Chromium:
+  the auth suite, 32 passed, including one new test. End to end with the real server on a
+  disposable MongoDB 8 replica set: stale confirmation refused; both or neither field 400; wrong
+  code 422 with nothing spent; lower-case spaced code accepted, session confirmed, 9 left, audited
+  `STEP_UP`; authenticator replaced afterwards; used code refused at the prompt (422) and at
+  sign-in (401); TOTP confirmation unchanged and recovery sign-in audited `SIGN_IN`; an account
+  without an authenticator refused 403 and the admin's codes untouched. No pilot-database write.
+
+## Phase 4a offline read-only view — 19 December 2026 IST
+
+Before this change the `offline` event cleared the snapshot and every section showed "Workspace
+unavailable". AC-06 asks for the authorized roster to stay visible, read-only, with its freshness.
+
+- `src/offline-rules.mts` (new): sections kept offline (Overview, Medications, Team, Sync), the
+  24-hour limit on offline records, and the "last synced" wording.
+- `src/main.tsx`: on disconnect the in-flight loads are dropped but the last authorized snapshot
+  is kept in memory (not written to storage). A banner shows "Offline · read-only" with the sync
+  age and time; the header shows the recipient name instead of the selector; every action stays
+  disabled; Handovers, Vault, Timeline and Notifications show "Needs a connection"; the group
+  profile editor is hidden. The existing session lock still applies: without a refreshed access
+  token (about 15 minutes) the view is cleared, as document 04 sets by default. Reconnect reloads
+  circles and the snapshot; a revoked circle clears it (existing logic).
+- `src/Groups.tsx` `OfflineTeam`: roster from the snapshot (name, role, relationship), no
+  management controls. `src/CareModules.tsx` `OfflineDoses`: today's doses with their last
+  confirmed status, no actions (4b adds queued actions).
+- QA-OFFLINE-02 in the live suite now expects the offline banner and "Needs a connection" on
+  Handovers instead of the previous full lock.
+- Verification (local, targeted): 216 unit cases (3 new in `tests/offline-rules.test.mjs`),
+  coverage 57.3 / 89.7 / 62.9, contract check, typechecks, ESLint, Prettier, build. Mocked
+  browser, desktop and mobile Chromium: the whole suite, 34 passed, including one new test
+  (network loss keeps Overview, Team and Medications read-only with freshness and no management
+  or dose actions; Vault needs a connection; reconnect reloads circles and the snapshot). The live
+  QA-OFFLINE-02 change runs on the next full regression.
+- Open in Phase 4: durable dose queue and overlay (4b), reconnect replay with conflict review and
+  revoked purge (4c). Not planned: offline access after a page reload (tokens are memory-only).
+- CI: commit `7176936`; quality runs 50481538348 and 50481534996 passed.
+
+### Phase 4a fix: real connection loss — 19 December 2026 IST
+
+Owner report after deploying `55349b0`: DevTools "Offline" showed the offline view, but dropping the
+internet connection did not. Cause: the view was entered only from the browser's `offline` event,
+which does not fire while the network adapter stays connected (Wi-Fi or hotspot without
+internet). The background sync check then failed with a network error, and the snapshot loader
+treated that as an ordinary failure, cleared the snapshot and showed "Workspace unavailable".
+
+- `src/offline-rules.mts`: `ConnectionError` for a fetch that could not reach the server (network
+  failure or request timeout; a deliberate abort is not one).
+- `src/main.tsx`: any request failing that way enters the offline view (once, with one notice); the
+  snapshot loader keeps the snapshot on such failures. While offline, `/health/live` is checked
+  every 10 seconds; only its own JSON answer (`status: ok`) returns the app to online, which
+  reloads circles and the snapshot as before. `vite.config.ts` proxies `/health` in development.
+- Verification (local, targeted): 217 unit cases (one new: failure classification), preflight
+  (coverage 57.4 / 89.7 / 63.0, build), mocked browser suite 36 passed including a new test where
+  the server becomes unreachable while `navigator.onLine` stays true: offline view within one
+  sync check, roster still readable, back online within one health check.
+
+## Branding: Ovi and the loading screen — 19 December 2026 IST
+
+Owner decision 19 Dec: present the app as **Ovi** with the Care ring mark, following the brand kit
+(now `assets/brand/BRAND.md`), and show a loading screen with the logo rotating. Provisional until
+the trademark check; done as one branch and pull request so it can be reversed in one step.
+
+- Brand files copied to `assets/brand/` (source) and `app/public/` (served); SVGs checked for
+  scripts and external references (none). `carecircle-logo.png` removed from `app/public/`.
+- `index.html`: SVG favicon with dark-mode colours, PNG fallback, touch icon, theme colour, title
+  "Ovi — Staging", and a boot loader inside `#root` that shows until the app script replaces it.
+- `public/boot.css` (new): loader styles, a separate file because the Content Security Policy
+  allows only same-origin stylesheets. The six arcs turn (1.6 s per turn) around the still dot;
+  `prefers-reduced-motion` stops the turn.
+- `src/Brand.tsx` (new): `Brand` (replaces three copies of the brand block) and `Loader`, used while
+  the session is checked, while a care workspace opens and while it loads.
+- User-facing text "CareCircle" → "Ovi": footers, emails (verification, reset, digest; default
+  sender name), API docs page, recovery codes file, server log lines, QA report titles.
+  `server/identity.mts` `otpauthUri` builds the enrolment URI with issuer "Ovi"; only new
+  enrolments show the new label, existing secrets keep working. Infrastructure identifiers are
+  unchanged (repository, packages, `CARE_CIRCLE_*`, `X-CareCircle-QA-Run`, databases, services).
+- Verification (local, targeted): 218 unit cases including the new issuer case and updated email,
+  digest, QR and recovery-file expectations; preflight; mocked browser suite including a new test
+  (loader visible with the turning ring while the session check is held, still under reduced
+  motion, removed afterwards; title, SVG favicon, "ovi" wordmark, Ovi footer), 38 passed. Built app
+  under the real server and Content Security Policy on a disposable replica set: loader styled
+  and turning, icons and `boot.css` served with the right types, no policy violations.
+- Follow-ups: QA-VIS-01 signed-out screenshots will differ (new mark and wordmark) until refreshed
+  from a reviewed full-regression artifact. If the `pilot` environment or Render sets
+  `EMAIL_FROM_NAME=CareCircle`, change it to Ovi (the code default only applies when unset).
+
+## Phase 4b offline dose queue — 19 December 2026 IST
+
+AC-07: an offline dose acknowledgement is saved durably, shown as pending without being taken for
+the confirmed state, cannot be recorded twice, and reconciles with the canonical record.
+
+- `src/dose-queue-rules.mts` (new): queue entry shape checked field by field (only
+  LOG_MEDICATION_DOSE, Taken or Skipped, with the reasons the server requires); replay command with
+  the original key, version and payload; one entry per dose; oldest-first replay; seven-day expiry;
+  failure handling (connection, 401, 429 and 5xx stop the replay and keep the entry; any other
+  refusal marks it NEEDS_REVIEW and it is never resent); overlay and review wording.
+- `src/dose-queue.mts` (new): IndexedDB `carecircle-dose-queue-v1`, one AES-GCM record per action
+  under a non-extractable key, bound to SHA-256 of the account (not the session) so an action
+  survives the 15-minute session lock and is sent after the same person signs in again; another
+  account can neither read nor send it. Web Locks serialise access across tabs. As with the retry
+  journal, this hides contents from casual inspection only.
+- `src/CareModules.tsx`: one `askDoseAck` for the online and offline questions (confirmation,
+  skip reason, late reason, claim acknowledgement); `PendingDose` overlay; the online dose card and
+  the offline list hide Taken, Skipped, Claim, Release and Correct while an entry exists.
+- `src/main.tsx`: the overlay appears only after the record is committed (a storage failure says
+  nothing was recorded); replay after sign-in, on reconnect and every 30 seconds while entries
+  wait, with counts-only notices; the snapshot reloads after a successful send; Sync lists entries
+  with plain review reasons, "Send now" and confirmed Discard; signing out warns about unsent
+  actions and deletes them (session expiry does not).
+- Verification (local, targeted): 224 unit cases (6 new in `tests/dose-queue-rules.test.mjs`),
+  coverage 58.1 / 90.0 / 63.9, preflight and build. Mocked browser, desktop and mobile Chromium:
+  the whole suite, 44 passed, including 3 new tests (offline Taken stored encrypted with a
+  non-extractable key, pending overlay, no duplicate buttons, sent once on reconnect with
+  If-Match and key, queue emptied; a 409 refusal shown as needs review, not resent, discard
+  cancelled then confirmed; storage unavailable shows no success). End to end with a real
+  browser, the real server and a disposable MongoDB 8 replica set: two doses recorded offline;
+  the admin recorded the second online meanwhile; on reconnect the first became TAKEN by the
+  caregiver with the offline tap time (recorded time later), the second was refused and listed for
+  review with its reason, the admin's record untouched; a reload did not resend it.
+- Open (4c): revoked circle purge (AC-05) with the authoritative state shown next to a refused
+  action, account switch handling for another account's stored entries, multi-tab refresh.
+
+## Phase 3 follow-up: where recovery codes come from — 19 December 2026 IST
+
+Pilot feedback: choosing "Lost your phone? Use a recovery code" at sign-in gave no hint where the
+code comes from, and setting up an authenticator did not hand out codes (they were opt-in in
+Account security), so most accounts with two-step sign-in had none.
+
+- Setup: confirming the first authenticator now issues the 10 recovery codes straight away (the
+  confirmation counts as a fresh second factor) and shows "Save your recovery codes" with
+  download (`ovi-recovery-codes.txt`), copy and "I have saved them". If issuing fails, the
+  authenticator stays enabled and the earlier reminder points to Account security. Replacing an
+  authenticator keeps the existing codes, as before. No API change.
+- Sign-in and the "Confirm your identity" prompt: in recovery-code mode a short explanation says
+  what the codes look like, where they were saved, that each works once, and that without saved
+  codes the authenticator app is needed (contact the pilot team). The toggle link now sits on its
+  own line above the submit button instead of beside it.
+- Reminder: after a normal sign-in with two-step sign-in on, the app checks the recovery code count
+  and shows a notice when none are left (accounts set up before codes existed) or three or fewer.
+- `src/RecoveryCodeList.tsx` (new) is the one code list used by setup and Account security.
+- Verification (local, targeted): typecheck, lint, format, 224 unit cases; mocked browser, desktop
+  and mobile Chromium: new `tooling/e2e/recovery-codes.spec.mjs` (help text and layout, codes at
+  first setup with exact call order, reminder with no codes), 6 passed; `auth.spec.mjs` 48 passed.
+- Open: there is no operator procedure yet to reset two-step sign-in for someone with neither
+  phone nor codes; until one exists, such an account cannot sign in.
+
+## Phase 4c offline replay, revoked purge, account switch and tabs — 19 December 2026 IST
+
+Completes Phase 4 (AC-05; the open items of 4b). Reconnect order stays: session first, then the
+authorized circles and snapshot, then replay, then the canonical records again (document 03).
+
+- `src/dose-queue-rules.mts`: `replayFailure(status, code)` now has three outcomes. 403
+  `NOT_GROUP_MEMBER` or `CONSENT_REQUIRED` is **revoked**; 403 `MFA_REQUIRED` now stops the replay
+  and keeps the entry (it was marked for review, although it is a step-up, not a refusal); other
+  refusals still go to review. Counts-only wording for the revoked notice and the account
+  question; `currentRecord` for the canonical state next to a refused action.
+- Revoked purge (AC-05), `src/main.tsx` replay: the server reauthorizes each action (membership is
+  checked before the dose is read for change, so a removed member gets 403 and nothing is
+  written). On a revoked answer the entry and every other entry of that circle, including ones
+  under review, are removed without being sent, and the authorized circles are reloaded, which
+  drops the revoked circle's snapshot. The notice gives only a count. The circle list itself is
+  not used to purge, because it leaves out circles that only need an authenticator confirmation.
+- Refused actions: after a replay with sent or refused entries the snapshot reloads, and Sync shows
+  "Current record: Taken at … by …" under each refused action.
+- Account switch: on sign-in (and session restore) the app counts records another account left on
+  this browser. If there are any, the user is asked (counts only) to delete them or to Cancel,
+  which signs this account out so the other one can sign in and send them. They are never sent
+  by another account (the encryption binding already prevented reading them).
+- Tabs: queue changes and completed sends are announced on a BroadcastChannel (no contents);
+  other tabs reload their queue and, after a send, their snapshot. A Web Lock lets only one tab
+  replay at a time. "Send now" replays interactively, so an authenticator prompt can appear.
+- Verification (local, targeted): 227 unit cases (3 new, 1 extended), preflight (coverage
+  58.3 / 90.1 / 64.0, build). Mocked browser, desktop and mobile Chromium: 3 new tests (revoked
+  purge; another account's action kept on Cancel and deleted on confirmation, never sent; two
+  tabs) and the refused-action test now checks the current record. Whole suite 56 tests: 48
+  passed in one run that overlapped the preflight build; the 8 desktop failures were timeouts
+  under load and all passed when rerun alone (one, the fixture-entry test, 8 of 8 repeats).
+- Not planned: offline access after a page reload; offline actions other than doses.
+- CI: commit `129ac27`; quality runs 50492013664 and 50492017191 passed.

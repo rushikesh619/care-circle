@@ -1,0 +1,1747 @@
+import { safeHandler } from './safe-handler';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { parseAuthSession, type AuthSession, type User } from './auth-types';
+import './styles.css';
+import { Vault } from './Vault';
+import {
+  Handovers,
+  Medications,
+  OfflineDoses,
+  History,
+  Inbox,
+  type CareCommand,
+} from './CareModules';
+import { Privacy } from './Privacy';
+import { NotificationSettings } from './NotificationSettings';
+import { clearAllDrafts } from './checklist-drafts.mts';
+import { Identity, Onboarding } from './Identity';
+import { AccountSecurity } from './AccountSecurity';
+import { RedeemInvite, TeamManagement, GroupProfile, OfflineTeam } from './Groups';
+import {
+  connectionFailure,
+  isConnectionFailure,
+  offlineSnapshotUsable,
+  offlineTab,
+  syncAge,
+} from './offline-rules.mts';
+import { Toasts, StepUp, type Toast } from './Feedback';
+import { Brand, Loader } from './Brand';
+import { sessionIdentity, selectGroup, isRevokedGroup, isSessionError } from './session-rules.mjs';
+import type { Dose, Group, Snapshot } from './api-types';
+import {
+  announceSynced,
+  countOtherAccounts,
+  enqueueDose,
+  listQueued,
+  onQueueMessage,
+  removeOtherAccounts,
+  removeQueued,
+  updateQueued,
+  withReplayLock,
+} from './dose-queue.mts';
+import {
+  currentRecord,
+  doseCommand,
+  expiredEntry,
+  otherAccountQuestion,
+  overlayLabel,
+  replayFailure,
+  replayOrder,
+  revokedNotice,
+  reviewReason,
+  type DoseAck,
+  type QueuedDose,
+} from './dose-queue-rules.mts';
+import { human, isRecord, parseResponse, tokenClaims } from './api-response';
+import { RECOVERY_WARNING_AT } from './account-rules.mts';
+import { useLatestCallback } from './use-latest-callback';
+import { syncRevision } from './sync-status.mts';
+import { checklistCommand, journalIdentity } from './retry-journal-rules.mts';
+import { recoverRetry, saveRetry, removeRetry, markRetryReview } from './retry-journal.mts';
+const tabs = [
+  'Overview',
+  'Handovers',
+  'Medications',
+  'Vault',
+  'Timeline',
+  'Team',
+  'Notifications',
+  'Sync',
+];
+class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+  ) {
+    super(code);
+  }
+}
+async function api(token: string, path: string, options: RequestInit = {}): Promise<unknown> {
+  const res = await fetch('/api/v2' + path, {
+    ...options,
+    headers: {
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      Accept: 'application/json',
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...options.headers,
+    },
+    cache: 'no-store',
+    credentials: 'same-origin',
+    signal: options.signal ?? AbortSignal.timeout(15000),
+  }).catch((e: unknown) => {
+    throw connectionFailure(e);
+  });
+  if (!res.ok) {
+    const body: unknown = await res.json().catch(() => ({}));
+    const code =
+      isRecord(body) && isRecord(body.error) && typeof body.error.code === 'string'
+        ? body.error.code
+        : 'REQUEST_FAILED';
+    throw new ApiError(res.status, code);
+  }
+  if (res.status === 204) return null;
+  if (path.endsWith('/content') && path.startsWith('/documents/')) return res.blob();
+  const raw = await res.text();
+  const value: unknown = raw ? JSON.parse(raw) : null;
+  return value;
+}
+const name = human;
+function App() {
+  const [token, setToken] = useState(''),
+    [account, setAccount] = useState<User | null>(null),
+    [restoring, setRestoring] = useState(true),
+    [onboard, setOnboard] = useState(false),
+    [joining, setJoining] = useState(false),
+    [security, setSecurity] = useState(false),
+    // After a recovery-code sign-in, Account security opens with the replacement started.
+    [replaceFirst, setReplaceFirst] = useState(false),
+    [privacyRevision, setPrivacyRevision] = useState(0),
+    [firstChoice, setFirstChoice] = useState<'create' | 'join' | null>(null),
+    [groups, setGroups] = useState<Group[]>([]),
+    [gid, setGid] = useState(''),
+    [snap, setSnap] = useState<Snapshot | null>(null),
+    [tab, setTab] = useState('Overview'),
+    [toasts, setToasts] = useState<Toast[]>([]),
+    [stepUpOpen, setStepUpOpen] = useState(false),
+    [busy, setBusy] = useState(false),
+    [online, setOnline] = useState(navigator.onLine);
+  const offlineRef = useRef(!navigator.onLine);
+  // Offline dose actions of the signed-in account (Phase 4b), and a guard against two replays.
+  const [queue, setQueue] = useState<QueuedDose[]>([]);
+  const replaying = useRef(false);
+  const [pending, setPending] = useState<CareCommand | null>(null);
+  const [needsReview, setNeedsReview] = useState(false);
+  const generation = useRef(0),
+    lock = useRef(false),
+    current = useRef({ token: '', gid: '' }),
+    refreshFlight = useRef<Promise<AuthSession> | null>(null),
+    stepFlight = useRef<{
+      promise: Promise<void>;
+      resolve: () => void;
+      reject: (e: Error) => void;
+    } | null>(null),
+    fixtureMode = useRef(false);
+  const fmt = (v: unknown) =>
+    typeof v === 'string' || typeof v === 'number' || v instanceof Date
+      ? new Date(v).toLocaleString('en-IN', {
+          timeZone: snap?.group.timezone || 'Asia/Kolkata',
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        })
+      : 'Unknown';
+  const dismiss = useCallback((id: string) => setToasts((x) => x.filter((t) => t.id !== id)), []);
+  function toast(kind: Toast['kind'], message: string) {
+    if (!message) return;
+    setToasts((x) =>
+      [...x.filter((t) => t.message !== message), { id: crypto.randomUUID(), kind, message }].slice(
+        -4,
+      ),
+    );
+  }
+  const setError = (s: string) => {
+    if (s) toast('error', s);
+  };
+  function cancelStepUp() {
+    const pending = stepFlight.current;
+    stepFlight.current = null;
+    setStepUpOpen(false);
+    pending?.reject(new ApiError(403, 'MFA_CONFIRMATION_CANCELLED'));
+  }
+  function clear() {
+    setQueue([]);
+    const identity = sessionIdentity(current.current.token);
+    if (journalIdentity(identity) && !fixtureMode.current)
+      void removeRetry(identity).catch(() => {});
+    generation.current++;
+    cancelStepUp();
+    current.current = { token: '', gid: '' };
+    fixtureMode.current = false;
+    setToken('');
+    setGroups([]);
+    setGid('');
+    setSnap(null);
+    setPending(null);
+    setNeedsReview(false);
+    setAccount(null);
+    setOnboard(false);
+    setJoining(false);
+    setSecurity(false);
+    setReplaceFirst(false);
+    setFirstChoice(null);
+  }
+  function authRefresh(): Promise<AuthSession> {
+    if (refreshFlight.current) return refreshFlight.current;
+    const run = async () => {
+      try {
+        return parseAuthSession(await api('', '/auth/refresh', { method: 'POST' }));
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'REFRESH_IN_PROGRESS') {
+          await new Promise((r) => setTimeout(r, 1000));
+          return parseAuthSession(await api('', '/auth/refresh', { method: 'POST' }));
+        }
+        throw e;
+      }
+    };
+    const flight = navigator.locks
+      ? navigator.locks.request('carecircle-auth-refresh', run).then(parseAuthSession)
+      : run();
+    refreshFlight.current = flight;
+    void flight
+      .finally(() => {
+        if (refreshFlight.current === flight) refreshFlight.current = null;
+      })
+      .catch(() => {});
+    return flight;
+  }
+  async function renewSession(original: string) {
+    const identity = sessionIdentity(original);
+    if (!identity || fixtureMode.current) {
+      clear();
+      toast('error', 'Your session has expired. Sign in again.');
+      throw new ApiError(401, 'SESSION_REVOKED');
+    }
+    try {
+      const a = await authRefresh();
+      if (sessionIdentity(current.current.token) !== identity)
+        throw new Error('Session changed. Please sign in again.');
+      if (sessionIdentity(a.accessToken) !== identity) {
+        clear();
+        toast('error', 'Session changed in another browser tab. Sign in again.');
+        throw new ApiError(401, 'SESSION_REVOKED');
+      }
+      current.current = { ...current.current, token: a.accessToken };
+      setToken(a.accessToken);
+      setAccount(a.user);
+      return a.accessToken;
+    } catch (e) {
+      if (isSessionError(e) && sessionIdentity(current.current.token) === identity) {
+        clear();
+        toast('error', 'Your session has expired. Please sign in again.');
+      }
+      throw e;
+    }
+  }
+  async function authenticated(path: string, options: RequestInit = {}) {
+    let t = current.current.token;
+    const identity = sessionIdentity(t);
+    if (!identity) throw new ApiError(401, 'SESSION_REVOKED');
+    try {
+      return await api(t, path, options);
+    } catch (e) {
+      if (!isSessionError(e)) throw e;
+      if (sessionIdentity(current.current.token) !== identity) throw e;
+      t = current.current.token !== t ? current.current.token : await renewSession(t);
+      try {
+        return await api(t, path, options);
+      } catch (second) {
+        if (isSessionError(second) && sessionIdentity(current.current.token) === identity) {
+          clear();
+          toast('error', 'Your session has expired. Please sign in again.');
+        }
+        throw second;
+      }
+    }
+  }
+  function requireStepUp() {
+    if (stepFlight.current) return stepFlight.current.promise;
+    let resolve!: () => void, reject!: (e: Error) => void;
+    const promise = new Promise<void>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    stepFlight.current = { promise, resolve, reject };
+    setStepUpOpen(true);
+    return promise;
+  }
+  async function verifyStepUp(code: string, recovery: boolean) {
+    await authenticated('/auth/mfa/step-up', {
+      method: 'POST',
+      body: JSON.stringify(recovery ? { recoveryCode: code } : { code }),
+    });
+    const step = stepFlight.current;
+    stepFlight.current = null;
+    setStepUpOpen(false);
+    step?.resolve();
+    toast(
+      'success',
+      recovery
+        ? 'Confirmed with a recovery code; it cannot be used again. Replace your authenticator in Account security.'
+        : 'Authenticator confirmed.',
+    );
+  }
+  async function request(path: string, o: RequestInit = {}, interactive = true) {
+    const identity = sessionIdentity(current.current.token),
+      originalGroup = current.current.gid;
+    let result: unknown;
+    try {
+      result = await authenticated(path, o);
+    } catch (e) {
+      if (isConnectionFailure(e)) goOffline();
+      if (
+        !(
+          interactive &&
+          e instanceof ApiError &&
+          e.status === 403 &&
+          e.code === 'MFA_REQUIRED' &&
+          (path.startsWith('/groups') ||
+            path.startsWith('/documents/') ||
+            path.startsWith('/upload-sessions/') ||
+            path === '/auth/password' ||
+            path === '/auth/mfa/recovery-codes' ||
+            path === '/auth/mfa/enroll' ||
+            path === '/auth/mfa/confirm')
+        )
+      )
+        throw e;
+      await requireStepUp();
+      if (sessionIdentity(current.current.token) !== identity)
+        throw new ApiError(401, 'SESSION_REVOKED');
+      result = await authenticated(path, o);
+    }
+    if (
+      path.startsWith('/documents/') &&
+      path.endsWith('/content') &&
+      (sessionIdentity(current.current.token) !== identity || current.current.gid !== originalGroup)
+    )
+      throw new ApiError(403, 'DOCUMENT_CONTEXT_CHANGED');
+    if (
+      o.method &&
+      o.method !== 'GET' &&
+      !path.startsWith('/auth/refresh') &&
+      !path.endsWith('/mfa/enroll') &&
+      !path.endsWith('/presign-upload') &&
+      !path.endsWith('/validate')
+    ) {
+      const msg = path.endsWith('/documents')
+        ? 'Document saved successfully.'
+        : path.endsWith('/sharing')
+          ? 'Document sharing updated.'
+          : path.endsWith('/restore')
+            ? 'Document restored.'
+            : path.endsWith('/invites')
+              ? 'Invitation created.'
+              : path.endsWith('/rotate')
+                ? 'New invitation code generated.'
+                : path.endsWith('/reveal')
+                  ? 'Invitation code retrieved.'
+                  : path.endsWith('/remember')
+                    ? 'Existing invitation code saved.'
+                    : path.endsWith('/confirm') && path.includes('/emergency-contacts/')
+                      ? 'Test contact confirmed.'
+                      : path.endsWith('/decision')
+                        ? 'Join request updated.'
+                        : path === '/invites/accept'
+                          ? (isRecord(result) && result.status) === 'APPROVED'
+                            ? 'Invitation accepted.'
+                            : (isRecord(result) && result.status) === 'PENDING_APPROVAL'
+                              ? 'Join request submitted.'
+                              : 'Join request reviewed.'
+                          : path === '/groups'
+                            ? 'Care circle created.'
+                            : path.endsWith('/mfa/confirm')
+                              ? 'Authenticator confirmed.'
+                              : path === '/auth/password'
+                                ? 'Password changed.'
+                                : path === '/account/profile'
+                                  ? 'Name updated.'
+                                  : path === '/auth/mfa/recovery-codes'
+                                    ? 'New recovery codes generated. Save them now.'
+                                    : o.method === 'DELETE'
+                                      ? 'Removed successfully.'
+                                      : 'Changes saved successfully.';
+      toast('success', msg);
+    }
+    return result;
+  }
+  async function loadSnapshot(g: string, allowRecovery = true, interactive = false) {
+    const identity = sessionIdentity(current.current.token);
+    if (!g || !identity || !navigator.onLine || current.current.gid !== g) return;
+    const seq = ++generation.current;
+    try {
+      const next = parseResponse(
+        'Snapshot',
+        await request('/groups/' + g + '/snapshot', {}, interactive),
+      );
+      if (
+        seq === generation.current &&
+        sessionIdentity(current.current.token) === identity &&
+        current.current.gid === g &&
+        navigator.onLine
+      )
+        setSnap(next);
+    } catch (e) {
+      if (
+        seq !== generation.current ||
+        sessionIdentity(current.current.token) !== identity ||
+        current.current.gid !== g ||
+        !navigator.onLine ||
+        // Unreachable server: keep the snapshot for the offline view (goOffline already ran).
+        isConnectionFailure(e)
+      )
+        return;
+      setSnap(null);
+      if (allowRecovery && (isRevokedGroup(e) || (e instanceof ApiError && e.status === 404))) {
+        setGroups((xs) => xs.filter((x) => x.id !== g));
+        current.current = { ...current.current, gid: '' };
+        setGid('');
+        if (journalIdentity(identity) && !fixtureMode.current)
+          await removeRetry(identity).catch(() => {});
+        setPending(null);
+        setNeedsReview(false);
+        toast('info', 'Access to this care circle changed. Selecting another authorized circle.');
+        await reloadGroups(g, false);
+      } else if (e instanceof ApiError && e.code === 'MFA_REQUIRED') {
+        setError('Authenticator confirmation is required. Select Refresh to continue.');
+      } else if (!isSessionError(e))
+        setError(
+          'Snapshot unavailable. ' +
+            (e instanceof Error
+              ? e.message.replaceAll('_', ' ')
+              : 'Reconnect before recording actions.'),
+        );
+    }
+  }
+  async function refresh(_t = token, g = gid) {
+    return loadSnapshot(g, true, true);
+  }
+  async function reloadGroups(excluded = '', interactive = true, restore = false) {
+    const identity = sessionIdentity(current.current.token);
+    if (!identity || !navigator.onLine) return;
+    const seq = ++generation.current;
+    try {
+      const list = parseResponse('GroupPage', await request('/groups', {}, interactive));
+      if (
+        seq !== generation.current ||
+        sessionIdentity(current.current.token) !== identity ||
+        !navigator.onLine
+      )
+        return;
+      const items = list.items.filter((x) => x.id !== excluded);
+      const old = current.current.gid;
+      let restored: CareCommand | null = null,
+        expired = false;
+      if (restore && journalIdentity(identity) && !fixtureMode.current) {
+        try {
+          const result = await recoverRetry(identity);
+          if (
+            seq !== generation.current ||
+            sessionIdentity(current.current.token) !== identity ||
+            !navigator.onLine
+          )
+            return;
+          if (result.discardedOther)
+            toast('info', 'A previous session request was removed. Review authoritative records.');
+          if (result.saved) {
+            if (items.some((x) => x.id === result.saved?.command.group)) {
+              restored = result.saved.command;
+              expired = result.saved.expired || result.saved.review;
+            } else {
+              await removeRetry(identity, result.saved.command.key);
+              toast(
+                'info',
+                'A saved request lost access. Review authorized records; it was not replayed.',
+              );
+            }
+          }
+        } catch {
+          setError(
+            'Saved retry storage unavailable. Review current records before recording another checklist action.',
+          );
+        }
+      }
+      if (
+        seq !== generation.current ||
+        sessionIdentity(current.current.token) !== identity ||
+        !navigator.onLine
+      )
+        return;
+      const g = selectGroup(items, restored?.group ?? old);
+      setGroups(items);
+      if (g !== old) {
+        setSnap(null);
+        setPending(null);
+        setGid(g);
+        current.current = { ...current.current, gid: g };
+        setJoining(false);
+        setOnboard(!g);
+        setSecurity(false);
+        setFirstChoice(null);
+      }
+      if (restored) {
+        setPending(restored);
+        setNeedsReview(expired);
+        setTab('Sync');
+      }
+      if (g) await loadSnapshot(g, false, interactive);
+      else {
+        setOnboard(true);
+        setJoining(false);
+        setSnap(null);
+      }
+    } catch (e) {
+      if (seq === generation.current && sessionIdentity(current.current.token) === identity)
+        setError(
+          e instanceof Error ? e.message.replaceAll('_', ' ') : 'Unable to reload care circles',
+        );
+    }
+  }
+  async function openSession(t: string, user: User | null) {
+    // Fixture input is not trusted until the backend accepts it.
+    if (!user) await api(t, '/groups');
+    generation.current++;
+    fixtureMode.current = !user;
+    current.current = { token: t, gid: '' };
+    setToken(t);
+    setAccount(user);
+    setGroups([]);
+    setGid('');
+    setSnap(null);
+    setOnboard(false);
+    setJoining(false);
+    setSecurity(false);
+    setReplaceFirst(false);
+    setFirstChoice(null);
+    if (!(await settleOtherAccounts())) return;
+    await reloadGroups('', true, true);
+    await loadQueue();
+    void replayQueue();
+  }
+  /**
+   * Account switch: offline actions another account left on this device are never sent by this
+   * one. This account's user either deletes them or signs out so the other account can send them.
+   * Returns false when the user chose to sign out.
+   */
+  async function settleOtherAccounts() {
+    const owner = queueOwner();
+    if (!owner) return true;
+    const others = await countOtherAccounts(owner).catch(() => 0);
+    if (!others) return true;
+    if (window.confirm(otherAccountQuestion(others))) {
+      await removeOtherAccounts(owner).catch(() =>
+        setError('Offline actions of another account could not be removed from this device.'),
+      );
+      return true;
+    }
+    try {
+      await authenticated('/auth/logout', { method: 'POST' });
+    } catch {
+      // The session ends locally either way; the server session expires on its own.
+    }
+    clear();
+    toast('info', 'Signed out. The other account can now sign in and send its offline actions.');
+    return false;
+  }
+  const restoreSession = useLatestCallback(async () => {
+    const a = await authRefresh();
+    return a;
+  });
+  const openLatestSession = useLatestCallback(openSession);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const a = await restoreSession();
+        if (active) await openLatestSession(a.accessToken, a.user);
+      } catch {
+        // No active refresh session: show the sign-in screen.
+      } finally {
+        if (active) setRestoring(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [restoreSession, openLatestSession]);
+  async function signOut(all = false) {
+    if (lock.current || pending) return;
+    const owner = queueOwner(),
+      unsynced = queue.length;
+    if (
+      unsynced &&
+      !window.confirm(
+        (unsynced === 1
+          ? '1 offline dose action has not been sent.'
+          : unsynced + ' offline dose actions have not been sent.') +
+          ' Signing out deletes them from this device. Sign out anyway?',
+      )
+    )
+      return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      await authenticated(all ? '/auth/logout-all' : '/auth/logout', { method: 'POST' });
+      if (owner)
+        for (const q of await listQueued(owner).catch(() => [])) await removeQueued(owner, q.key);
+      clearAllDrafts();
+      clear();
+      toast('success', all ? 'All sessions signed out.' : 'Signed out successfully.');
+    } catch (e) {
+      if (!isSessionError(e)) setError('Server logout was not confirmed. Reconnect and retry.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  function switchGroup(g: string) {
+    if (pending || busy) return;
+    generation.current++;
+    setSnap(null);
+    setGid(g);
+    current.current = { ...current.current, gid: g };
+    setTab('Overview');
+    setOnboard(false);
+    setJoining(false);
+    setSecurity(false);
+    void loadSnapshot(g, true, true);
+  }
+  function navigate(t: string) {
+    if (busy || (pending && t !== 'Sync') || !token) return;
+    if (!gid) return;
+    setJoining(false);
+    setOnboard(false);
+    setSecurity(false);
+    setTab(t);
+  }
+  const reloadLatest = useLatestCallback(reloadGroups);
+  const snapshotLatest = useLatestCallback(loadSnapshot);
+  const errorLatest = useLatestCallback(setError);
+  const clearLatest = useLatestCallback(clear);
+  const renewLatest = useLatestCallback(renewSession);
+  // Offline is entered from the browser's offline event or from a request that could not reach
+  // the server (the browser often still reports "online" when Wi-Fi stays up without internet).
+  const goOffline = useLatestCallback(() => {
+    if (offlineRef.current) return;
+    offlineRef.current = true;
+    setOnline(false);
+    // Drop in-flight loads; keep the last authorized snapshot for the read-only offline view.
+    generation.current++;
+    toast(
+      'info',
+      'You are offline. Showing the last synced records, read-only. Reconnect to record actions.',
+    );
+  });
+  const goOnline = useLatestCallback(() => {
+    if (!offlineRef.current) return;
+    offlineRef.current = false;
+    setOnline(true);
+    const c = current.current;
+    if (c.token) void reloadGroups('', false).then(() => replayQueue());
+  });
+  useEffect(() => {
+    const offline = () => goOffline();
+    const reconnect = () => goOnline();
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', reconnect);
+    return () => {
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('online', reconnect);
+    };
+  }, [goOffline, goOnline]);
+  // While offline, a light unauthenticated health check notices when the server is reachable again.
+  useEffect(() => {
+    if (online) return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      if (!navigator.onLine) return;
+      void fetch('/health/live', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+        .then(async (r) => {
+          // Only the API's own answer counts: a captive portal or another page may also say 200.
+          const body: unknown = r.ok ? await r.json().catch(() => null) : null;
+          if (active && isRecord(body) && body.status === 'ok') goOnline();
+        })
+        .catch(() => {
+          // Still unreachable; try again on the next tick.
+        });
+    }, 10000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [online, goOnline]);
+  useEffect(() => {
+    if (!token || !online) return;
+    const tick = () => {
+      if (!lock.current && !busy && !stepFlight.current && !pending) {
+        const c = current.current;
+        if (c.token && c.gid) void snapshotLatest(c.gid, true, false);
+        else if (c.token) void reloadLatest('', false);
+      }
+    };
+    const timer = window.setInterval(tick, 30000);
+    window.addEventListener('focus', tick);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', tick);
+    };
+  }, [token, gid, online, busy, pending, snapshotLatest, reloadLatest]);
+  const pollSync = useLatestCallback(async (g: string, signal: AbortSignal) => {
+    if (!snap || busy || pending || lock.current || stepFlight.current) return undefined;
+    const identity = sessionIdentity(current.current.token),
+      seq = generation.current;
+    try {
+      const value = await request(
+        '/groups/' + g + '/sync-status',
+        { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) },
+        false,
+      );
+      if (
+        signal.aborted ||
+        current.current.gid !== g ||
+        sessionIdentity(current.current.token) !== identity ||
+        generation.current !== seq ||
+        lock.current ||
+        stepFlight.current
+      )
+        return undefined;
+      return syncRevision(value);
+    } catch (e) {
+      if (
+        !signal.aborted &&
+        navigator.onLine &&
+        current.current.gid === g &&
+        sessionIdentity(current.current.token) === identity &&
+        generation.current === seq &&
+        isRevokedGroup(e)
+      )
+        await snapshotLatest(g, true, false);
+      // Older servers and temporary failures retain the existing snapshot fallback.
+      return undefined;
+    }
+  });
+  useEffect(() => {
+    if (!token || !gid || !online) return;
+    const controller = new AbortController();
+    let timer: number | undefined, seen: string | undefined;
+    const tick = async () => {
+      try {
+        const revision = await pollSync(gid, controller.signal);
+        if (!controller.signal.aborted && revision !== undefined && revision !== seen) {
+          seen = revision;
+          await reloadLatest('', false);
+        }
+      } catch {
+        // The existing periodic snapshot recovers from unavailable synchronization.
+      } finally {
+        if (!controller.signal.aborted) timer = window.setTimeout(() => void tick(), 5000);
+      }
+    };
+    timer = window.setTimeout(() => void tick(), 5000);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [token, gid, online, pollSync, reloadLatest]);
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    let retry: number | undefined;
+    try {
+      const p = tokenClaims(token);
+      const renew = async () => {
+        if (!active || sessionIdentity(current.current.token) !== sessionIdentity(token)) return;
+        if (lock.current || busy || stepFlight.current) {
+          retry = window.setTimeout(safeHandler(errorLatest, renew), 500);
+          return;
+        }
+        if (fixtureMode.current) {
+          clearLatest();
+          errorLatest('Fixture session expired. Sign in again.');
+          return;
+        }
+        try {
+          await renewLatest(current.current.token);
+        } catch (e) {
+          if (active && !isSessionError(e)) {
+            setSnap(null);
+            errorLatest('Unable to refresh your session. Reconnect and retry.');
+            retry = window.setTimeout(safeHandler(errorLatest, renew), 10000);
+          }
+        }
+      };
+      const timer = window.setTimeout(
+        safeHandler(errorLatest, renew),
+        Math.max(0, p.exp * 1000 - Date.now() - (account ? 60000 : 0)),
+      );
+      return () => {
+        active = false;
+        clearTimeout(timer);
+        clearTimeout(retry);
+      };
+    } catch {
+      clearLatest();
+    }
+  }, [token, account, busy, clearLatest, renewLatest, errorLatest]);
+  async function send(command: CareCommand): Promise<boolean> {
+    if (
+      lock.current ||
+      !online ||
+      !navigator.onLine ||
+      !snap ||
+      command.group !== gid ||
+      needsReview
+    )
+      return false;
+    const identity = sessionIdentity(current.current.token);
+    const durable =
+      journalIdentity(identity) && !fixtureMode.current && !!checklistCommand(command);
+    lock.current = true;
+    setBusy(true);
+    try {
+      if (durable) {
+        try {
+          await saveRetry(identity, command, !!pending);
+        } catch {
+          setError(
+            'Saved retry could not be prepared. Reload and review Sync before recording again.',
+          );
+          if (pending) setNeedsReview(true);
+          return false;
+        }
+        if (
+          sessionIdentity(current.current.token) !== identity ||
+          current.current.gid !== command.group
+        ) {
+          await removeRetry(identity, command.key).catch(() => {});
+          return false;
+        }
+        if (!navigator.onLine) {
+          setPending(command);
+          setTab('Sync');
+          return false;
+        }
+      }
+      setPending(command);
+      await request(command.path, {
+        method: command.method,
+        headers: {
+          'Idempotency-Key': command.key,
+          ...(command.version !== undefined ? { 'If-Match': '"' + command.version + '"' } : {}),
+        },
+        ...(command.body !== undefined ? { body: JSON.stringify(command.body) } : {}),
+      });
+      if (durable) await removeRetry(identity, command.key);
+      setPending(null);
+      setNeedsReview(false);
+      await loadSnapshot(command.group);
+      return true;
+    } catch (e) {
+      if (isSessionError(e)) {
+        if (durable) await removeRetry(identity, command.key).catch(() => {});
+        setPending(null);
+        setNeedsReview(false);
+        setError('Session ended. Review the previous action after signing in.');
+      } else if (isRevokedGroup(e)) {
+        if (durable) await removeRetry(identity, command.key).catch(() => {});
+        setPending(null);
+        setNeedsReview(false);
+        await loadSnapshot(command.group);
+      } else if (e instanceof ApiError && [400, 403, 404, 409, 410, 422].includes(e.status)) {
+        if (durable) {
+          await markRetryReview(identity, command.key).catch(() => {
+            setError('Unable to persist review state. Do not retry after closing this tab.');
+          });
+          setNeedsReview(true);
+          setTab('Sync');
+        } else setPending(null);
+        setError('Action not accepted: ' + name(e.code) + '. Review the current record.');
+        await loadSnapshot(command.group);
+      } else {
+        setError(
+          'No confirmation received. Retry the same action from Sync; do not record it again.',
+        );
+        await loadSnapshot(command.group);
+      }
+      return false;
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  /** Account that owns the offline queue; empty for fixture sessions or without a session. */
+  function queueOwner() {
+    if (fixtureMode.current) return '';
+    try {
+      const sub = tokenClaims(current.current.token).sub;
+      return /^[a-f0-9]{24}$/i.test(sub) ? sub : '';
+    } catch {
+      return '';
+    }
+  }
+  async function loadQueue() {
+    const owner = queueOwner();
+    if (!owner) return setQueue([]);
+    try {
+      const items = await listQueued(owner);
+      if (queueOwner() === owner) setQueue(items);
+    } catch {
+      setQueue([]);
+    }
+  }
+  /** Offline Taken/Skipped: shown as pending only after the encrypted record is committed. */
+  async function recordOffline(d: Dose, ack: DoseAck) {
+    const owner = queueOwner(),
+      g = current.current.gid;
+    if (!owner || !g || d.groupId !== g || (d.status !== 'SCHEDULED' && d.status !== 'MISSED')) {
+      setError('This action cannot be saved for offline use. Nothing was recorded.');
+      return;
+    }
+    try {
+      await enqueueDose(owner, {
+        key: crypto.randomUUID(),
+        group: g,
+        doseId: d.id,
+        version: d.version,
+        body: ack,
+        confirmedStatus: d.status,
+        createdAt: Date.now(),
+        state: 'PENDING',
+      });
+    } catch (e) {
+      setError(
+        'Not saved on this device: ' +
+          (e instanceof Error ? e.message : 'offline storage failed.') +
+          ' Nothing was recorded.',
+      );
+      await loadQueue();
+      return;
+    }
+    await loadQueue();
+    toast('success', 'Saved on this device. It will be sent when you reconnect.');
+  }
+  /**
+   * Sends waiting dose actions oldest first, each with its original key, version and payload.
+   * One tab replays at a time. The server reauthorizes every action: a circle the account lost
+   * access to has all its entries removed unsent and its cached records dropped (AC-05).
+   * `interactive` (Send now) lets an authenticator confirmation prompt appear.
+   */
+  const replayQueue = useLatestCallback(async (interactive: boolean = false) => {
+    const owner = queueOwner();
+    if (!owner || replaying.current || offlineRef.current || !navigator.onLine) return;
+    replaying.current = true;
+    let sent = 0,
+      review = 0,
+      removed = 0;
+    const revoked = new Set<string>();
+    try {
+      await withReplayLock(async () => {
+        for (const q of replayOrder(await listQueued(owner))) {
+          if (queueOwner() !== owner || offlineRef.current) break;
+          if (revoked.has(q.group)) {
+            await removeQueued(owner, q.key);
+            removed++;
+            continue;
+          }
+          if (expiredEntry(q)) {
+            await updateQueued(owner, { ...q, state: 'NEEDS_REVIEW', reason: 'EXPIRED' });
+            review++;
+            continue;
+          }
+          await updateQueued(owner, { ...q, state: 'SENDING' });
+          const c = doseCommand(q);
+          try {
+            await request(
+              c.path,
+              {
+                method: c.method,
+                headers: { 'Idempotency-Key': c.key, 'If-Match': '"' + c.version + '"' },
+                body: JSON.stringify(c.body),
+              },
+              interactive,
+            );
+            await removeQueued(owner, q.key);
+            sent++;
+          } catch (e) {
+            const status = e instanceof ApiError ? e.status : null,
+              code = e instanceof ApiError && /^[A-Z_]{1,64}$/.test(e.code) ? e.code : undefined,
+              outcome = replayFailure(status, code);
+            if (outcome === 'stop') {
+              await updateQueued(owner, { ...q, state: 'PENDING' });
+              break;
+            }
+            if (outcome === 'revoked') {
+              // No details are kept for a circle this account can no longer read.
+              revoked.add(q.group);
+              await removeQueued(owner, q.key);
+              removed++;
+              continue;
+            }
+            await updateQueued(owner, { ...q, state: 'NEEDS_REVIEW', reason: code });
+            review++;
+          }
+        }
+        // Entries under review for a revoked circle are removed too.
+        if (revoked.size && queueOwner() === owner)
+          for (const q of await listQueued(owner))
+            if (revoked.has(q.group)) {
+              await removeQueued(owner, q.key);
+              removed++;
+            }
+      });
+    } catch {
+      // Offline storage unavailable: the queue stays as it is and is retried later.
+    } finally {
+      replaying.current = false;
+    }
+    await loadQueue();
+    if (sent) {
+      toast(
+        'success',
+        sent === 1 ? '1 offline dose action synced.' : sent + ' offline dose actions synced.',
+      );
+      announceSynced();
+    }
+    if (removed) toast('info', revokedNotice(removed));
+    if (review)
+      toast(
+        'error',
+        (review === 1 ? '1 offline dose action needs' : review + ' offline dose actions need') +
+          ' review in Sync.',
+      );
+    if (queueOwner() !== owner) return;
+    // Lost access: reload the authorized circles, which drops the revoked circle's records.
+    if (revoked.size) await reloadGroups('', false);
+    else if ((sent || review) && current.current.gid)
+      // Show the canonical state next to sent and refused actions.
+      await loadSnapshot(current.current.gid, true, false);
+  });
+  // Retry waiting actions every 30 seconds while online (after a 503 or a rate limit).
+  const waiting = queue.some((q) => q.state !== 'NEEDS_REVIEW');
+  useEffect(() => {
+    if (!token || !online || !waiting) return;
+    const timer = window.setInterval(() => void replayQueue(), 30000);
+    return () => clearInterval(timer);
+  }, [token, online, waiting, replayQueue]);
+  // Another tab changed the queue or sent actions: show the same queue and the canonical records.
+  const queueLatest = useLatestCallback(loadQueue);
+  useEffect(() => {
+    if (!token) return;
+    return onQueueMessage((kind) => {
+      void queueLatest();
+      const g = current.current.gid;
+      if (kind === 'synced' && g && !offlineRef.current) void snapshotLatest(g, true, false);
+    });
+  }, [token, queueLatest, snapshotLatest]);
+  async function discardQueued(q: QueuedDose) {
+    const owner = queueOwner();
+    if (
+      !owner ||
+      !window.confirm(
+        'Discard this offline action? It has not been sent. If the dose really was taken or skipped, record it again.',
+      )
+    )
+      return;
+    await removeQueued(owner, q.key).catch(() =>
+      setError('The offline action could not be removed.'),
+    );
+    await loadQueue();
+  }
+  async function discardPending() {
+    if (
+      !pending ||
+      busy ||
+      lock.current ||
+      !window.confirm(
+        'Discard this local request? This does not undo a server action. Review the authoritative record.',
+      )
+    )
+      return;
+    const identity = sessionIdentity(current.current.token);
+    lock.current = true;
+    setBusy(true);
+    try {
+      if (journalIdentity(identity) && !fixtureMode.current && checklistCommand(pending))
+        await removeRetry(identity, pending.key);
+      setPending(null);
+      setNeedsReview(false);
+      await loadSnapshot(gid);
+    } catch {
+      setError('Unable to discard saved request. Reconnect and review Sync.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  // Offline, the last snapshot is shown read-only for at most 24 hours (the session lock is sooner).
+  const view = snap && (online || offlineSnapshotUsable(snap.serverTime)) ? snap : null;
+  const role = snap?.group.role ?? '',
+    me = (() => {
+      try {
+        return tokenClaims(token).sub;
+      } catch {
+        return '';
+      }
+    })();
+  const disabled = busy || !!pending || !online;
+  const groupProps = {
+    request,
+    busy: disabled,
+    setBusy,
+    onError: setError,
+    onChanged: () => reloadGroups(),
+  };
+  async function publicRequest(path: string, o: RequestInit = {}) {
+    const r = await api('', path, o);
+    if (path === '/auth/register')
+      toast('success', 'Registration submitted. Verify your test account.');
+    else if (path === '/auth/verify') toast('success', 'Account verified.');
+    else if (path === '/auth/login') toast('success', 'Signed in successfully.');
+    return r;
+  }
+  // Two-step sign-in without recovery codes: one lost phone locks the account.
+  async function recoveryCodeReminder() {
+    try {
+      const status = parseResponse(
+        'MfaRecoveryStatus',
+        await request('/auth/mfa/recovery-codes', {}, false),
+      );
+      if (status.remaining === 0)
+        toast(
+          'info',
+          'You have no recovery codes. Generate them in Account security so a lost phone does not lock you out.',
+        );
+      else if (status.remaining <= RECOVERY_WARNING_AT)
+        toast(
+          'info',
+          `Only ${status.remaining} recovery code${status.remaining === 1 ? '' : 's'} left. Generate a new set in Account security.`,
+        );
+    } catch {
+      // A reminder only; signing in already succeeded.
+    }
+  }
+  const mfaConfirmed = (recoveryCodesSaved?: boolean) => {
+    setAccount((a) => (a ? { ...a, mfaEnabled: true } : a));
+    if (recoveryCodesSaved === false)
+      toast('info', 'Generate recovery codes in Account security in case you lose this device.');
+  };
+  // A password change keeps this browser's session (same session id) under a new token.
+  const sessionRenewed = (a: { accessToken: string; user: User }) => {
+    if (sessionIdentity(a.accessToken) !== sessionIdentity(current.current.token)) return;
+    current.current = { ...current.current, token: a.accessToken };
+    setToken(a.accessToken);
+    setAccount(a.user);
+  };
+  const groupCreated = async (g: { id: string }) => {
+    const identity = sessionIdentity(current.current.token);
+    await reloadGroups();
+    if (identity && sessionIdentity(current.current.token) === identity) {
+      generation.current++;
+      setSnap(null);
+      setGid(g.id);
+      current.current = { ...current.current, gid: g.id };
+      setOnboard(false);
+      setJoining(false);
+      setFirstChoice(null);
+      setTab('Overview');
+      await loadSnapshot(g.id, true, true);
+    }
+  };
+  // Public authentication screens are a separate render branch: no workspace navigation or recipient data is mounted.
+  if (restoring || !token)
+    return (
+      <div className="auth-shell">
+        <header className="auth-header">
+          <Brand />
+        </header>
+        <main className="auth-main">
+          <div className="notice">Synthetic staging • No real patient data</div>
+          {restoring ? (
+            <Loader label="Checking your session…" />
+          ) : (
+            <Identity
+              request={publicRequest}
+              onAuthenticated={async (a, usedRecoveryCode) => {
+                const identity = sessionIdentity(a.accessToken);
+                await openSession(a.accessToken, a.user);
+                if (!usedRecoveryCode) {
+                  if (a.user.mfaEnabled) void recoveryCodeReminder();
+                  return;
+                }
+                // Account security lives in the workspace shell, which needs a circle.
+                if (
+                  current.current.gid &&
+                  sessionIdentity(current.current.token) === identity &&
+                  navigator.onLine
+                ) {
+                  setReplaceFirst(true);
+                  setSecurity(true);
+                  toast(
+                    'info',
+                    'You signed in with a recovery code; it cannot be used again. Replace your authenticator now, while this sign-in counts as confirmed (10 minutes).',
+                  );
+                } else
+                  toast(
+                    'info',
+                    'You signed in with a recovery code; it cannot be used again. In Account security, replace your authenticator and check how many codes are left.',
+                  );
+              }}
+              busy={busy}
+              setBusy={setBusy}
+              onError={setError}
+              onFixture={(t) => openSession(t, null)}
+            />
+          )}
+          <footer>Ovi · Synthetic staging foundation · Not for clinical use</footer>
+        </main>
+        <Toasts items={toasts} dismiss={dismiss} />
+        {token && stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
+      </div>
+    );
+  // A verified account with no authorized circle stays in guided onboarding, not the workspace shell.
+  if (!gid)
+    return (
+      <div className="auth-shell">
+        <header className="auth-header">
+          <Brand />
+          <button disabled={disabled} onClick={safeHandler(setError, () => signOut())}>
+            Sign out
+          </button>
+        </header>
+        <main className="auth-main onboarding-main">
+          <div className="notice">Synthetic staging • No real patient data</div>
+          {!onboard ? (
+            <article className="card login">
+              <Loader label="Opening your care workspace…" />
+              <button disabled={disabled} onClick={safeHandler(setError, () => reloadGroups())}>
+                Refresh
+              </button>
+            </article>
+          ) : !firstChoice ? (
+            <article className="card login">
+              <small>WELCOME TO CARECIRCLE</small>
+              <h1>How would you like to get started?</h1>
+              <p>
+                Join an existing circle using an invitation, or create a new circle as its
+                administrator.
+              </p>
+              <div className="onboarding-choices">
+                <button
+                  className="primary"
+                  disabled={disabled}
+                  onClick={() => setFirstChoice('join')}
+                >
+                  Join a care circle
+                </button>
+                <button disabled={disabled} onClick={() => setFirstChoice('create')}>
+                  Create a care circle
+                </button>
+                <button disabled={disabled} onClick={safeHandler(setError, () => reloadGroups())}>
+                  Refresh my care circles
+                </button>
+              </div>
+            </article>
+          ) : (
+            <>
+              <button
+                className="back-choice"
+                disabled={disabled}
+                onClick={() => setFirstChoice(null)}
+              >
+                ← Back to options
+              </button>
+              {firstChoice === 'join' ? (
+                <RedeemInvite {...groupProps} />
+              ) : (
+                <Onboarding
+                  request={request}
+                  busy={disabled}
+                  setBusy={setBusy}
+                  onError={setError}
+                  mfaEnabled={account?.mfaEnabled === true}
+                  onMfaConfirmed={mfaConfirmed}
+                  onGroup={groupCreated}
+                />
+              )}
+            </>
+          )}
+          {account && !firstChoice && (
+            <Privacy
+              key={me}
+              request={request}
+              groups={groups}
+              disabled={disabled}
+              onError={setError}
+            />
+          )}
+          <footer>Ovi · Synthetic staging foundation · Not for clinical use</footer>
+        </main>
+        <Toasts items={toasts} dismiss={dismiss} />
+        {stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
+      </div>
+    );
+  return (
+    <div className="shell">
+      <aside>
+        <Brand />
+        <nav aria-label="Care workspace">
+          {tabs.map((t) => (
+            <button
+              key={t}
+              aria-current={tab === t ? 'page' : undefined}
+              disabled={busy || (!!pending && t !== 'Sync') || !token}
+              onClick={() => navigate(t)}
+            >
+              {t}
+            </button>
+          ))}
+        </nav>
+        <p className="muted">
+          Private care workspace
+          <br />
+          Synthetic staging only
+        </p>
+      </aside>
+      <main>
+        <header>
+          <div>
+            <small>CARE RECIPIENT</small>
+            {token && online ? (
+              <select
+                aria-label="Select care recipient"
+                value={gid}
+                disabled={disabled}
+                onChange={(e) => switchGroup(e.target.value)}
+              >
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.recipient.name} · {name(g.role)}
+                  </option>
+                ))}
+              </select>
+            ) : token && view ? (
+              <strong>{view.group.recipient.name} · Offline</strong>
+            ) : (
+              <strong>{online ? 'Connect a synthetic session' : 'Workspace locked'}</strong>
+            )}
+          </div>
+          {token && (
+            <div className="actions">
+              {account && (
+                <button
+                  disabled={disabled}
+                  onClick={() => {
+                    setOnboard(!onboard);
+                    setJoining(false);
+                    setSecurity(false);
+                  }}
+                >
+                  {onboard ? 'Back to workspace' : 'New care circle'}
+                </button>
+              )}
+              {account && (
+                <button
+                  disabled={disabled}
+                  onClick={() => {
+                    setJoining(!joining);
+                    setOnboard(false);
+                    setSecurity(false);
+                  }}
+                >
+                  {joining ? 'Back to workspace' : 'Join care circle'}
+                </button>
+              )}
+              <button disabled={disabled} onClick={safeHandler(setError, () => signOut())}>
+                Sign out
+              </button>
+              {account && (
+                <button
+                  disabled={disabled}
+                  onClick={() => {
+                    setSecurity(!security);
+                    setReplaceFirst(false);
+                    setOnboard(false);
+                    setJoining(false);
+                  }}
+                >
+                  Account security
+                </button>
+              )}
+              {account && (
+                <button
+                  disabled={disabled}
+                  onClick={() => {
+                    if (window.confirm('Sign out all sessions?')) void signOut(true);
+                  }}
+                >
+                  Sign out all
+                </button>
+              )}
+            </div>
+          )}
+        </header>
+        <section className="content">
+          <div className="notice">
+            Synthetic staging • No real patient data • No emergency dispatch or clinical advice
+          </div>
+          {online && security && account ? (
+            <div className="stack">
+              <h1>Account security</h1>
+              <AccountSecurity
+                key={'security:' + me}
+                request={request}
+                account={account}
+                busy={disabled}
+                setBusy={setBusy}
+                onError={setError}
+                onAccount={setAccount}
+                onSession={sessionRenewed}
+                onMfaConfirmed={mfaConfirmed}
+                onPrivacyChanged={() => setPrivacyRevision((n) => n + 1)}
+                startReplacing={replaceFirst}
+              />
+              <NotificationSettings
+                key={'notify:' + me}
+                request={request}
+                disabled={disabled}
+                onError={setError}
+              />
+              <Privacy
+                key={me + ':' + privacyRevision}
+                request={request}
+                groups={groups}
+                disabled={disabled}
+                onError={setError}
+              />
+            </div>
+          ) : online && joining && account ? (
+            <RedeemInvite {...groupProps} />
+          ) : online && onboard && account ? (
+            <Onboarding
+              request={request}
+              busy={disabled}
+              setBusy={setBusy}
+              onError={setError}
+              mfaEnabled={account?.mfaEnabled === true}
+              onMfaConfirmed={mfaConfirmed}
+              onGroup={groupCreated}
+            />
+          ) : (!view || !snap) && busy ? (
+            <Loader label="Loading your care workspace…" />
+          ) : !view || !snap ? (
+            <article className="card">
+              <h1>Workspace unavailable</h1>
+              <p>
+                {online
+                  ? 'Select an authorized group or refresh.'
+                  : 'Reconnect to retrieve authoritative records.'}
+              </p>
+              <button
+                disabled={!online || busy}
+                onClick={safeHandler(setError, () => (gid ? refresh() : reloadGroups()))}
+              >
+                Refresh
+              </button>
+            </article>
+          ) : (
+            <>
+              <small>
+                {name(role)} ACCESS · {snap.group.timezone}
+              </small>
+              <h1>{tab === 'Overview' ? 'Care overview' : tab}</h1>
+              <p className="muted">
+                Last confirmed snapshot: {fmt(snap.serverTime)}
+                {snap.truncated ? ' · Partial result — full pagination unavailable' : ''}
+              </p>
+              {!online && (
+                <div className="offline-banner" role="status">
+                  <strong>Offline · read-only</strong>
+                  <span>
+                    Last synced {syncAge(snap.serverTime)} ({fmt(snap.serverTime)}). Records may
+                    have changed since then.
+                  </span>
+                </div>
+              )}
+              {!online && !offlineTab(tab) && (
+                <article className="card">
+                  <h2>Needs a connection</h2>
+                  <p>
+                    {tab} is not kept for offline use. Overview, Medications and Team show the last
+                    synced records until you reconnect.
+                  </p>
+                </article>
+              )}
+              {tab === 'Overview' && (
+                <>
+                  <div className="metrics">
+                    {[
+                      ['Open handovers', snap.tasks.length],
+                      [
+                        'Unconfirmed doses',
+                        snap.doseLogs.filter((d) => ['SCHEDULED', 'MISSED'].includes(d.status))
+                          .length,
+                      ],
+                      ['Accessible documents', snap.documentCount ?? 0],
+                    ].map(([label, count]) => (
+                      <article className="card" key={label}>
+                        <small>{label}</small>
+                        <strong className="metric">{count}</strong>
+                      </article>
+                    ))}
+                  </div>
+                  <article className="card sos">
+                    <small>EMERGENCY / SOS</small>
+                    <h2>{snap.group.recipient.name}</h2>
+                    <div className="details">
+                      {(
+                        [
+                          ['Blood group', snap.group.recipient.bloodGroup],
+                          ['Allergies', snap.group.recipient.allergies],
+                          ['Conditions', snap.group.recipient.chronicConditions],
+                          ['Preferred hospital', snap.group.preferredHospital],
+                        ] as const
+                      ).map(([k, v]) => (
+                        <div key={k}>
+                          <small>{k}</small>
+                          <strong>
+                            {typeof v === 'object' && v !== null
+                              ? v.length
+                                ? v.join(', ')
+                                : 'None known'
+                              : name(v)}
+                          </strong>
+                        </div>
+                      ))}
+                    </div>
+                    <h3>Emergency contacts</h3>
+                    {snap.group.emergencyContacts.length ? (
+                      snap.group.emergencyContacts.map((c) => (
+                        <p key={c.id}>
+                          {c.name} · {c.phone} ·{' '}
+                          {c.verifiedAt ? 'Test confirmed ' + fmt(c.verifiedAt) : 'Unverified'}
+                        </p>
+                      ))
+                    ) : (
+                      <p>No recorded contacts.</p>
+                    )}
+                    <p className="muted">Do not rely on this staging app for emergencies.</p>
+                  </article>
+                </>
+              )}
+              {online &&
+                tab === 'Overview' &&
+                ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(role) && (
+                  <GroupProfile key={snap.group.id} {...groupProps} group={snap.group} />
+                )}
+              {online && tab === 'Handovers' && (
+                <Handovers
+                  key={gid + ':' + role}
+                  group={snap.group}
+                  members={snap.members}
+                  me={me}
+                  stamp={snap.serverTime}
+                  disabled={disabled}
+                  request={request}
+                  submit={send}
+                  onError={setError}
+                  fmt={fmt}
+                  setTransferBusy={setBusy}
+                />
+              )}
+              {!online && tab === 'Medications' && (
+                <OfflineDoses
+                  doses={snap.doseLogs}
+                  members={snap.members}
+                  fmt={fmt}
+                  syncedAt={fmt(snap.serverTime)}
+                  me={me}
+                  queue={queue}
+                  canRecord={!fixtureMode.current && !busy}
+                  onRecord={recordOffline}
+                  onReview={() => setTab('Sync')}
+                  onError={setError}
+                />
+              )}
+              {online && tab === 'Medications' && (
+                <Medications
+                  queue={queue}
+                  onReview={() => setTab('Sync')}
+                  key={gid + ':' + role}
+                  group={snap.group}
+                  members={snap.members}
+                  me={me}
+                  stamp={snap.serverTime}
+                  disabled={disabled}
+                  request={request}
+                  submit={send}
+                  onError={setError}
+                  fmt={fmt}
+                  setTransferBusy={setBusy}
+                />
+              )}
+              {!online && tab === 'Team' && (
+                <OfflineTeam members={snap.members} me={me} syncedAt={fmt(snap.serverTime)} />
+              )}
+              {online && tab === 'Team' && (
+                <TeamManagement
+                  key={snap.group.id + ':' + snap.group.role}
+                  {...groupProps}
+                  group={snap.group}
+                  members={snap.members}
+                  me={me}
+                />
+              )}
+              {tab === 'Sync' && queue.length > 0 && (
+                <article className="card">
+                  <h2>Offline dose actions</h2>
+                  <p>
+                    Saved on this device and sent in the order they were recorded, each with its
+                    original request key, when you are online.
+                  </p>
+                  {queue.map((q) => {
+                    const d = snap.doseLogs.find((x) => x.id === q.doseId);
+                    return (
+                      <div className="sync-entry" key={q.key}>
+                        <strong>
+                          {d ? d.medicationName : 'A dose'} · {overlayLabel(q)}
+                        </strong>
+                        <p>
+                          Recorded {fmt(q.body.actedAt)}
+                          {q.group !== gid ? ' · in another care circle' : ''}
+                        </p>
+                        {q.state === 'NEEDS_REVIEW' && (
+                          <p role="status">
+                            {reviewReason(q.reason)} It will not be sent again. Check the dose, then
+                            discard this action and record it again if needed.
+                          </p>
+                        )}
+                        {q.state === 'NEEDS_REVIEW' && d && (
+                          <p className="current-record">
+                            {currentRecord(
+                              d,
+                              (id) => snap.members.find((m) => m.userId === id)?.name,
+                              fmt,
+                            )}
+                          </p>
+                        )}
+                        <button
+                          disabled={busy}
+                          onClick={safeHandler(setError, () => discardQueued(q))}
+                        >
+                          Discard
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {online && waiting && (
+                    <button
+                      className="primary"
+                      disabled={busy}
+                      onClick={safeHandler(setError, () => replayQueue(true))}
+                    >
+                      Send now
+                    </button>
+                  )}
+                </article>
+              )}
+              {tab === 'Sync' && (
+                <article className="card">
+                  {pending ? (
+                    <>
+                      <h2>Unconfirmed request</h2>
+                      <p>
+                        Retry uses the original idempotency key and original data. It is not a new
+                        action.
+                      </p>
+                      <button
+                        className="primary"
+                        disabled={busy || !online || needsReview}
+                        onClick={safeHandler(setError, () => send(pending))}
+                      >
+                        Retry same request
+                      </button>
+                      {needsReview && (
+                        <p role="status">
+                          Request needs review. It will not be retried. Review the authoritative
+                          record before taking another action.
+                        </p>
+                      )}
+                      <button disabled={busy} onClick={safeHandler(setError, discardPending)}>
+                        Discard local request
+                      </button>
+                    </>
+                  ) : (
+                    <p>No unconfirmed request in this session.</p>
+                  )}
+                  <p>
+                    Unconfirmed checklist requests are saved for the same authenticated session for
+                    up to seven days before review is required. Other actions are held only in this
+                    tab. Offline records and new offline actions remain locked.
+                  </p>
+                </article>
+              )}
+              {online && tab === 'Notifications' && (
+                <Inbox
+                  key={gid + ':' + role}
+                  group={snap.group}
+                  groups={groups}
+                  members={snap.members}
+                  me={me}
+                  stamp={snap.serverTime}
+                  disabled={disabled}
+                  request={request}
+                  submit={send}
+                  onError={setError}
+                  fmt={fmt}
+                />
+              )}
+              {online && tab === 'Timeline' && (
+                <History
+                  key={gid + ':' + role}
+                  group={snap.group}
+                  members={snap.members}
+                  me={me}
+                  stamp={snap.serverTime}
+                  disabled={disabled}
+                  request={request}
+                  submit={send}
+                  onError={setError}
+                  fmt={fmt}
+                />
+              )}
+              {online && tab === 'Vault' && (
+                <Vault
+                  key={gid + ':' + role}
+                  group={snap.group}
+                  members={snap.members}
+                  tasks={snap.tasks}
+                  me={me}
+                  stamp={snap.serverTime}
+                  disabled={disabled}
+                  request={request}
+                  submit={send}
+                  onError={setError}
+                  fmt={fmt}
+                  setTransferBusy={setBusy}
+                />
+              )}
+            </>
+          )}
+          <footer>Ovi · Synthetic staging foundation · Not for clinical use</footer>
+        </section>
+      </main>
+      <Toasts items={toasts} dismiss={dismiss} />
+      {stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
+    </div>
+  );
+}
+createRoot(document.getElementById('root')!).render(<App />);

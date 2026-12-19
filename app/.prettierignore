@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+.husky/_/
+.env*
+package-lock.json
+public/
+tooling/playwright-report/
+tooling/test-results/
+qa-results/

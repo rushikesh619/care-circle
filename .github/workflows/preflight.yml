@@ -1,0 +1,43 @@
+name: Candidate preflight
+on:
+  push:
+    branches: ['qa/preflight-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: carecircle-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    env:
+      HUSKY: '0'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Verify exact candidate without changing source
+        run: npm run preflight
+      - name: Confirm tracked files were not modified
+        run: git diff --exit-code
+      - name: Show exact formatter patch when formatting fails
+        if: ${{ failure() }}
+        run: |
+          if [ -x node_modules/.bin/prettier ]; then
+            git diff --quiet || exit 1
+            npm run format
+            git diff -- .
+            git restore --worktree -- .
+          fi

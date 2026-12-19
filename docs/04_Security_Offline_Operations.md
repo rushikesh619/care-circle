@@ -44,3 +44,159 @@ Offline state does not guarantee current permissions or medication administratio
 | Clock skew | server time authoritative, actual reported time bounded | review late entries, NTP monitoring |
 
 API read timeout 10s, normal mutation 15s, file transfer separate 120s configurable; exponential backoff 1–60s jitter, max 5 interactive attempts; durable workers retry 8 then alert. Backpressure 429/503, circuit breaker for provider failures, no false success. Queue backlog/notification lag visible in operations dashboard. NFR and disaster recovery in 01/02. TLS all external/internal connections, encryption at rest Mongo/Redis/S3/backups, least-privilege service IAM, managed secrets and rotation, key rotation with overlap, CSP no unsafe inline production, XSS escaping, CSRF, dependency/SBOM scans, vulnerability patch SLA and security tests. Production deploy requires legal approval, verified restore, security test and documented load target results.
+
+## Implementation increment (unverified)
+The staging API remains bound to loopback and requires an isolated MongoDB Atlas synthetic database, a generated secret and an explicit synthetic-atlas stage flag. Fixture tokens expire after 15 minutes; server checks current session, membership, consent and admin MFA timestamp. This is not real identity verification. The UI retains tokens only in memory, locks views on disconnect and retains an unconfirmed online request in memory for same-key retry; durable offline storage, remote logout, refresh, session fencing, contact verification, MFA, file security and legal/privacy review are pending. Do not enter actual health data.
+
+### Atlas connection security
+Use a separate development Atlas project, a dedicated database user restricted to carecircle_synthetic, IP allowlisting or approved private networking, TLS certificate/hostname validation and a server-only secret. Do not allowlist all IPs or expose database credentials to the frontend. Use separate managed secrets and network policies for future production, rotate compromised credentials, and approve region, retention, backups and restore controls before real patient data. This change does not certify production privacy or compliance.
+
+### Identity implementation increment — synthetic-only
+Staging uses salted scrypt, normalized @example.test identifiers, bounded per-process/IP and persistent identifier counters, hashed operator-issued challenge, 15-minute JWTs, hashed rotating refresh tokens with five-second reuse grace, 30-day session expiry, session/epoch checks, logout and TOTP encrypted using a derived staging key. Auth POSTs require exact loopback Origin; refresh cookie HttpOnly SameSite Strict but Secure=false for HTTP loopback only, a deliberate staging deviation. Browser Web Locks coordinate refresh; no complete cross-tab account lifecycle guarantees. No real contact verification, Argon2id, breached-password screening, recovery, production key management, full audit of identity operations or distributed rate-limit verification. No production data until security/privacy approval and tests.
+
+### MFA QR rendering
+The enrollment QR encodes the existing pending-enrollment otpauth URI in the browser using a bundled dependency. It is not sent to any external QR generator, logged or persisted by the new component. No server route, enrollment lifetime, TOTP policy or storage changes. Treat QR and manual key as equally sensitive. Do not show confirmed-enrollment secrets again.
+
+### Group management security increment
+Candidate implementation applies current group membership and admin MFA step-up within ten minutes for invite/member mutations, hashes invite tokens and intended identities, bounds redemption attempts per account, and never returns stored token hashes. Server uses reserved fictional phone numbers or explicitly labeled public short codes for synthetic contacts; no verified contact claim. UI displays only redacted standard DTOs, pending invite token in component state, and online-only actions. Production IP/token rate-limit coverage, constant-time recipient comparison review, multi-tab revocation, durable retry and real consent remain open.
+
+### MFA and invitation UX correction
+Do not recover old invitation secrets. Rotate a pending secret using versioned admin mutation with recent MFA; preserve approved membership and pending requests. Applicant name/email is available only in admin pending approval list, no public/member roster disclosure. TOTP step-up is rate-limited, replay-protected and does not prolong session/token expiry. Browser retries an invalid access token once after refresh only if account AND session identifiers match; invalid/revoked refresh returns to login. Network uncertainty is not a confirmed logout. Group revocation clears old snapshot before fetching authorized groups; focus/poll are detection mechanisms, not instant socket revocation. No durable offline retry or production acceptance claim.
+
+### Owner-approved encrypted invite recovery policy (staging)
+Supersedes prior one-time-only/hash-only requirement for new/rotated invites. Keep token hash for redemption and authenticated encrypted copy under domain-separated JWT_SECRET-derived key; no plaintext persistence. Reveal only original creator with active admin membership, recent MFA and active invitation; audit read without token. Other admins may revoke, not retrieve/rotate. No browser persistence; row display on demand, clear on hide/unmount. Legacy hash-only secrets unrecoverable; never rotate merely to share an already-recoverable code. Production independent managed encryption key, rotation, earlier expiry cleanup and review of increased secret exposure remain release gates. Confirmed synthetic contacts are attested by member, not verified phone ownership. Password-only login remains allowed for verified non-admin without MFA; admin scope still requires MFA.
+
+Known legacy codes may be protected only after creator/admin recent MFA and constant-time hash comparison, with existing invite version and idempotency checks. Never log supplied token. This does not change the shared code. Exposed codes must be rotated rather than remembered.
+
+### Core workflow staging safeguards
+Every new route uses authenticated current group scope, role/ownership checks, version/idempotency for writes and audit/outbox. Caregiver task access limited to assigned tasks; decline response is redacted and subsequent access denied. Vault references fail closed. Medication actions record synthetic events, never clinical guidance; missed means unconfirmed. Local worker rechecks active group and consent within group-fenced transactions and does not send external messages. Uncertain writes retain in-memory key in Sync, no durable queue. Full security, worker concurrency, and clinical safety validation remain required.
+
+Notification listing and mark-read require owner, current group and source permission; revoked or unreadable source excluded. No notification payloads cached offline. External delivery not enabled.
+
+Timeline enrichment runs only after existing group and source authorization, with explicit allowlisted details. Never include raw source objects, private document IDs/URLs, identity credentials or invitation secrets. Removed group access still denies history. Legacy insufficient historical records remain partial rather than using current regimen values. No offline history storage.
+
+### Vault candidate safeguards
+Opt-in S3 public-block/versioning check, short-lived POST key/size/MIME/checksum, server rehashes bytes and checks signature, loopback ClamAV fail closed. Create-only promotion and exact version gateway, no active inline rendering. Recheck source authorization after I/O, audit downloads. Group/assignment fences and idempotent commit; private caregiver evidence only for own assignment, not general read permission. Cleanup disabled until reviewed, claim excludes restore, exact-version deletion, legalHold=false, orphan cleanup and audit. Hardened parsing/polyglot checks, production IAM/scanner isolation, legal hold operations, upload retry durability and live security/concurrency tests remain open. No real files/offline binary storage.
+
+## Medication reminders and synthetic password recovery
+
+The local worker creates a generic inbox reminder for active scheduled doses from the scheduled instant until the 45-minute unconfirmed deadline. It checks the current regimen revision and group membership, records the reminder in the same transaction as the inbox/audit/outbox intent, and never marks the dose taken. SENT means inbox creation only in staging, not external delivery. Obsolete reminders are hidden at read time. Missed alerts retain their separate deadline and manager-only audience. The reminder audience is all current care-circle roles; no push or clinical instruction is sent.
+
+Forgot test password uses the existing password-reset API contract. Request is generic and rate-limited; no email is sent. The local operator may issue a short-lived code for a verified synthetic account with `node --env-file=.env server/issue-verification.mjs qa@example.test --reset`. Confirm consumes the purpose-bound code once, changes the password, revokes sessions and refresh tokens and retains confirmed MFA. Never share codes or real credentials. Real contact proof, MFA recovery, live transaction tests and production acceptance remain pending.
+
+Privacy request intake is available from Account security and first-circle onboarding. The existing three privacy endpoints validate the contract, require current sessions, bind reads to the requesting account, support signed cursor pagination and deduplicate creation by request key. Requests optionally reference a currently authorized circle. Intake is not fulfillment: all new requests are PENDING, and no user API automatically erases/exports data, approves withdrawal or changes access. Staff review and approved retention/withdrawal procedures remain pending.
+
+## Bounded raster preview (synthetic staging)
+
+Active authorized PNG and baseline/progressive JPEG documents can be previewed in the vault using the existing authenticated content gateway. The browser checks MIME, byte length, header dimensions, and a 16-megapixel limit before decoding, then draws a reduced-size image to a canvas. No raw PDF, HTML, iframe, object URL or persistent browser cache is used by the preview. Closing, refreshing, switching circles or losing access removes the rendered preview; a previously authorized view cannot be remotely recalled. WebP and PDF remain download-only. This is not a full hardened file parser, isolated PDF renderer or clinical viewer; live revocation and storage integration tests remain required.
+
+## Durable checklist retry journal increment (synthetic staging only)
+
+Adds one encrypted IndexedDB slot for an already-authorized online checklist request.
+Persist exact key, expected version, assignment revision, target and original boolean/timestamp
+before sending; Web Locks serialize journal operations across tabs. Bind to SHA-256 of account
+and session identity; same-origin nonextractable AES-GCM key stored alongside ciphertext.
+This is not platform-protected key custody, protection against XSS or stolen profile, nor
+a general offline queue. No credentials, notes, cached snapshots, document bytes, or medication
+commands persisted. After successful online session and group discovery, restore only an
+authorized group request; no automatic replay. Seven-day expiry blocks retry pending explicit
+review/discard. Server reauthorizes each replay; confirmed action or revoked scope removes
+local entry; terminal conflict/validation needs review. Explicit discard never undoes a
+server action. Other commands retain existing in-memory handling. Offline recipient header
+locked, protected account/onboarding panels hidden. No new offline writes, SOS, read cache,
+FIFO batch replay, dose overlays or multi-tab UI invalidation claim. CC-053 remains unmapped;
+CC-026/074 scoped coverage extended. Three new unit cases; existing real desktop/mobile lost
+response test now reloads before retry, inspects encrypted envelope and confirms deletion.
+Expected 414 tests if full isolated QA passes. Base bcc4cd2 / c125033; existing regression
+workflows not interrupted. No new dependency, cloud provider, release or real patient data.
+
+## Pilot email verification increment (candidate)
+
+Registration and password reset can deliver their eight-digit codes by email when
+`EMAIL_PROVIDER` is set. Real addresses register only if `CARE_CIRCLE_PILOT_EMAILS` invites
+them; `@example.test` remains available. Responses stay generic and delivery happens after the
+response. A persistent daily budget protects the provider's free quota. Without a provider, the
+operator CLI is unchanged. Real delivery acceptance, contact-change re-verification, MFA
+recovery and SMS remain pending. Normative requirements are unchanged.
+
+Pilot notification email (17 December 2026): opt-in per account, default off. The scheduled
+reconcile pass sends one digest per user per pass for notifications that are unread and still
+visible under the inbox rules (shared `notification-visibility.mts`), to verified, invited,
+non-fictional addresses only. Emails name event kinds and priority but no recipient, member,
+medication or document names. Delivery state is claimed atomically per notification
+(PENDING → SENDING → SENT/FAILED; SKIPPED, EXPIRED, UNKNOWN), abandoned claims are never
+retried so a crash cannot duplicate an email, provider outages are retried at most three times,
+and a quarter of the daily email budget is reserved for identity codes. Logs carry counts only.
+Push and SMS delivery remain pending.
+
+Pilot deviation (16 December 2026): the hosted synthetic pilot may run the vault with
+`VAULT_SCANNER=none` because its free host cannot run ClamAV. This skips only the antivirus
+pass; files are marked NOT_SCANNED, users are told, and they become unavailable if scanning is
+re-enabled. The requirement to scan before promotion is unchanged for any non-pilot use and
+remains a release gate.
+
+## Key ring and secret rotation (implemented 19 December 2026)
+
+Every secret-derived key is derived per purpose (HKDF-SHA256) from `JWT_SECRET`: access-token
+signing, authenticator-secret sealing, invite-code encryption, single-use invite binding, cursor
+signatures, rate-limit counters, verification-code hashes and the Redis throttle. The raw secret
+is never used directly. Each key set has a short id carried in the access token header (`kid`),
+as the first segment of every ciphertext and as `bindingKeyId` on bound invites. During a
+rotation `JWT_SECRET_PREVIOUS` holds the retiring secret: tokens, cursors and bound invites made
+under it verify; sealed values decrypt; new values use the current key only. `npm run reseal`
+re-encrypts stored secrets under the current key so the previous one can be removed. Values
+written before key ids existed stay readable through the raw secrets (legacy derivations) until
+resealed or expired. Limits: this separates purposes and enables rotation; it is not an HSM or
+managed KMS, and a compromise of the current secret still exposes every derived key until it is
+rotated.
+
+## Privacy request fulfilment (implemented 19 December 2026, pilot scope)
+
+Owner decisions: the only reviewer is an operator at a terminal with the pilot `.env`
+(`npm run privacy-admin`); there is no reviewer role in the application. Erasure is a soft
+delete: the account row stays with `disabledAt`, `deletedAt` and the request id, the session
+epoch is bumped and every session and refresh token revoked, MFA enrolments and the sealed
+authenticator secret are removed, e-mail preferences cleared, pending invitations revoked, and
+each circle membership ended as REMOVE_MEMBER would (open tasks released, members notified, audit
+and outbox events) with a circle left empty archived. The operation refuses, writing nothing,
+while the account is the only admin of a circle that still has other members
+(`LAST_ADMIN_REQUIRED`). Consent withdrawal for one circle sets `withdrawnAt` on its consent
+record, which `scope()` already treats as `CONSENT_REQUIRED` for every member and the
+reconcile job as a stop signal; it does not delete the circle. Access and export requests open a
+72-hour download window; the export is built on demand inside a snapshot transaction from the
+requester's own records only, projected to plain JSON with credential, integrity and fence keys
+removed and credential collections never read, and each download is audited. Every operator
+write is audited as actor SYSTEM with the privacy request id. The CLI prints ids, names and
+masked e-mail addresses only, and `--dry-run` executes the whole resolution inside a transaction
+that is then aborted. The account row itself is soft-deleted (`isDeleted`, `deletedAt`) like every other deleted
+record, so reads and unique indexes treat it as gone and the same e-mail address can register a
+new account. Limits: records of a deleted account remain in the database (names in timeline and
+audit rows, documents, notes); the requester is not notified of the outcome beyond the request
+list; a production release needs real erasure or a documented retention basis from the legal and
+privacy review.
+
+## Soft delete is the only delete (owner rule, 19 December 2026)
+
+Every collection deletes by setting `isDeleted: true` and `deletedAt` through the audited data
+layer, and a soft-deleted document must behave exactly as a removed one everywhere: every read
+skips it, and every unique index carries `isDeleted: false` in its partial filter so a deleted
+document never blocks a new one with the same key (a deleted account's e-mail, a re-created
+membership, a re-issued enrolment). Startup stamps `isDeleted: false` on documents that predate
+the field and replaces a unique index that is still in its earlier definition; any other index
+difference is reported and never repaired. Soft delete must not block any functionality.
+
+## Account security (implemented 19 December 2026)
+
+Recovery codes: ten per account, 60 random bits each, shown once and stored only as SHA-256
+hashes (no key, so secret rotation leaves them valid); a code is removed atomically as it signs
+in, counts as an authenticator confirmation, and is limited by the existing sign-in throttles.
+The in-app confirmation (`POST /auth/mfa/step-up`, REST 2.14.0) also accepts one code, removed
+under the same hash, epoch and enrolment guard, within the step-up limit (8 per account per 10
+minutes); the audit row records `purpose` `SIGN_IN` or `STEP_UP`.
+Generating codes and replacing an authenticator need an authenticator or recovery-code
+confirmation in the last 10 minutes; replacement keeps the old secret until the new one is
+confirmed. Password change needs the current password and, with an authenticator, a recent
+confirmation; it ends every other session and refresh token and pending reset codes, and renews
+the current session in place. Deletion is a privacy DELETE request reviewed by the operator
+(Privacy request fulfilment above). Every account-security change writes an account-level audit
+row (no circle id) and appears in the owner's data export.

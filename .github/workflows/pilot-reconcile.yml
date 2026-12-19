@@ -1,0 +1,88 @@
+name: Pilot reconcile
+
+# One reconciliation pass for the synthetic-data pilot: schedules doses, marks missed items,
+# creates reminders and alerts, publishes the outbox to the in-app inbox and, when an email
+# provider is configured, sends opted-in users one digest email per pass. The free Render web
+# service has no background worker, so this job replaces it. Delivery can lag by the schedule
+# interval; GitHub scheduled runs are best-effort and only run from the default branch.
+#
+# Environment "pilot": secrets MONGO_URI (required), EMAIL_API_KEY and CARE_CIRCLE_PILOT_EMAILS;
+# variables EMAIL_PROVIDER (resend, brevo or empty for no email), EMAIL_FROM, EMAIL_FROM_NAME,
+# EMAIL_DAILY_LIMIT and CARE_CIRCLE_PUBLIC_ORIGIN. Use the same values as the Render service so
+# both share one daily email budget. JWT_SECRET is not needed: the pass signs nothing, so a
+# throwaway value only satisfies configuration validation.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pilot-reconcile
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    name: Reconcile pass
+    if: ${{ github.repository == 'rushikesh619/care-circle' && github.ref == 'refs/heads/production-foundation' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: pilot
+    defaults:
+      run:
+        working-directory: app
+    env:
+      HUSKY: '0'
+      CARE_CIRCLE_STAGE: synthetic-atlas
+      VAULT_ENABLED: 'false'
+      VAULT_CLEANUP_ENABLED: 'false'
+      REDIS_ENABLED: 'false'
+      MONGO_URI: ${{ secrets.MONGO_URI }}
+      EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
+      EMAIL_API_KEY: ${{ secrets.EMAIL_API_KEY }}
+      EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+      EMAIL_FROM_NAME: ${{ vars.EMAIL_FROM_NAME }}
+      EMAIL_DAILY_LIMIT: ${{ vars.EMAIL_DAILY_LIMIT }}
+      CARE_CIRCLE_PILOT_EMAILS: ${{ secrets.CARE_CIRCLE_PILOT_EMAILS }}
+      CARE_CIRCLE_PUBLIC_ORIGIN: ${{ vars.CARE_CIRCLE_PUBLIC_ORIGIN }}
+    steps:
+      # Until the owner adds the pilot environment's MONGO_URI there is nothing to reconcile:
+      # skip with a notice instead of failing every scheduled run. Once it is set, any
+      # configuration or runtime error fails the run as before.
+      - name: Check pilot configuration
+        id: config
+        working-directory: .
+        run: |
+          if [ -z "$MONGO_URI" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Pilot reconcile skipped::The pilot environment has no MONGO_URI secret. Add it (and the email settings) under Settings > Environments > pilot; see app/README.md."
+            {
+              echo "### Pilot reconcile skipped"
+              echo "The \`pilot\` environment has no \`MONGO_URI\` secret, so no reminders, alerts or emails were processed."
+              echo "Add it under **Settings → Environments → pilot**, then use **Run workflow**. Setup steps: app/README.md, section \"Email notifications and the scheduled reconcile job\"."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.config.outputs.configured == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        if: steps.config.outputs.configured == 'true'
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install production dependencies
+        if: steps.config.outputs.configured == 'true'
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Run one reconciliation and email pass
+        if: steps.config.outputs.configured == 'true'
+        run: |
+          JWT_SECRET="$(openssl rand -base64 48)"
+          export JWT_SECRET
+          node server/reconcile.mjs

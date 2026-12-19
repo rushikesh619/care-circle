@@ -1,0 +1,245 @@
+// Transactional email for identity challenges (verification and password reset).
+// Dependency-free: providers are called over HTTPS with the built-in fetch, because free
+// hosting tiers commonly block outbound SMTP. Never log API keys, recipients or codes.
+import { isMailbox } from './pilot-identifiers.mts';
+
+export type EmailProvider = 'resend' | 'brevo';
+export type EmailConfig =
+  | { enabled: false }
+  | {
+      enabled: true;
+      provider: EmailProvider;
+      apiKey: string;
+      fromAddress: string;
+      fromName: string;
+      dailyLimit: number;
+      appOrigin: string | null;
+    };
+export type EmailMessage = { to: string; subject: string; text: string; html: string };
+export type Mailer = { send(message: EmailMessage): Promise<{ providerId: string | null }> };
+export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+export type ChallengeKind = 'verify' | 'reset';
+
+const PROVIDERS: Record<EmailProvider, string> = {
+  resend: 'https://api.resend.com/emails',
+  brevo: 'https://api.brevo.com/v3/smtp/email',
+};
+const DEFAULT_DAILY_LIMIT = 80;
+const SEND_TIMEOUT_MS = 10000;
+
+export type DeliveryFailure = 'PROVIDER_REJECTED' | 'PROVIDER_UNAVAILABLE' | 'PROVIDER_TIMEOUT';
+export class EmailDeliveryError extends Error {
+  readonly code: DeliveryFailure;
+  readonly status: number | null;
+  constructor(code: DeliveryFailure, status: number | null = null) {
+    super('Email delivery failed: ' + code + (status === null ? '' : ' (' + status + ')'));
+    this.name = 'EmailDeliveryError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+function dailyLimit(value: string | undefined): number {
+  if (value === undefined || value === '') return DEFAULT_DAILY_LIMIT;
+  if (!/^[1-9][0-9]{0,3}$/.test(value))
+    throw new Error('EMAIL_DAILY_LIMIT must be an integer from 1 to 9999.');
+  return Number(value);
+}
+
+export function emailConfig(env: NodeJS.ProcessEnv = process.env): EmailConfig {
+  const provider = env.EMAIL_PROVIDER ?? '';
+  if (provider === '' || provider === 'none') return { enabled: false };
+  if (provider !== 'resend' && provider !== 'brevo')
+    throw new Error('EMAIL_PROVIDER must be resend, brevo or none.');
+  if (env.NODE_ENV === 'test' || env.CARE_CIRCLE_STAGE === 'synthetic-qa')
+    throw new Error('Email delivery cannot be enabled for automated QA runs.');
+  const apiKey = env.EMAIL_API_KEY ?? '';
+  if (!/^[\x21-\x7e]{20,512}$/.test(apiKey))
+    throw new Error('Set EMAIL_API_KEY to the provider API key (20-512 printable characters).');
+  const fromAddress = (env.EMAIL_FROM ?? '').trim().toLowerCase();
+  if (!isMailbox(fromAddress))
+    throw new Error('Set EMAIL_FROM to a sender address verified with the email provider.');
+  const fromName = (env.EMAIL_FROM_NAME || 'Ovi').trim();
+  if (!/^[\p{L}\p{N} .'-]{1,64}$/u.test(fromName))
+    throw new Error("EMAIL_FROM_NAME must be 1-64 letters, digits, spaces or . ' -");
+  return {
+    enabled: true,
+    provider,
+    apiKey,
+    fromAddress,
+    fromName,
+    dailyLimit: dailyLimit(env.EMAIL_DAILY_LIMIT),
+    appOrigin: env.CARE_CIRCLE_PUBLIC_ORIGIN || null,
+  };
+}
+
+function providerRequest(
+  config: Extract<EmailConfig, { enabled: true }>,
+  message: EmailMessage,
+): RequestInit {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
+  if (config.provider === 'resend') {
+    headers.Authorization = 'Bearer ' + config.apiKey;
+    return {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        from: config.fromName + ' <' + config.fromAddress + '>',
+        to: [message.to],
+        subject: message.subject,
+        text: message.text,
+        html: message.html,
+      }),
+    };
+  }
+  headers['api-key'] = config.apiKey;
+  return {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      sender: { name: config.fromName, email: config.fromAddress },
+      to: [{ email: message.to }],
+      subject: message.subject,
+      textContent: message.text,
+      htmlContent: message.html,
+    }),
+  };
+}
+
+async function providerId(response: Response): Promise<string | null> {
+  try {
+    const body: unknown = await response.json();
+    if (body && typeof body === 'object') {
+      const value = 'id' in body ? body.id : 'messageId' in body ? body.messageId : null;
+      if (typeof value === 'string' && value.length <= 200) return value;
+    }
+  } catch {
+    // A delivered message with an unparsable acknowledgement is still delivered.
+  }
+  return null;
+}
+
+export function createMailer(
+  config: Extract<EmailConfig, { enabled: true }>,
+  fetchImpl: FetchLike = fetch,
+  timeoutMs = SEND_TIMEOUT_MS,
+): Mailer {
+  return {
+    async send(message) {
+      if (!isMailbox(message.to)) throw new EmailDeliveryError('PROVIDER_REJECTED');
+      let response: Response;
+      try {
+        response = await fetchImpl(PROVIDERS[config.provider], {
+          ...providerRequest(config, message),
+          signal: AbortSignal.timeout(timeoutMs),
+          redirect: 'error',
+        });
+      } catch (error) {
+        const timedOut =
+          error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+        throw new EmailDeliveryError(timedOut ? 'PROVIDER_TIMEOUT' : 'PROVIDER_UNAVAILABLE');
+      }
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new EmailDeliveryError(
+          response.status === 429 || response.status >= 500
+            ? 'PROVIDER_UNAVAILABLE'
+            : 'PROVIDER_REJECTED',
+          response.status,
+        );
+      }
+      return { providerId: await providerId(response) };
+    },
+  };
+}
+
+const escapeHtml = (value: string) =>
+  value.replace(
+    /[&<>"']/g,
+    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch,
+  );
+
+export function challengeEmail(
+  kind: ChallengeKind,
+  to: string,
+  code: string,
+  appOrigin: string | null,
+): EmailMessage {
+  if (!/^[0-9]{8}$/.test(code)) throw new Error('Challenge codes must be eight digits.');
+  const purpose = kind === 'verify' ? 'verify your email address' : 'reset your password';
+  const subject = kind === 'verify' ? 'Your Ovi verification code' : 'Your Ovi password reset code';
+  const where = appOrigin ? ' at ' + appOrigin : '';
+  const ignore =
+    kind === 'verify'
+      ? 'If you did not create an Ovi pilot account, you can ignore this email.'
+      : 'If you did not ask to reset your password, you can ignore this email; your password is unchanged.';
+  const notice =
+    'Ovi is a pilot using synthetic test data only. Never enter real patient information.';
+  const text = [
+    'Use this code to ' + purpose + where + ':',
+    '',
+    code,
+    '',
+    'The code expires in 10 minutes and can be used once. Never share it with anyone.',
+    ignore,
+    '',
+    notice,
+  ].join('\n');
+  const html =
+    '<!doctype html><html><body style="font-family:system-ui,sans-serif;color:#1f2933">' +
+    '<p>Use this code to ' +
+    escapeHtml(purpose + where) +
+    ':</p>' +
+    '<p style="font-size:28px;font-weight:700;letter-spacing:4px">' +
+    code +
+    '</p>' +
+    '<p>The code expires in 10 minutes and can be used once. Never share it with anyone.</p>' +
+    '<p>' +
+    escapeHtml(ignore) +
+    '</p><p style="color:#52606d;font-size:13px">' +
+    escapeHtml(notice) +
+    '</p></body></html>';
+  return { to, subject, text, html };
+}
+
+export type DeliveryLog = (event: string) => void;
+export type ChallengeDelivery = {
+  /** Issues and emails a challenge; resolves without revealing whether the account exists. */
+  deliver(kind: ChallengeKind, email: string): Promise<'sent' | 'skipped' | 'budget'>;
+};
+
+export function createChallengeDelivery(deps: {
+  mailer: Mailer;
+  appOrigin: string | null;
+  issue: (kind: ChallengeKind, email: string) => Promise<string | null>;
+  reserveBudget: () => Promise<boolean>;
+  log?: DeliveryLog;
+}): ChallengeDelivery {
+  const log = deps.log ?? ((event: string) => console.warn('Email delivery: ' + event));
+  return {
+    async deliver(kind, email) {
+      const code = await deps.issue(kind, email);
+      if (code === null) return 'skipped';
+      if (!(await deps.reserveBudget())) {
+        log('DAILY_BUDGET_EXHAUSTED');
+        return 'budget';
+      }
+      await deps.mailer.send(challengeEmail(kind, email, code, deps.appOrigin));
+      log(kind === 'verify' ? 'VERIFY_SENT' : 'RESET_SENT');
+      return 'sent';
+    },
+  };
+}
+
+/** Runs work after the HTTP response with an explicit, privacy-safe failure path. */
+export function inBackground(task: () => Promise<unknown>, log: DeliveryLog): void {
+  task().catch((error: unknown) =>
+    log(error instanceof EmailDeliveryError ? error.message : 'UNEXPECTED_FAILURE'),
+  );
+}
+
+/** UTC day key for the persistent daily send budget. */
+export const budgetDay = (now: Date) => now.toISOString().slice(0, 10);

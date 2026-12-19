@@ -1,0 +1,43 @@
+/* Ovi loading screen. Served as its own file because the Content Security Policy allows only
+   same-origin stylesheets (no inline styles). Used by index.html before the app script runs and
+   by the Loader component afterwards. */
+.ovi-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  min-height: 60vh;
+  padding: 40px 20px;
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #566773;
+}
+.ovi-loader-boot {
+  min-height: 100vh;
+  background: #f5f7fa;
+}
+.ovi-loader-mark {
+  width: 72px;
+  height: 72px;
+}
+.ovi-loader-ring {
+  transform-box: view-box;
+  transform-origin: 32px 32px;
+  animation: ovi-spin 1.6s linear infinite;
+}
+.ovi-loader-label {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+@keyframes ovi-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* Without motion the ring stays still and the label alone says it is loading. */
+@media (prefers-reduced-motion: reduce) {
+  .ovi-loader-ring {
+    animation: none;
+  }
+}

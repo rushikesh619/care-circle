@@ -1,6 +1,6 @@
 # CareCircle v2.2 — REST API & real-time events contract
 
-**Baseline:** CareCircle v2.2 consolidated specification, 8 December 2026. Supersedes original documentation and v2.0/v2.1/v2.2 patch notes. Proposed engineering requirements, not production implementation evidence. REST and event wire version remain v2.0.0; no protocol change is introduced by this consolidation.
+**Baseline:** CareCircle v2.2 consolidated specification, 8 December 2026. Supersedes original documentation and v2.0/v2.1/v2.2 patch notes. Proposed engineering requirements, not production implementation evidence. The historical consolidation used REST and event version 2.0.0. The later group UX increment revises the REST specification to 2.1.0 (see below); event contract and API base path remain unchanged.
 
 Normative wire schemas: [OpenAPI](../contracts/openapi.json) and [AsyncAPI](../contracts/asyncapi.json). `/api/v2` breaking version; original v1 not deployed assumed. JSON UTF-8, id=24 hex ObjectId, timestamp RFC3339 UTC, date-only YYYY-MM-DD. Unknown request fields rejected. Server ignores client actor/role/group claims; resource group resolved server-side. All protected routes use bearer JWT (15 min) plus current session; all mutations except public identity/auth require UUID Idempotency-Key (auth has separate rotation rules); existing resource updates require `If-Match: "<version>"`; assignment actions additionally require assignmentVersion in body. Returns current authorized DTO with version, or 204 for commands with no resource response; 201 creates; 202 async upload/approval/exports; JSON page `{items,nextCursor}`. Cursor signed, bound to group/user/filter and timestamp+id; limit 1–100 default 20. No raw password hashes, token hashes, storage keys or audit data in standard DTOs. Error `{error:{code,message,details,requestId}}`; details only authorized current version/state, never secrets. `X-Request-Id` echoed. Cache-Control no-store for health/auth responses. Request timeouts and retry in 04.
 
@@ -17,7 +17,7 @@ OpenAPI lists methods, paths, DTOs and status families. FSD §2 controls resourc
 | Vault | POST groups/{groupId}/documents/presign-upload; GET upload-sessions/{uploadId}; POST upload-sessions/{uploadId}/validate; POST groups/{groupId}/documents; GET groups/{groupId}/documents; GET documents/{docId}; GET documents/{docId}/content; PATCH documents/{docId}/sharing; DELETE documents/{docId}; POST documents/{docId}/restore | uploader session + validated object; metadata commit; gateway streams authorized bytes; no v2 direct presigned GET |
 | History/SOS | GET groups/{groupId}/timeline, audit-logs; POST groups/{groupId}/emergency-notes | source-filtered timeline; audit A/F; manual note by A/F |
 | Notifications | GET notifications; POST notifications/{notificationId}/read; POST devices; DELETE devices/{deviceId} | current user only; current source authorization; revoke device on logout |
-| Sync/privacy | GET groups/{groupId}/snapshot; POST privacy-requests; GET privacy-requests; GET privacy-requests/{requestId} | snapshot scoped, current membership; own privacy requests; staff process outside user API |
+| Sync/privacy | GET groups/{groupId}/snapshot; POST privacy-requests; GET privacy-requests; GET privacy-requests/{requestId}; GET privacy-requests/{requestId}/export | snapshot scoped, current membership; own privacy requests; review and resolution by the operator CLI outside the user API; export download only by the requester while the window is open |
 
 ## Real-time protocol
 Socket.IO handshake auth token, verify issuer/audience/session/MFA, join only server-managed `user:{userId}` and internal per-session room. No client join/group-room subscriptions. Every emission resolves current authorized audience and current session; no clinical free text, titles, names, dose status or file URLs in socket event. Generic `state:invalidated` contains eventId UUID, schemaVersion=2, eventType (domain enum), groupId, aggregateType/id/version, occurredAt, actorType, optional actorId (omit if unnecessary), correlationId. Resource-specific event only if recipient can currently read source; access lost receives coarse GROUP_SCOPE_CHANGED (group id, group version; no revoked resource details), group removal receives `access:revoked` minimal group ID via current user's room, including formerly authorized user, not group payload. No arbitrary client→server events except authenticated heartbeat/reauth transport; client mutations REST only. Expired token disconnect at TTL; reconnect with refresh, no stale-room rejoin. Session-specific disconnect on logout; logout-all all sessions. Socket rate limits and origin allowlist.
@@ -46,10 +46,140 @@ GROUP_CREATED, GROUP_PROFILE_UPDATED, GROUP_SCOPE_CHANGED, MEMBER_JOINED, MEMBER
 | 400 | INVALID_REQUEST, INVALID_CURSOR, INVALID_ID: correct input |
 | 401 | TOKEN_EXPIRED, INVALID_TOKEN, SESSION_REVOKED, MFA_REQUIRED: refresh once or sign in |
 | 403 | NOT_GROUP_MEMBER, INSUFFICIENT_GROUP_ROLE, FORBIDDEN_RESOURCE_OWNER, CAREGIVER_DOC_RESTRICTED, CONSENT_REQUIRED: reject and purge unauthorized local data |
-| 404 | RESOURCE_NOT_FOUND, INVITE_NOT_FOUND: no existence leak |
-| 409 | VERSION_CONFLICT, ASSIGNMENT_CHANGED, DOSE_ALREADY_RESOLVED, DOSE_CLAIMED, INVITE_USED, LAST_ADMIN_REQUIRED, DUPLICATE_MEMBER, IDEMPOTENCY_KEY_REUSED, UPLOAD_STATE_CONFLICT, PRN_WARNING_ACK_REQUIRED: show authorized current state, reconcile |
-| 410 | INVITE_EXPIRED, DOCUMENT_PURGED: cannot retry |
+| 404 | RESOURCE_NOT_FOUND, INVITE_NOT_FOUND: no existence leak; also any unmatched `/api/v2` path |
+| 409 | VERSION_CONFLICT, ASSIGNMENT_CHANGED, DOSE_ALREADY_RESOLVED, DOSE_CLAIMED, INVITE_USED, LAST_ADMIN_REQUIRED, DUPLICATE_MEMBER, IDEMPOTENCY_KEY_REUSED, UPLOAD_STATE_CONFLICT, PRN_WARNING_ACK_REQUIRED, INVALID_TRANSITION (privacy export requested before resolution or for a non-export request): show authorized current state, reconcile |
+| 410 | INVITE_EXPIRED, DOCUMENT_PURGED, EXPORT_EXPIRED (privacy export window of 72 hours closed; file a new request): cannot retry |
 | 413/415 | FILE_TOO_LARGE, UNSUPPORTED_MEDIA: choose valid file |
 | 422 | COMPLETION_DOC_REQUIRED, INVALID_DOCUMENT_LINK, SKIP_REASON_REQUIRED, DECLINE_REASON_REQUIRED, LATE_REASON_REQUIRED, INVALID_SCHEDULE, INVALID_TRANSITION, CHECKLIST_CONFIRMATION_REQUIRED, VALIDATION_FAILED: explicit correction |
 | 429 | RATE_LIMITED: Retry-After |
+| 501 | NOT_IMPLEMENTED: contract operation deliberately absent from this build (device registration in the pilot); do not retry |
 | 503 | DEPENDENCY_UNAVAILABLE, TRANSACTION_RETRY_EXHAUSTED: retry same key with jitter |
+
+## Implementation increment (unverified)
+Staging route coverage: GET groups, group, members, snapshot and task; POST dose ack; PATCH checklist. Request and projected response validation reference the existing OpenAPI schemas. Pagination is incomplete; outbox records are not published, and no real-time transport or identity endpoints are enabled. All remaining routes fail closed; this is not a new wire version or a conformant complete API.
+
+### Identity route increment
+Implemented staging POST auth/register, verify, login, refresh, logout, logout-all, mfa/enroll, mfa/confirm and groups using existing wire schemas. Auth endpoints intentionally restrict registration to @example.test and group creation to synthetic-only consent. Verification delivery is an operator CLI, not an external contact provider. Password reset and remaining membership routes fail closed. No wire version change; complete conformance and integration verification remain pending.
+
+### Group management route increment
+Candidate staging routes: PATCH groups/{groupId}, GET/PUT emergency-contacts, GET/POST invites, DELETE invite, POST invites/accept, GET redemptions, POST decision, PATCH/DELETE member, POST leave and transfer-admin. Existing machine schemas are reused; invite/redemption pages use signed _id keyset cursors bound to account/group/collection (not the full timestamp cursor design). New staging-specific errors include SYNTHETIC_PHONE_REQUIRED, GROUP_CAPACITY_REACHED and INVITE_SECRET_NOT_REPLAYABLE; formal error catalog reconciliation remains a release gate. An invite creation replay cannot return a secret; revoke lost token before creating a new invite. No wire version change. General group/member pagination and actual Socket.IO delivery remain open.
+
+### REST specification revision 2.1.0
+Added POST /auth/mfa/step-up (code, 204), POST /groups/{groupId}/invites/{inviteId}/rotate (Idempotency-Key and If-Match, 200 InviteCreated, no body), and AdminRedemptionPage for admin list, with nullable name/email for nonpending/unavailable records. Applicant redemption response is unchanged. Rotation replay returns INVITE_SECRET_NOT_REPLAYABLE; old hash invalid immediately. Existing /api/v2 base and AsyncAPI version are unchanged. Added errors MFA_NOT_ENROLLED and MFA_CODE_INVALID_OR_REUSED. Runtime contract validation pending.
+
+### REST specification revision 2.2.0
+POST /groups/{groupId}/invites/{inviteId}/reveal (creator/admin + fresh MFA; 200 InviteCreated; no mutation of code), Invite canRevealCode/canRotateCode flags, creator-only rotation; POST /groups/{groupId}/emergency-contacts/{contactId}/confirm (A/F; version and idempotency; 200 Group). User mfaEnabled flag; no password bypass. Legacy invite reveal returns INVITE_CODE_UNAVAILABLE. /api/v2 and AsyncAPI unchanged.
+
+POST /groups/{groupId}/invites/{inviteId}/remember accepts the known existing token with version/idempotency, creator/admin recent MFA and hash comparison; adds encrypted copy without changing token hash, expiry, usage or approvals. Incorrect token -> INVITE_CODE_MISMATCH. Legacy recovery is not hash reversal.
+
+### Core care route implementation
+Mounted existing task list/create/edit/assign/respond/notes/complete/cancel/correct, regimen list/create/get/edit/stop/PRN, dose list/claim/release/correct, timeline, audit and emergency notes routes. Existing OpenAPI 2.2.0 schemas used; no new paths or wire version. Vault-linked task/regimen evidence returns VAULT_NOT_ENABLED. Existing-regimen timezone changes return TIMEZONE_CHANGE_REQUIRES_REVIEW until reviewed change flow. Local worker is not Socket.IO transport. Task assignment history written but no dedicated read UI/API in this increment. Contract tests pending.
+
+Mounted existing GET /notifications and POST /notifications/{notificationId}/read. No new wire schema. Current notification sources are TASK_* and DOSE_MISSED_ALERT only; other types fail closed. Event names for new core workflow mutations aligned to AsyncAPI; delivery pending.
+
+### REST specification 2.3.0 — timeline enrichment
+Existing GET /groups/{groupId}/timeline adds optional actorName, sourceTitle, detailBasis (EVENT/PARTIAL), and allowlisted label/value/kind details. Audit adds optional actorName. No new URL, event schema or required response fields. Exact stored revision used for new task/regimen events; old events use latest historical revision at/before event timestamp where unambiguous. No current-regimen substitution. Membership role/relation at event available for new snapshots. Document metadata remains fail-closed. Actor/member display names are current display labels from group-linked synthetic accounts, not historical name snapshots.
+
+### REST specification 2.4.0 — vault
+Mounted existing presign-upload, own status, validate, commit, authorized document list/get/content, sharing/archive/restore. Added GET /groups/{groupId}/vault-status (configuration flag only) and optional Snapshot.documentCount. Upload contains short-lived S3 signed fields; content gateway returns attachment bytes, no stored public URL. Task prerequisite/outcome and Medication.linkedPrescriptionDocId validated and permission-filtered. Document timeline source-authorized. Existing /api/v2 and AsyncAPI version unchanged. Endpoint/schema integration testing pending.
+
+Handover alert increment: TASK_REMINDER_24H and TASK_REMINDER_2H join the AsyncAPI event catalog; TASK_SLA_ESCALATED and TASK_OVERDUE retain their existing names. The Notification DTO is unchanged (type is a string). Delivery remains inbox-only; transactional outbox intents are not socket delivery. Current source, assignment and schedule authorization is rechecked before listing or marking as read.
+
+## Medication reminders and synthetic password recovery
+
+The local worker creates a generic inbox reminder for active scheduled doses from the scheduled instant until the 45-minute unconfirmed deadline. It checks the current regimen revision and group membership, records the reminder in the same transaction as the inbox/audit/outbox intent, and never marks the dose taken. SENT means inbox creation only in staging, not external delivery. Obsolete reminders are hidden at read time. Missed alerts retain their separate deadline and manager-only audience. The reminder audience is all current care-circle roles; no push or clinical instruction is sent.
+
+Forgot test password uses the existing password-reset API contract. Request is generic and rate-limited; no email is sent. The local operator may issue a short-lived code for a verified synthetic account with `node --env-file=.env server/issue-verification.mjs qa@example.test --reset`. Confirm consumes the purpose-bound code once, changes the password, revokes sessions and refresh tokens and retains confirmed MFA. Never share codes or real credentials. Real contact proof, MFA recovery, live transaction tests and production acceptance remain pending.
+
+Privacy request intake is available from Account security and first-circle onboarding. The existing three privacy endpoints validate the contract, require current sessions, bind reads to the requesting account, support signed cursor pagination and deduplicate creation by request key. Requests optionally reference a currently authorized circle. Intake is not fulfillment: all new requests are PENDING, and no user API automatically erases/exports data, approves withdrawal or changes access. Since 19 December 2026 an operator resolves requests on the command line (document 04, "Privacy request fulfilment"); the user API shows the outcome and serves the export download (REST 2.12.0 below).
+
+## MongoDB outbox refresh publisher (synthetic staging)
+
+The existing reconciliation worker now processes bounded pending outbox batches every two seconds in watch mode. For supported source types, it resolves current group/consent and membership under the group fence, checks current source visibility, atomically materializes an opaque per-user/group refresh revision, and marks the event PUBLISHED. There is no external side effect in the transaction. Retry failures are backed off and eventually marked FAILED; unsupported or unavailable sources record a no-delivery outcome. A new authenticated GET /groups/{groupId}/sync-status endpoint returns only the requesting member's revision and membershipVersion, not event content. The client polls every five seconds while online and idle and refetches the authorized group list/snapshot on a changed revision. The existing 30-second/focus/reconnect fallback remains, including for former source viewers, unsupported notification events and missed signals. This is a staging polling transport, not Socket.IO, event replay, push delivery or Redis/BullMQ. Live competing-worker, revocation, backlog and retry tests remain outstanding. No additional environment variables or dependencies.
+
+## Pilot email verification increment (candidate)
+
+Registration and password reset can deliver their eight-digit codes by email when
+`EMAIL_PROVIDER` is set. Real addresses register only if `CARE_CIRCLE_PILOT_EMAILS` invites
+them; `@example.test` remains available. Responses stay generic and delivery happens after the
+response. A persistent daily budget protects the provider's free quota. Without a provider, the
+operator CLI is unchanged. Real delivery acceptance, contact-change re-verification, MFA
+recovery and SMS remain pending. Normative requirements are unchanged.
+
+REST 2.5.0: `POST /auth/verify` requires `password` in addition to `identifier` and `code`.
+Registering again with an unverified address replaces its pending name and password; verified
+accounts are unchanged. This prevents pre-claiming an address without mailbox access.
+
+REST 2.6.0: public `POST /auth/verify/resend` (`identifier` only, generic 202) sends a new
+verification code at most once per 60 seconds per account when email delivery is configured.
+`relationLabel` is optional in Member, Invite and the invite request: it is omitted for
+caregivers and required for every other role.
+
+REST 2.7.0: `GET /groups/{groupId}/vault-status` adds optional `virusScanning` (false when the
+synthetic pilot vault runs without antivirus).
+
+REST 2.8.0: `PATCH /tasks/{taskId}/checklist` saves several checklist item states in one revision
+(`assignmentVersion`, `items` of `{id, isDone}`, `clientOccurredAt`; Idempotency-Key and If-Match
+required). 409 `NO_CHANGES` when no item differs. The single-item route is unchanged.
+
+REST 2.9.0: `GET /groups/{groupId}/tasks` accepts `sort` (`newest`, `scheduled-desc` default,
+`scheduled-asc`) and `type` (`APPOINTMENT`, `ERRAND`, `LAB_TEST`).
+
+REST 2.10.0: every other paginated list accepts `sort` (`newest` default, `oldest`): medications,
+medication-logs, documents, timeline, audit-logs, task notes, invites, redemptions, notifications
+and privacy-requests. New filters: medications `q` (case-insensitive name search, metacharacters
+literal, 100 characters); audit-logs `entityType` and the documented `from`/`to` (previously
+ignored); invites `status` (read-model status, so `PENDING` excludes and `EXPIRED` includes
+stored-pending invites past expiry); redemptions `status`; notifications `state`; privacy-requests
+`status` and `type`. Unknown values return 400 `INVALID_REQUEST`. Each cursor is signed with the
+request's sort and filters and returns 400 `INVALID_CURSOR` if reused with different ones. Response
+schemas are unchanged. Members and the circle list are bounded and unpaginated; the UI filters and
+sorts them in the browser.
+
+REST 2.11.0: `GET /account/notification-preferences` returns `{emailEnabled, emailScope,
+emailDeliverable}` for the caller; `PUT` replaces `{emailEnabled, emailScope}` (`ALL` or
+`HIGH_PRIORITY`), idempotent, no If-Match. Defaults: off, `ALL`. `emailDeliverable` is true only
+when the deployment sends email and the verified address is invited and not `@example.test`.
+
+REST 2.12.0 (19 December 2026): `PrivacyRequest` carries optional `resolvedAt`, `note`
+(reviewer text shown to the requester) and `exportAvailableUntil`. New
+`GET /privacy-requests/{requestId}/export` returns `PrivacyExport` for an own ACCESS or
+EXPORT request that a reviewer resolved: `account` (id, name, timezone, e-mail, verification,
+MFA flag, created), `circles` (every membership with role and dates), `records` keyed by
+collection (memberships, consents recorded, privacy requests, sessions, notifications, tasks
+created or assigned, task notes, assignment history, medications created, doses acted on, dose
+history, documents uploaded, emergency notes, timeline and audit entries authored, invites
+created, redemptions; at most 1000 newest each, `truncated` names the collections that hit the
+limit) and e-mail preferences. Fields are the stored domain fields with ids and dates as
+strings; keys matching hash, secret, encrypted, token or fence are dropped, and credential
+collections are never read. Replies 409 `INVALID_TRANSITION` before resolution or for another
+type, 410 `EXPORT_EXPIRED` after 72 hours, 404 for another account's request; each download is
+audited (`PRIVACY_EXPORT_DOWNLOADED`). Operator resolutions write audit rows as actor SYSTEM:
+`PRIVACY_REQUEST_IN_REVIEW`, `PRIVACY_REQUEST_RESOLVED`, `PRIVACY_REQUEST_REJECTED`,
+`ACCOUNT_DELETED`, `ACCOUNT_RECTIFIED`, `CONSENT_WITHDRAWN`, and for each ended
+membership the existing `MEMBER_REMOVED`, `GROUP_SCOPE_CHANGED` and `TASK_ASSIGNED`
+events (audit and outbox), so other members' clients refresh. A deleted account's tokens
+answer 401 `SESSION_REVOKED`; a circle whose consent was withdrawn answers 403
+`CONSENT_REQUIRED` to every member.
+
+REST 2.13.0 (19 December 2026), account security. `POST /auth/login` accepts `recoveryCode`
+instead of `mfaCode` (12 base32 characters; case, spaces and dashes ignored; single use; wrong or
+used codes answer 401 `MFA_REQUIRED` like a wrong authenticator code). `GET
+/auth/mfa/recovery-codes` returns `MfaRecoveryStatus` `{remaining, createdAt}`. `POST
+/auth/mfa/recovery-codes` returns `MfaRecoveryCodes` `{codes[10], createdAt}` once, with
+`Cache-Control: no-store`, and invalidates earlier codes; 403 `MFA_NOT_ENROLLED` without an
+authenticator, 403 `MFA_REQUIRED` without a confirmation in the last 10 minutes. `POST
+/auth/password` takes `{currentPassword, newPassword}` and returns `Auth` for the same session
+under a new epoch and refresh cookie; 422 `CURRENT_PASSWORD_INCORRECT`, 422 `VALIDATION_FAILED`
+for an unchanged or invalid new password, 403 `MFA_REQUIRED` for accounts with an authenticator
+and no recent confirmation; every other session and refresh token is revoked. `PATCH
+/account/profile` takes `{name}` and returns `User`. `POST /auth/mfa/enroll` and `/confirm`
+replace an enrolled authenticator when the session confirmed one in the last 10 minutes (403
+`MFA_REQUIRED` otherwise). Account deletion has no endpoint of its own: the client files a
+privacy request of type DELETE (REST 2.12.0).
+
+REST 2.14.0 (19 December 2026). `POST /auth/mfa/step-up` takes exactly one of `code` (six
+digits) or `recoveryCode` (same format and normalisation as at sign-in); both or neither answer
+400 `INVALID_REQUEST`. A recovery code is used up and the session counts as confirmed for 10
+minutes; a wrong or used code answers 422 `MFA_CODE_INVALID_OR_REUSED`, an account without an
+authenticator 403 `MFA_NOT_ENROLLED`.
