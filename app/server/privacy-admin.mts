@@ -9,6 +9,7 @@
 // circle withdraws that circle's consent. Prints ids, names and masked e-mail addresses only.
 import mongoose from 'mongoose';
 import { connect, oid, tx } from './db.mts';
+import { includingDeleted } from './data-store.mts';
 import { Fault } from './rules.mts';
 import { idText } from './domain-types.mts';
 import type { GroupRow, MemberRow, UserRow } from './http-types.mts';
@@ -116,7 +117,10 @@ if (/privacy-admin\.m[tj]s$/.test(process.argv[1] ?? '')) {
       const row = await requests.findOne({ _id: id });
       if (!row) throw new Fault(404, 'RESOURCE_NOT_FOUND');
       if (cmd.action === 'show') {
-        const user = await db.collection<UserRow>('users').findOne({ _id: row.userId });
+        // A resolved deletion leaves a soft-deleted requester; show it rather than "not found".
+        const user = await includingDeleted(db.collection<UserRow>('users')).findOne({
+          _id: row.userId,
+        });
         const memberships = await db
           .collection<MemberRow>('group_memberships')
           .find({ userId: row.userId, removedAt: null })
@@ -147,7 +151,7 @@ if (/privacy-admin\.m[tj]s$/.test(process.argv[1] ?? '')) {
                 user.name +
                 '" ' +
                 maskEmail(user.emailNormalized) +
-                (user.disabledAt ? ' (disabled)' : '')
+                (user.isDeleted ? ' (deleted)' : user.disabledAt ? ' (disabled)' : '')
               : '(account not found)'),
         );
         for (const m of memberships)

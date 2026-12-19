@@ -104,6 +104,11 @@ function fakeDatabase(seed) {
       const hit = live(name).find((r) => matches(r, filter));
       return hit ? apply(hit, update) : null;
     },
+    deleteOne: async (filter) => {
+      const hit = live(name).find((r) => matches(r, filter));
+      if (hit) Object.assign(hit, { isDeleted: true, deletedAt: new Date() });
+      return { deletedCount: hit ? 1 : 0 };
+    },
     deleteMany: async (filter) => {
       const hits = live(name).filter((r) => matches(r, filter));
       hits.forEach((r) => (r.isDeleted = true));
@@ -226,15 +231,21 @@ test('soft delete disables the account, ends memberships, releases tasks and sig
   assert.ok(resolved.resolvedAt instanceof Date);
   assert.equal(resolved.exportAvailableUntil, undefined);
   assert.equal(resolved.version, 2);
-  const account = db.rows('users').find((u) => u._id === memberId);
+  // The account is soft-deleted like any other record: invisible to reads, still stored.
+  assert.equal(
+    db.rows('users').find((u) => u._id === memberId),
+    undefined,
+  );
+  const account = db.all('users').find((u) => u._id === memberId);
+  assert.equal(account.isDeleted, true);
+  assert.ok(account.deletedAt instanceof Date);
   assert.ok(account.disabledAt instanceof Date);
-  assert.equal(account.deletedAt, account.disabledAt);
   assert.equal(account.sessionEpoch, 4);
   assert.equal(account.mfaEnabled, false);
   assert.ok(!('mfaSecretEncrypted' in account));
   assert.ok(!('notificationPreferences' in account));
   assert.equal(account.name, 'Synthetic person', 'soft delete keeps the record');
-  assert.ok(db.rows('users').find((u) => u._id === adminId).disabledAt === null);
+  assert.equal(db.rows('users').find((u) => u._id === adminId).disabledAt, null);
   assert.ok(db.rows('sessions')[0].revokedAt instanceof Date);
   assert.ok(db.rows('refresh_tokens')[0].revokedAt instanceof Date);
   assert.equal(db.rows('mfa_enrollments').length, 0);
@@ -346,7 +357,8 @@ test('withdrawal of a circle marks its consent and bumps the group for every mem
     privacy_requests: [whole],
   });
   assert.equal((await resolveRequest(db2, session, whole, {})).kind, 'DELETE_ACCOUNT');
-  assert.ok(db2.rows('users')[0].disabledAt instanceof Date);
+  assert.equal(db2.rows('users').length, 0, 'deleted account is hidden from reads');
+  assert.equal(db2.all('users')[0].isDeleted, true);
 });
 
 test('export and rectify resolutions, review and rejection', async () => {

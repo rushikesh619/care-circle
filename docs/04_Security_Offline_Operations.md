@@ -168,7 +168,19 @@ requester's own records only, projected to plain JSON with credential, integrity
 removed and credential collections never read, and each download is audited. Every operator
 write is audited as actor SYSTEM with the privacy request id. The CLI prints ids, names and
 masked e-mail addresses only, and `--dry-run` executes the whole resolution inside a transaction
-that is then aborted. Limits: records of a deleted account remain in the database (names in
-timeline and audit rows, documents, notes); a disabled address cannot register again; the
-requester is not notified of the outcome beyond the request list; a production release needs
-real erasure or a documented retention basis from the legal and privacy review.
+that is then aborted. The account row itself is soft-deleted (`isDeleted`, `deletedAt`) like every other deleted
+record, so reads and unique indexes treat it as gone and the same e-mail address can register a
+new account. Limits: records of a deleted account remain in the database (names in timeline and
+audit rows, documents, notes); the requester is not notified of the outcome beyond the request
+list; a production release needs real erasure or a documented retention basis from the legal and
+privacy review.
+
+## Soft delete is the only delete (owner rule, 19 December 2026)
+
+Every collection deletes by setting `isDeleted: true` and `deletedAt` through the audited data
+layer, and a soft-deleted document must behave exactly as a removed one everywhere: every read
+skips it, and every unique index carries `isDeleted: false` in its partial filter so a deleted
+document never blocks a new one with the same key (a deleted account's e-mail, a re-created
+membership, a re-issued enrolment). Startup stamps `isDeleted: false` on documents that predate
+the field and replaces a unique index that is still in its earlier definition; any other index
+difference is reported and never repaired. Soft delete must not block any functionality.

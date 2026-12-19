@@ -18,7 +18,26 @@ type IndexDefinition = [
     expireAfterSeconds?: number;
   },
 ];
-const indexes: IndexDefinition[] = [
+// Unique indexes ignore soft-deleted documents (isDeleted: true), so a deleted record never blocks
+// a new one with the same key: a deleted account's e-mail can register again, and so on for
+// every collection. Legacy documents without the field are backfilled to false at startup.
+const softDeleteAware = (definitions: IndexDefinition[]): IndexDefinition[] =>
+  definitions.map(([collection, keys, options]) =>
+    options.unique
+      ? [
+          collection,
+          keys,
+          {
+            ...options,
+            partialFilterExpression: {
+              ...(options.partialFilterExpression ?? {}),
+              isDeleted: false,
+            },
+          },
+        ]
+      : [collection, keys, options],
+  );
+const indexes: IndexDefinition[] = softDeleteAware([
   [
     'users',
     { emailNormalized: 1 },
@@ -95,30 +114,69 @@ const indexes: IndexDefinition[] = [
   ['sync_signals', { userId: 1, groupId: 1 }, { unique: true }],
   ['task_notes', { groupId: 1, taskId: 1, createdAt: 1 }, {}],
   ['dose_history', { groupId: 1, logId: 1, recordedAt: 1 }, {}],
-];
+]);
 
+type ExistingIndex = {
+  name?: string;
+  key: unknown;
+  unique?: boolean;
+  expireAfterSeconds?: number;
+  partialFilterExpression?: Record<string, unknown>;
+  sparse?: boolean;
+  hidden?: boolean;
+};
+function sameShape(index: ExistingIndex, options: IndexDefinition[2]) {
+  return (
+    Boolean(index.unique) === Boolean(options.unique) &&
+    index.expireAfterSeconds === options.expireAfterSeconds &&
+    !index.sparse &&
+    !index.hidden
+  );
+}
+/** The definition this unique index had before it learned to ignore soft-deleted documents. */
+function previousDefinition(index: ExistingIndex, options: IndexDefinition[2]) {
+  if (!options.unique || !options.partialFilterExpression) return false;
+  const { isDeleted, ...rest } = options.partialFilterExpression;
+  if (isDeleted !== false) return false;
+  const previous = Object.keys(rest).length ? rest : undefined;
+  return sameShape(index, options) && isDeepStrictEqual(index.partialFilterExpression, previous);
+}
+
+/**
+ * Creates missing indexes, and with createMissing also (a) stamps isDeleted: false on documents
+ * that predate the audit fields, so partial unique indexes cover them, and (b) replaces a unique
+ * index still in its pre-soft-delete definition. Any other difference is reported, never repaired.
+ */
 export async function ensureDatabaseIndexes(db: Database, createMissing = true) {
   const present = new Set(
     (await db.listCollections({}, { nameOnly: true }).toArray()).map((entry) => entry.name),
   );
+  if (createMissing)
+    for (const name of present)
+      if (!name.startsWith('system.'))
+        await db
+          .collection(name)
+          .updateMany({ isDeleted: { $exists: false } }, { $set: { isDeleted: false } });
   for (const name of new Set(indexes.map(([collection]) => collection))) {
     const collection = db.collection(name);
-    const existing = present.has(name) ? await collection.indexes() : [];
+    const existing: ExistingIndex[] = present.has(name) ? await collection.indexes() : [];
     for (const [, keys, options] of indexes.filter(([candidate]) => candidate === name)) {
       const matching = existing.filter(
         (index) => JSON.stringify(index.key) === JSON.stringify(keys),
       );
       const correct = matching.some(
         (index) =>
-          Boolean(index.unique) === Boolean(options.unique) &&
-          index.expireAfterSeconds === options.expireAfterSeconds &&
-          isDeepStrictEqual(index.partialFilterExpression, options.partialFilterExpression) &&
-          !index.sparse &&
-          !index.hidden,
+          sameShape(index, options) &&
+          isDeepStrictEqual(index.partialFilterExpression, options.partialFilterExpression),
       );
       if (correct) continue;
-      if (matching.length || !createMissing)
-        throw new Error('Missing or incompatible required index on ' + name);
+      if (!createMissing) throw new Error('Missing or incompatible required index on ' + name);
+      if (matching.length) {
+        const previous = matching.filter((index) => previousDefinition(index, options));
+        if (previous.length !== matching.length)
+          throw new Error('Missing or incompatible required index on ' + name);
+        for (const index of previous) if (index.name) await collection.dropIndex(index.name);
+      }
       await collection.createIndex(keys, options);
     }
   }

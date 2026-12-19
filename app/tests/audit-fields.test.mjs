@@ -87,8 +87,12 @@ test('replacement and pipeline updates are refused', () => {
   assert.throws(() => stampUpdate([{ $set: { a: 1 } }], 'u', false), /not supported/);
 });
 
-test('soft delete marks the document and the actor', () => {
-  assert.deepEqual(softDeleteUpdate('u'), { $set: { isDeleted: true, updatedBy: 'u' } });
+test('soft delete marks the document, dates it and records the actor', () => {
+  const at = new Date('2030-01-01T00:00:00Z');
+  assert.deepEqual(softDeleteUpdate('u', at), {
+    $set: { isDeleted: true, deletedAt: at, updatedBy: 'u' },
+  });
+  assert.ok(softDeleteUpdate('u').$set.deletedAt instanceof Date);
 });
 
 test('actor is per request, anonymous until authenticated, SYSTEM outside requests', async () => {

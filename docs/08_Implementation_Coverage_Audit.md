@@ -956,3 +956,16 @@ Audit status changes, with detail in docs/07 (same date):
   commands on the same request (version-guarded updates fail the loser with
   `VERSION_CONFLICT`, not exercised live); QA suites run on the next full regression, including
   the corrected QA-AUTH-PENDING assertion (501 for `/devices`).
+
+## Soft delete as the only delete — 19 December 2026 IST
+
+- Covered: unit (`tests/db-indexes.test.mjs` 5 cases: creation, read-only verification, every
+  unique index with `isDeleted: false`, non-unique indexes untouched, startup backfill of
+  `isDeleted` on existing collections only with `createMissing`, replacement of a unique index
+  in its pre-soft-delete definition, refusal of other differences and of migration in read-only
+  mode; `tests/audit-fields.test.mjs` dated soft delete; `tests/privacy-fulfilment-db.test.mjs`
+  deleted account hidden from reads); end to end on a disposable replica set (recorded in
+  document 07): legacy index and legacy document migrated at startup, account deleted through a
+  privacy request, same e-mail registers again.
+- Not covered: the pilot database migration itself (runs at the first start of the deployed
+  build); QA suites on the next full regression.

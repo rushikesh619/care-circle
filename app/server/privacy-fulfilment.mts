@@ -1,8 +1,9 @@
 // Privacy request fulfilment, pilot scope (owner decisions 19 December 2026): an operator
 // reviews requests on the command line (`npm run privacy-admin`); the only user-facing part is
-// the export download in privacy.mts. Erasure is a soft delete: the account is disabled and
-// signed out everywhere, its circle memberships end and its secrets are removed, but records
-// stay in the database. A data-protection review for production needs real erasure on top.
+// the export download in privacy.mts. Erasure is the application's soft delete: the account row
+// is flagged isDeleted like any other deleted record, so every read and every unique index
+// treats it as gone (the e-mail can register again), while it stays in the database for the
+// retention decision a production data-protection review will make.
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import type { ClientSession, Document, Filter } from 'mongodb';
@@ -332,10 +333,11 @@ async function endMembership(db: Db, s: ClientSession, m: MemberRow, requestId: 
 }
 
 /**
- * Soft-deletes the requester's account: disabled and signed out everywhere, memberships ended
- * (open tasks released), pending invitations revoked, authenticator secret and e-mail settings
- * removed. Fails with LAST_ADMIN_REQUIRED, changing nothing, while the account is the only
- * admin of a circle that still has other members: another admin must be appointed first.
+ * Soft-deletes the requester's account: signed out everywhere, memberships ended (open tasks
+ * released), pending invitations revoked, authenticator secret and e-mail settings removed, and
+ * the account row deleted (isDeleted) so no read or unique key sees it again. Fails with
+ * LAST_ADMIN_REQUIRED, changing nothing, while the account is the only admin of a circle that
+ * still has other members: another admin must be appointed first.
  */
 export async function softDeleteAccount(db: Db, s: ClientSession, user: Id, requestId: Id) {
   const o: Opt = { session: s },
@@ -363,19 +365,15 @@ export async function softDeleteAccount(db: Db, s: ClientSession, user: Id, requ
   const account = await c<UserRow>(db, 'users').updateOne(
     { _id: user, synthetic: true, disabledAt: null },
     {
-      $set: {
-        disabledAt: now,
-        deletedAt: now,
-        deletionRequestId: requestId,
-        mfaEnabled: false,
-        updatedAt: now,
-      },
+      $set: { disabledAt: now, deletionRequestId: requestId, mfaEnabled: false, updatedAt: now },
       $unset: { mfaSecretEncrypted: '', notificationPreferences: '' },
       $inc: { version: 1, sessionEpoch: 1, authFence: 1 },
     },
     o,
   );
   ensure(account.matchedCount === 1, 422, 'INVALID_TRANSITION');
+  // The audited delete: isDeleted and deletedAt. Reads and unique indexes skip the row from here.
+  await c<UserRow>(db, 'users').deleteOne({ _id: user }, o);
   await c(db, 'sessions').updateMany(
     { userId: user, revokedAt: null },
     { $set: { revokedAt: now } },

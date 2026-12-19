@@ -29,6 +29,7 @@ export type UserRow = {
   emailVerifiedAt?: Date | null;
   phoneVerifiedAt?: Date | null;
   disabledAt?: Date | null;
+  isDeleted?: boolean;
   authFence?: number;
   challengeFence?: number;
   onboardingFence?: number;

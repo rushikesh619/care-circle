@@ -171,8 +171,10 @@ skipped; terminal states are final) and may record a note the requester sees. Re
 type: access and export produce a JSON download in the Privacy panel for 72 hours; correction
 changes the display name when the reviewer supplies one; deletion disables the account, signs it
 out everywhere, removes its authenticator and ends its circle memberships, releasing open
-handovers assigned to it and notifying the circle's admins, but keeps records (soft delete, owner
-decision for the pilot); withdrawal for a circle freezes that circle for every member
+handovers assigned to it and notifying the circle's admins; the account is soft-deleted like every
+other deleted record, so it is gone for every purpose, including the uniqueness of its e-mail
+address, which may register again, while the stored records remain for a retention decision (owner
+rule, 19 December 2026: soft delete is the only delete and must behave as a real delete); withdrawal for a circle freezes that circle for every member
 (`CONSENT_REQUIRED`) without deleting it; withdrawal for the account is a deletion. An account
 that is the only admin of a circle with other members cannot be deleted until another admin
 exists. Production acceptance needs real erasure and a retention policy from the legal and

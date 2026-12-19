@@ -91,7 +91,7 @@ cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validat
 | Item | Status | Owner action / next step |
 | --- | --- | --- |
 | QA-VIS-01 sign-in/registration screenshot baselines predated the email-verification copy; the only failing check in every full regression until 19 Dec. Refreshed (Phase 0.3) and confirmed by full regression 50468866651 | Closed 19 Dec | — |
-| Soft-delete-only erasure (Phase 2, owner decision 19 Dec): a deleted account's records stay in the database with `deletedAt`; a data-protection review for production will need real erasure or a documented retention basis. Disabled accounts keep their e-mail, so the same address cannot register again (unique index) | Deferred to the production phase | Decide retention periods and an erasure job with the legal and privacy review |
+| Soft-delete-only erasure (owner rule 19 Dec: soft delete is the only delete and behaves as a real delete everywhere; the e-mail of a deleted account can register again): a deleted account's records stay in the database flagged `isDeleted`/`deletedAt`; a data-protection review for production will need real erasure or a documented retention basis | Deferred to the production phase | Decide retention periods and an erasure job with the legal and privacy review |
 | Render deploys are manual (`autoDeployTrigger: off`) | Owner action needed | Deploy the latest `production-foundation` commit after each promotion |
 | `pilot-reconcile.yml` re-enabled 19 Dec 2026. The `pilot` environment now holds `MONGO_URI`, `EMAIL_API_KEY`, `CARE_CIRCLE_PILOT_EMAILS` (secrets) and `EMAIL_PROVIDER`, `EMAIL_FROM`, `EMAIL_FROM_NAME`, `EMAIL_DAILY_LIMIT`, `CARE_CIRCLE_PUBLIC_ORIGIN` (variables). Manual run 50461480117 on `fda8ddf` succeeded before the email settings existed: dose slots regenerated to 21 Dec, 5 unconfirmed doses marked MISSED, 15 missed-dose alerts created, 50 outbox events published, no errors, 2 min 23 s (backlog). Its log reads "No external notifications are sent", so the email pass has not yet run on the hosted pilot; no user has opted in | Deferred by owner (19 Dec) | Later: confirm a scheduled run appears, opt one invited account in, check the `Notification email:` count line |
 | `real-qa` environment has no secrets, so real Atlas/AWS QA modules cannot run | Owner action needed (optional) | Add secrets only if provider acceptance is wanted |
@@ -1331,3 +1331,41 @@ pre-Phase-0.1 `503` for `/devices`; that assertion now expects `501 NOT_IMPLEMEN
   a shared helper is a refactor for when route tests exist); no notification or e-mail tells the
   requester that a request was resolved (the request list shows it); soft delete keeps records
   (open item above).
+
+## Soft delete as the only delete — 19 December 2026 IST
+
+Owner rule after Phase 2: every collection keeps soft delete, a soft-deleted document must behave
+as a deleted one across the whole application, and it must never block functionality; in
+particular a deleted account's e-mail address must be free to register again. The first Phase 2
+build disabled the account but left the row live, so the unique e-mail index still refused the
+address.
+
+- `server/db.mts`: every unique index now carries `isDeleted: false` in its partial filter
+  (`softDeleteAware`), so deleted documents are outside uniqueness: users' e-mail, refresh
+  tokens, MFA enrolments, memberships, care-recipient slot, invites, redemptions, privacy request
+  keys, notification dedupe keys, alert receipts, outcome and medication revisions, dose slots,
+  idempotency records, document upload ids, staging keys, outbox event ids, sync signals.
+  `ensureDatabaseIndexes` with `createMissing` also stamps `isDeleted: false` on documents that
+  predate the audit fields (so the partial indexes cover them) and replaces a unique index still
+  in its previous definition; any other difference still throws, and read-only verification
+  (`qa/atlas-probe.mjs`) never writes.
+- `server/audit-fields.mts`: `softDeleteUpdate` also sets `deletedAt`.
+- `server/privacy-fulfilment.mts`: account deletion ends with the audited `deleteOne` on the
+  user row (after the epoch bump, secret removal and revocations), so reads skip the account and
+  registration with the same address inserts a new user. `privacy-admin show` reads the
+  requester including deleted rows and marks it "(deleted)".
+- Deploy note: the first start of this build on the pilot database drops and recreates the
+  unique indexes (small collections, seconds) and backfills `isDeleted`; the previous build would
+  then report "incompatible index" if restarted, so do not roll back without reverting indexes.
+- Verification: unit (`tests/db-indexes.test.mjs`: every unique index soft-delete aware, backfill
+  on startup only, migration of the previous definition, refusal of anything else and of
+  read-only mode; `tests/audit-fields.test.mjs`; `tests/privacy-fulfilment-db.test.mjs`:
+  deleted account hidden from reads and flagged); 208 unit cases, coverage 57.8 / 89.5 / 62.8.
+  End to end on a disposable MongoDB 8 replica set seeded with the previous `users` and
+  `refresh_tokens` unique indexes and a user document without `isDeleted`: the server start
+  replaced both indexes (18 unique indexes soft-delete aware afterwards) and backfilled the legacy
+  row; registering a live address twice still yields one account; a caregiver deleted through a
+  privacy request is flagged `isDeleted`/`deletedAt`, hidden from audited reads, signed out
+  (`SESSION_REVOKED`), shown as "(deleted)" by `privacy-admin show`; registering the same e-mail
+  again returns 202 and creates a new unverified account beside the deleted row; the old password
+  no longer signs in; the circle roster is intact for the admin. No pilot-database write was made.

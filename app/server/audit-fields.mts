@@ -75,6 +75,7 @@ export function stampPipeline(stages: unknown[], actor: unknown): Doc[] {
   return [...objects, { $set: { updatedAt: '$$NOW', updatedBy: { $literal: actor } } }];
 }
 
-export const softDeleteUpdate = (actor: unknown) => ({
-  $set: { isDeleted: true, updatedBy: actor },
+/** Soft delete is the only delete: the document stays, flagged and dated, and every read skips it. */
+export const softDeleteUpdate = (actor: unknown, now = new Date()) => ({
+  $set: { isDeleted: true, deletedAt: now, updatedBy: actor },
 });

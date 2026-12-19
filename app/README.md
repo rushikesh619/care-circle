@@ -192,8 +192,9 @@ memberships (open handovers are released and admins notified); WITHDRAW with a c
 that circle's consent so every member gets `CONSENT_REQUIRED`. Deletion is refused with
 `LAST_ADMIN_REQUIRED` while the account is the only admin of a circle that still has members:
 appoint another admin first. `--dry-run` runs every step inside a transaction and aborts it.
-The CLI prints ids, names and masked e-mail addresses only. Records of a deleted account remain
-in the database; a disabled address cannot register again.
+The CLI prints ids, names and masked e-mail addresses only. The account row is soft-deleted like
+every other deleted record (hidden from reads, outside unique indexes), so the same e-mail can
+register again; the stored records remain for a retention decision.
 
 ## Secret rotation (JWT_SECRET)
 
