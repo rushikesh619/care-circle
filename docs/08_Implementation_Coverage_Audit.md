@@ -931,3 +931,7 @@ Audit status changes, with detail in docs/07 (same date):
   after it; QA suites edited mechanically (`fixtures`, `k6-run`, `integration`,
   `identity-lifecycle`) run on the next full regression; a real rotation (`JWT_SECRET_PREVIOUS`
   set on the host) has not been exercised end to end.
+- Phase 0.3 and 0.5 (same day): QA-VIS-01 baselines replaced by the reviewed `*-actual.png` files
+  from full regression 49878598997 (`c2e986e`; no auth-screen source changed since). Covered when
+  the next full regression runs. Coverage gate ratcheted to 52 / 87 / 60 (measured 55.2 / 89.3 /
+  61.4 with the key-ring tests); covered by the quality workflow on every push.

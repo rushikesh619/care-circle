@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- QA: sign-in and registration visual baselines refreshed to the pilot copy (QA-VIS-01); unit coverage gate raised to lines 52% / branches 87% / functions 60%.
 - Security: key ring with one derived key per purpose (access tokens, authenticator secrets, invite codes, invite binding, cursors, rate-limit counters, verification codes, Redis throttle) instead of the raw `JWT_SECRET` everywhere; ciphertexts, bound invites and access tokens carry a key id; optional `JWT_SECRET_PREVIOUS` keeps old values readable during a rotation; `npm run reseal` (`--dry-run` to preview) re-encrypts stored secrets under the current key. Legacy values stay readable; access tokens issued before the deploy are refreshed transparently.
 - CI: GitHub Actions `checkout`, `setup-node` and `upload-artifact` moved from v4 to v7 in every workflow (removes the deprecated Node 20 annotation).
 - API: unexpected failures are logged with request id, error class, safe code and stack frames (never the message, which can quote document values); unmatched `/api/v2` paths return 404 RESOURCE_NOT_FOUND instead of 503; device registration (`/devices`) returns 501 NOT_IMPLEMENTED (out of pilot scope).
