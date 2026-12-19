@@ -86,6 +86,21 @@ export function base32(bytes: Uint8Array) {
   if (bits) out += alphabet[(value << (5 - bits)) & 31];
   return out;
 }
+/** Product name shown by authenticator apps for new enrolments (existing secrets keep working). */
+export const TOTP_ISSUER = 'Ovi';
+/** Enrolment URI for authenticator apps: label "Ovi:<email>" and issuer "Ovi". */
+export function otpauthUri(email: string, encodedSecret: string) {
+  return (
+    'otpauth://totp/' +
+    TOTP_ISSUER +
+    ':' +
+    encodeURIComponent(email) +
+    '?secret=' +
+    encodedSecret +
+    '&issuer=' +
+    TOTP_ISSUER
+  );
+}
 export function totp(secretBytes: Uint8Array, step: number) {
   const counter = Buffer.alloc(8);
   counter.writeBigUInt64BE(BigInt(step));

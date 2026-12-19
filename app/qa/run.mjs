@@ -504,7 +504,7 @@ function summary() {
     )
     .join('');
   const html =
-    '<!doctype html><html lang="en"><meta charset="utf-8"><title>CareCircle QA report</title><style>body{font:16px system-ui;max-width:950px;margin:40px auto;padding:20px;color:#182230}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;padding:12px;text-align:left}.PASS{color:#067647}.FAIL,.BLOCKED{color:#b42318}pre{white-space:pre-wrap;background:#f4f5f6;padding:12px}</style><h1>CareCircle automated QA</h1><h2 class="' +
+    '<!doctype html><html lang="en"><meta charset="utf-8"><title>Ovi QA report</title><style>body{font:16px system-ui;max-width:950px;margin:40px auto;padding:20px;color:#182230}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;padding:12px;text-align:left}.PASS{color:#067647}.FAIL,.BLOCKED{color:#b42318}pre{white-space:pre-wrap;background:#f4f5f6;padding:12px}</style><h1>Ovi automated QA</h1><h2 class="' +
     data.status +
     '">' +
     data.status +

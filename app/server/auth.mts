@@ -18,6 +18,7 @@ import {
   challengeHash,
   base32,
   matchTotp,
+  otpauthUri,
   seal,
   unseal,
 } from './identity.mts';
@@ -628,12 +629,7 @@ export function mountAuth(
     res.json({
       enrollmentId: enrollmentId.toHexString(),
       secret: encoded,
-      otpauthUri:
-        'otpauth://totp/CareCircle:' +
-        encodeURIComponent(user.emailNormalized ?? '') +
-        '?secret=' +
-        encoded +
-        '&issuer=CareCircle',
+      otpauthUri: otpauthUri(user.emailNormalized ?? '', encoded),
     });
   });
   api.post('/auth/mfa/confirm', async (req, res) => {

@@ -36,3 +36,12 @@ test('TOTP RFC test vector, replay prevention and encrypted secret', () => {
   assert.deepEqual(unseal(encrypted, ring), b);
   assert.throws(() => unseal(encrypted, other));
 });
+
+test('authenticator apps show the Ovi issuer for new enrolments', async () => {
+  const { otpauthUri, TOTP_ISSUER } = await import('../server/identity.mts');
+  assert.equal(TOTP_ISSUER, 'Ovi');
+  assert.equal(
+    otpauthUri('qa+one@example.test', 'ABCDEF234567'),
+    'otpauth://totp/Ovi:qa%2Bone%40example.test?secret=ABCDEF234567&issuer=Ovi',
+  );
+});

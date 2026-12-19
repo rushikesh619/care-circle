@@ -5,8 +5,7 @@ import { enrollmentQr } from '../src/mfa-qr.mjs';
 
 // Public RFC test vector, not a real enrollment secret.
 const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
-const uri =
-  'otpauth://totp/CareCircle:qr-test%40example.test?secret=' + secret + '&issuer=CareCircle';
+const uri = 'otpauth://totp/Ovi:qr-test%40example.test?secret=' + secret + '&issuer=Ovi';
 
 test('MFA SVG matrix decodes to the exact original enrollment URI', () => {
   const qr = enrollmentQr(uri, secret);

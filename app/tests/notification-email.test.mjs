@@ -67,14 +67,14 @@ test('digest lists event kinds only, high priority first, with counts and a link
     'https://pilot.example.com/',
   );
   assert.equal(m.to, 'alex@gmail.com');
-  assert.equal(m.subject, 'Action needed: 3 new CareCircle notifications');
+  assert.equal(m.subject, 'Action needed: 3 new Ovi notifications');
   const lines = m.text.split('\n').filter((l) => l.startsWith('- '));
   assert.deepEqual(lines, [
     '- High priority: Handover overdue',
     '- Scheduled dose awaiting confirmation (2)',
   ]);
   assert.match(m.text, /https:\/\/pilot\.example\.com\//);
-  assert.match(m.html, /<a href="https:\/\/pilot\.example\.com\/">Open CareCircle<\/a>/);
+  assert.match(m.html, /<a href="https:\/\/pilot\.example\.com\/">Open Ovi<\/a>/);
   assert.match(m.text, /turn email notifications off/);
   const single = notificationDigest(
     'a@b.co',

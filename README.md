@@ -1,5 +1,7 @@
 # CareCircle v2.2 — Consolidated documentation
 
+The app is presented to users as **Ovi** (provisional name, December 2026); the repository, packages and infrastructure keep the CareCircle name.
+
 **Current engineering baseline · 8 December 2026**
 
 This is the replacement documentation set for CareCircle. It combines the original PRD/FSD, technical design and API/event contract with the 78-finding v2.0 remediation, v2.1 offline bug fixes and v2.2 responsive UI redesign. No previous document or patch note is required to interpret this baseline. Original files and prototype are unchanged. No new product or wire-protocol version is implied.
@@ -75,7 +77,7 @@ Local domain tests can also run without npm dependencies: `node --test prototype
 - `docs/` and `contracts/`: sole active specification baseline. Update related documents together; REST specification revision 2.4.0; AsyncAPI 2.0.0.
 - `prototype/`: latest runnable demonstration and editable source. Not a production security boundary.
 - `qa/`: prior verification evidence plus packaging checks and fresh local domain test output. See document 06 for the active QA plan.
-- `assets/`: existing screenshots and unapproved logo concepts; no final logo selected or incorporated.
+- `assets/`: existing screenshots, historical logo concepts, and `assets/brand/`: the selected **Ovi** Care ring brand kit (provisional until the trademark check; see BRAND.md there and document 05).
 - `archive/`: original source files and historical engineering ZIPs, plus the combined Markdown reference. Do not use these as active requirements or edit them to implement changes.
 - `CHANGELOG.md`: maintain concise release history, not duplicate specifications.
 - `.gitignore`: excludes dependencies, build output and local secrets. Initialize a Git repository if desired; archive files are excluded by default to avoid duplicating history in Git. Keep a separate backup of the archive before removing it.
