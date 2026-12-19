@@ -53,10 +53,10 @@ cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validat
 
 | Step | Work | Status | Commit / evidence | Next step |
 | --- | --- | --- | --- | --- |
-| 0.1 | Error boundary: unexpected failures logged with request id, error class, safe code and stack frames (never the message); unmatched `/api/v2` paths 404 `RESOURCE_NOT_FOUND` instead of 503; `/devices` 501 `NOT_IMPLEMENTED` | Implemented, verified locally | 7 unit cases (`tests/http-errors.test.mjs`), server typecheck, lint, local server smoke on Atlas; quality workflow run id recorded after push | Record the run id |
+| 0.1 | Error boundary: unexpected failures logged with request id, error class, safe code and stack frames (never the message); unmatched `/api/v2` paths 404 `RESOURCE_NOT_FOUND` instead of 503; `/devices` 501 `NOT_IMPLEMENTED` | Verified (scope), 19 Dec | `130c282`; quality run 50466027528 and 50466022778 (184 unit cases, coverage 54.0/88.9/60.6, build, mocked browser) plus local server smoke on Atlas | Deploy with the next Render release |
 | 0.2 | Separate keys per purpose (token signing, MFA secret sealing, invite encryption, cursor signing, attempt hashing) with key ids and a re-encryption script; today all derive from `JWT_SECRET` | Not started | — | Must precede phase 3 recovery codes |
 | 0.3 | QA-VIS-01 sign-in/registration screenshot baselines refreshed | Owner action needed | — | See open items |
-| 0.4 | `actions/checkout` and `actions/setup-node` moved off deprecated Node 20 (annotation on every run) | Not started | — | — |
+| 0.4 | `actions/checkout`, `actions/setup-node` and `actions/upload-artifact` moved from v4 (deprecated Node 20 annotation on every run) to v7 in all seven workflows | Implemented | Commit after `130c282`; quality run id recorded on the next update; other workflows exercised on their next trigger | Confirm the annotation is gone |
 | 0.5 | Coverage gate raised stepwise toward 70% lines on server rules | Not started | — | — |
 | — | Reconcile and email digest end-to-end on the hosted pilot | Deferred by owner (19 Dec) | Manual run 50461480117 | Test later; see open items |
 

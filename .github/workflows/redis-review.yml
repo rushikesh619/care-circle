@@ -18,12 +18,12 @@ jobs:
       HUSKY: '0'
       CI: 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: '${{ github.sha }}'
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: Install locked dependencies
@@ -44,14 +44,14 @@ jobs:
         run: git diff --exit-code
       - name: Export candidate identity
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: redis-candidate-identity
           path: /tmp/redis-review/
           if-no-files-found: error
       - name: Export QA evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: redis-qa-evidence
           path: app/qa-results/

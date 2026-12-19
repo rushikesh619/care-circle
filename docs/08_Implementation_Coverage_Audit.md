@@ -913,3 +913,7 @@ Audit status changes, with detail in docs/07 (same date):
   unknown path, both device operations, unauthenticated protected route, non-API path).
 - Not covered: the new log line as seen in Render's log stream (deploy pending); no QA suite
   change was needed because none asserted the previous 503 for unmatched paths.
+- Phase 0.4 (same day): `actions/checkout`, `actions/setup-node`, `actions/upload-artifact` v4 → v7
+  in all seven workflows. Covered by the quality workflow on push (all three actions, `cache: npm`,
+  artifact upload). Not covered until their next trigger: preflight, targeted, full, Phase 2,
+  Redis review and pilot reconcile workflows.
