@@ -187,6 +187,8 @@ once), change their password (current password required; with an authenticator, 
 authenticator confirmation; every other device is signed out), set up or replace their
 authenticator, and generate ten single-use recovery codes, shown once, that sign them in when the
 authenticator is unavailable. The screen shows how many codes remain and warns at three or fewer.
-Sign-in offers a recovery code after the authenticator code is requested. "Delete account" asks the
+Sign-in and the in-app "Confirm your identity" prompt both offer a recovery code in place of the
+authenticator code; each use spends one code. After a recovery-code sign-in, Account security
+opens with "Replace your authenticator" already started. "Delete account" asks the
 user to type DELETE and files a privacy deletion request; it is fulfilled by the reviewer as in
 Privacy request fulfilment, and the open request is shown instead of the form until then.

@@ -71,6 +71,21 @@ test('contract: login takes a recovery code; password and profile bodies are str
       }),
     /INVALID_REQUEST/,
   );
+  // In-app confirmation (REST 2.14.0): exactly one of an authenticator code or a recovery code.
+  input('/auth/mfa/step-up', 'post', { code: '123456' });
+  input('/auth/mfa/step-up', 'post', { recoveryCode: 'aaaa bbbb cccc' });
+  for (const bad of [
+    {},
+    { code: '123456', recoveryCode: 'AAAA-BBBB-CCCC' },
+    { recoveryCode: 'short' },
+    { code: 'AAAA-BBBB-CCCC' },
+    { recoveryCode: 'AAAA-BBBB-CCCC', mfaCode: '123456' },
+  ])
+    assert.throws(
+      () => input('/auth/mfa/step-up', 'post', bad),
+      /INVALID_REQUEST/,
+      JSON.stringify(bad),
+    );
   input('/auth/password', 'post', { currentPassword: 'x', newPassword: 'a'.repeat(12) });
   assert.throws(
     () => input('/auth/password', 'post', { currentPassword: 'x', newPassword: 'short' }),

@@ -177,3 +177,9 @@ and no recent confirmation; every other session and refresh token is revoked. `P
 replace an enrolled authenticator when the session confirmed one in the last 10 minutes (403
 `MFA_REQUIRED` otherwise). Account deletion has no endpoint of its own: the client files a
 privacy request of type DELETE (REST 2.12.0).
+
+REST 2.14.0 (19 December 2026). `POST /auth/mfa/step-up` takes exactly one of `code` (six
+digits) or `recoveryCode` (same format and normalisation as at sign-in); both or neither answer
+400 `INVALID_REQUEST`. A recovery code is used up and the session counts as confirmed for 10
+minutes; a wrong or used code answers 422 `MFA_CODE_INVALID_OR_REUSED`, an account without an
+authenticator 403 `MFA_NOT_ENROLLED`.

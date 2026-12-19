@@ -178,6 +178,32 @@ export function mountAuth(
     );
     return { user, sid, raw, expiresAt };
   }
+  /**
+   * Uses up one recovery code (at sign-in or for an in-app confirmation). False when the value is
+   * not an unused code of this account under `epoch`; otherwise the code is removed and audited.
+   */
+  async function spendRecoveryCode(
+    s: Session,
+    req: Request,
+    u: { _id: Id; mfaRecoveryHashes?: string[] | null },
+    epoch: number,
+    value: unknown,
+    purpose: 'SIGN_IN' | 'STEP_UP',
+  ): Promise<boolean> {
+    const used = recoveryHash(value);
+    if (!used) return false;
+    const r = await c('users').updateOne(
+      { _id: u._id, sessionEpoch: epoch, mfaEnabled: true, mfaRecoveryHashes: used },
+      { $pull: { mfaRecoveryHashes: used } },
+      { session: s },
+    );
+    if (r.matchedCount !== 1) return false;
+    await accountEvent(s, req, u._id, 'MFA_RECOVERY_CODE_USED', {
+      purpose,
+      remaining: Math.max(0, (u.mfaRecoveryHashes?.length ?? 1) - 1),
+    });
+    return true;
+  }
   /** Account-level audit row (no circle); the actor is the account itself. */
   async function accountEvent(
     s: Session,
@@ -347,17 +373,11 @@ export function mountAuth(
       let mfaAt: Date | null = null;
       if (u.mfaEnabled && body.mfaCode === undefined && body.recoveryCode !== undefined) {
         // A recovery code replaces the authenticator code once; it is removed as it is used.
-        const used = recoveryHash(body.recoveryCode);
-        ensure(used, 401, 'MFA_REQUIRED');
-        const r = await c('users').updateOne(
-          { _id: u._id, sessionEpoch: u.sessionEpoch, mfaRecoveryHashes: used },
-          { $pull: { mfaRecoveryHashes: used } },
-          opt,
+        ensure(
+          await spendRecoveryCode(s, req, u, u.sessionEpoch, body.recoveryCode, 'SIGN_IN'),
+          401,
+          'MFA_REQUIRED',
         );
-        ensure(r.matchedCount === 1, 401, 'MFA_REQUIRED');
-        await accountEvent(s, req, u._id, 'MFA_RECOVERY_CODE_USED', {
-          remaining: Math.max(0, (u.mfaRecoveryHashes?.length ?? 1) - 1),
-        });
         mfaAt = new Date();
       } else if (u.mfaEnabled) {
         ensure(u.mfaSecretEncrypted, 401, 'MFA_REQUIRED');
@@ -546,19 +566,28 @@ export function mountAuth(
         opt,
       );
       ensure(u && u.mfaSecretEncrypted, 403, 'MFA_NOT_ENROLLED');
-      const step = matchTotp(
-        unseal(u.mfaSecretEncrypted, ring()),
-        field(body, 'code'),
-        Date.now(),
-        u.mfaLastStep,
-      );
-      ensure(step !== null, 422, 'MFA_CODE_INVALID_OR_REUSED');
-      const r = await c('users').updateOne(
-        { _id: u._id, mfaLastStep: { $lt: step }, sessionEpoch: a.epoch },
-        { $set: { mfaLastStep: step } },
-        opt,
-      );
-      ensure(r.matchedCount === 1, 422, 'MFA_CODE_INVALID_OR_REUSED');
+      if (body.recoveryCode !== undefined) {
+        // Without the authenticator, one recovery code confirms the session, as at sign-in.
+        ensure(
+          await spendRecoveryCode(s, req, u, a.epoch, body.recoveryCode, 'STEP_UP'),
+          422,
+          'MFA_CODE_INVALID_OR_REUSED',
+        );
+      } else {
+        const step = matchTotp(
+          unseal(u.mfaSecretEncrypted, ring()),
+          field(body, 'code'),
+          Date.now(),
+          u.mfaLastStep,
+        );
+        ensure(step !== null, 422, 'MFA_CODE_INVALID_OR_REUSED');
+        const r = await c('users').updateOne(
+          { _id: u._id, mfaLastStep: { $lt: step }, sessionEpoch: a.epoch },
+          { $set: { mfaLastStep: step } },
+          opt,
+        );
+        ensure(r.matchedCount === 1, 422, 'MFA_CODE_INVALID_OR_REUSED');
+      }
       const updated = await c('sessions').updateOne(
         { _id: a.sid, userId: a.userId, revokedAt: null, expiresAt: { $gt: new Date() } },
         { $set: { mfaAt: new Date() } },

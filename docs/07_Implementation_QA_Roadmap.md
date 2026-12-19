@@ -66,7 +66,7 @@ cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validat
 | --- | --- | --- | --- | --- | --- |
 | 1 | Email reminders and alerts: opt-in digest emails for inbox notifications, sent by the scheduled reconcile job; Account security → Email notifications | A07 (email channel), A06 | Verified (scope), promoted 17 Dec 2026 · Scheduled job disabled until owner setup | `c2e986e` code, `439bbc6` evidence; full regression run 49878598997 (all MongoDB suites 0 failures incl. QA-EXIST-12, QA-NOTIFY-01) | Set the `pilot` environment secrets/variables (app/README "Email notifications and the scheduled reconcile job"), run **Pilot reconcile** once manually, deploy `439bbc6` or later on Render. The scheduled job has not run yet. |
 | 2 | Privacy request fulfilment: operator CLI review (`npm run privacy-admin`), JSON data export download in the app for access/export requests (REST 2.12.0), soft-delete account closure for delete requests, name correction for rectify, circle consent withdrawal, SYSTEM-actor audit and outbox events | A08 | Verified (scope), 19 Dec | `9c4cff3` (QA-AUTH-PENDING 501), `6eb826c`; quality runs 50474044998 and 50474041297 passed (205 unit cases, coverage 57.6 / 89.5 / 62.5, build, mocked browser); local end-to-end on a disposable replica set, see "Phase 2 privacy request fulfilment — 19 December 2026" below | Deploy with the next Render release; QA suites (incl. the corrected QA-AUTH-PENDING) run on the next full regression. Owner decisions 19 Dec: soft delete only, operator CLI as the only reviewer, in-app JSON download |
-| 3 | Account security: MFA recovery codes (sign-in and authenticator replacement), change password, change name, delete account through the privacy DELETE flow | A06 | Verified (scope), 19 Dec | `2c3890e`; quality runs 50477901221 and 50477897668 passed (213 unit cases, full mocked browser suite, build); local end-to-end on a disposable replica set, see "Phase 3 account security — 19 December 2026" below | Deploy with the next Render release; QA identity suites run on the next full regression |
+| 3 | Account security: MFA recovery codes (sign-in, in-app confirmation and authenticator replacement), change password, change name, delete account through the privacy DELETE flow | A06 | Verified (scope), 19 Dec | `2c3890e`; quality runs 50477901221 and 50477897668 passed (213 unit cases, full mocked browser suite, build); local end-to-end on a disposable replica set, see "Phase 3 account security — 19 December 2026" below | Deploy with the next Render release; QA identity suites run on the next full regression |
 | 4 | Offline mode: read-only team roster with last-sync time, pending-sync dose overlay, conflict review (AC-05 to AC-07) | A04 | Not started | — | — |
 | 5 | Care recipient profile, SOS details with explicit unknowns, consent steps (APP-02, AC-09) | — | Not started | — | — |
 | — | Out of pilot scope: Redis (A01 beyond the existing foundation), BullMQ (A02), Socket.IO (A03), SMS (A06), device push (A07), production deployment (A09) | A01–A03, A07, A09 | Deferred by pilot decision | — | Revisit before any non-pilot release |
@@ -1409,9 +1409,9 @@ the Phase 2 privacy flow rather than a second deletion path.
   asks for an authenticator confirmation on 403 `MFA_REQUIRED` from the new routes, swaps in the
   renewed token after a password change, and suggests generating recovery codes after a first
   enrolment.
-- Limit: the in-app confirmation dialog takes authenticator codes only. Someone without the phone
-  whose recovery sign-in is older than 10 minutes signs out and in again with another recovery
-  code before replacing the authenticator.
+- Limit (closed by the follow-up below): the in-app confirmation dialog took authenticator codes
+  only, so someone without the phone whose recovery sign-in was older than 10 minutes had to sign
+  out and in again with another recovery code.
 - Verification (local, targeted): 213 unit cases (5 new in `tests/account-security.test.mjs`:
   code shape and uniqueness, normalisation and hashing, contract bodies and responses, form rules,
   open deletion request), coverage 57.3 / 89.6 / 62.8, contract check, both typechecks, ESLint,
@@ -1431,3 +1431,27 @@ the Phase 2 privacy flow rather than a second deletion path.
   minutes, 30 auth requests per minute per address) stopped the test's own repeated sign-ins until
   it reset its disposable counters and paced itself. No pilot-database write was made.
 - CI: commit `2c3890e`; quality runs 50477901221 and 50477897668 passed.
+
+## Phase 3 follow-up: recovery code at the confirmation prompt — 19 December 2026 IST
+
+Owner decision 19 Dec: let the in-app confirmation accept a recovery code, as sign-in does, and
+after a recovery sign-in open Account security with the replacement already started. Not chosen:
+a longer confirmation window after recovery sign-in (narrows the gap without closing it).
+
+- Contract REST 2.14.0: `POST /auth/mfa/step-up` takes exactly one of `code` or
+  `recoveryCode`.
+- `server/auth.mts`: one helper spends a recovery code for sign-in and confirmation (hash, session
+  epoch and enrolment guard, atomic `$pull`, audit `MFA_RECOVERY_CODE_USED` with `purpose`);
+  step-up with a recovery code sets the session's confirmation time like a TOTP code.
+- Client: the "Confirm your identity" dialog has the sign-in toggle ("Lost your phone? Use a
+  recovery code" / "Use my authenticator app instead") and a specific refusal message. After a
+  recovery sign-in with a circle, Account security opens with "Replace your authenticator" shown
+  and the Authenticator heading focused; without a circle the previous reminder stays.
+- Verification (local, targeted): 213 unit cases (the account-security contract case extended),
+  contract check, both typechecks, ESLint, Prettier. Mocked browser, desktop and mobile Chromium:
+  the auth suite, 32 passed, including one new test. End to end with the real server on a
+  disposable MongoDB 8 replica set: stale confirmation refused; both or neither field 400; wrong
+  code 422 with nothing spent; lower-case spaced code accepted, session confirmed, 9 left, audited
+  `STEP_UP`; authenticator replaced afterwards; used code refused at the prompt (422) and at
+  sign-in (401); TOTP confirmation unchanged and recovery sign-in audited `SIGN_IN`; an account
+  without an authenticator refused 403 and the admin's codes untouched. No pilot-database write.

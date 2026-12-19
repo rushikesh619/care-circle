@@ -190,6 +190,9 @@ difference is reported and never repaired. Soft delete must not block any functi
 Recovery codes: ten per account, 60 random bits each, shown once and stored only as SHA-256
 hashes (no key, so secret rotation leaves them valid); a code is removed atomically as it signs
 in, counts as an authenticator confirmation, and is limited by the existing sign-in throttles.
+The in-app confirmation (`POST /auth/mfa/step-up`, REST 2.14.0) also accepts one code, removed
+under the same hash, epoch and enrolment guard, within the step-up limit (8 per account per 10
+minutes); the audit row records `purpose` `SIGN_IN` or `STEP_UP`.
 Generating codes and replacing an authenticator need an authenticator or recovery-code
 confirmation in the last 10 minutes; replacement keeps the old secret until the new one is
 confirmed. Password change needs the current password and, with an authenticator, a recent

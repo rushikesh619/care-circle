@@ -72,6 +72,8 @@ function App() {
     [onboard, setOnboard] = useState(false),
     [joining, setJoining] = useState(false),
     [security, setSecurity] = useState(false),
+    // After a recovery-code sign-in, Account security opens with the replacement started.
+    [replaceFirst, setReplaceFirst] = useState(false),
     [privacyRevision, setPrivacyRevision] = useState(0),
     [firstChoice, setFirstChoice] = useState<'create' | 'join' | null>(null),
     [groups, setGroups] = useState<Group[]>([]),
@@ -138,6 +140,7 @@ function App() {
     setOnboard(false);
     setJoining(false);
     setSecurity(false);
+    setReplaceFirst(false);
     setFirstChoice(null);
   }
   function authRefresh(): Promise<AuthSession> {
@@ -224,13 +227,21 @@ function App() {
     setStepUpOpen(true);
     return promise;
   }
-  async function verifyStepUp(code: string) {
-    await authenticated('/auth/mfa/step-up', { method: 'POST', body: JSON.stringify({ code }) });
+  async function verifyStepUp(code: string, recovery: boolean) {
+    await authenticated('/auth/mfa/step-up', {
+      method: 'POST',
+      body: JSON.stringify(recovery ? { recoveryCode: code } : { code }),
+    });
     const step = stepFlight.current;
     stepFlight.current = null;
     setStepUpOpen(false);
     step?.resolve();
-    toast('success', 'Authenticator confirmed.');
+    toast(
+      'success',
+      recovery
+        ? 'Confirmed with a recovery code; it cannot be used again. Replace your authenticator in Account security.'
+        : 'Authenticator confirmed.',
+    );
   }
   async function request(path: string, o: RequestInit = {}, interactive = true) {
     const identity = sessionIdentity(current.current.token),
@@ -459,6 +470,7 @@ function App() {
     setOnboard(false);
     setJoining(false);
     setSecurity(false);
+    setReplaceFirst(false);
     setFirstChoice(null);
     await reloadGroups('', true, true);
   }
@@ -841,8 +853,22 @@ function App() {
             <Identity
               request={publicRequest}
               onAuthenticated={async (a, usedRecoveryCode) => {
+                const identity = sessionIdentity(a.accessToken);
                 await openSession(a.accessToken, a.user);
-                if (usedRecoveryCode)
+                if (!usedRecoveryCode) return;
+                // Account security lives in the workspace shell, which needs a circle.
+                if (
+                  current.current.gid &&
+                  sessionIdentity(current.current.token) === identity &&
+                  navigator.onLine
+                ) {
+                  setReplaceFirst(true);
+                  setSecurity(true);
+                  toast(
+                    'info',
+                    'You signed in with a recovery code; it cannot be used again. Replace your authenticator now, while this sign-in counts as confirmed (10 minutes).',
+                  );
+                } else
                   toast(
                     'info',
                     'You signed in with a recovery code; it cannot be used again. In Account security, replace your authenticator and check how many codes are left.',
@@ -1032,6 +1058,7 @@ function App() {
                   disabled={disabled}
                   onClick={() => {
                     setSecurity(!security);
+                    setReplaceFirst(false);
                     setOnboard(false);
                     setJoining(false);
                   }}
@@ -1070,6 +1097,7 @@ function App() {
                 onSession={sessionRenewed}
                 onMfaConfirmed={mfaConfirmed}
                 onPrivacyChanged={() => setPrivacyRevision((n) => n + 1)}
+                startReplacing={replaceFirst}
               />
               <NotificationSettings
                 key={'notify:' + me}

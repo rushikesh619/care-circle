@@ -983,3 +983,12 @@ Audit status changes, with detail in docs/07 (same date):
   replacement QR code (the end-to-end run computes codes from the stored secret); the QA identity
   suites, which run on the next full regression; concurrent use of the same recovery code from two
   browsers (the guarded `$pull` admits one, not exercised live).
+
+## Recovery code at the confirmation prompt — 19 December 2026 IST
+
+- Covered: unit (step-up request body takes exactly one of `code` or `recoveryCode`); mocked
+  browser on desktop and mobile Chromium (recovery sign-in opens Account security with the
+  replacement started and focused; the prompt toggles to a recovery code, shows the refusal
+  message, then retries the blocked action); end to end with the real server on a disposable
+  replica set (eight checks recorded in document 07).
+- Not covered: the hosted pilot (deploy pending); QA identity suites on the next full regression.

@@ -40,10 +40,12 @@ export function StepUp({
   verify,
   cancel,
 }: {
-  verify: (code: string) => Promise<void>;
+  /** `recovery`: the code is a recovery code (used up) instead of an authenticator code. */
+  verify: (code: string, recovery: boolean) => Promise<void>;
   cancel: () => void;
 }) {
   const [code, setCode] = useState(''),
+    [recovery, setRecovery] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
@@ -64,8 +66,9 @@ export function StepUp({
     >
       <h2 id="stepup-title">Confirm your identity</h2>
       <p>
-        Your login session is still active. Enter a fresh six-digit authenticator code to authorize
-        this sensitive action.
+        {recovery
+          ? 'Your login session is still active. Enter one of your unused recovery codes to authorize this sensitive action. The code cannot be used again.'
+          : 'Your login session is still active. Enter a fresh six-digit authenticator code to authorize this sensitive action.'}
       </p>
       <form
         className="group-form"
@@ -75,9 +78,15 @@ export function StepUp({
           setBusy(true);
           setError('');
           try {
-            await verify(code);
+            await verify(code, recovery);
           } catch (e) {
-            setError(e instanceof Error ? e.message.replaceAll('_', ' ') : 'Unable to verify');
+            setError(
+              recovery && e instanceof Error && e.message === 'MFA_CODE_INVALID_OR_REUSED'
+                ? 'That recovery code was not accepted. Check it, or use another unused code.'
+                : e instanceof Error
+                  ? e.message.replaceAll('_', ' ')
+                  : 'Unable to verify',
+            );
             setCode('');
           } finally {
             setBusy(false);
@@ -85,18 +94,31 @@ export function StepUp({
         })}
       >
         <label>
-          Authenticator code
+          {recovery ? 'Recovery code' : 'Authenticator code'}
           <input
-            inputMode="numeric"
+            inputMode={recovery ? 'text' : 'numeric'}
             autoComplete="one-time-code"
-            pattern="[0-9]{6}"
-            maxLength={6}
+            pattern={recovery ? '[A-Za-z2-7 \\-]{12,20}' : '[0-9]{6}'}
+            maxLength={recovery ? 20 : 6}
+            placeholder={recovery ? 'XXXX-XXXX-XXXX' : undefined}
             required
             disabled={busy}
             value={code}
             onChange={(e) => setCode(e.target.value)}
           />
         </label>
+        <button
+          type="button"
+          className="link-button"
+          disabled={busy}
+          onClick={() => {
+            setRecovery(!recovery);
+            setCode('');
+            setError('');
+          }}
+        >
+          {recovery ? 'Use my authenticator app instead' : 'Lost your phone? Use a recovery code'}
+        </button>
         {error && (
           <p className="error" role="alert">
             {error}

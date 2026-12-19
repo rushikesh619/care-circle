@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.13.0",
+    "version": "2.14.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -13069,7 +13069,7 @@
       "post": {
         "operationId": "post_auth_mfa_step_up",
         "summary": "Refresh MFA authorization for current session",
-        "description": "Verify a fresh TOTP code for the current authenticated session. Does not extend access or refresh token expiry.",
+        "description": "Verify a fresh TOTP code, or use up one recovery code, for the current authenticated session. Does not extend access or refresh token expiry. A wrong, reused or already used code answers 422 MFA_CODE_INVALID_OR_REUSED.",
         "x-authorized-roles": "Authenticated",
         "parameters": [],
         "responses": {
@@ -13198,10 +13198,25 @@
                   "code": {
                     "type": "string",
                     "pattern": "^[0-9]{6}$"
+                  },
+                  "recoveryCode": {
+                    "type": "string",
+                    "minLength": 12,
+                    "maxLength": 32,
+                    "description": "Single-use recovery code (case, spaces and dashes ignored), instead of code when the authenticator is unavailable. Each confirmation uses up one code."
                   }
                 },
-                "required": [
-                  "code"
+                "oneOf": [
+                  {
+                    "required": [
+                      "code"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "recoveryCode"
+                    ]
+                  }
                 ]
               }
             }

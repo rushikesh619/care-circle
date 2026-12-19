@@ -871,3 +871,114 @@ test('account security: rename, recovery codes, password change and deletion req
   });
   expect(calls[5][2]).toEqual({ type: 'DELETE' });
 });
+
+test('recovery sign-in opens the replacement; the confirmation prompt takes a recovery code', async ({
+  page,
+}) => {
+  const userId = '000000000000000000000001',
+    groupId = '000000000000000000000002',
+    timestamp = '2026-12-09T12:00:00Z';
+  const token =
+    'test.' +
+    Buffer.from(
+      JSON.stringify({ sub: userId, sid: userId, n: 1, exp: Math.floor(Date.now() / 1000) + 900 }),
+    ).toString('base64url') +
+    '.test';
+  const group = {
+    id: groupId,
+    version: 1,
+    membershipVersion: 1,
+    name: 'Synthetic QA circle',
+    timezone: 'Asia/Kolkata',
+    recipient: { name: 'Fictional recipient' },
+    emergencyContacts: [],
+    role: 'FAMILY_MEMBER',
+    updatedAt: timestamp,
+  };
+  const user = { id: userId, name: 'QA user', timezone: 'Asia/Kolkata', mfaEnabled: true };
+  const codes = Array.from({ length: 10 }, (_, i) => 'DDDD-EEEE-FF' + 'ABCDEFGHIJ'[i] + 'A');
+  const calls = [];
+  let confirmed = false;
+  await page.route('**/api/v2/**', async (route) => {
+    const request = route.request(),
+      path = new URL(request.url()).pathname,
+      method = request.method();
+    if (method !== 'GET') calls.push([method, path, request.postDataJSON?.() ?? null]);
+    if (path === '/api/v2/auth/login') {
+      if (!request.postDataJSON().recoveryCode) return error(route, 401, 'MFA_REQUIRED');
+      return route.fulfill({ json: { accessToken: token, expiresIn: 900, user } });
+    }
+    if (path === '/api/v2/groups')
+      return route.fulfill({ json: { items: [group], nextCursor: null } });
+    if (path === '/api/v2/groups/' + groupId + '/snapshot')
+      return route.fulfill({
+        json: {
+          snapshotId: '11111111-1111-4111-8111-111111111111',
+          serverTime: timestamp,
+          group,
+          tasks: [],
+          medications: [],
+          doseLogs: [],
+          truncated: false,
+          members: [],
+        },
+      });
+    if (path === '/api/v2/account/notification-preferences')
+      return route.fulfill({
+        json: { emailEnabled: false, emailScope: 'ALL', emailDeliverable: false },
+      });
+    if (path === '/api/v2/privacy-requests')
+      return route.fulfill({ json: { items: [], nextCursor: null } });
+    if (path === '/api/v2/auth/mfa/step-up') {
+      if (request.postDataJSON().recoveryCode !== 'AAAA-BBBB-CCCD')
+        return error(route, 422, 'MFA_CODE_INVALID_OR_REUSED');
+      confirmed = true;
+      return route.fulfill({ status: 204 });
+    }
+    if (path === '/api/v2/auth/mfa/recovery-codes') {
+      if (method === 'GET') return route.fulfill({ json: { remaining: 9, createdAt: timestamp } });
+      // The recovery sign-in counts as confirmed; this stands in for the 10 minutes having passed.
+      if (!confirmed) return error(route, 403, 'MFA_REQUIRED');
+      return route.fulfill({ json: { codes, createdAt: timestamp } });
+    }
+    return route.fallback();
+  });
+  await page.getByLabel('Email address').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Lost your phone? Use a recovery code' }).click();
+  await page.getByLabel('Recovery code').fill('AAAA-BBBB-CCCC');
+  await page.getByRole('button', { name: 'Confirm and sign in' }).click();
+
+  // The extra: Account security opens with "Replace authenticator" already started.
+  await expect(page.getByRole('heading', { name: 'Account security' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Replace your authenticator' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Authenticator', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Start replacement' })).toBeVisible();
+  await page.getByRole('button', { name: 'Keep current authenticator' }).click();
+
+  // The confirmation prompt offers the same recovery-code link as sign-in.
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Generate new codes' }).click();
+  const prompt = page.getByRole('dialog', { name: 'Confirm your identity' });
+  await expect(prompt.getByLabel('Authenticator code')).toBeVisible();
+  await prompt.getByRole('button', { name: 'Lost your phone? Use a recovery code' }).click();
+  await prompt.getByLabel('Recovery code').fill('AAAA-BBBB-CCCX');
+  await prompt.getByRole('button', { name: 'Confirm and continue' }).click();
+  await expect(prompt.getByRole('alert')).toHaveText(
+    'That recovery code was not accepted. Check it, or use another unused code.',
+  );
+  await prompt.getByLabel('Recovery code').fill('AAAA-BBBB-CCCD');
+  await prompt.getByRole('button', { name: 'Confirm and continue' }).click();
+  await expect(prompt).toBeHidden();
+  await expect(page.locator('.recovery-codes li')).toHaveCount(10);
+
+  expect(calls.map(([m, p, b]) => m + ' ' + p + ' ' + JSON.stringify(b))).toEqual([
+    'POST /api/v2/auth/login {"identifier":"qa@example.test","password":"fictional-qa-password"}',
+    'POST /api/v2/auth/login {"identifier":"qa@example.test","password":"fictional-qa-password","recoveryCode":"AAAA-BBBB-CCCC"}',
+    'POST /api/v2/auth/mfa/recovery-codes null',
+    'POST /api/v2/auth/mfa/step-up {"recoveryCode":"AAAA-BBBB-CCCX"}',
+    'POST /api/v2/auth/mfa/step-up {"recoveryCode":"AAAA-BBBB-CCCD"}',
+    'POST /api/v2/auth/mfa/recovery-codes null',
+  ]);
+});

@@ -26,6 +26,8 @@ type Props = {
   onSession: (session: AuthSession) => void;
   onMfaConfirmed: () => void;
   onPrivacyChanged: () => void;
+  /** Open with "Replace authenticator" already started (after a recovery-code sign-in). */
+  startReplacing?: boolean;
 };
 const message = (e: unknown, fallback: string) =>
   e instanceof Error ? human(e.message) : fallback;
@@ -168,8 +170,14 @@ function PasswordCard({ request, account, busy, setBusy, onError, onSession }: P
 }
 
 function AuthenticatorCard(props: Props) {
-  const { request, account, busy, setBusy, onError, onMfaConfirmed } = props;
-  const [replacing, setReplacing] = useState(false);
+  const { request, account, busy, setBusy, onError, onMfaConfirmed, startReplacing } = props;
+  const [replacing, setReplacing] = useState(!!startReplacing && !!account.mfaEnabled);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!startReplacing || !heading.current) return;
+    heading.current.scrollIntoView?.({ block: 'start' });
+    heading.current.focus();
+  }, [startReplacing]);
   if (!account.mfaEnabled)
     return (
       <article className="card">
@@ -185,7 +193,9 @@ function AuthenticatorCard(props: Props) {
     );
   return (
     <article className="card">
-      <h2>Authenticator</h2>
+      <h2 ref={heading} tabIndex={-1}>
+        Authenticator
+      </h2>
       <p className="mfa-ready">✓ Authenticator configured</p>
       {replacing ? (
         <MfaSetup
