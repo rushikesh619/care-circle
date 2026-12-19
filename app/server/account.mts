@@ -1,9 +1,9 @@
-// Per-account settings. Currently: email notification preferences (opt-in, default off).
+// Per-account settings: email notification preferences (opt-in, default off) and display name.
 import type { Router } from 'express';
 import type { Auth, Id, SessionCheck } from './http-types.mts';
 import { tx, type Database } from './db.mts';
 import { ensure } from './rules.mts';
-import { input, output } from './contracts.mts';
+import { dto, input, output } from './contracts.mts';
 import { isRecord } from './domain-types.mts';
 import { environmentPolicy } from './pilot-identifiers.mts';
 import { emailReachable, emailScopes, readPreferences } from './notification-email.mts';
@@ -11,6 +11,10 @@ import { emailReachable, emailScopes, readPreferences } from './notification-ema
 type AccountRow = {
   _id: Id;
   synthetic: boolean;
+  name?: string;
+  timezone?: string;
+  mfaEnabled?: boolean;
+  version?: number;
   emailNormalized?: string;
   emailVerifiedAt?: Date | null;
   disabledAt?: Date | null;
@@ -73,6 +77,50 @@ export function mountAccount(
         );
         ensure(u, 401, 'INVALID_TOKEN');
         return view(u);
+      }),
+    );
+  });
+  // Display name shown to the account's care circles; rosters read it live.
+  api.patch('/account/profile', async (req, res) => {
+    input('/account/profile', 'patch', req.body);
+    const a = await auth(req);
+    const body: unknown = req.body;
+    ensure(isRecord(body) && typeof body.name === 'string', 400, 'INVALID_REQUEST');
+    const name = body.name.trim();
+    ensure(name.length >= 1 && name.length <= 200, 422, 'VALIDATION_FAILED');
+    res.json(
+      await tx(async (s) => {
+        await sessionCheck(a, s);
+        const before = await users.findOne(
+          { _id: a.userId, synthetic: true, disabledAt: null },
+          { session: s },
+        );
+        ensure(before, 401, 'INVALID_TOKEN');
+        const u = await users.findOneAndUpdate(
+          { _id: a.userId, synthetic: true, disabledAt: null },
+          { $set: { name, updatedAt: new Date() }, $inc: { version: 1 } },
+          { session: s, returnDocument: 'after' },
+        );
+        ensure(u, 401, 'INVALID_TOKEN');
+        if (before.name !== name) {
+          const now = new Date();
+          await db.collection('audit_logs').insertOne(
+            {
+              groupId: null,
+              actorType: 'USER',
+              actorId: a.userId,
+              action: 'ACCOUNT_RENAMED',
+              entityType: 'USER',
+              entityId: a.userId,
+              requestId: req.requestId,
+              metadata: {},
+              occurredAt: now,
+              createdAt: now,
+            },
+            { session: s },
+          );
+        }
+        return dto('User', { ...u, mfaEnabled: !!u.mfaEnabled });
       }),
     );
   });

@@ -19,7 +19,7 @@ export function Identity({
   onFixture,
 }: {
   request: Request;
-  onAuthenticated: (a: AuthSession) => Promise<void>;
+  onAuthenticated: (a: AuthSession, usedRecoveryCode: boolean) => Promise<void>;
   busy: boolean;
   setBusy: (b: boolean) => void;
   onError: (s: string) => void;
@@ -35,6 +35,7 @@ export function Identity({
     [fixture, setFixture] = useState(''),
     [notice, setNotice] = useState(''),
     [needsMfa, setNeedsMfa] = useState(false),
+    [useRecovery, setUseRecovery] = useState(false),
     [resendAllowedAt, setResendAllowedAt] = useState(0),
     [clock, setClock] = useState(() => Date.now());
   const wait = resendWait(resendAllowedAt, clock);
@@ -75,6 +76,7 @@ export function Identity({
   function change(next: typeof mode) {
     setMode(next);
     setNeedsMfa(false);
+    setUseRecovery(false);
     setPassword('');
     setCode('');
     setNotice('');
@@ -111,7 +113,11 @@ export function Identity({
           ? { name, identifier, password }
           : mode === 'verify'
             ? { identifier, code, password }
-            : { identifier, password, ...(needsMfa ? { mfaCode: code } : {}) };
+            : {
+                identifier,
+                password,
+                ...(needsMfa ? (useRecovery ? { recoveryCode: code } : { mfaCode: code }) : {}),
+              };
       const result = await request('/auth/' + mode, { method: 'POST', body: JSON.stringify(body) });
       if (mode === 'register') {
         const registeredPassword = password;
@@ -124,13 +130,17 @@ export function Identity({
       } else {
         setPassword('');
         setCode('');
-        await onAuthenticated(parseAuthSession(result));
+        await onAuthenticated(parseAuthSession(result), needsMfa && useRecovery);
       }
     } catch (e) {
       if (mode === 'login' && e instanceof Error && e.message === 'MFA_REQUIRED') {
         setNeedsMfa(true);
         setCode('');
-        setNotice('Enter a fresh six-digit code from your authenticator app.');
+        setNotice(
+          useRecovery
+            ? 'That recovery code was not accepted. Check it, or use another unused code.'
+            : 'Enter a fresh six-digit code from your authenticator app.',
+        );
       } else onError(e instanceof Error ? e.message.replaceAll('_', ' ') : 'Request failed.');
     } finally {
       setBusy(false);
@@ -241,16 +251,39 @@ export function Identity({
                   ? 'Reset code'
                   : mode === 'verify'
                     ? 'Verification code'
-                    : 'Authenticator code'}
+                    : useRecovery
+                      ? 'Recovery code'
+                      : 'Authenticator code'}
                 <input
-                  inputMode="numeric"
+                  inputMode={useRecovery && mode === 'login' ? 'text' : 'numeric'}
                   autoComplete="one-time-code"
-                  pattern={mode === 'login' ? '[0-9]{6}' : '[0-9]{8}'}
+                  pattern={
+                    mode !== 'login'
+                      ? '[0-9]{8}'
+                      : useRecovery
+                        ? '[A-Za-z2-7 \\-]{12,20}'
+                        : '[0-9]{6}'
+                  }
+                  placeholder={useRecovery && mode === 'login' ? 'XXXX-XXXX-XXXX' : undefined}
                   required
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                 />
               </label>
+            )}
+            {mode === 'login' && needsMfa && (
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => {
+                  setUseRecovery(!useRecovery);
+                  setCode('');
+                }}
+              >
+                {useRecovery
+                  ? 'Use my authenticator app instead'
+                  : 'Lost your phone? Use a recovery code'}
+              </button>
             )}
           </>
         )}
@@ -306,12 +339,17 @@ export function MfaSetup({
   setBusy,
   onError,
   onConfirmed,
+  replacing = false,
+  onCancel,
 }: {
   request: Request;
   busy: boolean;
   setBusy: (b: boolean) => void;
   onError: (s: string) => void;
   onConfirmed: () => void;
+  /** Replace an enrolled authenticator instead of adding the first one. */
+  replacing?: boolean;
+  onCancel?: () => void;
 }) {
   const [enrollment, setEnrollment] = useState<MfaEnrollment | null>(null),
     [code, setCode] = useState('');
@@ -328,26 +366,34 @@ export function MfaSetup({
   }
   return (
     <div className="mfa-setup">
-      <h3>Set up your authenticator</h3>
+      <h3>{replacing ? 'Replace your authenticator' : 'Set up your authenticator'}</h3>
       <p className="muted">
-        Required for primary administrators. Family members, caregivers and recipients can sign in
-        without enrolling MFA.
+        {replacing
+          ? 'Scan the new code with the app on your new device. The old authenticator stops working once you confirm; your recovery codes stay valid.'
+          : 'Required for primary administrators. Family members, caregivers and recipients can sign in without enrolling MFA.'}
       </p>
       {!enrollment ? (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={safeHandler(onError, () =>
-            run(async () => {
-              setEnrollment(
-                parseMfaEnrollment(await request('/auth/mfa/enroll', { method: 'POST' })),
-              );
-              setCode('');
-            }),
+        <div className="actions">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={safeHandler(onError, () =>
+              run(async () => {
+                setEnrollment(
+                  parseMfaEnrollment(await request('/auth/mfa/enroll', { method: 'POST' })),
+                );
+                setCode('');
+              }),
+            )}
+          >
+            {replacing ? 'Start replacement' : 'Set up authenticator'}
+          </button>
+          {onCancel && (
+            <button type="button" disabled={busy} onClick={onCancel}>
+              Keep current authenticator
+            </button>
           )}
-        >
-          Set up authenticator
-        </button>
+        </div>
       ) : (
         <form
           className="group-form"
@@ -398,6 +444,7 @@ export function MfaSetup({
               onClick={() => {
                 setEnrollment(null);
                 setCode('');
+                onCancel?.();
               }}
             >
               Cancel setup

@@ -161,3 +161,19 @@ membership the existing `MEMBER_REMOVED`, `GROUP_SCOPE_CHANGED` and `TASK_ASSIGN
 events (audit and outbox), so other members' clients refresh. A deleted account's tokens
 answer 401 `SESSION_REVOKED`; a circle whose consent was withdrawn answers 403
 `CONSENT_REQUIRED` to every member.
+
+REST 2.13.0 (19 December 2026), account security. `POST /auth/login` accepts `recoveryCode`
+instead of `mfaCode` (12 base32 characters; case, spaces and dashes ignored; single use; wrong or
+used codes answer 401 `MFA_REQUIRED` like a wrong authenticator code). `GET
+/auth/mfa/recovery-codes` returns `MfaRecoveryStatus` `{remaining, createdAt}`. `POST
+/auth/mfa/recovery-codes` returns `MfaRecoveryCodes` `{codes[10], createdAt}` once, with
+`Cache-Control: no-store`, and invalidates earlier codes; 403 `MFA_NOT_ENROLLED` without an
+authenticator, 403 `MFA_REQUIRED` without a confirmation in the last 10 minutes. `POST
+/auth/password` takes `{currentPassword, newPassword}` and returns `Auth` for the same session
+under a new epoch and refresh cookie; 422 `CURRENT_PASSWORD_INCORRECT`, 422 `VALIDATION_FAILED`
+for an unchanged or invalid new password, 403 `MFA_REQUIRED` for accounts with an authenticator
+and no recent confirmation; every other session and refresh token is revoked. `PATCH
+/account/profile` takes `{name}` and returns `User`. `POST /auth/mfa/enroll` and `/confirm`
+replace an enrolled authenticator when the session confirmed one in the last 10 minutes (403
+`MFA_REQUIRED` otherwise). Account deletion has no endpoint of its own: the client files a
+privacy request of type DELETE (REST 2.12.0).

@@ -969,3 +969,17 @@ Audit status changes, with detail in docs/07 (same date):
   privacy request, same e-mail registers again.
 - Not covered: the pilot database migration itself (runs at the first start of the deployed
   build); QA suites on the next full regression.
+
+## Account security — 19 December 2026 IST
+
+- Covered: unit (`tests/account-security.test.mjs`: recovery code format, uniqueness and
+  entropy source, normalisation, hashing and refusal of malformed input; login, password and
+  profile request schemas; recovery code and status responses; password and name form rules;
+  recovery file text; open deletion request detection); mocked browser on desktop and mobile
+  Chromium (recovery-code sign-in, Account security rename, codes, password change and deletion
+  request); end to end with the real server on a disposable replica set (six flows recorded in
+  document 07).
+- Not covered: the hosted pilot (deploy pending); a real authenticator app scanning the
+  replacement QR code (the end-to-end run computes codes from the stored secret); the QA identity
+  suites, which run on the next full regression; concurrent use of the same recovery code from two
+  browsers (the guarded `$pull` admits one, not exercised live).

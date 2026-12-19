@@ -66,7 +66,7 @@ cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validat
 | --- | --- | --- | --- | --- | --- |
 | 1 | Email reminders and alerts: opt-in digest emails for inbox notifications, sent by the scheduled reconcile job; Account security → Email notifications | A07 (email channel), A06 | Verified (scope), promoted 17 Dec 2026 · Scheduled job disabled until owner setup | `c2e986e` code, `439bbc6` evidence; full regression run 49878598997 (all MongoDB suites 0 failures incl. QA-EXIST-12, QA-NOTIFY-01) | Set the `pilot` environment secrets/variables (app/README "Email notifications and the scheduled reconcile job"), run **Pilot reconcile** once manually, deploy `439bbc6` or later on Render. The scheduled job has not run yet. |
 | 2 | Privacy request fulfilment: operator CLI review (`npm run privacy-admin`), JSON data export download in the app for access/export requests (REST 2.12.0), soft-delete account closure for delete requests, name correction for rectify, circle consent withdrawal, SYSTEM-actor audit and outbox events | A08 | Verified (scope), 19 Dec | `9c4cff3` (QA-AUTH-PENDING 501), `6eb826c`; quality runs 50474044998 and 50474041297 passed (205 unit cases, coverage 57.6 / 89.5 / 62.5, build, mocked browser); local end-to-end on a disposable replica set, see "Phase 2 privacy request fulfilment — 19 December 2026" below | Deploy with the next Render release; QA suites (incl. the corrected QA-AUTH-PENDING) run on the next full regression. Owner decisions 19 Dec: soft delete only, operator CLI as the only reviewer, in-app JSON download |
-| 3 | Account security: MFA recovery codes, change password, change name, delete account | A06 | Not started | — | — |
+| 3 | Account security: MFA recovery codes (sign-in and authenticator replacement), change password, change name, delete account through the privacy DELETE flow | A06 | Implemented, verified locally (unit, mocked browser, end-to-end on a disposable replica set) | Commit pending push; see "Phase 3 account security — 19 December 2026" below | Push; quality workflow; deploy with the next Render release |
 | 4 | Offline mode: read-only team roster with last-sync time, pending-sync dose overlay, conflict review (AC-05 to AC-07) | A04 | Not started | — | — |
 | 5 | Care recipient profile, SOS details with explicit unknowns, consent steps (APP-02, AC-09) | — | Not started | — | — |
 | — | Out of pilot scope: Redis (A01 beyond the existing foundation), BullMQ (A02), Socket.IO (A03), SMS (A06), device push (A07), production deployment (A09) | A01–A03, A07, A09 | Deferred by pilot decision | — | Revisit before any non-pilot release |
@@ -1370,3 +1370,63 @@ address.
   again returns 202 and creates a new unverified account beside the deleted row; the old password
   no longer signs in; the circle roster is intact for the admin. No pilot-database write was made.
 - Commit `a448122`; quality runs 50475537736 and 50475534400 passed.
+
+## Phase 3 account security — 19 December 2026 IST
+
+Before this change an account could not change its password or name while signed in, and a
+primary admin who lost the phone holding the authenticator was locked out for good (no recovery
+path and no way to enrol a new authenticator). Owner instruction: account deletion goes through
+the Phase 2 privacy flow rather than a second deletion path.
+
+- Contract REST 2.13.0: `POST /auth/login` accepts `recoveryCode` instead of `mfaCode`;
+  `GET /auth/mfa/recovery-codes` (remaining count and creation time, never codes);
+  `POST /auth/mfa/recovery-codes` (ten new codes, shown once, earlier set invalidated; needs an
+  enrolled authenticator, 403 `MFA_NOT_ENROLLED`, and a confirmation in the last 10 minutes,
+  403 `MFA_REQUIRED`); `POST /auth/password` (`PasswordChange` body, returns `Auth`);
+  `PATCH /account/profile` (`ProfileUpdate`, returns `User`). `/auth/mfa/enroll` and
+  `/confirm` now also replace an enrolled authenticator after a recent confirmation.
+- `server/recovery-codes.mts` (new): ten codes of 12 base32 characters (60 random bits) shown as
+  `XXXX-XXXX-XXXX`; input normalised (case, spaces, dashes); stored as unkeyed SHA-256 hashes, as
+  refresh tokens are, so a `JWT_SECRET` rotation does not invalidate them.
+- `server/auth.mts`: login with a recovery code removes that hash atomically (`$pull` guarded by
+  the hash and session epoch) and counts as an authenticator confirmation; recovery code routes;
+  authenticator replacement (the old secret stays until the new one is confirmed; recovery codes
+  survive); password change checks the current password (422 `CURRENT_PASSWORD_INCORRECT`) and,
+  with an authenticator, a recent confirmation; it bumps the session epoch, revokes every other
+  session, every refresh token and pending reset codes, and renews the current session in place
+  (same session id, new access token and refresh cookie) so the browser keeps its state. The
+  revive-a-deleted-enrolment workaround is gone: soft-deleted enrolments no longer hold the unique
+  key. Account-level audit rows (no circle): `MFA_RECOVERY_CODE_USED`,
+  `MFA_RECOVERY_CODES_GENERATED`, `MFA_REPLACED`, `PASSWORD_CHANGED`, `ACCOUNT_RENAMED`.
+- `server/account.mts`: display name change (trimmed, 1 to 200 characters); rosters read names
+  live. `server/privacy-fulfilment.mts`: account deletion also removes recovery code hashes.
+- Client: `src/AccountSecurity.tsx` (new) replaces the single authenticator card with Your name,
+  Password, Authenticator (setup, "Replace authenticator (new phone)", recovery codes with remaining
+  count, warning at 3 or fewer, one-time display with download and copy) and Delete account (type
+  DELETE to confirm; files a privacy DELETE request with an idempotency key, shows an open request
+  instead of the form, refreshes the Privacy requests list). Sign-in offers "Lost your phone? Use a
+  recovery code" after `MFA_REQUIRED`, then a reminder to replace the authenticator. The shell
+  asks for an authenticator confirmation on 403 `MFA_REQUIRED` from the new routes, swaps in the
+  renewed token after a password change, and suggests generating recovery codes after a first
+  enrolment.
+- Limit: the in-app confirmation dialog takes authenticator codes only. Someone without the phone
+  whose recovery sign-in is older than 10 minutes signs out and in again with another recovery
+  code before replacing the authenticator.
+- Verification (local, targeted): 213 unit cases (5 new in `tests/account-security.test.mjs`:
+  code shape and uniqueness, normalisation and hashing, contract bodies and responses, form rules,
+  open deletion request), coverage 57.3 / 89.6 / 62.8, contract check, both typechecks, ESLint,
+  Prettier. Mocked browser, desktop and mobile Chromium: 2 new tests (recovery-code sign-in
+  toggle and request body; Account security rename, recovery code generation, wrong and correct
+  password change, deletion request appearing in Privacy requests) plus the existing Account
+  security and MFA sign-in tests, 8 passed. End to end with the real server on a disposable
+  MongoDB 8 replica set: rename (trimmed, visible in another member's roster, blank refused,
+  audited); recovery codes refused before enrolment, ten after confirmation, `no-store`, stored as
+  hashes only, refused with a stale confirmation; recovery sign-in with a lower-case spaced code,
+  reuse refused, 9 left, admin snapshot allowed; authenticator replaced with codes kept, refused
+  when the confirmation is stale; password change refused without recent confirmation, with a
+  wrong or unchanged password and a short one, then succeeds keeping the same session id with a
+  new refresh cookie, while the old access token, another session and the old refresh cookie get
+  401 `SESSION_REVOKED` and the old password no longer signs in; deletion request filed once for
+  a repeated idempotency key and listed as PENDING. The sign-in limits (8 per address per 10
+  minutes, 30 auth requests per minute per address) stopped the test's own repeated sign-ins until
+  it reset its disposable counters and paced itself. No pilot-database write was made.

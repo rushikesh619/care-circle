@@ -1,8 +1,12 @@
-// Derived from contracts/openapi.json (REST 2.12.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.13.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
 export type User = { id: string; name: string; timezone: string; mfaEnabled?: boolean };
+export type MfaRecoveryCodes = { codes: Array<string>; createdAt: string };
+export type MfaRecoveryStatus = { remaining: number; createdAt: string | null };
+export type PasswordChange = { currentPassword: string; newPassword: string };
+export type ProfileUpdate = { name: string };
 export type Auth = { accessToken: string; user: User; expiresIn: 900 };
 export type Member = {
   userId: string;
@@ -426,6 +430,10 @@ export type VaultStatus = { enabled: boolean; virusScanning?: boolean };
 export interface ApiSchemas {
   Error: ApiErrorBody;
   User: User;
+  MfaRecoveryCodes: MfaRecoveryCodes;
+  MfaRecoveryStatus: MfaRecoveryStatus;
+  PasswordChange: PasswordChange;
+  ProfileUpdate: ProfileUpdate;
   Auth: Auth;
   Member: Member;
   Recipient: Recipient;

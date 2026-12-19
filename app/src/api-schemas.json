@@ -57,6 +57,80 @@
     },
     "required": ["id", "name", "timezone"]
   },
+  "MfaRecoveryCodes": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "Shown once. Generating a new set invalidates every earlier code.",
+    "properties": {
+      "codes": {
+        "type": "array",
+        "minItems": 10,
+        "maxItems": 10,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "pattern": "^[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$"
+        }
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "required": ["codes", "createdAt"]
+  },
+  "MfaRecoveryStatus": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "remaining": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10
+      },
+      "createdAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": ["remaining", "createdAt"]
+  },
+  "PasswordChange": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "currentPassword": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "newPassword": {
+        "type": "string",
+        "minLength": 12,
+        "maxLength": 128
+      }
+    },
+    "required": ["currentPassword", "newPassword"]
+  },
+  "ProfileUpdate": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    },
+    "required": ["name"]
+  },
   "Auth": {
     "type": "object",
     "additionalProperties": false,

@@ -26,6 +26,8 @@ export type UserRow = {
   mfaEnabled?: boolean;
   mfaSecretEncrypted?: string;
   mfaLastStep?: number;
+  mfaRecoveryHashes?: string[];
+  mfaRecoveryCreatedAt?: Date | null;
   emailVerifiedAt?: Date | null;
   phoneVerifiedAt?: Date | null;
   disabledAt?: Date | null;

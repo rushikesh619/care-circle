@@ -22,12 +22,14 @@ import {
   unseal,
 } from './identity.mts';
 import { hostingConfig } from './hosting.mts';
-import { includingDeleted } from './data-store.mts';
+import { RECOVERY_CODE_COUNT, recoveryCodes, recoveryHash } from './recovery-codes.mts';
 import { setActor } from './request-context.mts';
 import { type ChallengeDelivery, inBackground } from './email.mts';
 const id = () => new mongoose.Types.ObjectId(),
   days = 30 * 86400000;
 const cookie = 'cc_refresh_token';
+/** An authenticator (or recovery-code) confirmation in the last 10 minutes. */
+const recent = (s: SessionRow) => !!s.mfaAt && Date.now() - +s.mfaAt < 600000;
 const hosting = hostingConfig();
 const cookieOptions: CookieOptions = {
   httpOnly: true,
@@ -176,6 +178,31 @@ export function mountAuth(
     );
     return { user, sid, raw, expiresAt };
   }
+  /** Account-level audit row (no circle); the actor is the account itself. */
+  async function accountEvent(
+    s: Session,
+    req: Request,
+    user: Id,
+    action: string,
+    metadata: Record<string, unknown> = {},
+  ) {
+    const now = new Date();
+    await db.collection('audit_logs').insertOne(
+      {
+        groupId: null,
+        actorType: 'USER',
+        actorId: user,
+        action,
+        entityType: 'USER',
+        entityId: user,
+        requestId: req.requestId,
+        metadata,
+        occurredAt: now,
+        createdAt: now,
+      },
+      { session: s },
+    );
+  }
   async function reply(res: Response, result: SessionResult) {
     const { user, sid, raw, expiresAt } = result;
     const accessToken = await signAccessToken(ring(), {
@@ -318,7 +345,21 @@ export function mountAuth(
         opt,
       );
       let mfaAt: Date | null = null;
-      if (u.mfaEnabled) {
+      if (u.mfaEnabled && body.mfaCode === undefined && body.recoveryCode !== undefined) {
+        // A recovery code replaces the authenticator code once; it is removed as it is used.
+        const used = recoveryHash(body.recoveryCode);
+        ensure(used, 401, 'MFA_REQUIRED');
+        const r = await c('users').updateOne(
+          { _id: u._id, sessionEpoch: u.sessionEpoch, mfaRecoveryHashes: used },
+          { $pull: { mfaRecoveryHashes: used } },
+          opt,
+        );
+        ensure(r.matchedCount === 1, 401, 'MFA_REQUIRED');
+        await accountEvent(s, req, u._id, 'MFA_RECOVERY_CODE_USED', {
+          remaining: Math.max(0, (u.mfaRecoveryHashes?.length ?? 1) - 1),
+        });
+        mfaAt = new Date();
+      } else if (u.mfaEnabled) {
         ensure(u.mfaSecretEncrypted, 401, 'MFA_REQUIRED');
         const step = matchTotp(
           unseal(u.mfaSecretEncrypted, ring()),
@@ -533,32 +574,26 @@ export function mountAuth(
       bytes = randomBytes(20),
       encoded = base32(bytes);
     const { user, enrollmentId } = await tx(async (s) => {
-      await sessionCheck(a, s);
+      const session = await sessionCheck(a, s);
       const opt = { session: s },
         u = await c('users').findOne({ _id: a.userId }, opt);
       await c('users').updateOne({ _id: a.userId }, { $inc: { authFence: 1 } }, opt);
-      ensure(u && !u.mfaEnabled && u.passwordHash && u.emailNormalized, 409, 'MFA_ALREADY_ENABLED');
+      ensure(u && u.passwordHash && u.emailNormalized, 409, 'MFA_ALREADY_ENABLED');
+      // Replacing an enrolled authenticator needs a recent authenticator or recovery-code sign-in.
+      if (u.mfaEnabled) ensure(recent(session), 403, 'MFA_REQUIRED');
+      // Deleted enrollments are outside the unique userId index, so a fresh one can be inserted.
       await c('mfa_enrollments').deleteMany({ userId: a.userId }, opt);
-      const enrollment = {
-        userId: a.userId,
-        sessionId: a.sid,
-        secretEncrypted: seal(bytes, ring()),
-        expiresAt: new Date(Date.now() + 600000),
-      };
-      // userId is unique and deletes are soft, so a previous (now deleted) pending enrollment
-      // still holds the key: revive and overwrite it instead of inserting a duplicate.
-      const all = includingDeleted(c('mfa_enrollments'));
-      const previous = await all.findOne({ userId: a.userId }, opt);
-      if (previous) {
-        await all.updateOne(
-          { _id: previous._id },
-          { $set: { ...enrollment, isDeleted: false } },
-          opt,
-        );
-        return { user: u, enrollmentId: previous._id };
-      }
       const fresh = id();
-      await c('mfa_enrollments').insertOne({ _id: fresh, ...enrollment }, opt);
+      await c('mfa_enrollments').insertOne(
+        {
+          _id: fresh,
+          userId: a.userId,
+          sessionId: a.sid,
+          secretEncrypted: seal(bytes, ring()),
+          expiresAt: new Date(Date.now() + 600000),
+        },
+        opt,
+      );
       return { user: u, enrollmentId: fresh };
     });
     res.json({
@@ -578,7 +613,7 @@ export function mountAuth(
     const a = await auth(req);
     await limitIdentifier('mfa', a.userId.toHexString());
     await tx(async (s) => {
-      await sessionCheck(a, s);
+      const session = await sessionCheck(a, s);
       const opt = { session: s },
         now = new Date(),
         en = await c('mfa_enrollments').findOne(
@@ -593,12 +628,21 @@ export function mountAuth(
       ensure(en, 422, 'INVALID_REQUEST');
       const step = matchTotp(unseal(en.secretEncrypted, ring()), field(body, 'code'));
       ensure(step !== null, 401, 'MFA_REQUIRED');
+      const u = await c('users').findOne({ _id: a.userId, sessionEpoch: a.epoch }, opt);
+      ensure(u, 401, 'SESSION_REVOKED');
+      const replacing = !!u.mfaEnabled;
+      if (replacing) ensure(recent(session), 403, 'MFA_REQUIRED');
       const updated = await c('users').updateOne(
-        { _id: a.userId, mfaEnabled: false },
+        { _id: a.userId, mfaEnabled: u.mfaEnabled ?? false, sessionEpoch: a.epoch },
         { $set: { mfaEnabled: true, mfaSecretEncrypted: en.secretEncrypted, mfaLastStep: step } },
         opt,
       );
-      ensure(updated.matchedCount === 1, 409, 'MFA_ALREADY_ENABLED');
+      ensure(
+        updated.matchedCount === 1,
+        409,
+        replacing ? 'VERSION_CONFLICT' : 'MFA_ALREADY_ENABLED',
+      );
+      if (replacing) await accountEvent(s, req, a.userId, 'MFA_REPLACED');
       await c('sessions').updateOne({ _id: a.sid }, { $set: { mfaAt: now } }, opt);
       await c('sessions').updateMany(
         { userId: a.userId, _id: { $ne: a.sid } },
@@ -608,5 +652,126 @@ export function mountAuth(
       await c('mfa_enrollments').deleteOne({ _id: en._id }, opt);
     });
     res.status(204).end();
+  });
+  api.get('/auth/mfa/recovery-codes', async (req, res) => {
+    const a = await auth(req);
+    const status = await tx(async (s) => {
+      await sessionCheck(a, s);
+      const u = await c('users').findOne({ _id: a.userId, sessionEpoch: a.epoch }, { session: s });
+      ensure(u, 401, 'SESSION_REVOKED');
+      return {
+        remaining: u.mfaEnabled ? (u.mfaRecoveryHashes?.length ?? 0) : 0,
+        createdAt:
+          u.mfaEnabled && u.mfaRecoveryCreatedAt ? u.mfaRecoveryCreatedAt.toISOString() : null,
+      };
+    });
+    res.json(output('MfaRecoveryStatus', status));
+  });
+  api.post('/auth/mfa/recovery-codes', async (req, res) => {
+    await common(req);
+    const a = await auth(req);
+    await limitIdentifier('mfa-recovery', a.userId.toHexString(), 5);
+    const codes = recoveryCodes(RECOVERY_CODE_COUNT);
+    const createdAt = await tx(async (s) => {
+      const session = await sessionCheck(a, s),
+        opt = { session: s },
+        now = new Date();
+      const u = await c('users').findOne(
+        { _id: a.userId, sessionEpoch: a.epoch, disabledAt: null },
+        opt,
+      );
+      ensure(u && u.mfaEnabled, 403, 'MFA_NOT_ENROLLED');
+      ensure(recent(session), 403, 'MFA_REQUIRED');
+      const r = await c('users').updateOne(
+        { _id: a.userId, sessionEpoch: a.epoch, mfaEnabled: true },
+        {
+          $set: {
+            mfaRecoveryHashes: codes.map((code) => recoveryHash(code) ?? ''),
+            mfaRecoveryCreatedAt: now,
+          },
+          $inc: { authFence: 1 },
+        },
+        opt,
+      );
+      ensure(r.matchedCount === 1, 409, 'VERSION_CONFLICT');
+      await accountEvent(s, req, a.userId, 'MFA_RECOVERY_CODES_GENERATED');
+      return now;
+    });
+    // Shown once: never cache the response.
+    res.set('Cache-Control', 'no-store');
+    res.json(output('MfaRecoveryCodes', { codes, createdAt: createdAt.toISOString() }));
+  });
+  api.post('/auth/password', async (req, res) => {
+    await common(req, '/auth/password');
+    const body = requestBody(req);
+    const a = await auth(req);
+    await limitIdentifier('password-change', a.userId.toHexString(), 5);
+    const current = field(body, 'currentPassword'),
+      next = field(body, 'newPassword');
+    ensure(current !== next, 422, 'VALIDATION_FAILED');
+    const encoded = await passwordHash(next);
+    const user = await c('users').findOne({
+      _id: a.userId,
+      sessionEpoch: a.epoch,
+      synthetic: true,
+      disabledAt: null,
+    });
+    ensure(user, 401, 'SESSION_REVOKED');
+    ensure(await passwordMatches(current, user.passwordHash), 422, 'CURRENT_PASSWORD_INCORRECT');
+    const result = await tx(async (s): Promise<SessionResult> => {
+      const session = await sessionCheck(a, s),
+        opt = { session: s },
+        now = new Date();
+      if (user.mfaEnabled) ensure(recent(session), 403, 'MFA_REQUIRED');
+      const updated = await c('users').findOneAndUpdate(
+        {
+          _id: a.userId,
+          sessionEpoch: a.epoch,
+          passwordHash: user.passwordHash,
+          disabledAt: null,
+        },
+        {
+          $set: { passwordHash: encoded, updatedAt: now },
+          $inc: { version: 1, sessionEpoch: 1, authFence: 1 },
+        },
+        { ...opt, returnDocument: 'after' },
+      );
+      ensure(updated, 409, 'VERSION_CONFLICT');
+      // Every other session ends; this one continues under a new epoch and refresh token, so
+      // the browser keeps its session identity.
+      await c('sessions').updateMany(
+        { userId: a.userId, _id: { $ne: a.sid }, revokedAt: null },
+        { $set: { revokedAt: now } },
+        opt,
+      );
+      await c('refresh_tokens').updateMany(
+        { userId: a.userId, revokedAt: null },
+        { $set: { revokedAt: now } },
+        opt,
+      );
+      await c('identity_challenges').updateMany(
+        { userId: a.userId, purpose: 'SYNTHETIC_PASSWORD_RESET', consumedAt: null },
+        { $set: { consumedAt: now } },
+        opt,
+      );
+      const raw = secret();
+      await c('refresh_tokens').insertOne(
+        {
+          _id: id(),
+          sessionId: a.sid,
+          familyId: session.familyId ?? id(),
+          userId: a.userId,
+          tokenHash: hash(raw),
+          expiresAt: session.expiresAt,
+          purgeAfter: session.expiresAt,
+          createdAt: now,
+          consumedAt: null,
+        },
+        opt,
+      );
+      await accountEvent(s, req, a.userId, 'PASSWORD_CHANGED');
+      return { user: updated, sid: a.sid, raw, expiresAt: session.expiresAt };
+    });
+    await reply(res, result);
   });
 }

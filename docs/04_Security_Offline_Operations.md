@@ -184,3 +184,16 @@ document never blocks a new one with the same key (a deleted account's e-mail, a
 membership, a re-issued enrolment). Startup stamps `isDeleted: false` on documents that predate
 the field and replaces a unique index that is still in its earlier definition; any other index
 difference is reported and never repaired. Soft delete must not block any functionality.
+
+## Account security (implemented 19 December 2026)
+
+Recovery codes: ten per account, 60 random bits each, shown once and stored only as SHA-256
+hashes (no key, so secret rotation leaves them valid); a code is removed atomically as it signs
+in, counts as an authenticator confirmation, and is limited by the existing sign-in throttles.
+Generating codes and replacing an authenticator need an authenticator or recovery-code
+confirmation in the last 10 minutes; replacement keeps the old secret until the new one is
+confirmed. Password change needs the current password and, with an authenticator, a recent
+confirmation; it ends every other session and refresh token and pending reset codes, and renews
+the current session in place. Deletion is a privacy DELETE request reviewed by the operator
+(Privacy request fulfilment above). Every account-security change writes an account-level audit
+row (no circle id) and appears in the owner's data export.

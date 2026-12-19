@@ -8,7 +8,8 @@ import { Handovers, Medications, History, Inbox, type CareCommand } from './Care
 import { Privacy } from './Privacy';
 import { NotificationSettings } from './NotificationSettings';
 import { clearAllDrafts } from './checklist-drafts.mts';
-import { Identity, Onboarding, MfaSetup } from './Identity';
+import { Identity, Onboarding } from './Identity';
+import { AccountSecurity } from './AccountSecurity';
 import { RedeemInvite, TeamManagement, GroupProfile } from './Groups';
 import { Toasts, StepUp, type Toast } from './Feedback';
 import { sessionIdentity, selectGroup, isRevokedGroup, isSessionError } from './session-rules.mjs';
@@ -71,6 +72,7 @@ function App() {
     [onboard, setOnboard] = useState(false),
     [joining, setJoining] = useState(false),
     [security, setSecurity] = useState(false),
+    [privacyRevision, setPrivacyRevision] = useState(0),
     [firstChoice, setFirstChoice] = useState<'create' | 'join' | null>(null),
     [groups, setGroups] = useState<Group[]>([]),
     [gid, setGid] = useState(''),
@@ -245,7 +247,11 @@ function App() {
           e.code === 'MFA_REQUIRED' &&
           (path.startsWith('/groups') ||
             path.startsWith('/documents/') ||
-            path.startsWith('/upload-sessions/'))
+            path.startsWith('/upload-sessions/') ||
+            path === '/auth/password' ||
+            path === '/auth/mfa/recovery-codes' ||
+            path === '/auth/mfa/enroll' ||
+            path === '/auth/mfa/confirm')
         )
       )
         throw e;
@@ -296,9 +302,15 @@ function App() {
                             ? 'Care circle created.'
                             : path.endsWith('/mfa/confirm')
                               ? 'Authenticator confirmed.'
-                              : o.method === 'DELETE'
-                                ? 'Removed successfully.'
-                                : 'Changes saved successfully.';
+                              : path === '/auth/password'
+                                ? 'Password changed.'
+                                : path === '/account/profile'
+                                  ? 'Name updated.'
+                                  : path === '/auth/mfa/recovery-codes'
+                                    ? 'New recovery codes generated. Save them now.'
+                                    : o.method === 'DELETE'
+                                      ? 'Removed successfully.'
+                                      : 'Changes saved successfully.';
       toast('success', msg);
     }
     return result;
@@ -780,7 +792,17 @@ function App() {
     else if (path === '/auth/login') toast('success', 'Signed in successfully.');
     return r;
   }
-  const mfaConfirmed = () => setAccount((a) => (a ? { ...a, mfaEnabled: true } : a));
+  const mfaConfirmed = () => {
+    setAccount((a) => (a ? { ...a, mfaEnabled: true } : a));
+    toast('info', 'Generate recovery codes in Account security in case you lose this device.');
+  };
+  // A password change keeps this browser's session (same session id) under a new token.
+  const sessionRenewed = (a: { accessToken: string; user: User }) => {
+    if (sessionIdentity(a.accessToken) !== sessionIdentity(current.current.token)) return;
+    current.current = { ...current.current, token: a.accessToken };
+    setToken(a.accessToken);
+    setAccount(a.user);
+  };
   const groupCreated = async (g: { id: string }) => {
     const identity = sessionIdentity(current.current.token);
     await reloadGroups();
@@ -818,7 +840,14 @@ function App() {
           ) : (
             <Identity
               request={publicRequest}
-              onAuthenticated={(a) => openSession(a.accessToken, a.user)}
+              onAuthenticated={async (a, usedRecoveryCode) => {
+                await openSession(a.accessToken, a.user);
+                if (usedRecoveryCode)
+                  toast(
+                    'info',
+                    'You signed in with a recovery code; it cannot be used again. In Account security, replace your authenticator and check how many codes are left.',
+                  );
+              }}
               busy={busy}
               setBusy={setBusy}
               onError={setError}
@@ -1029,20 +1058,19 @@ function App() {
           </div>
           {online && security && account ? (
             <div className="stack">
-              <article className="card">
-                <h1>Account security</h1>
-                {account.mfaEnabled ? (
-                  <p className="mfa-ready">✓ Authenticator configured</p>
-                ) : (
-                  <MfaSetup
-                    request={request}
-                    busy={disabled}
-                    setBusy={setBusy}
-                    onError={setError}
-                    onConfirmed={mfaConfirmed}
-                  />
-                )}
-              </article>
+              <h1>Account security</h1>
+              <AccountSecurity
+                key={'security:' + me}
+                request={request}
+                account={account}
+                busy={disabled}
+                setBusy={setBusy}
+                onError={setError}
+                onAccount={setAccount}
+                onSession={sessionRenewed}
+                onMfaConfirmed={mfaConfirmed}
+                onPrivacyChanged={() => setPrivacyRevision((n) => n + 1)}
+              />
               <NotificationSettings
                 key={'notify:' + me}
                 request={request}
@@ -1050,7 +1078,7 @@ function App() {
                 onError={setError}
               />
               <Privacy
-                key={me}
+                key={me + ':' + privacyRevision}
                 request={request}
                 groups={groups}
                 disabled={disabled}

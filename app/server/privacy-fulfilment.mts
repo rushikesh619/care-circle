@@ -366,7 +366,12 @@ export async function softDeleteAccount(db: Db, s: ClientSession, user: Id, requ
     { _id: user, synthetic: true, disabledAt: null },
     {
       $set: { disabledAt: now, deletionRequestId: requestId, mfaEnabled: false, updatedAt: now },
-      $unset: { mfaSecretEncrypted: '', notificationPreferences: '' },
+      $unset: {
+        mfaSecretEncrypted: '',
+        mfaRecoveryHashes: '',
+        mfaRecoveryCreatedAt: '',
+        notificationPreferences: '',
+      },
       $inc: { version: 1, sessionEpoch: 1, authFence: 1 },
     },
     o,

@@ -703,3 +703,171 @@ test('account email notification settings load, explain delivery and save one PU
   expect(puts).toEqual([{ emailEnabled: true, emailScope: 'HIGH_PRIORITY' }]);
   await expect(save).toBeDisabled();
 });
+
+test('recovery code can replace the authenticator code at sign-in', async ({ page }) => {
+  const bodies = [];
+  await page.route('**/api/v2/auth/login', (route) => {
+    bodies.push(route.request().postDataJSON());
+    return error(route, 401, 'MFA_REQUIRED');
+  });
+  await page.getByLabel('Email address').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByLabel('Authenticator code')).toBeVisible();
+  await page.getByRole('button', { name: 'Lost your phone? Use a recovery code' }).click();
+  await page.getByLabel('Recovery code').fill('AAAA-BBBB-CCCC');
+  await page.getByRole('button', { name: 'Confirm and sign in' }).click();
+  await expect(page.getByText('That recovery code was not accepted')).toBeVisible();
+  expect(bodies.at(-1)).toEqual({
+    identifier: 'qa@example.test',
+    password: 'fictional-qa-password',
+    recoveryCode: 'AAAA-BBBB-CCCC',
+  });
+  await page.getByRole('button', { name: 'Use my authenticator app instead' }).click();
+  await expect(page.getByLabel('Authenticator code')).toBeVisible();
+});
+
+test('account security: rename, recovery codes, password change and deletion request', async ({
+  page,
+}) => {
+  const userId = '000000000000000000000001',
+    groupId = '000000000000000000000002',
+    timestamp = '2026-12-09T12:00:00Z';
+  const tokenFor = (n) =>
+    'test.' +
+    Buffer.from(
+      JSON.stringify({ sub: userId, sid: userId, n, exp: Math.floor(Date.now() / 1000) + 900 }),
+    ).toString('base64url') +
+    '.test';
+  const group = {
+    id: groupId,
+    version: 1,
+    membershipVersion: 1,
+    name: 'Synthetic QA circle',
+    timezone: 'Asia/Kolkata',
+    recipient: { name: 'Fictional recipient' },
+    emergencyContacts: [],
+    role: 'FAMILY_MEMBER',
+    updatedAt: timestamp,
+  };
+  const user = { id: userId, name: 'QA user', timezone: 'Asia/Kolkata', mfaEnabled: true };
+  const codes = Array.from({ length: 10 }, (_, i) => 'AAAA-BBBB-CC' + 'ABCDEFGHIJ'[i] + 'A');
+  const calls = [];
+  let deletion = null;
+  await page.route('**/api/v2/**', async (route) => {
+    const request = route.request(),
+      path = new URL(request.url()).pathname,
+      method = request.method();
+    if (method !== 'GET') calls.push([method, path, request.postDataJSON?.() ?? null]);
+    if (path === '/api/v2/auth/login')
+      return route.fulfill({ json: { accessToken: tokenFor(1), expiresIn: 900, user } });
+    if (path === '/api/v2/groups')
+      return route.fulfill({ json: { items: [group], nextCursor: null } });
+    if (path === '/api/v2/groups/' + groupId + '/snapshot')
+      return route.fulfill({
+        json: {
+          snapshotId: '11111111-1111-4111-8111-111111111111',
+          serverTime: timestamp,
+          group,
+          tasks: [],
+          medications: [],
+          doseLogs: [],
+          truncated: false,
+          members: [],
+        },
+      });
+    if (path === '/api/v2/account/notification-preferences')
+      return route.fulfill({
+        json: { emailEnabled: false, emailScope: 'ALL', emailDeliverable: false },
+      });
+    if (path === '/api/v2/account/profile')
+      return route.fulfill({ json: { ...user, name: request.postDataJSON().name } });
+    if (path === '/api/v2/auth/mfa/recovery-codes')
+      return route.fulfill({
+        json:
+          method === 'POST'
+            ? { codes, createdAt: timestamp }
+            : { remaining: 2, createdAt: timestamp },
+      });
+    if (path === '/api/v2/auth/password') {
+      if (request.postDataJSON().currentPassword !== 'old-fictional-password')
+        return error(route, 422, 'CURRENT_PASSWORD_INCORRECT');
+      return route.fulfill({ json: { accessToken: tokenFor(2), expiresIn: 900, user } });
+    }
+    if (path === '/api/v2/privacy-requests') {
+      if (method === 'POST') {
+        deletion = {
+          id: '000000000000000000000009',
+          version: 1,
+          type: 'DELETE',
+          status: 'PENDING',
+          requestedAt: timestamp,
+        };
+        return route.fulfill({ status: 201, json: deletion });
+      }
+      return route.fulfill({ json: { items: deletion ? [deletion] : [], nextCursor: null } });
+    }
+    return route.fallback();
+  });
+  await page.getByLabel('Email address').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await page.getByRole('button', { name: 'Account security' }).click();
+  const card = (name) => page.locator('article', { has: page.getByRole('heading', { name }) });
+
+  const profile = card('Your name');
+  await expect(profile.getByRole('button', { name: 'Save name' })).toBeDisabled();
+  await profile.getByLabel('Display name').fill('Renamed QA user');
+  await profile.getByRole('button', { name: 'Save name' }).click();
+  await expect(profile.getByLabel('Display name')).toHaveValue('Renamed QA user');
+  await expect(profile.getByRole('button', { name: 'Save name' })).toBeDisabled();
+
+  const mfa = card('Authenticator');
+  await expect(mfa.getByRole('alert')).toContainText(
+    '2 unused codes left. Generate a new set soon.',
+  );
+  page.once('dialog', (d) => d.accept());
+  await mfa.getByRole('button', { name: 'Generate new codes' }).click();
+  await expect(mfa.getByText('They are shown only once')).toBeVisible();
+  await expect(mfa.locator('.recovery-codes li')).toHaveCount(10);
+  await mfa.getByRole('button', { name: 'I have saved them' }).click();
+  await expect(mfa.getByText('10 unused codes left.')).toBeVisible();
+
+  const password = card('Password');
+  const change = password.getByRole('button', { name: 'Change password' });
+  await password.getByLabel('Current password').fill('wrong-fictional-password');
+  await password.getByLabel('New password (12 characters or more)').fill('new-fictional-password');
+  await expect(change).toBeDisabled();
+  await password.getByLabel('Repeat new password').fill('new-fictional-password');
+  await change.click();
+  await expect(page.getByText('The current password is not correct.')).toBeVisible();
+  await password.getByLabel('Current password').fill('old-fictional-password');
+  await change.click();
+  await expect(password.getByRole('status')).toHaveText(
+    'Password changed. Every other device has been signed out.',
+  );
+
+  const remove = card('Delete account');
+  const request = remove.getByRole('button', { name: 'Request account deletion' });
+  await expect(request).toBeDisabled();
+  await remove.getByLabel('Type DELETE to confirm').fill('DELETE');
+  await request.click();
+  await expect(remove.getByRole('status')).toContainText('PENDING');
+  await expect(card('Privacy requests').getByText('Request deletion · PENDING')).toBeVisible();
+
+  expect(calls.map(([m, p]) => m + ' ' + p)).toEqual([
+    'POST /api/v2/auth/login',
+    'PATCH /api/v2/account/profile',
+    'POST /api/v2/auth/mfa/recovery-codes',
+    'POST /api/v2/auth/password',
+    'POST /api/v2/auth/password',
+    'POST /api/v2/privacy-requests',
+  ]);
+  expect(calls[1][2]).toEqual({ name: 'Renamed QA user' });
+  expect(calls[4][2]).toEqual({
+    currentPassword: 'old-fictional-password',
+    newPassword: 'new-fictional-password',
+  });
+  expect(calls[5][2]).toEqual({ type: 'DELETE' });
+});

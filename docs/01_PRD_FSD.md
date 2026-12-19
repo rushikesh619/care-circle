@@ -179,3 +179,14 @@ rule, 19 December 2026: soft delete is the only delete and must behave as a real
 that is the only admin of a circle with other members cannot be deleted until another admin
 exists. Production acceptance needs real erasure and a retention policy from the legal and
 privacy review.
+
+## Account security (pilot, 19 December 2026)
+
+In Account security a signed-in user can change their display name (shown to their circles at
+once), change their password (current password required; with an authenticator, a fresh
+authenticator confirmation; every other device is signed out), set up or replace their
+authenticator, and generate ten single-use recovery codes, shown once, that sign them in when the
+authenticator is unavailable. The screen shows how many codes remain and warns at three or fewer.
+Sign-in offers a recovery code after the authenticator code is requested. "Delete account" asks the
+user to type DELETE and files a privacy deletion request; it is fulfilled by the reviewer as in
+Privacy request fulfilment, and the open request is shown instead of the form until then.
