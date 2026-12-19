@@ -67,7 +67,7 @@ cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validat
 | 1 | Email reminders and alerts: opt-in digest emails for inbox notifications, sent by the scheduled reconcile job; Account security → Email notifications | A07 (email channel), A06 | Verified (scope), promoted 17 Dec 2026 · Scheduled job disabled until owner setup | `c2e986e` code, `439bbc6` evidence; full regression run 49878598997 (all MongoDB suites 0 failures incl. QA-EXIST-12, QA-NOTIFY-01) | Set the `pilot` environment secrets/variables (app/README "Email notifications and the scheduled reconcile job"), run **Pilot reconcile** once manually, deploy `439bbc6` or later on Render. The scheduled job has not run yet. |
 | 2 | Privacy request fulfilment: operator CLI review (`npm run privacy-admin`), JSON data export download in the app for access/export requests (REST 2.12.0), soft-delete account closure for delete requests, name correction for rectify, circle consent withdrawal, SYSTEM-actor audit and outbox events | A08 | Verified (scope), 19 Dec | `9c4cff3` (QA-AUTH-PENDING 501), `6eb826c`; quality runs 50474044998 and 50474041297 passed (205 unit cases, coverage 57.6 / 89.5 / 62.5, build, mocked browser); local end-to-end on a disposable replica set, see "Phase 2 privacy request fulfilment — 19 December 2026" below | Deploy with the next Render release; QA suites (incl. the corrected QA-AUTH-PENDING) run on the next full regression. Owner decisions 19 Dec: soft delete only, operator CLI as the only reviewer, in-app JSON download |
 | 3 | Account security: MFA recovery codes (sign-in, in-app confirmation and authenticator replacement), change password, change name, delete account through the privacy DELETE flow | A06 | Verified (scope), 19 Dec | `2c3890e`; quality runs 50477901221 and 50477897668 passed (213 unit cases, full mocked browser suite, build); local end-to-end on a disposable replica set, see "Phase 3 account security — 19 December 2026" below | Deploy with the next Render release; QA identity suites run on the next full regression |
-| 4 | Offline mode: read-only team roster with last-sync time, pending-sync dose overlay, conflict review (AC-05 to AC-07) | A04 | Not started | — | — |
+| 4 | Offline mode: read-only team roster with last-sync time, pending-sync dose overlay, conflict review (AC-05 to AC-07). Increments: 4a offline read-only view (AC-06); 4b durable dose queue with pending-sync overlay (AC-07); 4c reconnect replay, conflict review and revoked purge (AC-05) | A04 | In progress, 19 Dec: 4a done locally | 4a: see "Phase 4a offline read-only view — 19 December 2026" below | 4b, 4c |
 | 5 | Care recipient profile, SOS details with explicit unknowns, consent steps (APP-02, AC-09) | — | Not started | — | — |
 | — | Out of pilot scope: Redis (A01 beyond the existing foundation), BullMQ (A02), Socket.IO (A03), SMS (A06), device push (A07), production deployment (A09) | A01–A03, A07, A09 | Deferred by pilot decision | — | Revisit before any non-pilot release |
 
@@ -1455,3 +1455,31 @@ a longer confirmation window after recovery sign-in (narrows the gap without clo
   `STEP_UP`; authenticator replaced afterwards; used code refused at the prompt (422) and at
   sign-in (401); TOTP confirmation unchanged and recovery sign-in audited `SIGN_IN`; an account
   without an authenticator refused 403 and the admin's codes untouched. No pilot-database write.
+
+## Phase 4a offline read-only view — 19 December 2026 IST
+
+Before this change the `offline` event cleared the snapshot and every section showed "Workspace
+unavailable". AC-06 asks for the authorized roster to stay visible, read-only, with its freshness.
+
+- `src/offline-rules.mts` (new): sections kept offline (Overview, Medications, Team, Sync), the
+  24-hour limit on offline records, and the "last synced" wording.
+- `src/main.tsx`: on disconnect the in-flight loads are dropped but the last authorized snapshot
+  is kept in memory (not written to storage). A banner shows "Offline · read-only" with the sync
+  age and time; the header shows the recipient name instead of the selector; every action stays
+  disabled; Handovers, Vault, Timeline and Notifications show "Needs a connection"; the group
+  profile editor is hidden. The existing session lock still applies: without a refreshed access
+  token (about 15 minutes) the view is cleared, as document 04 sets by default. Reconnect reloads
+  circles and the snapshot; a revoked circle clears it (existing logic).
+- `src/Groups.tsx` `OfflineTeam`: roster from the snapshot (name, role, relationship), no
+  management controls. `src/CareModules.tsx` `OfflineDoses`: today's doses with their last
+  confirmed status, no actions (4b adds queued actions).
+- QA-OFFLINE-02 in the live suite now expects the offline banner and "Needs a connection" on
+  Handovers instead of the previous full lock.
+- Verification (local, targeted): 216 unit cases (3 new in `tests/offline-rules.test.mjs`),
+  coverage 57.3 / 89.7 / 62.9, contract check, typechecks, ESLint, Prettier, build. Mocked
+  browser, desktop and mobile Chromium: the whole suite, 34 passed, including one new test
+  (network loss keeps Overview, Team and Medications read-only with freshness and no management
+  or dose actions; Vault needs a connection; reconnect reloads circles and the snapshot). The live
+  QA-OFFLINE-02 change runs on the next full regression.
+- Open in Phase 4: durable dose queue and overlay (4b), reconnect replay with conflict review and
+  revoked purge (4c). Not planned: offline access after a page reload (tokens are memory-only).

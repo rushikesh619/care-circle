@@ -176,11 +176,13 @@ test('real login, handover mutation, persisted state, reload and logout', async 
     ).toBe(1);
     await page.getByRole('button', { name: 'Handovers', exact: true }).click();
     await expect(reloaded).not.toBeChecked();
-    // QA-OFFLINE-02: real network loss locks records; external authorized update is recovered.
+    // QA-OFFLINE-02: real network loss locks live records (Handovers is not kept offline; the
+    // read-only offline view covers Overview, Medications and Team); an external authorized
+    // update is recovered on reconnect.
     await context.setOffline(true);
-    await expect(page.getByRole('heading', { name: 'Workspace unavailable' })).toBeVisible();
+    await expect(page.locator('.offline-banner')).toContainText('Offline · read-only');
+    await expect(page.getByRole('heading', { name: 'Needs a connection' })).toBeVisible();
     await expect(reloaded).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeDisabled();
     await accessibleRecovery(page, 'offline workspace lock');
     await page.screenshot({
       path: testInfo.outputPath('offline-workspace.png'),

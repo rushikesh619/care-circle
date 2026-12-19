@@ -992,3 +992,11 @@ Audit status changes, with detail in docs/07 (same date):
   message, then retries the blocked action); end to end with the real server on a disposable
   replica set (eight checks recorded in document 07).
 - Not covered: the hosted pilot (deploy pending); QA identity suites on the next full regression.
+
+## Offline read-only view (Phase 4a) — 19 December 2026 IST
+
+- Covered: unit (`tests/offline-rules.test.mjs`: offline sections, 24-hour limit, sync age);
+  mocked browser on desktop and mobile Chromium (AC-06 roster read-only with freshness, dose list
+  read-only, other sections need a connection, reconnect reloads circles and snapshot).
+- Not covered: live QA-OFFLINE-02 with the new expectation (next full regression); revoked access
+  during the offline period is exercised by the existing reconnect logic but not by a new test.

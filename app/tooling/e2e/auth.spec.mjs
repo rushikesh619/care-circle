@@ -982,3 +982,110 @@ test('recovery sign-in opens the replacement; the confirmation prompt takes a re
     'POST /api/v2/auth/mfa/recovery-codes null',
   ]);
 });
+
+test('offline: last snapshot stays read-only with freshness; reconnect replaces it', async ({
+  page,
+  context,
+}) => {
+  const userId = '000000000000000000000001',
+    otherId = '000000000000000000000003',
+    groupId = '000000000000000000000002',
+    timestamp = new Date().toISOString();
+  const token =
+    'test.' +
+    Buffer.from(
+      JSON.stringify({ sub: userId, sid: userId, n: 1, exp: Math.floor(Date.now() / 1000) + 900 }),
+    ).toString('base64url') +
+    '.test';
+  const group = {
+    id: groupId,
+    version: 1,
+    membershipVersion: 1,
+    name: 'Synthetic QA circle',
+    timezone: 'Asia/Kolkata',
+    recipient: { name: 'Fictional recipient' },
+    emergencyContacts: [],
+    role: 'PRIMARY_ADMIN',
+    updatedAt: timestamp,
+  };
+  const user = { id: userId, name: 'QA admin', timezone: 'Asia/Kolkata', mfaEnabled: true };
+  const members = [
+    { userId, name: 'QA admin', role: 'PRIMARY_ADMIN', relationLabel: 'Daughter', version: 1 },
+    { userId: otherId, name: 'Fictional carer', role: 'CAREGIVER', version: 1 },
+  ];
+  const dose = {
+    id: '000000000000000000000010',
+    groupId,
+    medicationId: '000000000000000000000011',
+    version: 1,
+    scheduleVersion: 1,
+    doseType: 'SCHEDULED',
+    scheduledAt: timestamp,
+    status: 'SCHEDULED',
+    reminderState: 'PENDING',
+    medicationName: 'Fictional tablet',
+    dosage: '1 tablet',
+    instructions: 'With water',
+  };
+  let groupsServed = 0,
+    snapshots = 0;
+  await page.route('**/api/v2/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v2/auth/login')
+      return route.fulfill({ json: { accessToken: token, expiresIn: 900, user } });
+    if (path === '/api/v2/groups') {
+      groupsServed++;
+      return route.fulfill({ json: { items: [group], nextCursor: null } });
+    }
+    if (path === '/api/v2/groups/' + groupId + '/snapshot') {
+      snapshots++;
+      return route.fulfill({
+        json: {
+          snapshotId: '11111111-1111-4111-8111-111111111111',
+          serverTime: timestamp,
+          group,
+          tasks: [],
+          medications: [],
+          doseLogs: [dose],
+          truncated: false,
+          members,
+        },
+      });
+    }
+    if (path === '/api/v2/groups/' + groupId + '/sync-status')
+      return route.fulfill({ json: { membershipVersion: 1, revision: null } });
+    return route.fallback();
+  });
+  await page.getByLabel('Email address').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+
+  await context.setOffline(true);
+  const banner = page.locator('.offline-banner');
+  await expect(banner).toContainText('Offline · read-only');
+  await expect(banner).toContainText('Last synced just now');
+  await expect(page.getByText('Fictional recipient · Offline')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Fictional recipient' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Team', exact: true }).click();
+  await expect(page.getByText('Offline copy from')).toBeVisible();
+  await expect(page.getByText('QA admin (you)')).toBeVisible();
+  await expect(page.getByText('Fictional carer')).toBeVisible();
+  await expect(page.getByRole('button', { name: /invite|remove|role|leave/i })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Medications', exact: true }).click();
+  await expect(page.getByText('Fictional tablet')).toBeVisible();
+  await expect(page.getByText('Last confirmed: Scheduled')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Taken' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Vault', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Needs a connection' })).toBeVisible();
+
+  const before = { groupsServed, snapshots };
+  await context.setOffline(false);
+  await expect(banner).toBeHidden();
+  await expect(page.getByLabel('Select care recipient')).toBeVisible();
+  expect(groupsServed).toBeGreaterThan(before.groupsServed);
+  expect(snapshots).toBeGreaterThan(before.snapshots);
+});

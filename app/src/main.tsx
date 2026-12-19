@@ -4,13 +4,21 @@ import { createRoot } from 'react-dom/client';
 import { parseAuthSession, type AuthSession, type User } from './auth-types';
 import './styles.css';
 import { Vault } from './Vault';
-import { Handovers, Medications, History, Inbox, type CareCommand } from './CareModules';
+import {
+  Handovers,
+  Medications,
+  OfflineDoses,
+  History,
+  Inbox,
+  type CareCommand,
+} from './CareModules';
 import { Privacy } from './Privacy';
 import { NotificationSettings } from './NotificationSettings';
 import { clearAllDrafts } from './checklist-drafts.mts';
 import { Identity, Onboarding } from './Identity';
 import { AccountSecurity } from './AccountSecurity';
-import { RedeemInvite, TeamManagement, GroupProfile } from './Groups';
+import { RedeemInvite, TeamManagement, GroupProfile, OfflineTeam } from './Groups';
+import { offlineSnapshotUsable, offlineTab, syncAge } from './offline-rules.mts';
 import { Toasts, StepUp, type Toast } from './Feedback';
 import { sessionIdentity, selectGroup, isRevokedGroup, isSessionError } from './session-rules.mjs';
 import type { Group, Snapshot } from './api-types';
@@ -534,14 +542,18 @@ function App() {
   const reloadLatest = useLatestCallback(reloadGroups);
   const snapshotLatest = useLatestCallback(loadSnapshot);
   const errorLatest = useLatestCallback(setError);
+  const toastLatest = useLatestCallback(toast);
   const clearLatest = useLatestCallback(clear);
   const renewLatest = useLatestCallback(renewSession);
   useEffect(() => {
     function offline() {
       setOnline(false);
+      // Drop in-flight loads; keep the last authorized snapshot for the read-only offline view.
       generation.current++;
-      setSnap(null);
-      errorLatest('Offline access is not enabled. Reconnect before recording actions.');
+      toastLatest(
+        'info',
+        'You are offline. Showing the last synced records, read-only. Reconnect to record actions.',
+      );
     }
     function reconnect() {
       setOnline(true);
@@ -554,7 +566,7 @@ function App() {
       window.removeEventListener('offline', offline);
       window.removeEventListener('online', reconnect);
     };
-  }, [reloadLatest, errorLatest]);
+  }, [reloadLatest, toastLatest]);
   useEffect(() => {
     if (!token || !online) return;
     const tick = () => {
@@ -780,6 +792,8 @@ function App() {
       setBusy(false);
     }
   }
+  // Offline, the last snapshot is shown read-only for at most 24 hours (the session lock is sooner).
+  const view = snap && (online || offlineSnapshotUsable(snap.serverTime)) ? snap : null;
   const role = snap?.group.role ?? '',
     me = (() => {
       try {
@@ -1020,6 +1034,8 @@ function App() {
                   </option>
                 ))}
               </select>
+            ) : token && view ? (
+              <strong>{view.group.recipient.name} · Offline</strong>
             ) : (
               <strong>{online ? 'Connect a synthetic session' : 'Workspace locked'}</strong>
             )}
@@ -1125,7 +1141,7 @@ function App() {
               onMfaConfirmed={mfaConfirmed}
               onGroup={groupCreated}
             />
-          ) : !snap ? (
+          ) : !view || !snap ? (
             <article className="card">
               <h1>{busy ? 'Loading workspace' : 'Workspace unavailable'}</h1>
               <p>
@@ -1150,6 +1166,24 @@ function App() {
                 Last confirmed snapshot: {fmt(snap.serverTime)}
                 {snap.truncated ? ' · Partial result — full pagination unavailable' : ''}
               </p>
+              {!online && (
+                <div className="offline-banner" role="status">
+                  <strong>Offline · read-only</strong>
+                  <span>
+                    Last synced {syncAge(snap.serverTime)} ({fmt(snap.serverTime)}). Records may
+                    have changed since then.
+                  </span>
+                </div>
+              )}
+              {!online && !offlineTab(tab) && (
+                <article className="card">
+                  <h2>Needs a connection</h2>
+                  <p>
+                    {tab} is not kept for offline use. Overview, Medications and Team show the last
+                    synced records until you reconnect.
+                  </p>
+                </article>
+              )}
               {tab === 'Overview' && (
                 <>
                   <div className="metrics">
@@ -1207,10 +1241,12 @@ function App() {
                   </article>
                 </>
               )}
-              {tab === 'Overview' && ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(role) && (
-                <GroupProfile key={snap.group.id} {...groupProps} group={snap.group} />
-              )}
-              {tab === 'Handovers' && (
+              {online &&
+                tab === 'Overview' &&
+                ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(role) && (
+                  <GroupProfile key={snap.group.id} {...groupProps} group={snap.group} />
+                )}
+              {online && tab === 'Handovers' && (
                 <Handovers
                   key={gid + ':' + role}
                   group={snap.group}
@@ -1225,7 +1261,15 @@ function App() {
                   setTransferBusy={setBusy}
                 />
               )}
-              {tab === 'Medications' && (
+              {!online && tab === 'Medications' && (
+                <OfflineDoses
+                  doses={snap.doseLogs}
+                  members={snap.members}
+                  fmt={fmt}
+                  syncedAt={fmt(snap.serverTime)}
+                />
+              )}
+              {online && tab === 'Medications' && (
                 <Medications
                   key={gid + ':' + role}
                   group={snap.group}
@@ -1240,7 +1284,10 @@ function App() {
                   setTransferBusy={setBusy}
                 />
               )}
-              {tab === 'Team' && (
+              {!online && tab === 'Team' && (
+                <OfflineTeam members={snap.members} me={me} syncedAt={fmt(snap.serverTime)} />
+              )}
+              {online && tab === 'Team' && (
                 <TeamManagement
                   key={snap.group.id + ':' + snap.group.role}
                   {...groupProps}
@@ -1285,7 +1332,7 @@ function App() {
                   </p>
                 </article>
               )}
-              {tab === 'Notifications' && (
+              {online && tab === 'Notifications' && (
                 <Inbox
                   key={gid + ':' + role}
                   group={snap.group}
@@ -1300,7 +1347,7 @@ function App() {
                   fmt={fmt}
                 />
               )}
-              {tab === 'Timeline' && (
+              {online && tab === 'Timeline' && (
                 <History
                   key={gid + ':' + role}
                   group={snap.group}
@@ -1314,7 +1361,7 @@ function App() {
                   fmt={fmt}
                 />
               )}
-              {tab === 'Vault' && (
+              {online && tab === 'Vault' && (
                 <Vault
                   key={gid + ':' + role}
                   group={snap.group}

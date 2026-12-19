@@ -1333,6 +1333,49 @@ function groupDay(zone: string) {
 }
 const doseDefaults: ListFilters = { sort: 'oldest', values: {} },
   regimenDefaults: ListFilters = { sort: 'newest', values: { isActive: 'true' } };
+/** Offline dose tracker: today's doses from the last confirmed snapshot, read-only. */
+export function OfflineDoses({
+  doses,
+  members,
+  fmt,
+  syncedAt,
+}: {
+  doses: Dose[];
+  members: Member[];
+  fmt: (iso?: string | null) => string;
+  syncedAt: string;
+}) {
+  const at = (d: Dose) => Date.parse(d.scheduledAt || d.actedAt || '1970-01-01T00:00:00Z');
+  const sorted = [...doses].sort((a, b) => at(a) - at(b));
+  return (
+    <section>
+      <h2>Dose tracker</h2>
+      <p className="muted" role="status">
+        Offline copy of today&apos;s doses from {syncedAt}. Someone else may have recorded a dose
+        since then. Reconnect to record doses.
+      </p>
+      {sorted.length ? (
+        sorted.map((d) => (
+          <article className="card" key={d.id}>
+            <h3>{d.medicationName}</h3>
+            <p>
+              {d.dosage} · {fmt(d.scheduledAt || d.actedAt)}
+            </p>
+            <p className="status">Last confirmed: {title(d.status)}</p>
+            {d.actedBy && d.actedAt && (
+              <p>
+                Recorded by {members.find((m) => m.userId === d.actedBy)?.name || 'a member'} at{' '}
+                {fmt(d.actedAt)}
+              </p>
+            )}
+          </article>
+        ))
+      ) : (
+        <p>No doses for today in the last snapshot.</p>
+      )}
+    </section>
+  );
+}
 export function Medications(p: Props) {
   const [create, setCreate] = useState(false),
     [date, setDate] = useState(() => groupDay(p.group.timezone)),

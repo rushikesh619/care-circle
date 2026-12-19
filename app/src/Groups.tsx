@@ -150,6 +150,43 @@ export function RedeemInvite(p: Props) {
     </article>
   );
 }
+/** Offline Team (AC-06): the roster from the last confirmed snapshot, read-only. */
+export function OfflineTeam({
+  members,
+  me,
+  syncedAt,
+}: {
+  members: Member[];
+  me: string;
+  syncedAt: string;
+}) {
+  return (
+    <article className="card">
+      <h2>Care team</h2>
+      <p className="muted" role="status">
+        Offline copy from {syncedAt}. Invitations, role changes and removals need a connection.
+      </p>
+      {members.length ? (
+        members.map((m) => (
+          <div className="team-entry" key={m.userId}>
+            <div className="member">
+              <span className="avatar">{m.name.slice(0, 1)}</span>
+              <div>
+                <strong>
+                  {m.name}
+                  {m.userId === me ? ' (you)' : ''}
+                </strong>
+                <p>{roleSummary(labels[m.role], m.role, m.relationLabel)}</p>
+              </div>
+            </div>
+          </div>
+        ))
+      ) : (
+        <p>The last snapshot did not include the team. Reconnect to see it.</p>
+      )}
+    </article>
+  );
+}
 export function TeamManagement(p: Props & { group: Group; members: Member[]; me: string }) {
   const admin = p.group.role === 'PRIMARY_ADMIN',
     base = '/groups/' + p.group.id;
