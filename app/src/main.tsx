@@ -57,6 +57,7 @@ import { human, isRecord, parseResponse, tokenClaims } from './api-response';
 import { RECOVERY_WARNING_AT } from './account-rules.mts';
 import { useLatestCallback } from './use-latest-callback';
 import { syncRevision } from './sync-status.mts';
+import { sosRows, todayIn } from './sos-rules.mts';
 import { checklistCommand, journalIdentity } from './retry-journal-rules.mts';
 import { recoverRetry, saveRetry, removeRetry, markRetryReview } from './retry-journal.mts';
 const tabs = [
@@ -1502,23 +1503,10 @@ function App() {
                     <small>EMERGENCY / SOS</small>
                     <h2>{snap.group.recipient.name}</h2>
                     <div className="details">
-                      {(
-                        [
-                          ['Blood group', snap.group.recipient.bloodGroup],
-                          ['Allergies', snap.group.recipient.allergies],
-                          ['Conditions', snap.group.recipient.chronicConditions],
-                          ['Preferred hospital', snap.group.preferredHospital],
-                        ] as const
-                      ).map(([k, v]) => (
-                        <div key={k}>
-                          <small>{k}</small>
-                          <strong>
-                            {typeof v === 'object' && v !== null
-                              ? v.length
-                                ? v.join(', ')
-                                : 'None known'
-                              : name(v)}
-                          </strong>
+                      {sosRows(snap.group, todayIn(snap.group.timezone)).map((row) => (
+                        <div key={row.label} className={row.known ? undefined : 'unknown'}>
+                          <small>{row.label}</small>
+                          <strong>{row.value}</strong>
                         </div>
                       ))}
                     </div>

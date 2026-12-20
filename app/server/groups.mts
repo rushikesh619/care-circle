@@ -38,6 +38,7 @@ import {
   boundIdentifierMatches,
 } from './invite-crypto.mts';
 import { loadKeyring, macSign, macValid, type Keyring } from './keys.mts';
+import { recipientPatch, hospitalInput, insuranceInput } from './recipient-rules.mts';
 import {
   dateOrders,
   enumParam,
@@ -751,30 +752,15 @@ export function mountGroups(
         patch.timezone = b.timezone;
       }
       if (b.recipient) {
-        const recipient = record(b.recipient);
-        ensure(
-          Object.keys(recipient).every((k) => k !== 'verifiedAt') && text(recipient.name).trim(),
-          422,
-          'SYNTHETIC_DATA_ONLY',
-        );
-        patch.recipient = {
-          ...z.group.recipient,
-          ...recipient,
-          name: text(recipient.name).trim(),
-          verifiedAt: null,
-        };
+        // Age limits are judged on today's date in the circle's timezone, as it will be saved.
+        const zone = typeof patch.timezone === 'string' ? patch.timezone : z.group.timezone,
+          today = DateTime.now().setZone(zone).toISODate();
+        ensure(today, 422, 'VALIDATION_FAILED');
+        patch.recipient = recipientPatch(z.group.recipient, b.recipient, today);
       }
-      if (b.preferredHospital !== undefined) patch.preferredHospital = b.preferredHospital;
-      if (b.insurance !== undefined) {
-        ensure(
-          !b.insurance ||
-            !record(b.insurance).tpaPhone ||
-            /^\+120255501\d{2}$/.test(text(record(b.insurance).tpaPhone)),
-          422,
-          'SYNTHETIC_PHONE_REQUIRED',
-        );
-        patch.insurance = b.insurance;
-      }
+      if (b.preferredHospital !== undefined)
+        patch.preferredHospital = hospitalInput(b.preferredHospital);
+      if (b.insurance !== undefined) patch.insurance = insuranceInput(b.insurance);
       const g = await changed('care_groups', z.group, patch, s);
       await event(s, a, req, g._id, 'GROUP_PROFILE_UPDATED', 'GROUP', g._id, g.version, {
         fields: Object.keys(patch),

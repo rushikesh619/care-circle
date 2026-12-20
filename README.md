@@ -46,7 +46,7 @@ See the [consolidated implementation and QA roadmap](docs/07_Implementation_QA_R
 
 ## Engineering readiness and pending approval
 
-The design addresses 78 audit findings at specification level. It is not verified production remediation. The latest recorded local domain result is 16/16; browser regression used mocked queue storage. Native IndexedDB, durable cache restoration, backend, external dependencies, security/legal review and production load testing remain pending. The final logo is not approved or incorporated. Detailed decisions, limitations and release gates are in 06.
+The design addresses 78 audit findings at specification level. It is not verified production remediation. The latest recorded local domain result is 16/16; browser regression used mocked queue storage. Native IndexedDB, durable cache restoration, backend, external dependencies, security/legal review and production load testing remain pending. The Ovi name and Care ring mark are in the app but provisional until the trademark check. Detailed decisions, limitations and release gates are in 06.
 
 ## Run the reference prototype
 

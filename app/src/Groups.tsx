@@ -12,6 +12,7 @@ import {
 import { useLatestCallback } from './use-latest-callback';
 import { ListControls } from './ListControls';
 import { emptyFilters, filterLocal, withListQuery, type ListFilters } from './list-query.mts';
+import { dobProblem, earliestDob, todayIn } from './sos-rules.mts';
 type ContactDraft = Omit<Contact, 'category'> & { category: string };
 type Props = {
   request: ApiRequest;
@@ -794,8 +795,13 @@ export function GroupProfile(p: Props & { group: Group }) {
     [conditions, setConditions] = useState((g.recipient.chronicConditions || []).join('\n'));
   const [name, setName] = useState(g.name),
     [recipient, setRecipient] = useState(g.recipient.name),
+    [dob, setDob] = useState(g.recipient.dob || ''),
+    [gender, setGender] = useState<string>(g.recipient.gender || 'UNKNOWN'),
     [blood, setBlood] = useState<string>(g.recipient.bloodGroup || 'UNKNOWN'),
     [hospital, setHospital] = useState(g.preferredHospital || ''),
+    [insurer, setInsurer] = useState(g.insurance?.provider || ''),
+    [policy, setPolicy] = useState(g.insurance?.policyNumber || ''),
+    [tpaPhone, setTpaPhone] = useState(g.insurance?.tpaPhone || ''),
     [contacts, setContacts] = useState<ContactDraft[]>(g.emergencyContacts || []),
     [notice, setNotice] = useState('');
   const { run, uncertain } = useCommand(p);
@@ -830,6 +836,15 @@ export function GroupProfile(p: Props & { group: Group }) {
     (list(mode, value)!.length > 0 &&
       list(mode, value)!.length <= 50 &&
       list(mode, value)!.every((x) => x.length <= 200));
+  const today = todayIn(g.timezone);
+  // Blank insurance fields are left out; with none filled in, insurance is saved as unknown.
+  const insurance = Object.fromEntries(
+    [
+      ['provider', insurer.trim()],
+      ['policyNumber', policy.trim()],
+      ['tpaPhone', tpaPhone.trim()],
+    ].filter(([, value]) => value),
+  );
   const contactsDirty = JSON.stringify(contacts) !== JSON.stringify(g.emergencyContacts || []);
   return (
     <details className="card">
@@ -845,6 +860,11 @@ export function GroupProfile(p: Props & { group: Group }) {
             p.onError('Enter 1–50 items, one per line, at most 200 characters each.');
             return;
           }
+          const dobError = dobProblem(dob, today);
+          if (dobError) {
+            p.onError(dobError);
+            return;
+          }
           void save(
             base,
             'PATCH',
@@ -852,11 +872,14 @@ export function GroupProfile(p: Props & { group: Group }) {
               name,
               recipient: {
                 name: recipient,
+                dob: dob || null,
+                gender,
                 bloodGroup: blood,
                 allergies: list(allergyMode, allergies),
                 chronicConditions: list(conditionMode, conditions),
               },
               preferredHospital: hospital.trim() || null,
+              insurance: Object.keys(insurance).length ? insurance : null,
             },
             g.version,
           );
@@ -881,6 +904,30 @@ export function GroupProfile(p: Props & { group: Group }) {
             disabled={disabled}
             onChange={(e) => setRecipient(e.target.value)}
           />
+        </label>
+        <label>
+          Date of birth (fictional)
+          <input
+            type="date"
+            min={earliestDob(today)}
+            max={today}
+            value={dob}
+            disabled={disabled}
+            aria-describedby="recipient-dob-hint"
+            onChange={(e) => setDob(e.target.value)}
+          />
+          <small id="recipient-dob-hint" className="muted">
+            Leave blank if unknown. It is shown as Unknown, never guessed.
+          </small>
+        </label>
+        <label>
+          Gender
+          <select value={gender} disabled={disabled} onChange={(e) => setGender(e.target.value)}>
+            <option value="UNKNOWN">Unknown / not recorded</option>
+            <option value="FEMALE">Female</option>
+            <option value="MALE">Male</option>
+            <option value="OTHER">Other</option>
+          </select>
         </label>
         <label>
           Blood group
@@ -915,6 +962,28 @@ export function GroupProfile(p: Props & { group: Group }) {
             onChange={(e) => setHospital(e.target.value)}
           />
         </label>
+        <fieldset disabled={disabled}>
+          <legend>Insurance (fictional)</legend>
+          <p className="muted">Optional. Blank fields stay unknown.</p>
+          <label>
+            Insurer
+            <input maxLength={200} value={insurer} onChange={(e) => setInsurer(e.target.value)} />
+          </label>
+          <label>
+            Policy number
+            <input maxLength={100} value={policy} onChange={(e) => setPolicy(e.target.value)} />
+          </label>
+          <label>
+            TPA helpline (test phone)
+            <input
+              maxLength={32}
+              pattern="\+120255501[0-9]{2}"
+              title="Use a reserved fictional number, +12025550100 to +12025550199"
+              value={tpaPhone}
+              onChange={(e) => setTpaPhone(e.target.value)}
+            />
+          </label>
+        </fieldset>
         <button className="primary" disabled={disabled}>
           Save profile
         </button>

@@ -1,6 +1,6 @@
 # CareCircle implementation and QA roadmap
 
-Last reconciled: 19 December 2026 (pilot phase tracker below). This is the operational progress tracker, not a replacement
+Last reconciled: 20 December 2026 (pilot phase tracker below). This is the operational progress tracker, not a replacement
 for the six normative specifications, API contracts or the 78-finding acceptance matrix in
 [document 06](06_QA_Traceability_Verification.md). Production release remains NO-GO.
 
@@ -68,8 +68,8 @@ cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validat
 | 2 | Privacy request fulfilment: operator CLI review (`npm run privacy-admin`), JSON data export download in the app for access/export requests (REST 2.12.0), soft-delete account closure for delete requests, name correction for rectify, circle consent withdrawal, SYSTEM-actor audit and outbox events | A08 | Verified (scope), 19 Dec | `9c4cff3` (QA-AUTH-PENDING 501), `6eb826c`; quality runs 50474044998 and 50474041297 passed (205 unit cases, coverage 57.6 / 89.5 / 62.5, build, mocked browser); local end-to-end on a disposable replica set, see "Phase 2 privacy request fulfilment — 19 December 2026" below | Deploy with the next Render release; QA suites (incl. the corrected QA-AUTH-PENDING) run on the next full regression. Owner decisions 19 Dec: soft delete only, operator CLI as the only reviewer, in-app JSON download |
 | 3 | Account security: MFA recovery codes (sign-in, in-app confirmation and authenticator replacement), change password, change name, delete account through the privacy DELETE flow | A06 | Verified (scope), 19 Dec | `2c3890e`; quality runs 50477901221 and 50477897668 passed; follow-up (recovery code at the confirmation prompt) `4317624`, quality runs 50480739198 and 50480734915 passed (213 unit cases, full mocked browser suite, build); local end-to-end on a disposable replica set, see "Phase 3 account security — 19 December 2026" below | Deploy with the next Render release; QA identity suites run on the next full regression |
 | 4 | Offline mode: read-only team roster with last-sync time, pending-sync dose overlay, conflict review (AC-05 to AC-07). Increments: 4a offline read-only view (AC-06); 4b durable dose queue with pending-sync overlay (AC-07); 4c reconnect replay, conflict review and revoked purge (AC-05) | A04 | Verified (scope), 19 Dec (4a, 4b, 4c) | 4c: `129ac27`, quality runs 50492013664 and 50492017191 passed; see "Phase 4c offline replay, revoked purge, account switch and tabs — 19 December 2026" below. 4b: `cb68fd8`, quality runs 50488110766 and 50488114438 passed (with `d6b27fb`). 4a: `7176936`, quality runs 50481538348 and 50481534996 passed | Deploy with the next Render release; live QA-OFFLINE-02 runs on the next full regression. Next: Phase 5 |
-| 5 | Care recipient profile, SOS details with explicit unknowns, consent steps (APP-02, AC-09) | — | Not started | — | — |
-| B1 | Branding: rename the product to **Ovi** with the Care ring mark (provisional, trademark check pending), favicon and icons, user-facing text in the app, emails, API docs and new authenticator enrolments; rotating Care ring loading screen. Infrastructure names unchanged | — | Done locally, 19 Dec, branch `branding/ovi` | See "Branding: Ovi and the loading screen — 19 December 2026" below | Merge the pull request; refresh QA-VIS-01 baselines from the next full regression after review; set the `EMAIL_FROM_NAME` variable to Ovi where it is set to CareCircle |
+| 5 | Care recipient profile, SOS details with explicit unknowns, consent steps (APP-02, AC-09). Increments: 5a recipient profile and SOS card (date of birth, gender, insurance, doctor; every unrecorded field shown as Unknown); 5b consent steps at circle creation | — | In progress: 5a implemented 20 Dec, CI evidence pending; 5b not started | 5a: see "Phase 5a recipient profile and SOS card — 20 December 2026" below | Owner confirmation before 5b |
+| B1 | Branding: rename the product to **Ovi** with the Care ring mark (provisional, trademark check pending), favicon and icons, user-facing text in the app, emails, API docs and new authenticator enrolments; rotating Care ring loading screen. Infrastructure names unchanged | — | Merged 19 Dec (pull request #2) | `f8c1910`, merge `847c7c8`; see "Branding: Ovi and the loading screen — 19 December 2026" below | Refresh QA-VIS-01 baselines from the next full regression after review; set the `EMAIL_FROM_NAME` variable to Ovi where it is set to CareCircle |
 | — | Out of pilot scope: Redis (A01 beyond the existing foundation), BullMQ (A02), Socket.IO (A03), SMS (A06), device push (A07), production deployment (A09) | A01–A03, A07, A09 | Deferred by pilot decision | — | Revisit before any non-pilot release |
 
 ### Completed pilot increments
@@ -126,7 +126,7 @@ applicable green checks. The latest full QA failure is not a formatting failure.
 | A05 | PDF preview and file hardening | Partial; raster preview and vault exist | Partial; external image gate blocked | Authorized PDF preview, parser limits, malformed and malicious file rejection, real browser upload, real AWS acceptance |
 | A06 | Email and SMS verification | Partial; pilot email verification/reset verified (scope) and promoted; operator codes retained; SMS out of pilot scope | Partial; unit and isolated integration cases, provider acceptance pending | Controlled provider delivery, contact-change re-verification, MFA recovery (pilot phase 3), bounce handling; SMS later |
 | A07 | External push notifications | Partial; inbox exists; opt-in email digest channel verified (scope) and promoted 17 Dec 2026 (pilot phase 1); device push pending, out of pilot scope | Partial; QA-EXIST-12, QA-NOTIFY-01, unit and mocked cases; real provider and scheduled hosted run not yet observed | Device registration and push delivery, real provider acceptance, bounce/complaint handling |
-| A08 | Privacy-request fulfillment | Partial; intake, own-request listing with filters; fulfillment is pilot phase 2 (not started) | Partial | Authorized staff workflow, export, deletion, consent withdrawal, retention, audit and approved policy |
+| A08 | Privacy-request fulfillment | Partial; intake, own-request listing with filters; fulfilment by operator CLI, JSON export and soft-delete closure verified (scope) 19 Dec (pilot phase 2) | Partial | Authorized staff workflow, export, deletion, consent withdrawal, retention, audit and approved policy |
 | A09 | Production deployment and acceptance | Pending | Pending | Infrastructure, monitoring, backup/restore, security and privacy approvals, UAT and release gates |
 
 ## B. QA strategy — five phases
@@ -1628,3 +1628,35 @@ authorized circles and snapshot, then replay, then the canonical records again (
   under load and all passed when rerun alone (one, the fixture-entry test, 8 of 8 repeats).
 - Not planned: offline access after a page reload; offline actions other than doses.
 - CI: commit `129ac27`; quality runs 50492013664 and 50492017191 passed.
+
+## Phase 5a recipient profile and SOS card — 20 December 2026 IST
+
+First increment of Phase 5 (APP-02, AC-09). No contract change: `Recipient.dob`, `gender` and
+`Group.insurance` were already in REST 2.14.0 but the app neither edited nor showed them.
+
+- `server/recipient-rules.mts` (new, pure): the recipient sub-document after an edit. Date of
+  birth is null (unknown) or a real calendar date, not after today in the circle's timezone and
+  not more than 130 years before it; gender and blood group must be in their sets; allergy and
+  condition lists keep null (unknown), `[]` (none known) and listed apart, trimmed, repeats stored
+  once. A field left out of an edit keeps its stored value and nothing is defaulted. Preferred
+  hospital and insurance fields are trimmed; blank means unknown and an empty insurance object is
+  stored as null. The review mark still cannot be set by a client and is cleared by any edit.
+- `PATCH /groups/{groupId}` uses these rules in place of the previous spread of the request body
+  (which stored recipient values as sent). Error codes are unchanged: `SYNTHETIC_DATA_ONLY`,
+  `SYNTHETIC_PHONE_REQUIRED`, `VALIDATION_FAILED`.
+- `src/sos-rules.mts` (new, pure): the SOS card's rows. Eight fields always appear (date of birth
+  with age, gender, blood group, allergies, conditions, preferred hospital, doctor, insurance);
+  an unrecorded one reads "Unknown" and is styled apart, an empty list reads "None known". Doctor
+  is the highest-priority emergency contact in the Doctor category. The same card serves the
+  offline view.
+- Overview → Edit recipient and emergency contacts: date of birth (optional, bounded like the
+  server), gender, and an insurance group (insurer, policy number, TPA test phone).
+- Tests: `tests/recipient-rules.test.mjs` (12 cases), `tests/sos-rules.test.mjs` (7 cases,
+  including that form and server agree on the date limits), mocked browser
+  `tooling/e2e/recipient-profile.spec.mjs` (Unknown on all eight fields, then a save that sends
+  only what was entered).
+- Verification: the 19 new unit cases pass locally. Lint, typecheck, the whole unit suite, build
+  and the mocked browser suite could not be run in the authoring environment (no package
+  install) and are left to the quality workflow on the candidate branch.
+- Not in this increment: recipient details and consent choice at circle creation (5b); real
+  phone numbers and real patient data stay out of the synthetic pilot.
