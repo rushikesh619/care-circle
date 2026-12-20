@@ -1798,7 +1798,9 @@ Never accepted in `production`. No contract change.
 - Startup logs one line naming it; in `stage` (real data) that line is a security warning.
 - Tests: `tests/app-env.test.mjs` adds the dev/stage/production matrix and that only the exact
   string `111111` is accepted. Endpoint behaviour is exercised by the MongoDB-backed auth suite
-  (not run in the authoring environment or the mocked-browser branch).
+  (not run in the authoring environment or the mocked-browser branch). Verified: commit
+  `efc5b0d`, targeted QA run 50620783361 passed (preflight with the new unit cases and the
+  mocked browser suite on four browsers).
 
 **Security note (recorded for the production decision):** in `stage` the real flow accepts any
 email and is internet-reachable, so `111111` lets anyone verify an address they do not own and —
