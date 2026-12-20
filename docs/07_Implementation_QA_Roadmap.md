@@ -36,7 +36,7 @@ only after owner confirmation.
 
 Owner decisions, 19 December 2026: SMS, device push and Socket.IO real-time delivery are not
 required for launch; Redis, BullMQ and Socket.IO are dropped from the v1 scope (Mongo polling
-and the reconcile worker remain; documents 02–04 still need this amendment); hosting stays free
+and the reconcile worker remain; documents 02–04 were amended for this on 20 December); hosting stays free
 (Render free web service, Atlas M0, Mumbai); legal, privacy and government-policy review starts
 in the final production phase; target for all functionality working, with notification syncing
 and reminders, is 26 December 2026. Working rule: change, verify locally with targeted checks,
@@ -1707,3 +1707,21 @@ schema unchanged, the server now accepts more of what it already described.
   appearance. The MongoDB-backed QA suites and the live browser suite follow at the next full
   regression; the live suite's own circle-creation steps need the extra Next clicks if it
   drives the form.
+
+## Documents 02–04 amended for the v1 scope — 20 December 2026 IST
+
+Documentation only; no code or contract change. Documents 02, 03 and 04 now describe v1 without
+Redis, BullMQ or Socket.IO, as decided on 16 and 19 December.
+
+- 02: stack summary, architecture diagram, job section and environment section rewritten for
+  outbox plus polling and the reconcile worker; new "v1 scope amendment" section (change
+  delivery, jobs, the optional Redis sign-in throttle, expected latency, later release).
+- 03: the real-time section opens with the v1 polling contract (`sync-status`, 5-second poll,
+  snapshot reload); the socket protocol text is kept and marked as later-release design, as is
+  `contracts/asyncapi.json`.
+- 04: authorization text no longer refers to a Redis cache; the dependency failure matrix has
+  rows for a stalled reconcile pass, the optional throttle and a failed sync poll in place of
+  the Redis and socket rows; new "v1 scope amendment" section.
+- Each statement about current behaviour was checked against the source (`server/index.mts`
+  sync-status route, `server/outbox.mts`, `server/reconcile.mts`, `server/redis.mts`,
+  `src/main.tsx` poll interval, `.github/workflows/pilot-reconcile.yml`).
