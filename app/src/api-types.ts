@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.14.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.15.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
@@ -369,6 +369,7 @@ export type Snapshot = {
   truncated: boolean;
   members: Array<Member>;
   documentCount?: number;
+  consent?: ConsentSummary;
 };
 export type GroupPage = { items: Array<Group>; nextCursor: string | null };
 export type MemberPage = { items: Array<Member>; nextCursor: string | null };
@@ -426,6 +427,12 @@ export type NotificationPreferences = {
   emailScope: 'ALL' | 'HIGH_PRIORITY';
   emailDeliverable: boolean;
 };
+export type ConsentSummary = {
+  authorityType: string;
+  noticeVersion?: string;
+  recordedAt: string;
+  recordedBy?: string | null;
+};
 export type VaultStatus = { enabled: boolean; virusScanning?: boolean };
 export interface ApiSchemas {
   Error: ApiErrorBody;
@@ -479,5 +486,6 @@ export interface ApiSchemas {
   AdminRedemptionPage: AdminRedemptionPage;
   NotificationPreferencesUpdate: NotificationPreferencesUpdate;
   NotificationPreferences: NotificationPreferences;
+  ConsentSummary: ConsentSummary;
   VaultStatus: VaultStatus;
 }

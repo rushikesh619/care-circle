@@ -58,6 +58,7 @@ import { RECOVERY_WARNING_AT } from './account-rules.mts';
 import { useLatestCallback } from './use-latest-callback';
 import { syncRevision } from './sync-status.mts';
 import { sosRows, todayIn } from './sos-rules.mts';
+import { consentLine } from './onboarding-rules.mts';
 import { checklistCommand, journalIdentity } from './retry-journal-rules.mts';
 import { recoverRetry, saveRetry, removeRetry, markRetryReview } from './retry-journal.mts';
 const tabs = [
@@ -1085,6 +1086,7 @@ function App() {
   }
   // Offline, the last snapshot is shown read-only for at most 24 hours (the session lock is sooner).
   const view = snap && (online || offlineSnapshotUsable(snap.serverTime)) ? snap : null;
+  const consentShown = snap ? consentLine(snap.consent, snap.members, snap.group.timezone) : '';
   const role = snap?.group.role ?? '',
     me = (() => {
       try {
@@ -1522,6 +1524,7 @@ function App() {
                       <p>No recorded contacts.</p>
                     )}
                     <p className="muted">Do not rely on this staging app for emergencies.</p>
+                    {consentShown ? <p className="muted">{consentShown}</p> : null}
                   </article>
                 </>
               )}

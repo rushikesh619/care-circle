@@ -35,6 +35,14 @@ import { hostingConfig } from './hosting.mts';
 import { emailConfig, createMailer, createChallengeDelivery } from './email.mts';
 import { applyChecklistBatch, checklistChanges } from './checklist-rules.mts';
 import { relationShown } from './group-rules.mts';
+import { recipientAtCreation } from './recipient-rules.mts';
+import {
+  CONSENT_SCOPE,
+  NOTICE_VERSION,
+  consentInput,
+  consentSummary,
+  type ConsentRow,
+} from './consent-rules.mts';
 import { acceptedScanFilter, activeScanner } from './vault-scanner.mts';
 import { runInRequest, setActor } from './request-context.mts';
 import { issueChallenge, reserveEmailBudget } from './challenges.mts';
@@ -276,14 +284,11 @@ async function scope(a: Authenticated, g: Id, s: Session, write = false) {
     opt,
   );
   ensure(group, 403, 'CONSENT_REQUIRED');
-  ensure(
-    await c('consent_records').findOne(
-      { _id: group.consentId, groupId: g, withdrawnAt: null },
-      opt,
-    ),
-    403,
-    'CONSENT_REQUIRED',
+  const consent = await c<ConsentRow>('consent_records').findOne(
+    { _id: group.consentId, groupId: g, withdrawnAt: null },
+    opt,
   );
+  ensure(consent, 403, 'CONSENT_REQUIRED');
   if (write) {
     const r = await c('care_groups').updateOne(
       { _id: g, status: 'ACTIVE', membershipVersion: group.membershipVersion },
@@ -292,7 +297,7 @@ async function scope(a: Authenticated, g: Id, s: Session, write = false) {
     );
     ensure(r.matchedCount === 1, 409, 'VERSION_CONFLICT');
   }
-  return { member, group };
+  return { member, group, consent };
 }
 mountGroups(api, db, auth, sessionCheck, scope);
 const groupDto = (g: GroupRow, m: { role: string }) => dto('Group', { ...g, role: m.role });
@@ -301,7 +306,6 @@ api.post('/groups', async (req, res) => {
   const a = await auth(req),
     b = payload(req),
     recipient = record(b.recipient),
-    consent = record(b.consent),
     k = req.get('Idempotency-Key');
   ensure(
     k && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(k),
@@ -316,22 +320,19 @@ api.post('/groups', async (req, res) => {
     422,
     'VALIDATION_FAILED',
   );
+  const authorityType = consentInput(b.consent);
+  // Contacts, hospital and insurance are added from the profile form after creation.
   ensure(
-    consent.noticeVersion === 'synthetic-v1' &&
-      consent.authorityType === 'SELF' &&
-      consent.scope === 'SYNTHETIC_TEST_ONLY' &&
-      !consent.authorityRef,
-    422,
-    'CONSENT_REQUIRED',
-  );
-  ensure(
-    Object.keys(recipient).every((x) => x === 'name') &&
-      (!Array.isArray(b.emergencyContacts) || b.emergencyContacts.length === 0) &&
+    (!Array.isArray(b.emergencyContacts) || b.emergencyContacts.length === 0) &&
       !b.preferredHospital &&
       !b.insurance,
     422,
     'SYNTHETIC_DATA_ONLY',
   );
+  const today = DateTime.now().setZone(text(b.timezone)).toISODate();
+  ensure(today, 422, 'VALIDATION_FAILED');
+  // Optional health details; whatever the creator skipped is stored as unknown (AC-09).
+  const recipientProfile = recipientAtCreation(b.recipient, today);
   const h = createHash('sha256')
     .update(JSON.stringify(canonical(b)))
     .digest('hex');
@@ -371,13 +372,7 @@ api.post('/groups', async (req, res) => {
       synthetic: true,
       name: text(b.name).trim(),
       timezone: text(b.timezone),
-      recipient: {
-        name: text(recipient.name).trim(),
-        gender: 'UNKNOWN',
-        bloodGroup: 'UNKNOWN',
-        allergies: null,
-        chronicConditions: null,
-      },
+      recipient: recipientProfile,
       emergencyContacts: [],
       status: 'ACTIVE',
       consentId: cid,
@@ -405,9 +400,9 @@ api.post('/groups', async (req, res) => {
       {
         _id: cid,
         groupId: gid,
-        authorityType: 'SELF',
-        noticeVersion: 'synthetic-v1',
-        scope: 'SYNTHETIC_TEST_ONLY',
+        authorityType,
+        noticeVersion: NOTICE_VERSION,
+        scope: CONSENT_SCOPE,
         recordedBy: a.userId,
         recordedAt: now,
       },
@@ -608,7 +603,7 @@ api.get(
   '/groups/:groupId/snapshot',
   read(async (req, a, s) => {
     const g = oid(req.params.groupId),
-      { group, member } = await scope(a, g, s);
+      { group, member, consent } = await scope(a, g, s);
     const local = DateTime.now().setZone(group.timezone);
     ensure(local.isValid, 503, 'DEPENDENCY_UNAVAILABLE');
     const day = local.startOf('day'),
@@ -666,11 +661,13 @@ api.get(
         : null;
       medProjected.push(dto('Medication', { ...m, linkedPrescriptionDocId: d ? d._id : null }));
     }
+    const consentShown = consentSummary(consent);
     return output('Snapshot', {
       documentCount,
       snapshotId: randomUUID(),
       serverTime: new Date().toISOString(),
       group: groupDto(group, member),
+      ...(consentShown ? { consent: consentShown } : {}),
       members: await roster(g, s),
       tasks: projected,
       medications: medProjected,

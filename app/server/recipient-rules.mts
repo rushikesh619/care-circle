@@ -97,6 +97,23 @@ export function recipientPatch(
   return next;
 }
 
+/**
+ * The recipient sub-document for a new circle. Only the name is required; every health detail
+ * the creator skipped is stored as unknown (UNKNOWN or null), never as a guessed value.
+ */
+export function recipientAtCreation(input: unknown, today: string): Record<string, unknown> {
+  const unknownProfile = {
+    gender: 'UNKNOWN',
+    bloodGroup: 'UNKNOWN',
+    allergies: null,
+    chronicConditions: null,
+  };
+  const recipient = recipientPatch(unknownProfile, input, today);
+  // The review mark starts absent; it is only ever set by a later review.
+  delete recipient.verifiedAt;
+  return recipient;
+}
+
 /** Preferred hospital: null (unknown) or a trimmed name; a blank name is stored as unknown. */
 export function hospitalInput(value: unknown): string | null {
   if (value === null) return null;

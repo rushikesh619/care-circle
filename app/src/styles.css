@@ -394,6 +394,30 @@ footer {
   padding: 12px;
   overflow-wrap: anywhere;
 }
+/* Three-step circle creation: selects and text areas match the card's inputs. */
+.onboarding-card select,
+.onboarding-card textarea {
+  display: block;
+  width: 100%;
+  margin: 8px 0 16px;
+}
+.onboarding-card fieldset {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 14px;
+}
+.onboarding-step {
+  font-weight: 600;
+  color: var(--teal);
+}
+.onboarding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
 .login hr {
   border: 0;
   border-top: 1px solid var(--border);

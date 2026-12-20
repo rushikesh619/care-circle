@@ -6,6 +6,17 @@ import type { MfaRecoveryCodes } from './api-types';
 import { RecoveryCodeList } from './RecoveryCodeList';
 import { RECOVERY_CODE_HELP } from './account-rules.mts';
 import { RESEND_COOLDOWN_SECONDS, resendLabel, resendWait } from './resend-timer.mts';
+import { HealthList } from './Groups';
+import { earliestDob, todayIn } from './sos-rules.mts';
+import {
+  NOTICE_VERSION,
+  authorityChoices,
+  creationBody,
+  healthProblem,
+  unknownHealth,
+  type Authority,
+  type HealthDraft,
+} from './onboarding-rules.mts';
 import {
   parseAuthSession,
   parseMfaEnrollment,
@@ -516,25 +527,35 @@ export function Onboarding({
   mfaEnabled: boolean;
   onMfaConfirmed: (recoveryCodesSaved?: boolean) => void;
 }) {
-  const [group, setGroup] = useState(''),
+  const [step, setStep] = useState<1 | 2 | 3>(1),
+    [group, setGroup] = useState(''),
     [recipient, setRecipient] = useState(''),
+    [health, setHealth] = useState<HealthDraft>(unknownHealth),
+    [authority, setAuthority] = useState<Authority | ''>(''),
     [consent, setConsent] = useState(false),
     [command, setCommand] = useState<{ key: string; body: string } | null>(null);
-  async function create(e: React.FormEvent) {
+  const timezone = 'Asia/Kolkata',
+    today = todayIn(timezone),
+    locked = busy || !!command,
+    setDetail = (patch: Partial<HealthDraft>) => setHealth((h) => ({ ...h, ...patch }));
+  // Steps 1 and 2 only move forward; the circle is created by the last step alone.
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy || !consent || !mfaEnabled) return;
+    if (step === 1) {
+      if (group.trim() && recipient.trim()) setStep(2);
+      else onError('Enter a circle name and a recipient name.');
+      return;
+    }
+    if (step === 2) {
+      const problem = healthProblem(health, today);
+      if (problem) onError(problem);
+      else setStep(3);
+      return;
+    }
+    if (busy || !consent || !authority || !mfaEnabled) return;
     const cmd = command || {
       key: crypto.randomUUID(),
-      body: JSON.stringify({
-        name: group,
-        timezone: 'Asia/Kolkata',
-        recipient: { name: recipient },
-        consent: {
-          authorityType: 'SELF',
-          noticeVersion: 'synthetic-v1',
-          scope: 'SYNTHETIC_TEST_ONLY',
-        },
-      }),
+      body: JSON.stringify(creationBody({ group, recipient, timezone, health, authority })),
     };
     setCommand(cmd);
     setBusy(true);
@@ -581,44 +602,175 @@ export function Onboarding({
       ) : (
         <>
           <p className="mfa-ready">✓ Authenticator configured</p>
-          <form onSubmit={safeHandler(onError, create)}>
-            <label>
-              Fictional circle name
-              <input
-                required
-                maxLength={200}
-                disabled={busy || !!command}
-                value={group}
-                onChange={(e) => setGroup(e.target.value)}
-              />
-            </label>
-            <label>
-              Fictional recipient name
-              <input
-                required
-                maxLength={200}
-                disabled={busy || !!command}
-                value={recipient}
-                onChange={(e) => setRecipient(e.target.value)}
-              />
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                required
-                checked={consent}
-                disabled={busy || !!command}
-                onChange={(e) => setConsent(e.target.checked)}
-              />
-              <span>I confirm this is synthetic test data, not actual patient information.</span>
-            </label>
-            <button className="primary" disabled={busy || !consent}>
-              {command ? 'Retry same creation request' : 'Create care circle'}
-            </button>
+          <form onSubmit={safeHandler(onError, submit)}>
+            <p className="onboarding-step" aria-live="polite">
+              Step {step} of 3 ·{' '}
+              {step === 1
+                ? 'Circle and recipient'
+                : step === 2
+                  ? 'Health details (optional)'
+                  : 'Consent'}
+            </p>
+            {step === 1 && (
+              <>
+                <label>
+                  Fictional circle name
+                  <input
+                    required
+                    maxLength={200}
+                    disabled={locked}
+                    value={group}
+                    onChange={(e) => setGroup(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Fictional recipient name
+                  <input
+                    required
+                    maxLength={200}
+                    disabled={locked}
+                    value={recipient}
+                    onChange={(e) => setRecipient(e.target.value)}
+                  />
+                </label>
+                <div className="onboarding-actions">
+                  <button className="primary" disabled={locked}>
+                    Next
+                  </button>
+                </div>
+              </>
+            )}
+            {step === 2 && (
+              <>
+                <p className="muted">
+                  Everything here is optional and fictional. Anything you leave out is shown as
+                  Unknown and can be added later from the profile.
+                </p>
+                <label>
+                  Date of birth (fictional)
+                  <input
+                    type="date"
+                    min={earliestDob(today)}
+                    max={today}
+                    disabled={locked}
+                    value={health.dob}
+                    onChange={(e) => setDetail({ dob: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Gender
+                  <select
+                    disabled={locked}
+                    value={health.gender}
+                    onChange={(e) => setDetail({ gender: e.target.value })}
+                  >
+                    <option value="UNKNOWN">Unknown / not recorded</option>
+                    <option value="FEMALE">Female</option>
+                    <option value="MALE">Male</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </label>
+                <label>
+                  Blood group
+                  <select
+                    disabled={locked}
+                    value={health.bloodGroup}
+                    onChange={(e) => setDetail({ bloodGroup: e.target.value })}
+                  >
+                    {['UNKNOWN', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((x) => (
+                      <option key={x} value={x}>
+                        {x === 'UNKNOWN' ? 'Unknown / not recorded' : x}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <HealthList
+                  title="Allergies"
+                  mode={health.allergyMode}
+                  setMode={(v) => setDetail({ allergyMode: v })}
+                  value={health.allergies}
+                  setValue={(v) => setDetail({ allergies: v })}
+                  disabled={locked}
+                />
+                <HealthList
+                  title="Conditions"
+                  mode={health.conditionMode}
+                  setMode={(v) => setDetail({ conditionMode: v })}
+                  value={health.conditions}
+                  setValue={(v) => setDetail({ conditions: v })}
+                  disabled={locked}
+                />
+                <div className="onboarding-actions">
+                  <button type="button" disabled={locked} onClick={() => setStep(1)}>
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => {
+                      setHealth(unknownHealth);
+                      setStep(3);
+                    }}
+                  >
+                    Skip for now
+                  </button>
+                  <button className="primary" disabled={locked}>
+                    Next
+                  </button>
+                </div>
+              </>
+            )}
+            {step === 3 && (
+              <>
+                <p className="muted">
+                  Test notice {NOTICE_VERSION}. This circle stores the recipient&apos;s name and the
+                  health details, medications, tasks and documents that members add. Members you
+                  invite see them according to their role. Only fictional test data may be entered.
+                </p>
+                <fieldset disabled={locked}>
+                  <legend>Who is giving consent?</legend>
+                  {authorityChoices.map((choice) => (
+                    <label className="check" key={choice.value}>
+                      <input
+                        type="radio"
+                        name="consent-authority"
+                        required
+                        value={choice.value}
+                        checked={authority === choice.value}
+                        onChange={() => setAuthority(choice.value)}
+                      />
+                      <span>{choice.label}</span>
+                    </label>
+                  ))}
+                </fieldset>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={consent}
+                    disabled={locked}
+                    onChange={(e) => setConsent(e.target.checked)}
+                  />
+                  <span>
+                    I confirm this is synthetic test data, not actual patient information.
+                  </span>
+                </label>
+                <div className="onboarding-actions">
+                  <button type="button" disabled={locked} onClick={() => setStep(2)}>
+                    Back
+                  </button>
+                  <button className="primary" disabled={busy || !consent || !authority}>
+                    {command ? 'Retry same creation request' : 'Create care circle'}
+                  </button>
+                </div>
+              </>
+            )}
           </form>
         </>
       )}
-      <p className="muted">Real patient consent workflows are not enabled yet.</p>
+      <p className="muted">
+        Pilot consent covers fictional test data only. Real patient consent is not enabled yet.
+      </p>
     </article>
   );
 }

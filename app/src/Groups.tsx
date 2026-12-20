@@ -1115,7 +1115,7 @@ export function GroupProfile(p: Props & { group: Group }) {
   );
 }
 
-function HealthList({
+export function HealthList({
   title,
   mode,
   setMode,

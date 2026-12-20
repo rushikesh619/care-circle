@@ -183,3 +183,12 @@ digits) or `recoveryCode` (same format and normalisation as at sign-in); both or
 400 `INVALID_REQUEST`. A recovery code is used up and the session counts as confirmed for 10
 minutes; a wrong or used code answers 422 `MFA_CODE_INVALID_OR_REUSED`, an account without an
 authenticator 403 `MFA_NOT_ENROLLED`.
+
+REST 2.15.0 (20 December 2026). `Snapshot.consent` is a new optional `ConsentSummary`
+(`authorityType`, `recordedAt`, optional `noticeVersion`, nullable `recordedBy` user id) for the
+circle's active consent record; it is omitted when the stored record has no usable type or time.
+`POST /groups` keeps its schema; the pilot server now accepts optional recipient `dob`, `gender`,
+`bloodGroup`, `allergies` and `chronicConditions` (omitted means unknown) and consent
+`authorityType` `SELF` or `AUTHORIZED_REPRESENTATIVE`. `OTHER_REVIEWED` and `authorityRef` answer
+422 `CONSENT_REQUIRED`; contacts, hospital and insurance at creation answer 422
+`SYNTHETIC_DATA_ONLY`.

@@ -2230,6 +2230,9 @@
       "documentCount": {
         "type": "integer",
         "minimum": 0
+      },
+      "consent": {
+        "$ref": "#/components/schemas/ConsentSummary"
       }
     },
     "required": [
@@ -2853,6 +2856,43 @@
       }
     },
     "required": ["emailEnabled", "emailScope", "emailDeliverable"]
+  },
+  "ConsentSummary": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "The active consent record behind a care circle, for display. Evidence of authority is never returned.",
+    "properties": {
+      "authorityType": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "description": "SELF: recorded by the care recipient. AUTHORIZED_REPRESENTATIVE: recorded by someone acting for the recipient with their agreement. Other values come from reviewed or seeded records."
+      },
+      "noticeVersion": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+      },
+      "recordedAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "recordedBy": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "User who recorded the consent; match against the snapshot roster for a name."
+      }
+    },
+    "required": ["authorityType", "recordedAt"]
   },
   "VaultStatus": {
     "type": "object",
