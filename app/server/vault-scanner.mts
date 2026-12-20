@@ -10,7 +10,7 @@ export function scannerPolicy(env: NodeJS.ProcessEnv = process.env): ScannerPoli
   if (value === '' || value === 'clamav') return 'clamav';
   if (value !== 'none') throw new Error('VAULT_SCANNER must be clamav or none.');
   if (env.CARE_CIRCLE_STAGE !== 'synthetic-atlas' || env.NODE_ENV === 'test')
-    throw new Error('VAULT_SCANNER=none is allowed only for the hosted synthetic-atlas stage.');
+    throw new Error('VAULT_SCANNER=none is allowed only for the synthetic-atlas pilot stage.');
   return 'none';
 }
 
