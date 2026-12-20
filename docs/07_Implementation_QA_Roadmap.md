@@ -1777,6 +1777,34 @@ may register in stage and production. This increment is the server half. No cont
   review (DPDP Act); deletion is soft-delete only; Atlas M0 has no backups; uploads are not
   virus-scanned; the per-address sign-in limit is per process. The real-flow code paths against
   MongoDB are covered by unit cases only until a full regression runs with a real-flow profile.
+- Stage accepts the fixed test code `111111` for verification, reset and MFA (see the test-code
+  note below): an account-takeover vector on whatever data stage holds. Dev-only is the safer
+  setting if real people test in stage; say so and it becomes dev-only.
+
+## Test sign-in code for dev and stage — 20 December 2026 IST
+
+Owner request: in `dev` and `stage` the app should accept a fixed code so a tester need not read
+the emailed code or open an authenticator. Asked for `1111`; the request contract requires codes
+of at least 6 characters and an exactly-6-digit MFA code, so the code is **`111111`** (six ones).
+Never accepted in `production`. No contract change.
+
+- `server/app-env.mts`: `TEST_CODE = '111111'`, `testCodeActive()` (true for dev and stage) and
+  `acceptsTestCode(code)`.
+- Where `111111` is accepted (dev and stage only): email verification (`POST /auth/verify`),
+  password reset (`POST /auth/password-reset/confirm`), MFA at sign-in (`mfaCode`) and MFA
+  step-up (`POST /auth/mfa/step-up`). For verification and reset it satisfies an already-issued,
+  unexpired challenge without the emailed code; for MFA it stands in for the authenticator code.
+  Recovery codes are unchanged.
+- Startup logs one line naming it; in `stage` (real data) that line is a security warning.
+- Tests: `tests/app-env.test.mjs` adds the dev/stage/production matrix and that only the exact
+  string `111111` is accepted. Endpoint behaviour is exercised by the MongoDB-backed auth suite
+  (not run in the authoring environment or the mocked-browser branch).
+
+**Security note (recorded for the production decision):** in `stage` the real flow accepts any
+email and is internet-reachable, so `111111` lets anyone verify an address they do not own and —
+through password reset — take over any account in that environment. Keep only disposable test
+accounts in `stage`; never point `APP_ENV=stage` at an environment holding data that matters.
+Production is unaffected (the code is refused there).
 
 ## Real-flow switch R2 (client) — 20 December 2026 IST
 
