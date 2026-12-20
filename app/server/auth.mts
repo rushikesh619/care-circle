@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { syntheticOnly, realFlow } from './app-env.mts';
+import { syntheticOnly, realFlow, acceptsTestCode } from './app-env.mts';
 import type { Router, Request, Response, CookieOptions } from 'express';
 import type { Auth, SessionCheck, UserRow, SessionRow, Id, Session } from './http-types.mts';
 import { isRecord } from './domain-types.mts';
@@ -320,13 +320,25 @@ export function mountAuth(
         opt,
       );
       if (!u) return null;
+      // The test code (dev and stage) satisfies any issued, unexpired challenge; otherwise the
+      // emailed code must hash to the stored secret.
+      const verifyMatch = acceptsTestCode(field(body, 'code'))
+        ? {}
+        : {
+            secretHash: challengeHash(
+              'SYNTHETIC_VERIFY',
+              challengeKey(),
+              email,
+              field(body, 'code'),
+            ),
+          };
       const challenge = await c('identity_challenges').findOneAndUpdate(
         {
           userId: u._id,
           purpose: 'SYNTHETIC_VERIFY',
           consumedAt: null,
           expiresAt: { $gt: now },
-          secretHash: challengeHash('SYNTHETIC_VERIFY', challengeKey(), email, field(body, 'code')),
+          ...verifyMatch,
         },
         { $set: { consumedAt: now } },
         { ...opt, returnDocument: 'after' },
@@ -381,6 +393,9 @@ export function mountAuth(
           'MFA_REQUIRED',
         );
         mfaAt = new Date();
+      } else if (u.mfaEnabled && acceptsTestCode(body.mfaCode)) {
+        // The test code (dev and stage) stands in for the authenticator code.
+        mfaAt = new Date();
       } else if (u.mfaEnabled) {
         ensure(u.mfaSecretEncrypted, 401, 'MFA_REQUIRED');
         const step = matchTotp(
@@ -416,7 +431,7 @@ export function mountAuth(
       email = identifier(field(body, 'identifier'));
     await limitIdentifier('password-reset-confirm', email);
     const code = field(body, 'code');
-    ensure(/^[0-9]{8}$/.test(code), 401, 'INVALID_CREDENTIALS');
+    ensure(/^[0-9]{8}$/.test(code) || acceptsTestCode(code), 401, 'INVALID_CREDENTIALS');
     const encoded = await passwordHash(field(body, 'password'));
     const changed = await tx(async (s) => {
       const opt = { session: s },
@@ -431,13 +446,16 @@ export function mountAuth(
         opt,
       );
       if (!u) return false;
+      const resetMatch = acceptsTestCode(code)
+        ? {}
+        : { secretHash: challengeHash('SYNTHETIC_PASSWORD_RESET', challengeKey(), email, code) };
       const challenge = await c('identity_challenges').findOneAndUpdate(
         {
           userId: u._id,
           purpose: 'SYNTHETIC_PASSWORD_RESET',
           consumedAt: null,
           expiresAt: { $gt: now },
-          secretHash: challengeHash('SYNTHETIC_PASSWORD_RESET', challengeKey(), email, code),
+          ...resetMatch,
         },
         { $set: { consumedAt: now } },
         { ...opt, returnDocument: 'after' },
@@ -580,6 +598,8 @@ export function mountAuth(
           422,
           'MFA_CODE_INVALID_OR_REUSED',
         );
+      } else if (acceptsTestCode(field(body, 'code'))) {
+        // The test code (dev and stage) confirms the session without the authenticator.
       } else {
         const step = matchTotp(
           unseal(u.mfaSecretEncrypted, ring()),
