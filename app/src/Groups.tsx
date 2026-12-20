@@ -838,13 +838,10 @@ export function GroupProfile(p: Props & { group: Group }) {
       list(mode, value)!.every((x) => x.length <= 200));
   const today = todayIn(g.timezone);
   // Blank insurance fields are left out; with none filled in, insurance is saved as unknown.
-  const insurance = Object.fromEntries(
-    [
-      ['provider', insurer.trim()],
-      ['policyNumber', policy.trim()],
-      ['tpaPhone', tpaPhone.trim()],
-    ].filter(([, value]) => value),
-  );
+  const insurance: Record<string, string> = {};
+  if (insurer.trim()) insurance.provider = insurer.trim();
+  if (policy.trim()) insurance.policyNumber = policy.trim();
+  if (tpaPhone.trim()) insurance.tpaPhone = tpaPhone.trim();
   const contactsDirty = JSON.stringify(contacts) !== JSON.stringify(g.emergencyContacts || []);
   return (
     <details className="card">
