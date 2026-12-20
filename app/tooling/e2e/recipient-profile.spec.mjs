@@ -103,7 +103,7 @@ test('SOS shows every unrecorded field as Unknown and the profile saves only wha
   await page.getByLabel('Gender').selectOption('FEMALE');
   await page.getByLabel('Insurer').fill('  Fictional insurer ');
   await page.getByRole('button', { name: 'Save profile' }).click();
-  await expect(page.getByText('Saved successfully.')).toBeVisible();
+  await expect(page.getByText('Saved successfully.', { exact: true })).toBeVisible();
 
   expect(patches).toHaveLength(1);
   expect(patches[0].ifMatch).toBe('"1"');
