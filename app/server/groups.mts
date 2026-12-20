@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { syntheticOnly } from './app-env.mts';
 import type { Router, Request } from 'express';
 import type { Filter } from 'mongodb';
 import type {
@@ -214,7 +215,7 @@ export function mountGroups(
       ),
     });
   const memberDto = async (m: MemberRow, s: Session) => {
-    const u = await c('users').findOne({ _id: m.userId, synthetic: true }, opt(s));
+    const u = await c('users').findOne({ _id: m.userId, ...syntheticOnly() }, opt(s));
     ensure(u, 404, 'RESOURCE_NOT_FOUND');
     return dto('Member', { ...m, relationLabel: relationShown(m), name: u.name });
   };
@@ -518,7 +519,7 @@ export function mountGroups(
   ) {
     // Account fence coordinates membership eligibility with group creation and other grants.
     const u = await c('users').findOne(
-      { _id: user, synthetic: true, emailVerifiedAt: { $type: 'date' }, disabledAt: null },
+      { _id: user, ...syntheticOnly(), emailVerifiedAt: { $type: 'date' }, disabledAt: null },
       opt(s),
     );
     ensure(u, 404, 'RESOURCE_NOT_FOUND');
@@ -692,7 +693,7 @@ export function mountGroups(
             .find(
               {
                 _id: { $in: ids },
-                synthetic: true,
+                ...syntheticOnly(),
                 emailVerifiedAt: { $type: 'date' },
                 disabledAt: null,
               },
@@ -1041,7 +1042,7 @@ export function mountGroups(
       const i = await c('group_invites').findOne({ tokenHash: h }, opt(s));
       ensure(i, 404, 'INVITE_NOT_FOUND');
       const u = await c('users').findOne(
-        { _id: a.userId, synthetic: true, emailVerifiedAt: { $type: 'date' }, disabledAt: null },
+        { _id: a.userId, ...syntheticOnly(), emailVerifiedAt: { $type: 'date' }, disabledAt: null },
         opt(s),
       );
       ensure(u, 401, 'INVALID_CREDENTIALS');
@@ -1053,7 +1054,7 @@ export function mountGroups(
           'INVITE_NOT_FOUND',
         );
       const g = await c('care_groups').findOne(
-        { _id: i.groupId, status: 'ACTIVE', synthetic: true },
+        { _id: i.groupId, status: 'ACTIVE', ...syntheticOnly() },
         opt(s),
       );
       ensure(
@@ -1282,7 +1283,7 @@ export function mountGroups(
         s,
       );
       ensure(m.role === family, 422, 'INVALID_TRANSITION');
-      const u = await get('users', { _id: m.userId, synthetic: true, disabledAt: null }, s);
+      const u = await get('users', { _id: m.userId, ...syntheticOnly(), disabledAt: null }, s);
       ensure(u.mfaEnabled, 422, 'MFA_REQUIRED');
       const next = await changed('group_memberships', m, { role: admin }, s),
         g = await recordMember(s, a, req, z.group, next, 'MEMBER_ROLE_CHANGED');

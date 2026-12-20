@@ -5,6 +5,7 @@
 // already stored.
 import { isRecord } from './domain-types.mts';
 import { ensure } from './rules.mts';
+import { phoneAllowed, phoneRefusal } from './app-env.mts';
 
 export const genders = ['MALE', 'FEMALE', 'OTHER', 'UNKNOWN'];
 export const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'UNKNOWN'];
@@ -12,8 +13,6 @@ export const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'U
 export const MAX_AGE_YEARS = 130;
 const MAX_LIST_ITEMS = 50,
   MAX_ITEM_LENGTH = 200,
-  // Reserved fictional numbers only while the pilot is synthetic (same rule as emergency contacts).
-  syntheticPhone = /^\+120255501\d{2}$/,
   isoDate = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** True for a real calendar date written YYYY-MM-DD (rejects 2026-02-30 and similar). */
@@ -137,6 +136,8 @@ export function insuranceInput(value: unknown): Insurance | null {
     ensure(typeof raw === 'string', 422, 'VALIDATION_FAILED');
     if (raw.trim()) next[key] = raw.trim();
   }
-  ensure(!next.tpaPhone || syntheticPhone.test(next.tpaPhone), 422, 'SYNTHETIC_PHONE_REQUIRED');
+  // Same phone rule as emergency contacts: fictional numbers in the synthetic flow, any
+  // international-format number in the real flow.
+  ensure(!next.tpaPhone || phoneAllowed(next.tpaPhone), 422, phoneRefusal());
   return Object.keys(next).length ? next : null;
 }

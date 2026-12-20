@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { syntheticOnly } from './app-env.mts';
 import type { DocumentAccess, TaskAccess } from './domain-types.mts';
 import { sameId } from './domain-types.mts';
 import type { GroupRow, Id, MemberRow, Session } from './http-types.mts';
@@ -99,7 +100,7 @@ export async function publishOutbox(db: Database, limit = 50, groupId?: Id) {
         let outcome = 'NO_AUTHORIZED_RECIPIENTS';
         if (g && claim.audiencePolicy === 'SOURCE_AUTHORIZED') {
           const groups = db.collection<GroupRow>('care_groups');
-          const group = await groups.findOne({ _id: g, synthetic: true, status: 'ACTIVE' }, opt);
+          const group = await groups.findOne({ _id: g, ...syntheticOnly(), status: 'ACTIVE' }, opt);
           if (
             group &&
             (await db

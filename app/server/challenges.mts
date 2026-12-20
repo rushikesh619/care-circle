@@ -1,6 +1,7 @@
 // Issues single-use, purpose-bound identity challenges and meters email sends.
 // Shared by the HTTP auth routes (email delivery) and the local operator CLI.
 import type { BinaryLike } from 'node:crypto';
+import { syntheticOnly } from './app-env.mts';
 import mongoose from 'mongoose';
 import { tx, type Database } from './db.mts';
 import { budgetDay } from './email.mts';
@@ -38,7 +39,7 @@ export async function issueChallenge(
     const user = await db.collection<ChallengeUser>('users').findOne(
       {
         emailNormalized: email,
-        synthetic: true,
+        ...syntheticOnly(),
         disabledAt: null,
         emailVerifiedAt: purpose === 'SYNTHETIC_PASSWORD_RESET' ? { $type: 'date' } : null,
       },

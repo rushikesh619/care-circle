@@ -8,6 +8,7 @@
 // or EXPIRED (older than the delivery window). A claim that outlives CLAIM_STALE_MS becomes
 // UNKNOWN rather than being retried, so a crash can never cause a duplicate email.
 import { randomUUID } from 'node:crypto';
+import { syntheticOnly, realFlow } from './app-env.mts';
 import type { Database } from './db.mts';
 import type { Id } from './http-types.mts';
 import { idText, isRecord } from './domain-types.mts';
@@ -45,12 +46,14 @@ export const wantsEmail = (p: NotificationPreferences, priority: string) =>
   p.emailEnabled && (p.emailScope === 'ALL' || priority === 'HIGH');
 
 /**
- * Whether email can reach this account at all: a verified, deliverable, invited address.
- * Fictional @example.test identities are never emailed.
+ * Whether email can reach this account at all: a verified, deliverable address that is invited
+ * (synthetic flow) or simply registered (real flow). Fictional @example.test identities are
+ * never emailed.
  */
 export function emailReachable(
   user: { emailNormalized?: string; emailVerifiedAt?: Date | null; disabledAt?: Date | null },
   policy: IdentifierPolicy,
+  real: boolean = realFlow(),
 ): user is { emailNormalized: string; emailVerifiedAt: Date } {
   const address = user.emailNormalized ?? '';
   return (
@@ -58,7 +61,7 @@ export function emailReachable(
     !user.disabledAt &&
     isMailbox(address) &&
     !SYNTHETIC_IDENTIFIER.test(address) &&
-    policyAllows(policy, address)
+    (real || policyAllows(policy, address))
   );
 }
 
@@ -118,7 +121,9 @@ export function notificationDigest(
     'You receive these emails because you turned on email notifications in Ovi. ' +
     'To stop them, open Account in Ovi and turn email notifications off.';
   const notice =
-    'Ovi is a coordination tool using synthetic pilot data. It is not an emergency or ' +
+    (realFlow()
+      ? 'Ovi is a care coordination tool. It is not an emergency or '
+      : 'Ovi is a coordination tool using synthetic pilot data. It is not an emergency or ') +
     'medical service and does not guarantee reminder delivery.';
   const text = [
     'You have new notifications in your Ovi inbox:',
@@ -272,7 +277,7 @@ export async function deliverNotificationEmails(deps: {
       .toArray();
     if (!pending.length) continue;
     const user = await db.collection<UserRow>('users').findOne(
-      { _id: userId, synthetic: true },
+      { _id: userId, ...syntheticOnly() },
       {
         projection: {
           emailNormalized: 1,
@@ -379,7 +384,7 @@ async function activeRole(db: Database, groupId: Id, userId: Id): Promise<string
   if (!member) return null;
   const group = await db
     .collection<GroupRow>('care_groups')
-    .findOne({ _id: groupId, status: 'ACTIVE', synthetic: true });
+    .findOne({ _id: groupId, status: 'ACTIVE', ...syntheticOnly() });
   if (!group) return null;
   const consent = await db
     .collection('consent_records')

@@ -1,6 +1,6 @@
-// Vault virus-scanning policy. ClamAV is the default and the only option outside the hosted
-// synthetic pilot. VAULT_SCANNER=none is an explicit, synthetic-only opt-in for hosts that
-// cannot run ClamAV: uploads keep every other check (size, checksum, file signature, private
+// Vault virus-scanning policy. ClamAV is the default. VAULT_SCANNER=none is an explicit opt-in
+// for the hosted Atlas configuration on hosts that cannot run ClamAV, in the synthetic and the
+// real flow alike (owner decision, 20 Dec 2026: allowed in the real flow with a visible warning): uploads keep every other check (size, checksum, file signature, private
 // versioned bucket, download-only delivery) and are recorded as NOT_SCANNED, never CLEAN.
 export type ScannerPolicy = 'clamav' | 'none';
 export type ScanState = 'CLEAN' | 'NOT_SCANNED';
@@ -10,7 +10,7 @@ export function scannerPolicy(env: NodeJS.ProcessEnv = process.env): ScannerPoli
   if (value === '' || value === 'clamav') return 'clamav';
   if (value !== 'none') throw new Error('VAULT_SCANNER must be clamav or none.');
   if (env.CARE_CIRCLE_STAGE !== 'synthetic-atlas' || env.NODE_ENV === 'test')
-    throw new Error('VAULT_SCANNER=none is allowed only for the synthetic-atlas pilot stage.');
+    throw new Error('VAULT_SCANNER=none is allowed only for the hosted synthetic-atlas stage.');
   return 'none';
 }
 

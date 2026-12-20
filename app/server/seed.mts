@@ -1,7 +1,9 @@
 // Local synthetic fixture only. Never execute against real care data.
+import { realFlow } from './app-env.mts';
 import { connect } from './db.mts';
 import mongoose from 'mongoose';
 import { loadKeyring, signAccessToken } from './keys.mts';
+if (realFlow()) throw new Error('The seed fixture runs only with APP_ENV=dev.');
 const ring = loadKeyring();
 const db = await connect(),
   id = () => new mongoose.Types.ObjectId(),

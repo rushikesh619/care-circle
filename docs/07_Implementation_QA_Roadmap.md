@@ -69,6 +69,7 @@ cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validat
 | 3 | Account security: MFA recovery codes (sign-in, in-app confirmation and authenticator replacement), change password, change name, delete account through the privacy DELETE flow | A06 | Verified (scope), 19 Dec | `2c3890e`; quality runs 50477901221 and 50477897668 passed; follow-up (recovery code at the confirmation prompt) `4317624`, quality runs 50480739198 and 50480734915 passed (213 unit cases, full mocked browser suite, build); local end-to-end on a disposable replica set, see "Phase 3 account security — 19 December 2026" below | Deploy with the next Render release; QA identity suites run on the next full regression |
 | 4 | Offline mode: read-only team roster with last-sync time, pending-sync dose overlay, conflict review (AC-05 to AC-07). Increments: 4a offline read-only view (AC-06); 4b durable dose queue with pending-sync overlay (AC-07); 4c reconnect replay, conflict review and revoked purge (AC-05) | A04 | Verified (scope), 19 Dec (4a, 4b, 4c) | 4c: `129ac27`, quality runs 50492013664 and 50492017191 passed; see "Phase 4c offline replay, revoked purge, account switch and tabs — 19 December 2026" below. 4b: `cb68fd8`, quality runs 50488110766 and 50488114438 passed (with `d6b27fb`). 4a: `7176936`, quality runs 50481538348 and 50481534996 passed | Deploy with the next Render release; live QA-OFFLINE-02 runs on the next full regression. Next: Phase 5 |
 | 5 | Care recipient profile, SOS details with explicit unknowns, consent steps (APP-02, AC-09). Increments: 5a recipient profile and SOS card (date of birth, gender, insurance, doctor; every unrecorded field shown as Unknown); 5b consent steps at circle creation | — | In progress: 5a Verified (scope), 20 Dec; 5b Verified (scope), 20 Dec | 5a: `805b7fe`, targeted QA run 50600575294 passed (preflight and the mocked browser suite on four browsers); see "Phase 5a recipient profile and SOS card — 20 December 2026" below ; 5b: `7e17ec3`, targeted QA run 50611830524 passed (preflight and the mocked browser suite on four browsers); see "Phase 5b consent steps at circle creation — 20 December 2026" below | Deploy with the next Render release |
+| R | Real-flow switch (owner request 20 Dec): one variable, `APP_ENV`, selects the synthetic flow (`dev`) or the real flow (`stage`, `production`). Increments: R1 server rules; R2 client wording, forms and consent notice; R3 deployment switch-over and regression | — | In progress: R1 implemented 20 Dec, CI evidence pending; R2 and R3 not started | R1: see "Real-flow switch R1 (server) — 20 December 2026" below | Keep `APP_ENV=dev` on every deployment until R2 is deployed; owner confirmation before R2 |
 | B1 | Branding: rename the product to **Ovi** with the Care ring mark (provisional, trademark check pending), favicon and icons, user-facing text in the app, emails, API docs and new authenticator enrolments; rotating Care ring loading screen. Infrastructure names unchanged | — | Merged 19 Dec (pull request #2) | `f8c1910`, merge `847c7c8`; see "Branding: Ovi and the loading screen — 19 December 2026" below | Refresh QA-VIS-01 baselines from the next full regression after review; set the `EMAIL_FROM_NAME` variable to Ovi where it is set to CareCircle |
 | — | Out of pilot scope: Redis (A01 beyond the existing foundation), BullMQ (A02), Socket.IO (A03), SMS (A06), device push (A07), production deployment (A09) | A01–A03, A07, A09 | Deferred by pilot decision | — | Revisit before any non-pilot release |
 
@@ -1725,3 +1726,49 @@ Redis, BullMQ or Socket.IO, as decided on 16 and 19 December.
 - Each statement about current behaviour was checked against the source (`server/index.mts`
   sync-status route, `server/outbox.mts`, `server/reconcile.mts`, `server/redis.mts`,
   `src/main.tsx` poll interval, `.github/workflows/pilot-reconcile.yml`).
+
+## Real-flow switch R1 (server) — 20 December 2026 IST
+
+Owner request, 20 December: remove the synthetic-data checks from function and UI so the app can
+take real users, behind one environment variable; keep the database name. Owner decisions the
+same day: existing pilot accounts and circles stay visible in the real flow; the vault accepts
+uploads without virus scanning in the real flow, with a warning; anyone with a verified email
+may register in stage and production. This increment is the server half. No contract change.
+
+- `server/app-env.mts` (new): `APP_ENV` is `dev` (default when unset), `stage` or `production`;
+  any other value stops the process. `dev` is the synthetic flow, the other two the real flow.
+  QA infrastructure (`CARE_CIRCLE_STAGE=synthetic-qa`) and `NODE_ENV=test` refuse a real flow.
+  Every rule that differs between the flows asks this module; `CARE_CIRCLE_STAGE` keeps its
+  meaning as the infrastructure selector (hosted Atlas or QA) and the database name is unchanged.
+- What the real flow changes:
+  - Account email: any well-formed address (ownership still proved by the emailed code) in
+    place of fictional or allow-listed addresses. `CARE_CIRCLE_PILOT_EMAILS` is ignored.
+  - Phone numbers (emergency contacts, insurance helpline): international format, `+` and 8–15
+    digits, in place of the reserved fictional range; refusals answer `VALIDATION_FAILED`.
+  - Consent at circle creation: notice `v1-draft`, scope `CARE_COORDINATION` (the test notice is
+    refused). The notice text is a draft until legal review.
+  - Records: new users and circles are stored with `synthetic: false`, and lookups no longer
+    filter on the flag, so pilot records stay usable. In `dev` every lookup still requires
+    `synthetic: true`, exactly as before.
+  - Email: notification digests reach any verified registered address; footers drop the
+    synthetic-pilot wording. Fictional `@example.test` addresses are still never emailed.
+- Same in both flows: MFA for administrators, role checks, a client can never set a review mark
+  (the code is still named `SYNTHETIC_DATA_ONLY`), contacts, hospital and insurance are not
+  accepted at circle creation, and `VAULT_SCANNER=none` stores files as `NOT_SCANNED`.
+- `/health/live` adds `dataMode` (`synthetic` or `real`) for the client. The startup line names
+  `APP_ENV` and the flow. The seed fixture refuses to run outside `dev`.
+- Internal names that contain "synthetic" but are stored or derived values are unchanged, since
+  renaming them would invalidate existing data: the challenge purposes `SYNTHETIC_VERIFY` and
+  `SYNTHETIC_PASSWORD_RESET`, the authenticator key label, the Redis namespace and the database
+  name.
+- Deployment: `render.yaml` and `.env.example` set `APP_ENV=dev`; the reconcile workflow reads
+  the `APP_ENV` variable of the `pilot` environment (dev when unset) and must match the service.
+- Tests: `tests/app-env.test.mjs` (9 cases: parsing and guards, record visibility, phones,
+  emails, contacts and insurance under each flow, consent terms, email reach).
+- Not done here, and required before `APP_ENV` is set to `stage` or `production` anywhere: the
+  client still renders the synthetic flow (banner, "Fictional" labels, fictional phone patterns,
+  the synthetic tick box and test consent terms), so circle creation would be refused (R2).
+- Risks the switch does not remove (recorded for the production decision): no legal or privacy
+  review (DPDP Act); deletion is soft-delete only; Atlas M0 has no backups; uploads are not
+  virus-scanned; the per-address sign-in limit is per process. The real-flow code paths against
+  MongoDB are covered by unit cases only until a full regression runs with a real-flow profile.

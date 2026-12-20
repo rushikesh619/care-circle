@@ -1,5 +1,6 @@
 // Per-account settings: email notification preferences (opt-in, default off) and display name.
 import type { Router } from 'express';
+import { syntheticOnly } from './app-env.mts';
 import type { Auth, Id, SessionCheck } from './http-types.mts';
 import { tx, type Database } from './db.mts';
 import { ensure } from './rules.mts';
@@ -42,7 +43,7 @@ export function mountAccount(
     res.json(
       await tx(async (s) => {
         await sessionCheck(a, s);
-        const u = await users.findOne({ _id: a.userId, synthetic: true }, { session: s });
+        const u = await users.findOne({ _id: a.userId, ...syntheticOnly() }, { session: s });
         ensure(u && !u.disabledAt, 401, 'INVALID_TOKEN');
         return view(u);
       }),
@@ -63,7 +64,7 @@ export function mountAccount(
       await tx(async (s) => {
         await sessionCheck(a, s);
         const u = await users.findOneAndUpdate(
-          { _id: a.userId, synthetic: true, disabledAt: null },
+          { _id: a.userId, ...syntheticOnly(), disabledAt: null },
           {
             $set: {
               notificationPreferences: {
@@ -92,12 +93,12 @@ export function mountAccount(
       await tx(async (s) => {
         await sessionCheck(a, s);
         const before = await users.findOne(
-          { _id: a.userId, synthetic: true, disabledAt: null },
+          { _id: a.userId, ...syntheticOnly(), disabledAt: null },
           { session: s },
         );
         ensure(before, 401, 'INVALID_TOKEN');
         const u = await users.findOneAndUpdate(
-          { _id: a.userId, synthetic: true, disabledAt: null },
+          { _id: a.userId, ...syntheticOnly(), disabledAt: null },
           { $set: { name, updatedAt: new Date() }, $inc: { version: 1 } },
           { session: s, returnDocument: 'after' },
         );

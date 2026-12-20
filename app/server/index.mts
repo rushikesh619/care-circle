@@ -1,4 +1,5 @@
 import express from 'express';
+import { syntheticOnly, realFlow, appEnv, dataMode } from './app-env.mts';
 import type { Request, RequestHandler } from 'express';
 import type { Document } from 'mongodb';
 import type {
@@ -36,13 +37,7 @@ import { emailConfig, createMailer, createChallengeDelivery } from './email.mts'
 import { applyChecklistBatch, checklistChanges } from './checklist-rules.mts';
 import { relationShown } from './group-rules.mts';
 import { recipientAtCreation } from './recipient-rules.mts';
-import {
-  CONSENT_SCOPE,
-  NOTICE_VERSION,
-  consentInput,
-  consentSummary,
-  type ConsentRow,
-} from './consent-rules.mts';
+import { consentTerms, consentInput, consentSummary, type ConsentRow } from './consent-rules.mts';
 import { acceptedScanFilter, activeScanner } from './vault-scanner.mts';
 import { runInRequest, setActor } from './request-context.mts';
 import { issueChallenge, reserveEmailBudget } from './challenges.mts';
@@ -199,7 +194,8 @@ app.use(express.json({ limit: '32kb', strict: true }));
 app.get('/health/live', (_req, res) => {
   if (process.env.CARE_CIRCLE_STAGE === 'synthetic-qa')
     res.set('X-CareCircle-QA-Run', process.env.CARE_CIRCLE_QA_RUN);
-  res.json({ status: 'ok', stage: process.env.CARE_CIRCLE_STAGE });
+  // dataMode tells the client which flow to render: synthetic (APP_ENV=dev) or real.
+  res.json({ status: 'ok', stage: process.env.CARE_CIRCLE_STAGE, dataMode: dataMode() });
 });
 app.get('/health/redis', async (_req, res) => {
   if (!redis) {
@@ -234,7 +230,7 @@ async function auth(req: Request): Promise<Authenticated> {
 async function sessionCheck(a: Authenticated, s: Session): Promise<SessionRow> {
   const opt = { session: s };
   const user = await c<UserRow>('users').findOne(
-    { _id: a.userId, sessionEpoch: a.epoch, disabledAt: null, synthetic: true },
+    { _id: a.userId, sessionEpoch: a.epoch, disabledAt: null, ...syntheticOnly() },
     opt,
   );
   const session = await c<SessionRow>('sessions').findOne(
@@ -265,7 +261,7 @@ console.log(
 if (process.env.VAULT_ENABLED === 'true')
   console.log(
     vaultScanner === 'none'
-      ? 'Startup: vault enabled WITHOUT virus scanning (synthetic pilot policy)'
+      ? 'Startup: vault enabled WITHOUT virus scanning (files are stored as NOT_SCANNED)'
       : 'Startup: vault enabled with ClamAV scanning',
   );
 mountAuth(api, db, auth, sessionCheck, redis?.throttle, challengeDelivery);
@@ -280,7 +276,7 @@ async function scope(a: Authenticated, g: Id, s: Session, write = false) {
   if (member.role === 'PRIMARY_ADMIN')
     ensure(session.mfaAt && Date.now() - +session.mfaAt < 43200000, 403, 'MFA_REQUIRED');
   const group = await c<GroupRow>('care_groups').findOne(
-    { _id: g, status: 'ACTIVE', synthetic: true },
+    { _id: g, status: 'ACTIVE', ...syntheticOnly() },
     opt,
   );
   ensure(group, 403, 'CONSENT_REQUIRED');
@@ -369,7 +365,7 @@ api.post('/groups', async (req, res) => {
       cid = new mongoose.Types.ObjectId();
     const g = {
       _id: gid,
-      synthetic: true,
+      synthetic: !realFlow(),
       name: text(b.name).trim(),
       timezone: text(b.timezone),
       recipient: recipientProfile,
@@ -401,8 +397,7 @@ api.post('/groups', async (req, res) => {
         _id: cid,
         groupId: gid,
         authorityType,
-        noticeVersion: NOTICE_VERSION,
-        scope: CONSENT_SCOPE,
+        ...consentTerms(),
         recordedBy: a.userId,
         recordedAt: now,
       },
@@ -480,7 +475,7 @@ async function roster(g: Id, s: Session) {
   ensure(members.length <= 100, 503, 'DEPENDENCY_UNAVAILABLE');
   const users = await c<UserRow>('users')
     .find(
-      { _id: { $in: members.map((m) => m.userId) }, synthetic: true, disabledAt: null },
+      { _id: { $in: members.map((m) => m.userId) }, ...syntheticOnly(), disabledAt: null },
       { session: s, projection: { name: 1 } },
     )
     .toArray();
@@ -948,7 +943,11 @@ app.use(errorHandler());
 app.listen(hosting.port, hosting.host, () => {
   clearInterval(startupWatchdog);
   console.log(
-    'Ovi synthetic-only server connected to Atlas; listening on ' +
+    'Ovi server (APP_ENV=' +
+      appEnv() +
+      ', ' +
+      dataMode() +
+      ' flow) connected to Atlas; listening on ' +
       (hosting.hosted ? 'the hosted interface behind HTTPS' : 'loopback'),
   );
 });

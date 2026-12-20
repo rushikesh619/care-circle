@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { syntheticOnly } from './app-env.mts';
 import { randomUUID } from 'node:crypto';
 import { connect, tx } from './db.mts';
 import { qaGroupScope } from './qa-scope.mts';
@@ -182,7 +183,7 @@ async function withGroup(
 ) {
   await tx(async (s) => {
     const o = { session: s },
-      group = await c('care_groups').findOne({ _id: g, synthetic: true, status: 'ACTIVE' }, o);
+      group = await c('care_groups').findOne({ _id: g, ...syntheticOnly(), status: 'ACTIVE' }, o);
     if (!group) return;
     if (
       !(await c('consent_records').findOne(

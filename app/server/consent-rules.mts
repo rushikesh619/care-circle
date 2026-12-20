@@ -1,12 +1,21 @@
 // Consent behind a care circle (PRD §4, doc 04 "consent/authority record before data entry").
-// The pilot is synthetic: the only notice is the test notice, and the creator states whether
-// they are the care recipient or act for them with their agreement. No proof of authority is
-// collected, so an authority reference and the reviewed type are refused.
+// The creator states whether they are the care recipient or act for them with their agreement.
+// No proof of authority is collected, so an authority reference and the reviewed type are
+// refused. Each flow has its own notice: the synthetic flow records the test notice, the real
+// flow the care-coordination notice (a draft until legal review; see doc 04).
 import { isRecord } from './domain-types.mts';
 import { ensure } from './rules.mts';
+import { realFlow } from './app-env.mts';
 
 export const NOTICE_VERSION = 'synthetic-v1';
 export const CONSENT_SCOPE = 'SYNTHETIC_TEST_ONLY';
+export const REAL_NOTICE_VERSION = 'v1-draft';
+export const REAL_CONSENT_SCOPE = 'CARE_COORDINATION';
+/** The notice version and scope a new circle must record in the given flow. */
+export const consentTerms = (real: boolean = realFlow()) =>
+  real
+    ? { noticeVersion: REAL_NOTICE_VERSION, scope: REAL_CONSENT_SCOPE }
+    : { noticeVersion: NOTICE_VERSION, scope: CONSENT_SCOPE };
 /** Authority types a member can record for themselves when creating a circle. */
 export const creationAuthorityTypes = ['SELF', 'AUTHORIZED_REPRESENTATIVE'];
 
@@ -26,11 +35,11 @@ export type ConsentSummary = {
 };
 
 /** The authority type from a creation request, or CONSENT_REQUIRED when consent is not valid. */
-export function consentInput(value: unknown): string {
+export function consentInput(value: unknown, terms = consentTerms()): string {
   ensure(
     isRecord(value) &&
-      value.noticeVersion === NOTICE_VERSION &&
-      value.scope === CONSENT_SCOPE &&
+      value.noticeVersion === terms.noticeVersion &&
+      value.scope === terms.scope &&
       typeof value.authorityType === 'string' &&
       creationAuthorityTypes.includes(value.authorityType) &&
       !value.authorityRef,

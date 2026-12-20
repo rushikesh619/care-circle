@@ -1,4 +1,5 @@
 import { sameId, type EntityId } from './domain-types.mts';
+import { phoneAllowed, phoneRefusal } from './app-env.mts';
 import { ensure } from './rules.mts';
 export const admin = 'PRIMARY_ADMIN',
   family = 'FAMILY_MEMBER',
@@ -62,12 +63,9 @@ export function contactsInput(contacts: Contact[]) {
       422,
       'VALIDATION_FAILED',
     );
-    // Only reserved fictional NANP numbers or labeled public emergency codes in this staging build.
-    ensure(
-      /^\+120255501\d{2}$/.test(x.phone) || ['112', '108', '102'].includes(x.phone),
-      422,
-      'SYNTHETIC_PHONE_REQUIRED',
-    );
+    // Labeled public emergency codes are always accepted. Otherwise the synthetic flow takes only
+    // reserved fictional numbers and the real flow any number in international format.
+    ensure(phoneAllowed(x.phone) || ['112', '108', '102'].includes(x.phone), 422, phoneRefusal());
     ensure(!x.verifiedAt, 422, 'SYNTHETIC_DATA_ONLY');
     if (['112', '108', '102'].includes(x.phone))
       ensure(/^public\b/i.test(x.name) && x.category === 'AMBULANCE', 422, 'VALIDATION_FAILED');

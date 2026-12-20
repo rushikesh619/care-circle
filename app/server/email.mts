@@ -2,6 +2,7 @@
 // Dependency-free: providers are called over HTTPS with the built-in fetch, because free
 // hosting tiers commonly block outbound SMTP. Never log API keys, recipients or codes.
 import { isMailbox } from './pilot-identifiers.mts';
+import { realFlow } from './app-env.mts';
 
 export type EmailProvider = 'resend' | 'brevo';
 export type EmailConfig =
@@ -174,10 +175,11 @@ export function challengeEmail(
   const where = appOrigin ? ' at ' + appOrigin : '';
   const ignore =
     kind === 'verify'
-      ? 'If you did not create an Ovi pilot account, you can ignore this email.'
+      ? 'If you did not create an Ovi account, you can ignore this email.'
       : 'If you did not ask to reset your password, you can ignore this email; your password is unchanged.';
-  const notice =
-    'Ovi is a pilot using synthetic test data only. Never enter real patient information.';
+  const notice = realFlow()
+    ? 'Ovi is a care coordination tool. It is not an emergency or medical service.'
+    : 'Ovi is a pilot using synthetic test data only. Never enter real patient information.';
   const text = [
     'Use this code to ' + purpose + where + ':',
     '',

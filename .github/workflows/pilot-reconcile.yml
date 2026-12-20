@@ -37,6 +37,8 @@ jobs:
     env:
       HUSKY: '0'
       CARE_CIRCLE_STAGE: synthetic-atlas
+      # Must match the Render service: dev (synthetic flow) or stage/production (real flow).
+      APP_ENV: ${{ vars.APP_ENV || 'dev' }}
       VAULT_ENABLED: 'false'
       VAULT_CLEANUP_ENABLED: 'false'
       REDIS_ENABLED: 'false'

@@ -4,6 +4,7 @@
 //   without --reset: email verification code for an unverified account
 //   with --reset:    password reset code for a verified account (forgotten password)
 import mongoose from 'mongoose';
+import { realFlow } from './app-env.mts';
 import { connect } from './db.mts';
 import { identifier } from './identity.mts';
 import { issueChallenge } from './challenges.mts';
@@ -31,8 +32,8 @@ try {
   fail(
     '"' +
       raw +
-      '" is not allowed by this environment\'s synthetic identifier policy ' +
-      '(only synthetic test addresses, such as @example.test, can be used).',
+      '" is not an email address this environment accepts ' +
+      '(APP_ENV=dev takes only synthetic test addresses, such as @example.test, and invited ones).',
   );
 }
 
@@ -63,8 +64,9 @@ try {
       );
     const reason = !user
       ? 'no account is registered with ' + email + '; sign up first.'
-      : !user.synthetic
-        ? email + ' is not a synthetic account; codes are only issued for synthetic accounts.'
+      : !user.synthetic && !realFlow()
+        ? email +
+          ' is not a synthetic account; APP_ENV=dev issues codes only for synthetic accounts.'
         : user.disabledAt
           ? email + ' is disabled; re-enable it before issuing a code.'
           : reset
@@ -78,8 +80,7 @@ try {
     process.exitCode = 1;
   } else {
     console.log(
-      'Synthetic ' +
-        (reset ? 'password reset' : 'verification') +
+      (reset ? 'Password reset' : 'Verification') +
         ' code for ' +
         email +
         ' (10 minutes; never share): ' +

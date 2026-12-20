@@ -5,6 +5,7 @@
 // treats it as gone (the e-mail can register again), while it stays in the database for the
 // retention decision a production data-protection review will make.
 import { randomUUID } from 'node:crypto';
+import { syntheticOnly } from './app-env.mts';
 import mongoose from 'mongoose';
 import type { ClientSession, Document, Filter } from 'mongodb';
 import type { Database } from './db.mts';
@@ -363,7 +364,7 @@ export async function softDeleteAccount(db: Db, s: ClientSession, user: Id, requ
     o,
   );
   const account = await c<UserRow>(db, 'users').updateOne(
-    { _id: user, synthetic: true, disabledAt: null },
+    { _id: user, ...syntheticOnly(), disabledAt: null },
     {
       $set: { disabledAt: now, deletionRequestId: requestId, mfaEnabled: false, updatedAt: now },
       $unset: {
@@ -429,7 +430,7 @@ export async function withdrawConsent(
 ) {
   const o: Opt = { session: s },
     now = new Date();
-  const g = await c<GroupRow>(db, 'care_groups').findOne({ _id: groupId, synthetic: true }, o);
+  const g = await c<GroupRow>(db, 'care_groups').findOne({ _id: groupId, ...syntheticOnly() }, o);
   ensure(g, 404, 'RESOURCE_NOT_FOUND');
   const member = await c<MemberRow>(db, 'group_memberships').findOne(
     { groupId, userId: user, removedAt: null },
@@ -474,7 +475,7 @@ export async function rectifyAccount(
   const next = clean(name, 1, 200),
     now = new Date();
   const r = await c<UserRow>(db, 'users').updateOne(
-    { _id: user, synthetic: true, disabledAt: null },
+    { _id: user, ...syntheticOnly(), disabledAt: null },
     { $set: { name: next, updatedAt: now }, $inc: { version: 1 } },
     { session: s },
   );
@@ -570,7 +571,7 @@ export async function resolveRequest(
 export async function buildExport(db: Db, s: ClientSession, row: PrivacyRow, now = new Date()) {
   const o: Opt = { session: s };
   const user = await c<UserRow & { notificationPreferences?: unknown }>(db, 'users').findOne(
-    { _id: row.userId, synthetic: true },
+    { _id: row.userId, ...syntheticOnly() },
     o,
   );
   ensure(user, 404, 'RESOURCE_NOT_FOUND');

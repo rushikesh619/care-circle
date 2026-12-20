@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { syntheticOnly } from './app-env.mts';
 import type { Router, Request } from 'express';
 import type { Filter } from 'mongodb';
 import { oid, type Database } from './db.mts';
@@ -90,7 +91,7 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
       );
       const user = membership
         ? await c<UserRow>('users').findOne(
-            { _id: userId, synthetic: true, disabledAt: null },
+            { _id: userId, ...syntheticOnly(), disabledAt: null },
             { ...opt(s), projection: { name: 1 } },
           )
         : null;
@@ -325,7 +326,7 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
           : null;
         const u = m
           ? await c<UserRow>('users').findOne(
-              { _id: actorId, synthetic: true, disabledAt: null },
+              { _id: actorId, ...syntheticOnly(), disabledAt: null },
               { ...opt(s), projection: { name: 1 } },
             )
           : null;

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { syntheticOnly, realFlow } from './app-env.mts';
 import type { Router, Request, Response, CookieOptions } from 'express';
 import type { Auth, SessionCheck, UserRow, SessionRow, Id, Session } from './http-types.mts';
 import { isRecord } from './domain-types.mts';
@@ -261,7 +262,7 @@ export function mountAuth(
     try {
       await c('users').insertOne({
         _id: id(),
-        synthetic: true,
+        synthetic: !realFlow(),
         emailNormalized: email,
         name,
         timezone: 'Asia/Kolkata',
@@ -276,7 +277,7 @@ export function mountAuth(
       if (!isRecord(e) || e.code !== 11000) throw e;
       const now = new Date();
       await c('users').updateOne(
-        { emailNormalized: email, synthetic: true, emailVerifiedAt: null, disabledAt: null },
+        { emailNormalized: email, ...syntheticOnly(), emailVerifiedAt: null, disabledAt: null },
         { $set: { name, passwordHash: encoded, updatedAt: now }, $inc: { version: 1 } },
       );
     }
@@ -299,7 +300,7 @@ export function mountAuth(
     await limitIdentifier('verify', email);
     const pending = await c('users').findOne({
       emailNormalized: email,
-      synthetic: true,
+      ...syntheticOnly(),
       emailVerifiedAt: null,
       disabledAt: null,
     });
@@ -349,7 +350,7 @@ export function mountAuth(
     await limitIdentifier('login', email);
     const user = await c('users').findOne({
       emailNormalized: email,
-      synthetic: true,
+      ...syntheticOnly(),
       disabledAt: null,
     });
     const ok = await passwordMatches(field(body, 'password'), user?.passwordHash);
@@ -423,7 +424,7 @@ export function mountAuth(
       const u = await c('users').findOne(
         {
           emailNormalized: email,
-          synthetic: true,
+          ...syntheticOnly(),
           disabledAt: null,
           emailVerifiedAt: { $type: 'date' },
         },
@@ -490,7 +491,12 @@ export function mountAuth(
         return { error: 'SESSION_REVOKED' };
       }
       const u = await c('users').findOne(
-        { _id: old.userId, synthetic: true, disabledAt: null, emailVerifiedAt: { $type: 'date' } },
+        {
+          _id: old.userId,
+          ...syntheticOnly(),
+          disabledAt: null,
+          emailVerifiedAt: { $type: 'date' },
+        },
         opt,
       );
       if (!u) return { error: 'SESSION_REVOKED' };
@@ -738,7 +744,7 @@ export function mountAuth(
     const user = await c('users').findOne({
       _id: a.userId,
       sessionEpoch: a.epoch,
-      synthetic: true,
+      ...syntheticOnly(),
       disabledAt: null,
     });
     ensure(user, 401, 'SESSION_REVOKED');

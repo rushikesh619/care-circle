@@ -10,7 +10,13 @@ import {
   createDecipheriv,
 } from 'node:crypto';
 import { ensure } from './rules.mts';
-import { type IdentifierPolicy, environmentPolicy, policyAllows } from './pilot-identifiers.mts';
+import {
+  type IdentifierPolicy,
+  environmentPolicy,
+  policyAllows,
+  isMailbox,
+} from './pilot-identifiers.mts';
+import { realFlow } from './app-env.mts';
 import type { Keyring } from './keys.mts';
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const derive = (
@@ -29,10 +35,19 @@ export const secret = () => randomBytes(32).toString('base64url');
 export const hash = (x: BinaryLike) => createHash('sha256').update(x).digest('hex');
 export const keyedHash = (key: BinaryLike, x: BinaryLike) =>
   createHmac('sha256', key).update(x).digest('hex');
-/** Normalizes an account email; accepts fictional addresses and explicitly invited pilot ones. */
-export function identifier(raw: string, policy: IdentifierPolicy = environmentPolicy()) {
+/**
+ * Normalizes an account email. The synthetic flow accepts fictional addresses and explicitly
+ * invited pilot ones; the real flow accepts any well-formed address (ownership is proved by the
+ * emailed verification code).
+ */
+export function identifier(
+  raw: string,
+  policy: IdentifierPolicy = environmentPolicy(),
+  real: boolean = realFlow(),
+) {
   const x = raw.trim().toLowerCase();
-  ensure(policyAllows(policy, x), 422, 'SYNTHETIC_IDENTIFIER_REQUIRED');
+  if (real) ensure(isMailbox(x), 422, 'VALIDATION_FAILED');
+  else ensure(policyAllows(policy, x), 422, 'SYNTHETIC_IDENTIFIER_REQUIRED');
   return x;
 }
 export async function passwordHash(p: string) {

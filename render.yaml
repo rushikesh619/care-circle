@@ -17,6 +17,10 @@ services:
         value: "22"
       - key: CARE_CIRCLE_STAGE
         value: synthetic-atlas
+      # dev: synthetic flow (fictional identifiers, test consent notice). stage or production:
+      # real flow. Keep dev until the client half of the switch is deployed (tracker, R2).
+      - key: APP_ENV
+        value: dev
       - key: CARE_CIRCLE_PUBLIC_ORIGIN
         sync: false
       - key: TRUST_PROXY_HOPS

@@ -11,7 +11,9 @@ export function databaseConfig(env: NodeJS.ProcessEnv = process.env): {
     return isolatedQaConfig(env);
   }
   if (env.CARE_CIRCLE_STAGE !== 'synthetic-atlas')
-    throw new Error('Set CARE_CIRCLE_STAGE=synthetic-atlas. Real patient data is not supported.');
+    throw new Error(
+      'Set CARE_CIRCLE_STAGE=synthetic-atlas (the hosted Atlas configuration; APP_ENV selects the synthetic or real flow).',
+    );
   if (typeof env.JWT_SECRET !== 'string' || Buffer.byteLength(env.JWT_SECRET) < 32)
     throw new Error('Generate a unique JWT_SECRET of at least 32 bytes.');
   const fail = (): never => {

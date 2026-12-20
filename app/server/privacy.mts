@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { syntheticOnly } from './app-env.mts';
 import { loadKeyring, macSign, macValid, type Keyring } from './keys.mts';
 import type { Router } from 'express';
 import type { Filter } from 'mongodb';
@@ -89,7 +90,7 @@ export function mountPrivacy(
       const user = await db
         .collection<UserRow>('users')
         .updateOne(
-          { _id: a.userId, sessionEpoch: a.epoch, disabledAt: null, synthetic: true },
+          { _id: a.userId, sessionEpoch: a.epoch, disabledAt: null, ...syntheticOnly() },
           { $inc: { authFence: 1 } },
           opt,
         );
