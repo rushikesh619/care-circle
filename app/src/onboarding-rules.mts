@@ -70,8 +70,17 @@ export type CreationDraft = {
   authority: Authority;
 };
 
-/** The POST /groups body. Unknown details are omitted, not sent as placeholder values. */
-export function creationBody(draft: CreationDraft) {
+/**
+ * The POST /groups body. Unknown details are omitted, not sent as placeholder values. `terms`
+ * are the consent notice version and scope of the running flow (synthetic unless given).
+ */
+export function creationBody(
+  draft: CreationDraft,
+  terms: { noticeVersion: string; scope: string } = {
+    noticeVersion: NOTICE_VERSION,
+    scope: CONSENT_SCOPE,
+  },
+) {
   const h = draft.health,
     allergies = healthList(h.allergyMode, h.allergies),
     conditions = healthList(h.conditionMode, h.conditions);
@@ -88,8 +97,8 @@ export function creationBody(draft: CreationDraft) {
     },
     consent: {
       authorityType: draft.authority,
-      noticeVersion: NOTICE_VERSION,
-      scope: CONSENT_SCOPE,
+      noticeVersion: terms.noticeVersion,
+      scope: terms.scope,
     },
   };
 }

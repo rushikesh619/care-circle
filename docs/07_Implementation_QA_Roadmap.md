@@ -69,7 +69,7 @@ cases, coverage lines 53.7% / branches 88.9% / functions 60.1%, `npm run validat
 | 3 | Account security: MFA recovery codes (sign-in, in-app confirmation and authenticator replacement), change password, change name, delete account through the privacy DELETE flow | A06 | Verified (scope), 19 Dec | `2c3890e`; quality runs 50477901221 and 50477897668 passed; follow-up (recovery code at the confirmation prompt) `4317624`, quality runs 50480739198 and 50480734915 passed (213 unit cases, full mocked browser suite, build); local end-to-end on a disposable replica set, see "Phase 3 account security — 19 December 2026" below | Deploy with the next Render release; QA identity suites run on the next full regression |
 | 4 | Offline mode: read-only team roster with last-sync time, pending-sync dose overlay, conflict review (AC-05 to AC-07). Increments: 4a offline read-only view (AC-06); 4b durable dose queue with pending-sync overlay (AC-07); 4c reconnect replay, conflict review and revoked purge (AC-05) | A04 | Verified (scope), 19 Dec (4a, 4b, 4c) | 4c: `129ac27`, quality runs 50492013664 and 50492017191 passed; see "Phase 4c offline replay, revoked purge, account switch and tabs — 19 December 2026" below. 4b: `cb68fd8`, quality runs 50488110766 and 50488114438 passed (with `d6b27fb`). 4a: `7176936`, quality runs 50481538348 and 50481534996 passed | Deploy with the next Render release; live QA-OFFLINE-02 runs on the next full regression. Next: Phase 5 |
 | 5 | Care recipient profile, SOS details with explicit unknowns, consent steps (APP-02, AC-09). Increments: 5a recipient profile and SOS card (date of birth, gender, insurance, doctor; every unrecorded field shown as Unknown); 5b consent steps at circle creation | — | In progress: 5a Verified (scope), 20 Dec; 5b Verified (scope), 20 Dec | 5a: `805b7fe`, targeted QA run 50600575294 passed (preflight and the mocked browser suite on four browsers); see "Phase 5a recipient profile and SOS card — 20 December 2026" below ; 5b: `7e17ec3`, targeted QA run 50611830524 passed (preflight and the mocked browser suite on four browsers); see "Phase 5b consent steps at circle creation — 20 December 2026" below | Deploy with the next Render release |
-| R | Real-flow switch (owner request 20 Dec): one variable, `APP_ENV`, selects the synthetic flow (`dev`) or the real flow (`stage`, `production`). Increments: R1 server rules; R2 client wording, forms and consent notice; R3 deployment switch-over and regression | — | In progress: R1 Verified (scope), 20 Dec; R2 and R3 not started | R1: `cfa63c7`, targeted QA run 50617115821 passed (preflight and the mocked browser suite on four browsers); see "Real-flow switch R1 (server) — 20 December 2026" below | Keep `APP_ENV=dev` on every deployment until R2 is deployed; owner confirmation before R2 |
+| R | Real-flow switch (owner request 20 Dec): one variable, `APP_ENV`, selects the synthetic flow (`dev`) or the real flow (`stage`, `production`). Increments: R1 server rules; R2 client wording, forms and consent notice; R3 deployment switch-over and regression | — | In progress: R1 Verified (scope), 20 Dec; R2 implemented 20 Dec, CI evidence pending; R3 not started | R1: `cfa63c7`, targeted QA run 50617115821 passed (preflight and the mocked browser suite on four browsers); see "Real-flow switch R1 (server) — 20 December 2026" below ; R2: see "Real-flow switch R2 (client) — 20 December 2026" below | Owner decides when a deployment moves to `APP_ENV=stage`; set the same value on the Render service and the `pilot` environment variable (R3) |
 | B1 | Branding: rename the product to **Ovi** with the Care ring mark (provisional, trademark check pending), favicon and icons, user-facing text in the app, emails, API docs and new authenticator enrolments; rotating Care ring loading screen. Infrastructure names unchanged | — | Merged 19 Dec (pull request #2) | `f8c1910`, merge `847c7c8`; see "Branding: Ovi and the loading screen — 19 December 2026" below | Refresh QA-VIS-01 baselines from the next full regression after review; set the `EMAIL_FROM_NAME` variable to Ovi where it is set to CareCircle |
 | — | Out of pilot scope: Redis (A01 beyond the existing foundation), BullMQ (A02), Socket.IO (A03), SMS (A06), device push (A07), production deployment (A09) | A01–A03, A07, A09 | Deferred by pilot decision | — | Revisit before any non-pilot release |
 
@@ -1777,3 +1777,44 @@ may register in stage and production. This increment is the server half. No cont
   review (DPDP Act); deletion is soft-delete only; Atlas M0 has no backups; uploads are not
   virus-scanned; the per-address sign-in limit is per process. The real-flow code paths against
   MongoDB are covered by unit cases only until a full regression runs with a real-flow profile.
+
+## Real-flow switch R2 (client) — 20 December 2026 IST
+
+Client half of the switch. No contract change (`/health/live` is outside the OpenAPI contract).
+
+- The app asks `/health/live` once at start and renders the flow the server reports (`dataMode`).
+  The answer is remembered in the browser for the next visit so the right wording shows at once;
+  on a first visit a short loader shows until the answer (or a 4-second timeout) arrives. If the
+  server cannot be reached and nothing is remembered, the synthetic wording is used: it is the
+  cautious one, and the server enforces its own flow regardless.
+- `src/app-mode.mts` (new, pure) holds everything that differs: 37 pieces of wording per flow,
+  the phone field pattern and the consent terms. `src/app-mode-store.ts` (new) shares the flow
+  with components (`useWording`, `useDataMode`).
+- Real flow, compared with the synthetic one:
+  - No "Synthetic staging" banner, footer or sidebar note and no "Fictional…" labels; the page
+    title is "Ovi". A short "not an emergency or medical service" line and "In an emergency
+    call 112" stay, because they remain true.
+  - Registration hint asks for a reachable email in place of a fictional or invited one.
+  - Phone fields (emergency contacts, insurance helpline) take international format; public
+    112/108/102 still work for contacts.
+  - Circle creation shows the care-coordination notice `v1-draft` with the agreement box "I
+    have read this notice and agree to it." and sends `v1-draft` / `CARE_COORDINATION`. The
+    notice text is a draft for legal review.
+  - Vault: the fictional-files confirmation becomes "I confirm I may share this document with
+    this circle."; the not-virus-scanned warning stays, reworded (owner decision 20 Dec).
+  - The "Use existing test fixture token" entry on the sign-in card is not offered.
+- Synthetic flow: wording unchanged apart from the consent notice and vault note now using the
+  shared text; the emergency-contact phone field gained the same pattern the server enforces.
+- Tests: `tests/app-mode.test.mjs` (7 cases: flow parsing, client/server agreement on flow
+  names, consent terms and phone rule, complete wording for both flows, no synthetic or test
+  wording in the real flow), mocked browser `tooling/e2e/real-flow.spec.mjs` (real flow from
+  sign-in to a created circle with no synthetic wording on any step; synthetic flow reported by
+  the server).
+- Still worded for the pilot in both flows (not changed here): the recovery-code help line
+  ("contact the pilot team") and the API documentation page, which is not served in production
+  builds.
+- Not verified here: the real flow has not been run against a real server and database, and
+  its screens were not viewed in a browser. Before any deployment moves to `stage`: deploy this
+  commit with `APP_ENV=dev`, check the synthetic flow still works, then switch the variable on
+  the Render service and the `pilot` environment together and walk through sign-up, circle
+  creation, a contact with a real number and a vault upload.

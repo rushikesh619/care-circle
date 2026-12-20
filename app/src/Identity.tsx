@@ -1,4 +1,6 @@
 import { safeHandler } from './safe-handler';
+import { useDataMode, useWording } from './app-mode-store';
+import { consentTerms } from './app-mode.mts';
 import React, { useEffect, useState } from 'react';
 import { AuthenticatorQr } from './AuthenticatorQr';
 import { readResponse } from './api-response';
@@ -9,7 +11,6 @@ import { RESEND_COOLDOWN_SECONDS, resendLabel, resendWait } from './resend-timer
 import { HealthList } from './Groups';
 import { earliestDob, todayIn } from './sos-rules.mts';
 import {
-  NOTICE_VERSION,
   authorityChoices,
   creationBody,
   healthProblem,
@@ -40,6 +41,8 @@ export function Identity({
   onError: (s: string) => void;
   onFixture: (token: string) => Promise<void>;
 }) {
+  const copy = useWording(),
+    realFlow = useDataMode() === 'real';
   const [mode, setMode] = useState<
       'login' | 'register' | 'verify' | 'fixture' | 'reset-request' | 'reset-confirm'
     >('login'),
@@ -177,11 +180,7 @@ export function Identity({
                   ? 'Confirm password reset'
                   : 'Open fixture session'}
       </h1>
-      <p className="muted">
-        Pilot with synthetic test data only. Use your invited email address or a fictional
-        @example.test address, and a password you use nowhere else. Never enter real patient
-        information.
-      </p>
+      <p className="muted">{copy.registerHint}</p>
       <div className="identity-tabs">
         {(['login', 'register', 'verify'] as const).map((m) => (
           <button
@@ -339,15 +338,18 @@ export function Identity({
           </button>
         </p>
       )}
-      <p>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => change(mode === 'fixture' ? 'login' : 'fixture')}
-        >
-          {mode === 'fixture' ? 'Back to sign in' : 'Use existing test fixture token'}
-        </button>
-      </p>
+      {/* Opening a session from a pasted token is a testing aid; the real flow does not offer it. */}
+      {!realFlow && (
+        <p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => change(mode === 'fixture' ? 'login' : 'fixture')}
+          >
+            {mode === 'fixture' ? 'Back to sign in' : 'Use existing test fixture token'}
+          </button>
+        </p>
+      )}
     </article>
   );
 }
@@ -527,6 +529,8 @@ export function Onboarding({
   mfaEnabled: boolean;
   onMfaConfirmed: (recoveryCodesSaved?: boolean) => void;
 }) {
+  const copy = useWording(),
+    terms = consentTerms(useDataMode() ?? 'synthetic');
   const [step, setStep] = useState<1 | 2 | 3>(1),
     [group, setGroup] = useState(''),
     [recipient, setRecipient] = useState(''),
@@ -555,7 +559,7 @@ export function Onboarding({
     if (busy || !consent || !authority || !mfaEnabled) return;
     const cmd = command || {
       key: crypto.randomUUID(),
-      body: JSON.stringify(creationBody({ group, recipient, timezone, health, authority })),
+      body: JSON.stringify(creationBody({ group, recipient, timezone, health, authority }, terms)),
     };
     setCommand(cmd);
     setBusy(true);
@@ -614,7 +618,7 @@ export function Onboarding({
             {step === 1 && (
               <>
                 <label>
-                  Fictional circle name
+                  {copy.circleName}
                   <input
                     required
                     maxLength={200}
@@ -624,7 +628,7 @@ export function Onboarding({
                   />
                 </label>
                 <label>
-                  Fictional recipient name
+                  {copy.recipientName}
                   <input
                     required
                     maxLength={200}
@@ -642,12 +646,9 @@ export function Onboarding({
             )}
             {step === 2 && (
               <>
-                <p className="muted">
-                  Everything here is optional and fictional. Anything you leave out is shown as
-                  Unknown and can be added later from the profile.
-                </p>
+                <p className="muted">{copy.healthStepHint}</p>
                 <label>
-                  Date of birth (fictional)
+                  {copy.dob}
                   <input
                     type="date"
                     min={earliestDob(today)}
@@ -722,11 +723,7 @@ export function Onboarding({
             )}
             {step === 3 && (
               <>
-                <p className="muted">
-                  Test notice {NOTICE_VERSION}. This circle stores the recipient&apos;s name and the
-                  health details, medications, tasks and documents that members add. Members you
-                  invite see them according to their role. Only fictional test data may be entered.
-                </p>
+                <p className="muted">{copy.consentNotice}</p>
                 <fieldset disabled={locked}>
                   <legend>Who is giving consent?</legend>
                   {authorityChoices.map((choice) => (
@@ -751,9 +748,7 @@ export function Onboarding({
                     disabled={locked}
                     onChange={(e) => setConsent(e.target.checked)}
                   />
-                  <span>
-                    I confirm this is synthetic test data, not actual patient information.
-                  </span>
+                  <span>{copy.consentConfirm}</span>
                 </label>
                 <div className="onboarding-actions">
                   <button type="button" disabled={locked} onClick={() => setStep(2)}>
@@ -768,9 +763,7 @@ export function Onboarding({
           </form>
         </>
       )}
-      <p className="muted">
-        Pilot consent covers fictional test data only. Real patient consent is not enabled yet.
-      </p>
+      <p className="muted">{copy.consentFootnote}</p>
     </article>
   );
 }

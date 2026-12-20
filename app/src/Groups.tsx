@@ -1,4 +1,6 @@
 import { safeHandler } from './safe-handler';
+import { useDataMode, useWording } from './app-mode-store';
+import { phonePattern } from './app-mode.mts';
 import { needsRelationship, relationshipFields, roleSummary } from './relationship.mts';
 import { useEffect, useRef, useState } from 'react';
 import type { Group, Member, Invite, AdminRedemption, Contact } from './api-types';
@@ -189,6 +191,7 @@ export function OfflineTeam({
   );
 }
 export function TeamManagement(p: Props & { group: Group; members: Member[]; me: string }) {
+  const copy = useWording();
   const admin = p.group.role === 'PRIMARY_ADMIN',
     base = '/groups/' + p.group.id;
   const [invites, setInvites] = useState<Invite[]>([]),
@@ -438,7 +441,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                     disabled={disabled}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="member@example.test"
+                    placeholder={copy.inviteEmailPlaceholder}
                   />
                 </label>
               )}
@@ -775,6 +778,8 @@ function MemberActions({
   );
 }
 export function GroupProfile(p: Props & { group: Group }) {
+  const copy = useWording(),
+    dataMode = useDataMode() ?? 'synthetic';
   const g = p.group,
     base = '/groups/' + g.id;
   const [allergyMode, setAllergyMode] = useState(
@@ -846,9 +851,7 @@ export function GroupProfile(p: Props & { group: Group }) {
   return (
     <details className="card">
       <summary className="group-summary">Edit recipient and emergency contacts</summary>
-      <p className="muted">
-        Synthetic records only. Do not enter real patient details or telephone numbers.
-      </p>
+      <p className="muted">{copy.profileHint}</p>
       <form
         className="group-form"
         onSubmit={(e) => {
@@ -893,7 +896,7 @@ export function GroupProfile(p: Props & { group: Group }) {
           />
         </label>
         <label>
-          Fictional recipient name
+          {copy.recipientName}
           <input
             required
             maxLength={200}
@@ -903,7 +906,7 @@ export function GroupProfile(p: Props & { group: Group }) {
           />
         </label>
         <label>
-          Date of birth (fictional)
+          {copy.dob}
           <input
             type="date"
             min={earliestDob(today)}
@@ -951,7 +954,7 @@ export function GroupProfile(p: Props & { group: Group }) {
           disabled={disabled}
         />
         <label>
-          Fictional hospital
+          {copy.hospital}
           <input
             maxLength={200}
             value={hospital}
@@ -960,7 +963,7 @@ export function GroupProfile(p: Props & { group: Group }) {
           />
         </label>
         <fieldset disabled={disabled}>
-          <legend>Insurance (fictional)</legend>
+          <legend>{copy.insurance}</legend>
           <p className="muted">Optional. Blank fields stay unknown.</p>
           <label>
             Insurer
@@ -971,11 +974,11 @@ export function GroupProfile(p: Props & { group: Group }) {
             <input maxLength={100} value={policy} onChange={(e) => setPolicy(e.target.value)} />
           </label>
           <label>
-            TPA helpline (test phone)
+            {copy.tpaPhone}
             <input
               maxLength={32}
-              pattern="\+120255501[0-9]{2}"
-              title="Use a reserved fictional number, +12025550100 to +12025550199"
+              pattern={phonePattern(dataMode)}
+              title={copy.phoneTitle}
               value={tpaPhone}
               onChange={(e) => setTpaPhone(e.target.value)}
             />
@@ -987,12 +990,7 @@ export function GroupProfile(p: Props & { group: Group }) {
       </form>
       <hr />
       <h3>Emergency contacts</h3>
-      <p className="muted">
-        For testing use reserved fictional numbers +12025550100 through +12025550199. Public
-        112/108/102 must be labeled “Public…” and set to Ambulance. Save each contact, then use
-        Confirm test contact to attest to the saved fictional details. This is not telephone
-        ownership verification and these are not dial links.
-      </p>
+      <p className="muted">{copy.contactsHelp}</p>
       <form
         className="group-form"
         onSubmit={(e) => {
@@ -1031,16 +1029,18 @@ export function GroupProfile(p: Props & { group: Group }) {
               </select>
             </label>
             <label>
-              Test phone
+              {copy.contactPhone}
               <input
                 required
+                pattern={'112|108|102|' + phonePattern(dataMode)}
+                title={copy.phoneTitle}
                 value={c.phone}
                 onChange={(e) => update(i, 'phone', e.target.value)}
               />
             </label>
             <p className="muted">
               {c.verifiedAt
-                ? 'Test confirmed ' + new Date(c.verifiedAt).toLocaleString()
+                ? copy.contactConfirmed + new Date(c.verifiedAt).toLocaleString()
                 : 'Unverified'}
             </p>
             {!contactsDirty &&
@@ -1056,11 +1056,7 @@ export function GroupProfile(p: Props & { group: Group }) {
                   type="button"
                   disabled={disabled}
                   onClick={() => {
-                    if (
-                      window.confirm(
-                        'Confirm that these saved fictional contact details have been reviewed? This does not verify phone ownership.',
-                      )
-                    )
+                    if (window.confirm(copy.contactConfirmPrompt))
                       void save(
                         base + '/emergency-contacts/' + c.id + '/confirm',
                         'POST',
@@ -1130,6 +1126,7 @@ export function HealthList({
   setValue: (v: string) => void;
   disabled: boolean;
 }) {
+  const copy = useWording();
   return (
     <fieldset disabled={disabled}>
       <legend>{title}</legend>
@@ -1138,7 +1135,7 @@ export function HealthList({
         <select value={mode} onChange={(e) => setMode(e.target.value)}>
           <option value="unknown">Unknown / not recorded</option>
           <option value="none">None known</option>
-          <option value="list">Specify fictional details</option>
+          <option value="list">{copy.healthListSpecify}</option>
         </select>
       </label>
       {mode === 'list' && (
@@ -1149,7 +1146,7 @@ export function HealthList({
             required
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder="Fictional test entry"
+            placeholder={copy.healthListPlaceholder}
           />
         </label>
       )}

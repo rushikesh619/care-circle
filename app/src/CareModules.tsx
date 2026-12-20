@@ -1,4 +1,5 @@
 import { safeHandler } from './safe-handler';
+import { useWording } from './app-mode-store';
 import React, { useEffect, useRef, useState } from 'react';
 import { VaultUpload, downloadDocument } from './Vault';
 import type { Group, Member, Task, TaskNote, Medication, Dose, Timeline } from './api-types';
@@ -197,6 +198,7 @@ function dateInput(v: unknown) {
 }
 const instant = (v: string) => new Date(v).toISOString();
 function TaskForm({ p, task, done }: { p: Props; task?: Task; done: () => void }) {
+  const copy = useWording();
   const [kind, setKind] = useState<string>(task?.type || 'APPOINTMENT'),
     [name, setName] = useState(task?.title || ''),
     [desc, setDesc] = useState(task?.description || ''),
@@ -301,11 +303,11 @@ function TaskForm({ p, task, done }: { p: Props; task?: Task; done: () => void }
         />
       </label>
       <label>
-        Fictional facility
+        {copy.facility}
         <input maxLength={200} value={facility} onChange={(e) => setFacility(e.target.value)} />
       </label>
       <label>
-        Fictional clinician
+        {copy.clinician}
         <input maxLength={200} value={doctor} onChange={(e) => setDoctor(e.target.value)} />
       </label>
       <label>
@@ -964,6 +966,7 @@ export function Handovers(p: Props) {
   );
 }
 function MedForm({ p, m, done }: { p: Props; m?: Medication; done: () => void }) {
+  const copy = useWording();
   const [name, setName] = useState(m?.name || ''),
     [dosage, setDosage] = useState(m?.dosage || ''),
     [instructions, setInstructions] = useState(m?.instructions || ''),
@@ -1031,10 +1034,7 @@ function MedForm({ p, m, done }: { p: Props; m?: Medication; done: () => void })
   }
   return (
     <form className="group-form care-form" onSubmit={safeHandler(p.onError, save)}>
-      <p className="muted">
-        Copy only fictional clinician-provided details. This app does not prescribe or calculate
-        treatment.
-      </p>
+      <p className="muted">{copy.medicationHint}</p>
       <label>
         Regimen name
         <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
@@ -1766,6 +1766,7 @@ function AuditTrail(p: Props) {
   );
 }
 export function History(p: Props) {
+  const copy = useWording();
   const [note, setNote] = useState(''),
     [filters, setFilters] = useState<ListFilters>(emptyFilters),
     [adding, setAdding] = useState(false);
@@ -1827,9 +1828,7 @@ export function History(p: Props) {
                 onChange={(e) => setNote(e.target.value)}
               />
             </label>
-            <p className="muted">
-              Fictional coordination records only. Does not dispatch emergency services.
-            </p>
+            <p className="muted">{copy.historyNote}</p>
             <button className="primary" disabled={p.disabled}>
               Save note
             </button>

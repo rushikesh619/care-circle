@@ -1,4 +1,5 @@
 import { safeHandler } from './safe-handler';
+import { useWording } from './app-mode-store';
 import React, { useEffect, useRef, useState } from 'react';
 import { dateSortLabels, parseDateSort, type DateSort } from './list-query.mts';
 import type { CareCommand } from './CareModules';
@@ -66,6 +67,7 @@ export async function downloadDocument(request: ApiRequest, d: Document) {
   }
 }
 export function VaultUpload(p: UploadProps) {
+  const copy = useWording();
   const [file, setFile] = useState<File | null>(null),
     [title, setTitle] = useState(''),
     [category, setCategory] = useState('OTHER'),
@@ -250,11 +252,10 @@ export function VaultUpload(p: UploadProps) {
     );
   return (
     <form className="group-form care-form" onSubmit={safeHandler(p.onError, submit)}>
-      <p className="muted">Fictional documents only · PDF, JPEG, PNG, WebP · 15 MiB maximum.</p>
+      <p className="muted">{copy.vaultFormats}</p>
       {!virusScanning && (
         <p className="muted" role="note">
-          Pilot vault: files are checked for type, size and integrity but are not virus-scanned.
-          Upload only fictional files you created, and download others&apos; files with care.
+          {copy.vaultUnscanned}
         </p>
       )}
       <fieldset disabled={busy || p.disabled || fixed}>
@@ -334,7 +335,7 @@ export function VaultUpload(p: UploadProps) {
             required
             onChange={(e) => setAck(e.target.checked)}
           />
-          I confirm this file contains fictional test data only.
+          {copy.vaultConfirm}
         </label>
       </fieldset>
       <div className="actions">

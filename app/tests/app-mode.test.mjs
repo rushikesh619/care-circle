@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { consentTerms, parseDataMode, phonePattern, wording } from '../src/app-mode.mts';
+import { creationBody, unknownHealth } from '../src/onboarding-rules.mts';
+import { dataMode, fictionalPhone, internationalPhone } from '../server/app-env.mts';
+import { consentInput, consentTerms as serverConsentTerms } from '../server/consent-rules.mts';
+
+test('the flow comes only from a healthy server answer; only an explicit "real" is real', () => {
+  assert.equal(parseDataMode({ status: 'ok', dataMode: 'real' }), 'real');
+  assert.equal(parseDataMode({ status: 'ok', dataMode: 'synthetic' }), 'synthetic');
+  // An older server without the field, or an unexpected value, is treated as synthetic.
+  assert.equal(parseDataMode({ status: 'ok' }), 'synthetic');
+  assert.equal(parseDataMode({ status: 'ok', dataMode: 'REAL' }), 'synthetic');
+  assert.equal(parseDataMode({ status: 'ok', dataMode: true }), 'synthetic');
+  // Not the API's own answer (captive portal, HTML page, error): no decision.
+  for (const other of [
+    null,
+    undefined,
+    '',
+    'real',
+    [],
+    {},
+    { dataMode: 'real' },
+    { status: 'down', dataMode: 'real' },
+  ])
+    assert.equal(parseDataMode(other), null);
+});
+
+test('client and server name the flows the same way', () => {
+  assert.equal(
+    parseDataMode({ status: 'ok', dataMode: dataMode({ APP_ENV: 'dev' }) }),
+    'synthetic',
+  );
+  assert.equal(parseDataMode({ status: 'ok', dataMode: dataMode({ APP_ENV: 'stage' }) }), 'real');
+  assert.equal(
+    parseDataMode({ status: 'ok', dataMode: dataMode({ APP_ENV: 'production' }) }),
+    'real',
+  );
+});
+
+test('client and server agree on consent terms, and the server accepts what the form sends', () => {
+  assert.deepEqual(consentTerms('synthetic'), serverConsentTerms(false));
+  assert.deepEqual(consentTerms('real'), serverConsentTerms(true));
+  const draft = {
+    group: 'Sharma family',
+    recipient: 'Asha Sharma',
+    timezone: 'Asia/Kolkata',
+    health: unknownHealth,
+    authority: 'AUTHORIZED_REPRESENTATIVE',
+  };
+  const real = creationBody(draft, consentTerms('real'));
+  assert.deepEqual(real.consent, {
+    authorityType: 'AUTHORIZED_REPRESENTATIVE',
+    noticeVersion: 'v1-draft',
+    scope: 'CARE_COORDINATION',
+  });
+  assert.equal(consentInput(real.consent, serverConsentTerms(true)), 'AUTHORIZED_REPRESENTATIVE');
+  // Without terms the form keeps sending the synthetic notice, which the real flow refuses.
+  const synthetic = creationBody(draft);
+  assert.equal(
+    consentInput(synthetic.consent, serverConsentTerms(false)),
+    'AUTHORIZED_REPRESENTATIVE',
+  );
+  assert.throws(() => consentInput(synthetic.consent, serverConsentTerms(true)), {
+    code: 'CONSENT_REQUIRED',
+  });
+});
+
+test('the phone field pattern matches the server rule in each flow', () => {
+  const samples = [
+    '+12025550142',
+    '+919876543210',
+    '+442071234567',
+    '9876543210',
+    '+0123456789',
+    '+91 98765 43210',
+    '+1234567',
+    '108',
+    '',
+  ];
+  const form = (mode) => new RegExp('^(?:' + phonePattern(mode) + ')$');
+  for (const phone of samples) {
+    assert.equal(form('synthetic').test(phone), fictionalPhone.test(phone), 'synthetic ' + phone);
+    assert.equal(form('real').test(phone), internationalPhone.test(phone), 'real ' + phone);
+  }
+});
+
+test('both flows define every piece of wording', () => {
+  const synthetic = wording('synthetic'),
+    real = wording('real');
+  assert.deepEqual(Object.keys(real).sort(), Object.keys(synthetic).sort());
+  for (const [key, value] of [...Object.entries(synthetic), ...Object.entries(real)]) {
+    assert.equal(typeof value, 'string', key);
+    assert.ok(value.trim().length > 0, key);
+  }
+});
+
+test('the real flow never tells a user their data is fictional or a test', () => {
+  for (const [key, value] of Object.entries(wording('real')))
+    assert.doesNotMatch(
+      value,
+      /synthetic|fictional|staging|pilot|\btest\b|example\.test|1202555/i,
+      key,
+    );
+  // It still says what the app is not, and where consent can be withdrawn.
+  assert.match(wording('real').emergencyDisclaimer, /emergency call 112/);
+  assert.match(wording('real').consentNotice, /v1-draft/);
+  assert.match(wording('real').consentNotice, /withdraw/);
+  assert.match(wording('real').vaultUnscanned, /not virus-scanned/);
+});
+
+test('the synthetic flow keeps its warnings', () => {
+  const copy = wording('synthetic');
+  assert.match(copy.authNotice, /No real patient data/);
+  assert.match(copy.consentConfirm, /synthetic test data/);
+  assert.match(copy.registerHint, /Never enter real patient information/);
+});

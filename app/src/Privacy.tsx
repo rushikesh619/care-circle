@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useWording } from './app-mode-store';
 import { safeHandler } from './safe-handler';
 import { human, readResponse, type ApiRequest } from './api-response';
 import type { Group, PrivacyRequest } from './api-types';
@@ -25,6 +26,7 @@ export function Privacy({
   disabled: boolean;
   onError: (message: string) => void;
 }) {
+  const copy = useWording();
   const [type, setType] = useState<PrivacyRequest['type']>('ACCESS'),
     [group, setGroup] = useState(''),
     [items, setItems] = useState<PrivacyRequest[]>([]),
@@ -122,9 +124,9 @@ export function Privacy({
     <article className="card">
       <h2>Privacy requests</h2>
       <p className="muted">
-        Synthetic test requests only. A reviewer handles each request: access and export requests
-        become a file you can download here for 72 hours; deletion disables the account and ends its
-        circle memberships; withdrawal freezes the chosen circle. Nothing changes on submission.
+        {copy.privacyIntro}access and export requests become a file you can download here for 72
+        hours; deletion disables the account and ends its circle memberships; withdrawal freezes the
+        chosen circle. Nothing changes on submission.
       </p>
       <form className="group-form" onSubmit={safeHandler(onError, submit)}>
         <label>

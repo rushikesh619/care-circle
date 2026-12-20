@@ -1,5 +1,6 @@
 // Account setting: opt in to email summaries of in-app notifications.
 import React, { useEffect, useRef, useState } from 'react';
+import { useWording } from './app-mode-store';
 import { human, readResponse, type ApiRequest } from './api-response';
 import type { NotificationPreferences } from './api-types';
 import { useLatestCallback } from './use-latest-callback';
@@ -15,6 +16,7 @@ export function NotificationSettings({
   disabled: boolean;
   onError: (message: string) => void;
 }) {
+  const copy = useWording();
   const [saved, setSaved] = useState<NotificationPreferences | null>(null),
     [enabled, setEnabled] = useState(false),
     [scope, setScope] = useState<NotificationPreferences['emailScope']>('ALL'),
@@ -78,9 +80,7 @@ export function NotificationSettings({
         <form className="group-form" onSubmit={(e) => void save(e)}>
           {!saved.emailDeliverable && (
             <p className="muted" role="note">
-              Email cannot reach this account yet: this pilot either has no email sender set up, or
-              your verified address is not on its invite list. Your choice is saved and takes effect
-              when email becomes available.
+              {copy.emailUnreachable}
             </p>
           )}
           <label className="inline-check">

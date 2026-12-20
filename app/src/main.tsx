@@ -1,4 +1,5 @@
 import { safeHandler } from './safe-handler';
+import { loadDataMode, useDataMode, useWording } from './app-mode-store';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { parseAuthSession, type AuthSession, type User } from './auth-types';
@@ -110,6 +111,7 @@ async function api(token: string, path: string, options: RequestInit = {}): Prom
 }
 const name = human;
 function App() {
+  const copy = useWording();
   const [token, setToken] = useState(''),
     [account, setAccount] = useState<User | null>(null),
     [restoring, setRestoring] = useState(true),
@@ -1167,7 +1169,7 @@ function App() {
           <Brand />
         </header>
         <main className="auth-main">
-          <div className="notice">Synthetic staging • No real patient data</div>
+          <div className="notice">{copy.authNotice}</div>
           {restoring ? (
             <Loader label="Checking your session…" />
           ) : (
@@ -1204,7 +1206,7 @@ function App() {
               onFixture={(t) => openSession(t, null)}
             />
           )}
-          <footer>Ovi · Synthetic staging foundation · Not for clinical use</footer>
+          <footer>{copy.footer}</footer>
         </main>
         <Toasts items={toasts} dismiss={dismiss} />
         {token && stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
@@ -1221,7 +1223,7 @@ function App() {
           </button>
         </header>
         <main className="auth-main onboarding-main">
-          <div className="notice">Synthetic staging • No real patient data</div>
+          <div className="notice">{copy.authNotice}</div>
           {!onboard ? (
             <article className="card login">
               <Loader label="Opening your care workspace…" />
@@ -1286,7 +1288,7 @@ function App() {
               onError={setError}
             />
           )}
-          <footer>Ovi · Synthetic staging foundation · Not for clinical use</footer>
+          <footer>{copy.footer}</footer>
         </main>
         <Toasts items={toasts} dismiss={dismiss} />
         {stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
@@ -1311,7 +1313,7 @@ function App() {
         <p className="muted">
           Private care workspace
           <br />
-          Synthetic staging only
+          {copy.sidebarNote}
         </p>
       </aside>
       <main>
@@ -1334,7 +1336,7 @@ function App() {
             ) : token && view ? (
               <strong>{view.group.recipient.name} · Offline</strong>
             ) : (
-              <strong>{online ? 'Connect a synthetic session' : 'Workspace locked'}</strong>
+              <strong>{online ? copy.signedOutTitle : 'Workspace locked'}</strong>
             )}
           </div>
           {token && (
@@ -1393,9 +1395,7 @@ function App() {
           )}
         </header>
         <section className="content">
-          <div className="notice">
-            Synthetic staging • No real patient data • No emergency dispatch or clinical advice
-          </div>
+          <div className="notice">{copy.workspaceNotice}</div>
           {online && security && account ? (
             <div className="stack">
               <h1>Account security</h1>
@@ -1517,13 +1517,13 @@ function App() {
                       snap.group.emergencyContacts.map((c) => (
                         <p key={c.id}>
                           {c.name} · {c.phone} ·{' '}
-                          {c.verifiedAt ? 'Test confirmed ' + fmt(c.verifiedAt) : 'Unverified'}
+                          {c.verifiedAt ? copy.contactConfirmed + fmt(c.verifiedAt) : 'Unverified'}
                         </p>
                       ))
                     ) : (
                       <p>No recorded contacts.</p>
                     )}
-                    <p className="muted">Do not rely on this staging app for emergencies.</p>
+                    <p className="muted">{copy.emergencyDisclaimer}</p>
                     {consentShown ? <p className="muted">{consentShown}</p> : null}
                   </article>
                 </>
@@ -1727,7 +1727,7 @@ function App() {
               )}
             </>
           )}
-          <footer>Ovi · Synthetic staging foundation · Not for clinical use</footer>
+          <footer>{copy.footer}</footer>
         </section>
       </main>
       <Toasts items={toasts} dismiss={dismiss} />
@@ -1735,4 +1735,22 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById('root')!).render(<App />);
+/** Finds out which flow the server runs before anything flow-specific is shown. */
+function Root() {
+  const mode = useDataMode(),
+    copy = useWording();
+  useEffect(() => {
+    void loadDataMode();
+  }, []);
+  useEffect(() => {
+    if (mode) document.title = copy.documentTitle;
+  }, [mode, copy]);
+  if (!mode)
+    return (
+      <main className="auth-main">
+        <Loader label="Loading Ovi…" />
+      </main>
+    );
+  return <App />;
+}
+createRoot(document.getElementById('root')!).render(<Root />);
