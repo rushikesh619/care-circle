@@ -270,16 +270,11 @@ if (process.env.VAULT_ENABLED === 'true')
       ? 'Startup: vault enabled WITHOUT virus scanning (files are stored as NOT_SCANNED)'
       : 'Startup: vault enabled with ClamAV scanning',
   );
-if (testCodeActive()) {
-  const where = realFlow()
-    ? 'Startup: SECURITY — the fixed test code 111111 verifies email, resets passwords and ' +
-      'passes MFA for any account in this REAL-data environment (APP_ENV=stage). Keep only ' +
-      'test accounts here; never set APP_ENV=stage on an environment that holds data you care ' +
-      'about.'
-    : 'Startup: the fixed test code 111111 verifies email, resets passwords and passes MFA ' +
-      '(APP_ENV=dev).';
-  console.warn(where);
-}
+if (testCodeActive())
+  console.warn(
+    'Startup: the fixed test code 111111 verifies email, resets passwords and passes MFA ' +
+      '(APP_ENV=dev).',
+  );
 mountAuth(api, db, auth, sessionCheck, redis?.throttle, challengeDelivery);
 async function scope(a: Authenticated, g: Id, s: Session, write = false) {
   const session = await sessionCheck(a, s),

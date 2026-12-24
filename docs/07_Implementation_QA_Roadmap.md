@@ -1905,3 +1905,20 @@ Render if it was added.
 - Accepted risk: anyone who finds the link can see whether the last pass succeeded and start one.
 - Tests: `tests/reconcile-trigger.test.mjs` (4 cases, including a 1,000-call flood).
   Commit `78d6244`, targeted QA run 51615053408 passed. Not yet verified on the hosted service.
+
+## Stage identical to production — 24 December 2026 IST
+
+Owner request: stage and production must behave identically; only `dev` keeps the synthetic
+rules. Stage was still refusing real work emails with `SYNTHETIC_IDENTIFIER_REQUIRED` and showing
+the "Synthetic staging • No real patient data" banner because the Render service still ran
+`APP_ENV=dev` (R3 was never done).
+
+- `server/app-env.mts`: `testCodeActive()` is now true only for `dev`; `111111` is refused in
+  stage and production. This removes the stage account-takeover vector recorded on 20 Dec.
+- `server/index.mts`: the stage-only security warning at startup is gone (no longer possible).
+- `render.yaml`: `APP_ENV=stage` (R3). The Render dashboard value and the GitHub `pilot`
+  environment variable `APP_ENV` must be set to `stage` too; neither is changed by a commit.
+- With `APP_ENV=stage` the existing real flow applies: any well-formed email, international
+  phone numbers, the `v1-draft` consent notice, no synthetic banners or "Fictional" labels.
+- Tests: `tests/app-env.test.mjs` test-code matrix is now dev only. Local targeted run: app-env,
+  app-mode and identity-code-rules (22 pass), typecheck, ESLint and Prettier on changed files.

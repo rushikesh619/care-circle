@@ -195,14 +195,14 @@ test('email reaches any verified registered address in the real flow, never a fi
   );
 });
 
-test('the fixed test code is accepted in dev and stage, never in production', () => {
+test('the fixed test code is accepted only in dev, never in stage or production', () => {
   assert.equal(TEST_CODE, '111111');
   assert.deepEqual(
     [testCodeActive({}), testCodeActive(dev), testCodeActive(stage), testCodeActive(production)],
-    [true, true, true, false],
+    [true, true, false, false],
   );
   assert.equal(acceptsTestCode('111111', dev), true);
-  assert.equal(acceptsTestCode('111111', stage), true);
+  assert.equal(acceptsTestCode('111111', stage), false);
   assert.equal(acceptsTestCode('111111', production), false);
   // Only the exact code, and only a string, is ever accepted.
   for (const other of ['1111', '111112', '', ' 111111', '111111 ', 111111, null, undefined])

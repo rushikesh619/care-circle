@@ -326,7 +326,7 @@ export function mountAuth(
         opt,
       );
       if (!u) return null;
-      // The test code (dev and stage) satisfies any issued, unexpired challenge; otherwise the
+      // The test code (dev only) satisfies any issued, unexpired challenge; otherwise the
       // emailed code must hash to the stored secret.
       const verifyMatch = acceptsTestCode(field(body, 'code'))
         ? {}
@@ -400,7 +400,7 @@ export function mountAuth(
         );
         mfaAt = new Date();
       } else if (u.mfaEnabled && acceptsTestCode(body.mfaCode)) {
-        // The test code (dev and stage) stands in for the authenticator code.
+        // The test code (dev only) stands in for the authenticator code.
         mfaAt = new Date();
       } else if (u.mfaEnabled) {
         ensure(u.mfaSecretEncrypted, 401, 'MFA_REQUIRED');
@@ -605,7 +605,7 @@ export function mountAuth(
           'MFA_CODE_INVALID_OR_REUSED',
         );
       } else if (acceptsTestCode(field(body, 'code'))) {
-        // The test code (dev and stage) confirms the session without the authenticator.
+        // The test code (dev only) confirms the session without the authenticator.
       } else {
         const step = matchTotp(
           unseal(u.mfaSecretEncrypted, ring()),

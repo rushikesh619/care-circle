@@ -35,16 +35,17 @@ export const syntheticOnly = (env: NodeJS.ProcessEnv = process.env): { synthetic
   realFlow(env) ? {} : { synthetic: true };
 
 /**
- * Fixed code accepted for email verification, password reset and MFA in the test flows, so a
- * tester need not read the emailed code or open an authenticator. The request contract requires
- * at least 6 characters and an exactly-6-digit MFA code, so it is six ones, not four. Accepted
- * only when APP_ENV is dev or stage; production always requires a real code.
+ * Fixed code accepted for email verification, password reset and MFA in the synthetic flow, so
+ * a tester need not read the emailed code or open an authenticator. The request contract
+ * requires at least 6 characters and an exactly-6-digit MFA code, so it is six ones, not four.
+ * Accepted only when APP_ENV is dev: stage and production behave identically and always require
+ * a real code (owner decision, 24 Dec 2026).
  */
 export const TEST_CODE = '111111';
 
-/** Whether the fixed test code is accepted in this environment (dev and stage, never production). */
+/** Whether the fixed test code is accepted in this environment (dev only). */
 export const testCodeActive = (env: NodeJS.ProcessEnv = process.env): boolean =>
-  appEnv(env) !== 'production';
+  appEnv(env) === 'dev';
 
 /** Whether `code` should be accepted as a valid test code in this environment. */
 export const acceptsTestCode = (code: unknown, env: NodeJS.ProcessEnv = process.env): boolean =>
