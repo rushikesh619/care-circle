@@ -32,6 +32,7 @@ import {
 } from './dose-queue-rules.mts';
 import { ListControls } from './ListControls';
 import { DateTime12 } from './DateTime12';
+import { formatClock, parseClock } from './time-12h.mts';
 import {
   noteSeverityLabels,
   noteSeverityOrder,
@@ -1202,7 +1203,7 @@ function MedForm({ p, m, done }: { p: Props; m?: Medication; done: () => void })
     [source, setSource] = useState(m?.source || ''),
     [frequency, setFrequency] = useState<string>(m?.frequencyType || 'FIXED_TIMES'),
     [fixed, setFixed] = useState<string>(
-      (m?.frequencyType === 'FIXED_TIMES' ? m.fixedTimes : []).join(', '),
+      (m?.frequencyType === 'FIXED_TIMES' ? m.fixedTimes : []).map(formatClock).join(', '),
     ),
     [hours, setHours] = useState(
       m?.frequencyType === 'INTERVAL_HOURS'
@@ -1221,18 +1222,23 @@ function MedForm({ p, m, done }: { p: Props; m?: Medication; done: () => void })
   );
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const times = fixed
-      .split(',')
-      .map((x) => x.trim())
-      .filter(Boolean);
+    const typed = fixed
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean),
+      times = typed.map(parseClock).filter((x): x is string => x !== null);
     if (
       frequency === 'FIXED_TIMES' &&
       (!times.length ||
+        times.length !== typed.length ||
         times.length > 24 ||
-        new Set(times).size !== times.length ||
-        times.some((x) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(x)))
+        new Set(times).size !== times.length)
     ) {
-      p.onError('Enter unique HH:mm times separated by commas.');
+      p.onError('Enter unique times separated by commas, such as 8:00 AM, 2:30 PM, 9 PM.');
+      return;
+    }
+    if (!start) {
+      p.onError('Choose a start date.');
       return;
     }
     const b = {
@@ -1295,25 +1301,12 @@ function MedForm({ p, m, done }: { p: Props; m?: Medication; done: () => void })
           onChange={(e) => setSource(e.target.value)}
         />
       </label>
-      <label>
-        Start (device timezone)
-        <input
-          type="datetime-local"
-          max="9999-12-31T23:59"
-          required
-          value={start}
-          onChange={(e) => setStart(e.target.value)}
-        />
-      </label>
-      <label>
-        End, optional and exclusive
-        <input
-          type="datetime-local"
-          max="9999-12-31T23:59"
-          value={end}
-          onChange={(e) => setEnd(e.target.value)}
-        />
-      </label>
+      <DateTime12 label="Start (device timezone)" required value={start} onChange={setStart} />
+      <DateTime12
+        label="End, optional and exclusive (leave the date empty for no end)"
+        value={end}
+        onChange={setEnd}
+      />
       <label>
         Linked prescription
         <select value={prescription} onChange={(e) => setPrescription(e.target.value)}>
@@ -1345,7 +1338,7 @@ function MedForm({ p, m, done }: { p: Props; m?: Medication; done: () => void })
       </label>
       {frequency === 'FIXED_TIMES' ? (
         <label>
-          Recorded times in {p.group.timezone} (HH:mm, comma separated)
+          Recorded times in {p.group.timezone} (comma separated, e.g. 8:00 AM, 9 PM)
           <input required value={fixed} onChange={(e) => setFixed(e.target.value)} />
         </label>
       ) : (
@@ -1409,7 +1402,7 @@ function Regimen({ p, m }: { p: Props; m: Medication }) {
       <p>{m.instructions}</p>
       <p>
         {m.frequencyType === 'FIXED_TIMES'
-          ? m.fixedTimes.join(', ') + ' · ' + m.timezone
+          ? m.fixedTimes.map(formatClock).join(', ') + ' · ' + m.timezone
           : m.frequencyType === 'INTERVAL_HOURS'
             ? 'Recorded interval: ' + m.intervalHours + 'h'
             : 'Recorded warning interval: ' + m.minIntervalHours + 'h'}
@@ -1566,16 +1559,7 @@ function DoseCard({ p, d }: { p: Props; d: Dose }) {
               <option>SKIPPED</option>
             </select>
           </label>
-          <label>
-            Actual reported time
-            <input
-              type="datetime-local"
-              max="9999-12-31T23:59"
-              required
-              value={acted}
-              onChange={(e) => setActed(e.target.value)}
-            />
-          </label>
+          <DateTime12 label="Actual reported time" required value={acted} onChange={setActed} />
           {status === 'SKIPPED' && (
             <label>
               Skip reason

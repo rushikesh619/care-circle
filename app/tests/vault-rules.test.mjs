@@ -75,3 +75,11 @@ test('evidence must be clean, current-assignment, same-group and owned by assign
   assert.equal(validEvidence({ ...doc, assignmentVersion: 2 }, t, 'family'), false);
   assert.equal(validEvidence({ ...doc, isArchived: true }, t, 'family'), false);
 });
+
+test('document date may be today or earlier in the circle timezone, never later', async () => {
+  const { documentDateInput } = await import('../server/vault-rules.mjs');
+  assert.equal(documentDateInput('2026-12-25', '2026-12-25'), '2026-12-25');
+  assert.equal(documentDateInput('2020-01-31', '2026-12-25'), '2020-01-31');
+  for (const bad of ['2026-12-26', '2027-01-01', '2026-02-30', '25-12-2026', '', null, 20261225])
+    assert.throws(() => documentDateInput(bad, '2026-12-25'), { status: 422 });
+});

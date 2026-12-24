@@ -20,6 +20,16 @@ test('preview preflight reads PNG and baseline JPEG dimensions', () => {
   assert.deepEqual(previewDimensions(jpeg(), 'image/jpeg'), { width: 3, height: 2 });
 });
 
+test('preview accepts a 24-megapixel camera photo and rejects one past the pixel cap', () => {
+  const photo = jpeg();
+  new DataView(photo).setUint16(7, 4000);
+  new DataView(photo).setUint16(9, 6000);
+  assert.deepEqual(previewDimensions(photo, 'image/jpeg'), { width: 6000, height: 4000 });
+  new DataView(photo).setUint16(7, 9000);
+  new DataView(photo).setUint16(9, 9000);
+  assert.throws(() => previewDimensions(photo, 'image/jpeg'));
+});
+
 test('preview rejects unsupported MIME and incorrect signatures', () => {
   assert.equal(previewMime('application/pdf'), false);
   assert.equal(previewMime('image/webp'), false);

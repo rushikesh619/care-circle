@@ -2053,3 +2053,21 @@ Owner feedback from pilot testing, all in one change.
   `formatContactPhones` (`phone-rules`), and the real-flow browser spec adds, removes and saves
   an extra number. Local run: all unit tests (303 pass), typecheck, contract check, ESLint,
   Prettier, and `real-flow.spec.mjs` on desktop and mobile Chromium.
+
+## AM/PM medication times, no future document dates, larger photo previews — 25 December 2026 IST
+
+- Medication form: Start, End (optional; leave the date empty) and the dose correction's "Actual
+  reported time" use the `DateTime12` picker instead of `datetime-local`, whose clock follows the
+  device locale. Recorded fixed times accept 12-hour (`8:00 AM`, `9 pm`, `9:15 p.m.`) or 24-hour
+  (`20:00`) entries via `parseClock`; they are still sent and stored as `HH:mm`, and shown with
+  `formatClock` in the form and the medication list.
+- Vault: `documentDateInput` (server) rejects a document date after today in the circle's
+  timezone, or one that is not a real calendar date, with 422 `VALIDATION_FAILED`. The upload
+  form caps the date picker at today and refuses a later date before uploading.
+- Preview: the browser preflight refused images over 16 MP, so a 6000×4000 (24 MP) phone photo
+  showed "Preview unavailable" though `/documents/{id}/content` returned 200. The cap is now
+  50 MP with sides up to 12000 px; the canvas still draws at most 1600 px.
+- Tests: `documentDateInput` (`vault-rules`), `parseClock`/`formatClock` (`handover-display`),
+  24 MP JPEG accepted and 81 MP refused (`preview-rules`). Local run: all unit tests (306 pass),
+  typecheck, ESLint and Prettier on the changed files. Not run: the MongoDB-backed QA suites and
+  the browser specs.

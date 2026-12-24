@@ -20,6 +20,25 @@ import {
   type TaskAccess,
   type FileDescriptor,
 } from './domain-types.mts';
+/**
+ * A document date: a real calendar date (YYYY-MM-DD) that is not after `today`, the current date
+ * in the circle's timezone. A document cannot be dated in the future.
+ */
+export function documentDateInput(value: unknown, today: string): string {
+  const m = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  const real =
+    !!m &&
+    (() => {
+      const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])],
+        date = new Date(Date.UTC(y, mo - 1, d));
+      return (
+        date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d
+      );
+    })();
+  // ISO dates of equal length order the same way as strings.
+  ensure(real && typeof value === 'string' && value <= today, 422, 'VALIDATION_FAILED');
+  return value;
+}
 export const archiveManager = (role: string, user: EntityId, d: DocumentAccess) =>
   role === 'PRIMARY_ADMIN' || (role === 'FAMILY_MEMBER' && same(user, d.uploadedBy));
 export function canReadDocument(role: string, user: EntityId, d: DocumentAccess, archived = false) {

@@ -127,6 +127,10 @@ export function VaultUpload(p: UploadProps) {
       p.onError('Select PDF, JPEG, PNG or WebP up to 15 MiB.');
       return;
     }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today(p.group.timezone)) {
+      p.onError('The document date cannot be in the future.');
+      return;
+    }
     const t = tasks.find((t) => t.id === taskId);
     if ((caregiver || p.task) && !t) {
       p.onError('Select your current accepted task.');
@@ -291,7 +295,7 @@ export function VaultUpload(p: UploadProps) {
           Document date
           <input
             type="date"
-            max="9999-12-31"
+            max={today(p.group.timezone)}
             required
             value={date}
             onChange={(e) => setDate(e.target.value)}

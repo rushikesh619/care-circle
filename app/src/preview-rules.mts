@@ -1,6 +1,9 @@
 // A bounded preflight for browser raster decoding, not a full image or malware parser.
 export const maxPreviewBytes = 15 * 1024 * 1024;
-export const maxPreviewPixels = 16000000;
+// Phone and camera photos are commonly 12–50 MP (a 6000×4000 photo is 24 MP); the preview is
+// drawn scaled down to at most 1600 px, so only the decode needs this much memory, briefly.
+export const maxPreviewPixels = 50000000;
+export const maxPreviewSide = 12000;
 export const previewMime = (mime: string) => mime === 'image/png' || mime === 'image/jpeg';
 
 function invalid(): never {
@@ -76,7 +79,13 @@ export function previewDimensions(buffer: ArrayBuffer, mime: string) {
     }
     if (!scan) return invalid();
   }
-  if (!width || !height || width > 8192 || height > 8192 || width * height > maxPreviewPixels)
+  if (
+    !width ||
+    !height ||
+    width > maxPreviewSide ||
+    height > maxPreviewSide ||
+    width * height > maxPreviewPixels
+  )
     return invalid();
   return { width, height };
 }

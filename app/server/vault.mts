@@ -22,7 +22,14 @@ import {
   type GroupResource,
   type VersionedResource,
 } from './care-service.mts';
-import { canReadDocument, archiveManager, canBindTask, categories } from './vault-rules.mts';
+import {
+  canReadDocument,
+  archiveManager,
+  canBindTask,
+  categories,
+  documentDateInput,
+} from './vault-rules.mts';
+import { DateTime } from 'luxon';
 import { vaultEnabled, presign, validateObject, content, exists } from './vault-storage.mts';
 type UploadRow = VersionedResource &
   FileDescriptor & {
@@ -350,6 +357,11 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
         'INSUFFICIENT_GROUP_ROLE',
       );
       ensure(!!b.summary === !!b.summaryProvenance, 422, 'VALIDATION_FAILED');
+      ensure(x.group, 503, 'DEPENDENCY_UNAVAILABLE');
+      // "Today" is judged in the circle's timezone, the same day the upload form offers.
+      const today =
+        DateTime.now().setZone(x.group.timezone).toISODate() ?? DateTime.utc().toISODate() ?? '';
+      const documentDate = documentDateInput(b.documentDate, today);
       const now = new Date(),
         d = {
           _id: id(),
@@ -358,7 +370,7 @@ export function mountVault(api: Router, db: Database, auth: Auth, scope: Scope) 
           version: 1,
           title: clean(b.title, 1, 200),
           category: textField(b, 'category'),
-          documentDate: textField(b, 'documentDate'),
+          documentDate,
           mimeType: u.mimeType,
           sizeBytes: u.sizeBytes,
           checksum: u.checksum,

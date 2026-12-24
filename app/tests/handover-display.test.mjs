@@ -90,3 +90,18 @@ test('minute choices are 5-minute steps and keep an existing odd minute', () => 
   assert.equal(minuteChoices(10).length, 12);
   assert.deepEqual(minuteChoices(7).slice(0, 4), [0, 5, 7, 10]);
 });
+
+test('clock times typed in 12-hour or 24-hour form become HH:mm', async () => {
+  const { parseClock, formatClock } = await import('../src/time-12h.mts');
+  assert.equal(parseClock('8:00 AM'), '08:00');
+  assert.equal(parseClock('8 pm'), '20:00');
+  assert.equal(parseClock('12:30am'), '00:30');
+  assert.equal(parseClock('12 PM'), '12:00');
+  assert.equal(parseClock('9:15 p.m.'), '21:15');
+  assert.equal(parseClock('20:45'), '20:45');
+  assert.equal(parseClock('7:05'), '07:05');
+  for (const bad of ['13 PM', '0 AM', '24:00', '8:60 AM', 'noon', ''])
+    assert.equal(parseClock(bad), null);
+  assert.equal(formatClock('00:00'), '12:00 AM');
+  assert.equal(formatClock('13:05'), '1:05 PM');
+});
