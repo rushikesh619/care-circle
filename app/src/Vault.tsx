@@ -289,7 +289,13 @@ export function VaultUpload(p: UploadProps) {
         </label>
         <label>
           Document date
-          <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+          <input
+            type="date"
+            max="9999-12-31"
+            required
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
         </label>
         {!p.task && (
           <label>

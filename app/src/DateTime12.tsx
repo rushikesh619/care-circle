@@ -40,6 +40,7 @@ export function DateTime12({
         Date
         <input
           type="date"
+          max="9999-12-31"
           required={required}
           value={parts.date}
           onChange={(e) => set({ date: e.target.value })}

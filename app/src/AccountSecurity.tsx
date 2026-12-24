@@ -1,6 +1,7 @@
 // Account security: display name, password, authenticator and recovery codes, and account
 // deletion (filed as a privacy DELETE request, reviewed like every other privacy request).
 import React, { useEffect, useRef, useState } from 'react';
+import { PasswordInput } from './PasswordInput';
 import { human, readResponse, type ApiRequest } from './api-response';
 import type { MfaRecoveryCodes, MfaRecoveryStatus, PrivacyRequest } from './api-types';
 import { parseAuthSession, type AuthSession, type User } from './auth-types';
@@ -130,8 +131,7 @@ function PasswordCard({ request, account, busy, setBusy, onError, onSession }: P
       <form className="group-form" onSubmit={safeHandler(onError, save)}>
         <label>
           Current password
-          <input
-            type="password"
+          <PasswordInput
             required
             autoComplete="current-password"
             value={current}
@@ -140,8 +140,7 @@ function PasswordCard({ request, account, busy, setBusy, onError, onSession }: P
         </label>
         <label>
           New password (12 characters or more)
-          <input
-            type="password"
+          <PasswordInput
             required
             minLength={12}
             maxLength={128}
@@ -152,8 +151,7 @@ function PasswordCard({ request, account, busy, setBusy, onError, onSession }: P
         </label>
         <label>
           Repeat new password
-          <input
-            type="password"
+          <PasswordInput
             required
             autoComplete="new-password"
             value={confirm}

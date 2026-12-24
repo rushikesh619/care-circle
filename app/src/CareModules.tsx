@@ -2,7 +2,18 @@ import { safeHandler } from './safe-handler';
 import { useWording } from './app-mode-store';
 import React, { useEffect, useRef, useState } from 'react';
 import { VaultUpload, downloadDocument } from './Vault';
-import type { Group, Member, Task, TaskNote, Medication, Dose, Timeline } from './api-types';
+import { DocumentPreview } from './DocumentPreview';
+import { previewMime } from './preview-rules.mts';
+import type {
+  Document,
+  Group,
+  Member,
+  Task,
+  TaskNote,
+  Medication,
+  Dose,
+  Timeline,
+} from './api-types';
 import {
   human,
   pageReader,
@@ -394,6 +405,129 @@ function TaskForm({ p, task, done }: { p: Props; task?: Task; done: () => void }
     </form>
   );
 }
+type LinkedDoc = { id: string; role: string; doc: Document | null };
+/**
+ * A handover's documents (needed before the task, and completion evidence), each named by its
+ * title with Preview image and Download. Loaded only when opened, so a long handover list
+ * does not fetch every document up front.
+ */
+function LinkedDocuments({
+  p,
+  disabled,
+  before,
+  evidence,
+}: {
+  p: Props;
+  disabled: boolean;
+  before: string[];
+  evidence: string[];
+}) {
+  const ids = [
+    ...before.map((id) => ({ id, role: 'Needed for this task' })),
+    ...evidence
+      .filter((id) => !before.includes(id))
+      .map((id) => ({ id, role: 'Completion evidence' })),
+  ];
+  const key = ids.map((x) => x.id).join(',');
+  const [docs, setDocs] = useState<LinkedDoc[] | null>(null),
+    [loadedKey, setLoadedKey] = useState(''),
+    [loading, setLoading] = useState(false),
+    [preview, setPreview] = useState<string | null>(null);
+  if (docs && loadedKey !== key) {
+    // The handover's links changed (correction, refresh): drop the stale list.
+    setDocs(null);
+    setPreview(null);
+  }
+  if (!ids.length) return null;
+  const open = async () => {
+    setLoading(true);
+    try {
+      const list = await Promise.all(
+        ids.map(async (x) => {
+          try {
+            return { ...x, doc: await readResponse(p.request, 'Document', '/documents/' + x.id) };
+          } catch {
+            return { ...x, doc: null };
+          }
+        }),
+      );
+      setDocs(list);
+      setLoadedKey(key);
+    } finally {
+      setLoading(false);
+    }
+  };
+  return (
+    <div className="linked-docs">
+      <button
+        type="button"
+        disabled={disabled || loading}
+        aria-expanded={!!docs}
+        onClick={safeHandler(p.onError, () => (docs ? setDocs(null) : open()))}
+      >
+        {loading
+          ? 'Loading documents…'
+          : (docs ? 'Hide' : 'Show') + ' linked documents (' + ids.length + ')'}
+      </button>
+      {docs && (
+        <ul className="linked-doc-list">
+          {docs.map(({ id, role, doc: d }) => (
+            <li key={id}>
+              <div className="linked-doc-head">
+                <strong>{d ? d.title : 'Document unavailable'}</strong>
+                <span className="status tone-neutral">{role}</span>
+              </div>
+              {d ? (
+                <p className="muted">
+                  {title(d.category)} · {d.documentDate} · {(d.sizeBytes / 1024).toFixed(1)} KB
+                  {d.isArchived ? ' · Archived' : ''}
+                </p>
+              ) : (
+                <p className="muted">It may have been archived or not shared with you.</p>
+              )}
+              {d && !d.isArchived && preview === id && (
+                <DocumentPreview
+                  key={d.id + ':' + d.version}
+                  document={d}
+                  request={p.request}
+                  close={() => setPreview(null)}
+                />
+              )}
+              {d && !d.isArchived && (
+                <div className="actions">
+                  {previewMime(d.mimeType) && (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => setPreview(preview === id ? null : id)}
+                    >
+                      {preview === id ? 'Hide preview' : 'Preview image'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    aria-label={'Download ' + d.title}
+                    onClick={safeHandler(p.onError, async () => {
+                      try {
+                        await downloadDocument(p.request, d);
+                      } catch (e) {
+                        p.onError(e instanceof Error ? title(e.message) : 'Download failed');
+                      }
+                    })}
+                  >
+                    Download
+                  </button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function TaskCard({ p, t }: { p: Props; t: Task }) {
   const [mode, setMode] = useState(''),
     [assignee, setAssignee] = useState(''),
@@ -679,31 +813,12 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
               : 'View notes'}
         </button>
       </div>
-      {[...(t.prerequisiteDocIds || []), ...(t.outcome?.uploadedDocIds || [])].length > 0 && (
-        <div className="actions">
-          {[
-            ...new Set<string>([
-              ...(t.prerequisiteDocIds || []),
-              ...(t.outcome?.uploadedDocIds || []),
-            ]),
-          ].map((id) => (
-            <button
-              key={id}
-              disabled={disabled}
-              onClick={safeHandler(p.onError, async () => {
-                try {
-                  const d = await readResponse(p.request, 'Document', '/documents/' + id);
-                  await downloadDocument(p.request, d);
-                } catch (e) {
-                  p.onError(e instanceof Error ? title(e.message) : 'Download failed');
-                }
-              })}
-            >
-              Download linked document
-            </button>
-          ))}
-        </div>
-      )}
+      <LinkedDocuments
+        p={p}
+        disabled={disabled}
+        before={t.prerequisiteDocIds || []}
+        evidence={t.outcome?.uploadedDocIds || []}
+      />
       {writable && mode === 'complete' && (
         <>
           <button disabled={disabled} onClick={() => setUploading(!uploading)}>
@@ -1184,6 +1299,7 @@ function MedForm({ p, m, done }: { p: Props; m?: Medication; done: () => void })
         Start (device timezone)
         <input
           type="datetime-local"
+          max="9999-12-31T23:59"
           required
           value={start}
           onChange={(e) => setStart(e.target.value)}
@@ -1191,7 +1307,12 @@ function MedForm({ p, m, done }: { p: Props; m?: Medication; done: () => void })
       </label>
       <label>
         End, optional and exclusive
-        <input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
+        <input
+          type="datetime-local"
+          max="9999-12-31T23:59"
+          value={end}
+          onChange={(e) => setEnd(e.target.value)}
+        />
       </label>
       <label>
         Linked prescription
@@ -1449,6 +1570,7 @@ function DoseCard({ p, d }: { p: Props; d: Dose }) {
             Actual reported time
             <input
               type="datetime-local"
+              max="9999-12-31T23:59"
               required
               value={acted}
               onChange={(e) => setActed(e.target.value)}
@@ -1614,6 +1736,7 @@ export function Medications(p: Props) {
           Date · {p.group.timezone}
           <input
             type="date"
+            max="9999-12-31"
             required
             value={date}
             onChange={(e) => {

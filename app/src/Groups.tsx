@@ -2,6 +2,7 @@ import { safeHandler } from './safe-handler';
 import { useDataMode, useWording } from './app-mode-store';
 import { fictionalPhonePattern } from './app-mode.mts';
 import { PhoneField } from './PhoneField';
+import { PasswordInput } from './PasswordInput';
 import { phoneBlank, phoneProblem } from './phone-rules.mts';
 import { needsRelationship, relationshipFields, roleSummary } from './relationship.mts';
 import { useEffect, useRef, useState } from 'react';
@@ -131,8 +132,7 @@ export function RedeemInvite(p: Props) {
       >
         <label>
           Invitation token
-          <input
-            type="password"
+          <PasswordInput
             value={token}
             minLength={43}
             maxLength={43}
@@ -576,8 +576,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
                             >
                               <label>
                                 Existing invitation code
-                                <input
-                                  type="password"
+                                <PasswordInput
                                   autoComplete="off"
                                   required
                                   minLength={43}

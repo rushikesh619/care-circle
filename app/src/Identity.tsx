@@ -3,6 +3,7 @@ import { loadDataMode, useDataMode, useWording } from './app-mode-store';
 import { consentTerms } from './app-mode.mts';
 import React, { useEffect, useState } from 'react';
 import { AuthenticatorQr } from './AuthenticatorQr';
+import { PasswordInput } from './PasswordInput';
 import { readResponse } from './api-response';
 import type { MfaRecoveryCodes } from './api-types';
 import { RecoveryCodeList } from './RecoveryCodeList';
@@ -221,8 +222,7 @@ export function Identity({
         {mode === 'fixture' ? (
           <label>
             Fixture token
-            <input
-              type="password"
+            <PasswordInput
               autoComplete="off"
               required
               value={fixture}
@@ -260,9 +260,8 @@ export function Identity({
             {mode !== 'reset-request' && (
               <label>
                 {mode === 'reset-confirm' ? 'New password' : 'Password'}
-                <input
+                <PasswordInput
                   required
-                  type="password"
                   minLength={12}
                   maxLength={128}
                   autoComplete={

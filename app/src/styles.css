@@ -802,6 +802,42 @@ footer {
 .handover-card .status {
   margin: 0;
 }
+/* A handover's linked documents: one row per document, named, with its own actions. */
+.linked-docs {
+  margin: 12px 0;
+}
+.linked-doc-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.linked-doc-list > li {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.linked-doc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.linked-doc-head strong {
+  overflow-wrap: anywhere;
+}
+.linked-doc-list p {
+  margin: 6px 0 0;
+}
+.linked-doc-list .actions {
+  margin-top: 10px;
+}
+.linked-doc-list .status {
+  font-size: 12px;
+  padding: 2px 9px;
+}
 /* Status tones: each state its own colour, so cancelled never reads like completed. */
 .status.tone-neutral {
   color: #3f4f58;
@@ -1219,6 +1255,69 @@ footer {
 .group-form input[type='file'] {
   max-width: 100%;
   overflow: hidden;
+}
+/* The browser's grey "Choose File" button, restyled to match the app's own buttons. */
+input[type='file'] {
+  padding: 6px 13px 6px 6px;
+}
+input[type='file']::file-selector-button {
+  font: inherit;
+  font-weight: 600;
+  min-height: 34px;
+  margin-right: 12px;
+  padding: 6px 14px;
+  border: 1px solid #c9d6de;
+  border-radius: 7px;
+  background: #f1f5f7;
+  color: #172d35;
+  cursor: pointer;
+}
+input[type='file']:hover:not(:disabled)::file-selector-button {
+  background: #e3ebef;
+}
+input[type='file']:disabled::file-selector-button {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Password field with an always-visible Show/Hide button (see PasswordInput.tsx). */
+.password-field {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.login .password-field {
+  margin: 8px 0 16px;
+}
+.password-field input {
+  width: 100%;
+  margin: 0;
+  padding-right: 52px;
+}
+.password-field input::-ms-reveal,
+.password-field input::-ms-clear {
+  display: none;
+}
+.password-field .password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  width: 40px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+}
+.password-field .password-toggle:hover:not(:disabled),
+.password-field .password-toggle[aria-pressed='true'] {
+  color: #172d35;
+  background: #f1f5f7;
 }
 
 .document-preview {

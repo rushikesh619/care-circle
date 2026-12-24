@@ -121,6 +121,7 @@ export function ListControls({
             {f.label}
             <input
               type="date"
+              max="9999-12-31"
               value={value.values[f.key] ?? ''}
               onChange={(e) => set(f.key, e.target.value)}
             />

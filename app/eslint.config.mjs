@@ -86,6 +86,11 @@ export default tseslint.config(
       ...a11y.configs.recommended.rules,
       'react-hooks/exhaustive-deps': 'error',
       'react/prop-types': 'off', // TypeScript supplies component prop types.
+      // PasswordInput renders a native <input>, so a wrapping <label> labels it.
+      'jsx-a11y/label-has-associated-control': [
+        'error',
+        { controlComponents: ['PasswordInput'], depth: 3 },
+      ],
     },
   },
   prettier,
