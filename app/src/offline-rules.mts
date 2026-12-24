@@ -43,3 +43,19 @@ export function connectionFailure(e: unknown): unknown {
 export function isConnectionFailure(e: unknown): boolean {
   return e instanceof ConnectionError;
 }
+/**
+ * A request failed or timed out, but the server's health check still answers: the server is
+ * reachable and only slow. The app stays online; just this request reports a problem.
+ */
+export class SlowServerError extends Error {
+  constructor() {
+    super('The server took too long to answer. Please try again in a moment.');
+    this.name = 'SlowServerError';
+  }
+}
+/** Whether a /health/live answer is the API's own "ok" (a captive portal may also say 200). */
+export function isHealthy(body: unknown): boolean {
+  return (
+    typeof body === 'object' && body !== null && (body as { status?: unknown }).status === 'ok'
+  );
+}

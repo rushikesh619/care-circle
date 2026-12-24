@@ -313,25 +313,39 @@ export function mountHistory(api: Router, db: Database, auth: Auth, scope: Scope
     const entityType = enumParam(req.query.entityType, auditEntityTypes);
     if (entityType) filter.entityType = entityType;
     const sort = listOrder(req.query.sort, dateOrders('occurredAt'), 'newest');
+    // Most rows share a handful of actors: look each one up once per request, not once per
+    // row (a page of 30 rows otherwise costs up to 60 round trips and can outlast the client's
+    // request timeout).
+    const names = new Map<string, string | undefined>();
+    async function actorName(actorId: Id | undefined | null) {
+      if (!actorId) return undefined;
+      const key = idText(actorId);
+      if (names.has(key)) return names.get(key);
+      const m = await c<MemberRow>('group_memberships').findOne(
+        { groupId: g, userId: actorId },
+        opt(s),
+      );
+      const u = m
+        ? await c<UserRow>('users').findOne(
+            { _id: actorId, ...syntheticOnly(), disabledAt: null },
+            { ...opt(s), projection: { name: 1 } },
+          )
+        : null;
+      names.set(key, u?.name);
+      return u?.name;
+    }
     return page(
       req,
       { a, g, s, member, req },
       'audit_logs',
       filter,
       sort.field,
-      async (r) => {
-        const actorId = optionalId(r.actorId);
-        const m = actorId
-          ? await c<MemberRow>('group_memberships').findOne({ groupId: g, userId: actorId }, opt(s))
-          : null;
-        const u = m
-          ? await c<UserRow>('users').findOne(
-              { _id: actorId, ...syntheticOnly(), disabledAt: null },
-              { ...opt(s), projection: { name: 1 } },
-            )
-          : null;
-        return dto('Audit', { ...r, actorName: u?.name, metadata: r.metadata || {} });
-      },
+      async (r) =>
+        dto('Audit', {
+          ...r,
+          actorName: await actorName(optionalId(r.actorId)),
+          metadata: r.metadata || {},
+        }),
       'AuditPage',
       sort.order,
     );

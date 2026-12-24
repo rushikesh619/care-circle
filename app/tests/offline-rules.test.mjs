@@ -58,3 +58,15 @@ test('only an unreachable server counts as offline, never a server answer or a d
   for (const other of [new TypeError('x is undefined'), new Error('SESSION_REVOKED'), null, 'x'])
     assert.equal(isConnectionFailure(other), false);
 });
+
+test('a slow but reachable server is not offline, and only the API health answer counts', async () => {
+  const { SlowServerError, isConnectionFailure, isHealthy } = await import(
+    '../src/offline-rules.mts'
+  );
+  const slow = new SlowServerError();
+  assert.equal(isConnectionFailure(slow), false);
+  assert.match(slow.message, /took too long/);
+  assert.equal(isHealthy({ status: 'ok', stage: 'synthetic-qa' }), true);
+  for (const other of [null, 'ok', {}, { status: 'down' }, { status: 'OK' }, '<html>'])
+    assert.equal(isHealthy(other), false);
+});

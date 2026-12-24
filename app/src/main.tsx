@@ -22,8 +22,10 @@ import { RedeemInvite, TeamManagement, GroupProfile, OfflineTeam } from './Group
 import {
   connectionFailure,
   isConnectionFailure,
+  isHealthy,
   offlineSnapshotUsable,
   offlineTab,
+  SlowServerError,
   syncAge,
 } from './offline-rules.mts';
 import { Toasts, StepUp, type Toast } from './Feedback';
@@ -79,6 +81,15 @@ class ApiError extends Error {
     public code: string,
   ) {
     super(code);
+  }
+}
+/** Whether the server's own health check answers within 5 seconds. */
+async function serverAnswers(): Promise<boolean> {
+  try {
+    const r = await fetch('/health/live', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    return r.ok && isHealthy(await r.json().catch(() => null));
+  } catch {
+    return false;
   }
 }
 async function api(token: string, path: string, options: RequestInit = {}): Promise<unknown> {
@@ -302,7 +313,11 @@ function App() {
     try {
       result = await authenticated(path, o);
     } catch (e) {
-      if (isConnectionFailure(e)) goOffline();
+      if (isConnectionFailure(e)) {
+        // A slow answer is not a lost connection: go offline only if the server is unreachable.
+        if (await serverAnswers()) throw new SlowServerError();
+        goOffline();
+      }
       if (
         !(
           interactive &&
@@ -407,6 +422,11 @@ function App() {
         isConnectionFailure(e)
       )
         return;
+      if (e instanceof SlowServerError) {
+        // Reachable but slow: keep the records on screen; say so only when the user asked.
+        if (interactive) setError('Snapshot not refreshed. ' + e.message);
+        return;
+      }
       setSnap(null);
       if (allowRecovery && (isRevokedGroup(e) || (e instanceof ApiError && e.status === 404))) {
         setGroups((xs) => xs.filter((x) => x.id !== g));
@@ -671,15 +691,9 @@ function App() {
     let active = true;
     const timer = window.setInterval(() => {
       if (!navigator.onLine) return;
-      void fetch('/health/live', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
-        .then(async (r) => {
-          // Only the API's own answer counts: a captive portal or another page may also say 200.
-          const body: unknown = r.ok ? await r.json().catch(() => null) : null;
-          if (active && isRecord(body) && body.status === 'ok') goOnline();
-        })
-        .catch(() => {
-          // Still unreachable; try again on the next tick.
-        });
+      void serverAnswers().then((ok) => {
+        if (active && ok) goOnline();
+      });
     }, 10000);
     return () => {
       active = false;
