@@ -34,7 +34,7 @@ Offline state does not guarantee current permissions or medication administratio
 | Dependency failure | Safe behavior | Recovery |
 |---|---|---|
 | MongoDB unavailable | 503, no authorization/writes, stale UI visibly labeled | restore/majority primary, reconcile jobs |
-| Reconcile worker or scheduled pass not running | domain writes still commit with their outbox event and job record; reminders, missed-dose marking, inbox notifications and sync revisions are delayed, never lost | next pass processes everything due; watch the schedule and outbox age |
+| Reconcile worker or scheduled pass not running | domain writes still commit with their outbox event and job record; missed-dose marking, inbox notifications and sync revisions are delayed; dose reminders are lost if no pass runs within 45 minutes of the dose | next pass processes everything due; watch the schedule and outbox age |
 | Optional Redis sign-in throttle unavailable (only when enabled; off in v1) | sign-in attempts are refused, never allowed unthrottled; no effect on authorization | restore Redis, or disable the throttle to fall back to the in-process per-address limit and MongoDB per-identifier counters |
 | Worker crash / duplicate | lease retry, versioned CAS, deterministic job keys | reconcile unresolved doses and tasks |
 | S3 timeout / invalid file | pending/quarantine; no committed doc | same session status/retry, orphan cleanup |

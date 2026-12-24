@@ -48,6 +48,9 @@ services:
         sync: false
       - key: CARE_CIRCLE_PILOT_EMAILS
         sync: false
+      # Shared with the external scheduler that starts reminder passes (app/README.md).
+      - key: RECONCILE_TRIGGER_SECRET
+        sync: false
       - key: EMAIL_PROVIDER
         sync: false
       - key: EMAIL_API_KEY

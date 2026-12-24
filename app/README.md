@@ -149,7 +149,8 @@ invalidates the old one. Invited addresses are account identifiers only: care-ci
 
 The free Render service has no background worker, so reminders, missed-dose and handover alerts
 are created by the **Pilot reconcile** GitHub Actions workflow (`.github/workflows/pilot-reconcile.yml`,
-every 10 minutes, best effort). The same pass emails users who opted in under
+scheduled every 10 minutes, but in practice GitHub starts it only every 3 to 10 hours) and, on time,
+by an external scheduler (next section). The same pass emails users who opted in under
 **Account security → Email notifications**: at most one digest per user per pass, only for
 notifications still visible in their inbox, naming the kind of event but no people or health
 details. Pending items older than 3 hours are not emailed. Notification email may use at most
@@ -170,6 +171,26 @@ Setup, once, in GitHub → Settings → Environments → `pilot`:
 GitHub runs schedules only from the default branch, may delay or skip them under load, and
 disables them after 60 days without repository activity. `npm run worker` locally performs the
 same pass every minute.
+
+## On-time reminders: external scheduler
+
+A dose reminder is created only within 45 minutes of the dose time, so passes must run often. Set
+this up once; without it most dose reminders are never created.
+
+1. Generate a secret: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
+2. Render → the service → Environment: add `RECONCILE_TRIGGER_SECRET` with that value, and check
+   that `EMAIL_FROM_NAME` is set. Deploy. The log shows `Startup: reconcile trigger enabled`.
+3. In a scheduler such as cron-job.org, create a job every 5 minutes: method `POST`, URL
+   `https://care-circle-pilot.onrender.com/internal/reconcile`, header
+   `Authorization: Bearer <the secret>`.
+4. Run it once: it answers 202 with `{"status":"started","lastPass":null}`, and the Render log
+   ends with `Reconciliation pass complete.` Later calls report the previous result in `lastPass`.
+
+The secret can only start a pass; it gives no access to data. To replace it, change it in both
+places. Calls every 5 minutes also keep the free service awake, which uses about 744 of
+Render's 750 free hours a month, so run no other free service in that workspace. The first call
+after a sleep or deploy can time out while the service starts; the next one succeeds. The GitHub
+workflow stays on as a backup, and passes that overlap are safe.
 
 ## Privacy requests (operator review)
 

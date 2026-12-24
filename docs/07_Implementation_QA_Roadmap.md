@@ -1853,3 +1853,20 @@ Client half of the switch. No contract change (`/health/live` is outside the Ope
   commit with `APP_ENV=dev`, check the synthetic flow still works, then switch the variable on
   the Render service and the `pilot` environment together and walk through sign-up, circle
   creation, a contact with a real number and a vault upload.
+
+## On-time reminder trigger — 24 December 2026 IST
+
+Finding: `pilot-reconcile.yml` is scheduled every 10 minutes, but GitHub started it only every 3 to
+10 hours between 20 and 24 December. Dose reminders are created only within 45 minutes of the
+dose, so most would never have been created; other alerts arrived hours late.
+
+- `server/reconcile-trigger.mts` (new): `POST /internal/reconcile` with a bearer secret starts one
+  pass of `server/reconcile.mjs` in its own process and answers 202 at once. One pass at a time,
+  at most one a minute. Off unless `RECONCILE_TRIGGER_SECRET` (32+ characters) is set; the secret
+  is compared in constant time and can only start a pass. Not part of the OpenAPI contract.
+- An external scheduler calls it every 5 minutes (app/README "On-time reminders"). The GitHub
+  workflow stays as a backup; overlapping passes claim each email and outbox event first.
+- Tests: `tests/reconcile-trigger.test.mjs` (4 cases).
+- Owner decision, 24 December: the `111111` test code stays accepted in `dev` and `stage`.
+- Owner setup needed before this has any effect: the secret on Render, a deploy, and the
+  scheduler job. Not yet verified on the hosted service.
