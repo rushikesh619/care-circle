@@ -1866,7 +1866,8 @@ dose, so most would never have been created; other alerts arrived hours late.
   is compared in constant time and can only start a pass. Not part of the OpenAPI contract.
 - An external scheduler calls it every 5 minutes (app/README "On-time reminders"). The GitHub
   workflow stays as a backup; overlapping passes claim each email and outbox event first.
-- Tests: `tests/reconcile-trigger.test.mjs` (4 cases).
+- Tests: `tests/reconcile-trigger.test.mjs` (4 cases). Commit `802f82d`, targeted QA run
+  51608572478 passed (preflight and the mocked browser suite on four browsers).
 - Owner decision, 24 December: the `111111` test code stays accepted in `dev` and `stage`.
 - Owner setup needed before this has any effect: the secret on Render, a deploy, and the
   scheduler job. Not yet verified on the hosted service.
