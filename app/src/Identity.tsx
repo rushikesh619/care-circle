@@ -1,5 +1,5 @@
 import { safeHandler } from './safe-handler';
-import { useDataMode, useWording } from './app-mode-store';
+import { loadDataMode, useDataMode, useWording } from './app-mode-store';
 import { consentTerms } from './app-mode.mts';
 import React, { useEffect, useState } from 'react';
 import { AuthenticatorQr } from './AuthenticatorQr';
@@ -603,6 +603,14 @@ export function Onboarding({
         [400, 401, 403, 409, 422].includes(Number(e.status))
       )
         setCommand(null);
+      if (e && typeof e === 'object' && 'code' in e && e.code === 'CONSENT_REQUIRED') {
+        // The page showed a different consent notice than the server uses (for example a tab
+        // opened before a deployment). Load the current one and ask for agreement again.
+        await loadDataMode();
+        setConsent(false);
+        onError('The consent notice has been updated. Please read it and agree again.');
+        return;
+      }
       onError(e instanceof Error ? e.message.replaceAll('_', ' ') : 'Request failed.');
     } finally {
       setBusy(false);

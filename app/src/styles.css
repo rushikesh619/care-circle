@@ -705,6 +705,18 @@ footer {
 .back-choice {
   margin-bottom: 8px;
 }
+.onboarding-privacy {
+  margin-top: 16px;
+  text-align: center;
+}
+.onboarding-privacy > summary {
+  cursor: pointer;
+  color: #52606d;
+  font-size: 0.9rem;
+}
+.onboarding-privacy[open] {
+  text-align: left;
+}
 .mfa-ready {
   color: #075b51;
   font-weight: 600;

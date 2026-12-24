@@ -1922,3 +1922,27 @@ the "Synthetic staging • No real patient data" banner because the Render servi
   phone numbers, the `v1-draft` consent notice, no synthetic banners or "Fictional" labels.
 - Tests: `tests/app-env.test.mjs` test-code matrix is now dev only. Local targeted run: app-env,
   app-mode and identity-code-rules (22 pass), typecheck, ESLint and Prettier on changed files.
+
+## Recovery codes by email, privacy card and stale consent terms — 24 December 2026 IST
+
+Owner reports from stage after the switch to `APP_ENV=stage`:
+
+- **`CONSENT_REQUIRED` after giving consent.** The server ran the real flow, but a tab opened
+  before the redeploy still rendered the remembered synthetic flow and sent `synthetic-v1` /
+  `SYNTHETIC_TEST_ONLY`. The client now asks `/health/live` again whenever the page becomes
+  visible, and a `CONSENT_REQUIRED` answer at circle creation reloads the flow, clears the
+  agreement box and asks the user to read the (updated) notice and agree again.
+- **Privacy card during sign-up.** The onboarding screen ("How would you like to get started?")
+  now shows privacy requests only behind a collapsed "Privacy and your data" link, so an account
+  without a circle can still export or delete itself.
+- **Recovery codes by email (REST 2.16.0).** `POST /auth/mfa/recovery-codes` also emails a
+  backup copy of the new codes to the account's verified address when email delivery is set up
+  and the address is reachable (never @example.test). It spends one send of the shared daily
+  budget; the send runs in the background and a failure never fails the request. The response
+  gains optional `emailed: true`, and the codes screen then says a copy is on its way.
+  Security trade-off (owner decision): whoever controls the mailbox and knows the password can
+  now pass two-step sign-in with an emailed code.
+- Tests: `tests/email.test.mjs` adds the recovery-code email and its budgeted delivery. Local
+  targeted run: email, app-mode, app-env, auth-types unit tests (35 pass), typecheck, contract
+  check, ESLint, Prettier, and the mocked browser specs auth, circle-creation, real-flow and
+  recovery-codes on desktop Chromium (33 pass).

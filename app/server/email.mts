@@ -208,10 +208,57 @@ export function challengeEmail(
   return { to, subject, text, html };
 }
 
+const RECOVERY_CODE = /^[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$/;
+
+/** A backup copy of a freshly generated set of MFA recovery codes, for the account owner. */
+export function recoveryCodesEmail(
+  to: string,
+  codes: readonly string[],
+  createdAt: Date,
+  appOrigin: string | null,
+): EmailMessage {
+  if (codes.length === 0 || !codes.every((code) => RECOVERY_CODE.test(code)))
+    throw new Error('Recovery codes must be in the XXXX-XXXX-XXXX format.');
+  const where = appOrigin ? ' at ' + appOrigin : '';
+  const when = createdAt.toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+  const intro =
+    'These are your Ovi recovery codes, created ' +
+    when +
+    '. Each code works once and signs you in' +
+    where +
+    ' when your authenticator app is unavailable, for example after losing your phone.';
+  const keep =
+    'Keep this email private. Anyone who can read it and knows your password can sign in as ' +
+    'you. Generating new codes from Account security makes every code below stop working.';
+  const ignore =
+    'If you did not set up two-step sign-in or ask for new codes, sign in and change your ' +
+    'password, then generate new recovery codes.';
+  const text = [intro, '', ...codes.map((code, i) => i + 1 + '. ' + code), '', keep, ignore].join(
+    '\n',
+  );
+  const html =
+    '<!doctype html><html><body style="font-family:system-ui,sans-serif;color:#1f2933">' +
+    '<p>' +
+    escapeHtml(intro) +
+    '</p><ol style="font-family:ui-monospace,monospace;font-size:16px;line-height:1.6">' +
+    codes.map((code) => '<li>' + code + '</li>').join('') +
+    '</ol><p>' +
+    escapeHtml(keep) +
+    '</p><p style="color:#52606d;font-size:13px">' +
+    escapeHtml(ignore) +
+    '</p></body></html>';
+  return { to, subject: 'Your Ovi recovery codes', text, html };
+}
+
 export type DeliveryLog = (event: string) => void;
 export type ChallengeDelivery = {
   /** Issues and emails a challenge; resolves without revealing whether the account exists. */
   deliver(kind: ChallengeKind, email: string): Promise<'sent' | 'skipped' | 'budget'>;
+  /**
+   * Emails a backup copy of new recovery codes. Resolves true once the send is reserved in the
+   * daily budget and started; the send itself finishes in the background.
+   */
+  recoveryCodes(email: string, codes: readonly string[], createdAt: Date): Promise<boolean>;
 };
 
 export function createChallengeDelivery(deps: {
@@ -233,6 +280,18 @@ export function createChallengeDelivery(deps: {
       await deps.mailer.send(challengeEmail(kind, email, code, deps.appOrigin));
       log(kind === 'verify' ? 'VERIFY_SENT' : 'RESET_SENT');
       return 'sent';
+    },
+    async recoveryCodes(email, codes, createdAt) {
+      const message = recoveryCodesEmail(email, codes, createdAt, deps.appOrigin);
+      if (!(await deps.reserveBudget())) {
+        log('DAILY_BUDGET_EXHAUSTED');
+        return false;
+      }
+      inBackground(async () => {
+        await deps.mailer.send(message);
+        log('RECOVERY_CODES_SENT');
+      }, log);
+      return true;
     },
   };
 }

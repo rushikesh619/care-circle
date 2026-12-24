@@ -8,6 +8,7 @@ import {
   createMailer,
   emailConfig,
   inBackground,
+  recoveryCodesEmail,
 } from '../server/email.mts';
 
 const apiKey = 're_' + 'x'.repeat(30);
@@ -287,4 +288,48 @@ test('daily budget key is the UTC calendar day', () => {
   assert.equal(budgetDay(new Date('2026-12-16T23:59:59+05:30')), '2026-12-16');
   assert.equal(budgetDay(new Date('2026-12-17T03:00:00+05:30')), '2026-12-16');
   assert.equal(budgetDay(new Date('2026-12-17T06:00:00+05:30')), '2026-12-17');
+});
+
+const sampleCodes = Array.from({ length: 10 }, (_, i) => 'ABCD-EFGH-' + 'JKLMNPQRST'[i].repeat(4));
+
+test('recovery code emails list every code with a keep-private warning', () => {
+  const m = recoveryCodesEmail(
+    'a@example.org',
+    sampleCodes,
+    new Date('2026-12-24T10:15:00Z'),
+    'https://pilot.example.org',
+  );
+  assert.equal(m.to, 'a@example.org');
+  assert.equal(m.subject, 'Your Ovi recovery codes');
+  for (const code of sampleCodes) {
+    assert.ok(m.text.includes(code), code);
+    assert.ok(m.html.includes('<li>' + code + '</li>'), code);
+  }
+  assert.match(m.text, /2026-12-24 10:15 UTC/);
+  assert.match(m.text, /at https:\/\/pilot\.example\.org/);
+  assert.match(m.text, /Keep this email private/);
+  assert.throws(() => recoveryCodesEmail('a@example.org', [], new Date(), null));
+  assert.throws(() =>
+    recoveryCodesEmail('a@example.org', ['<script>-EFGH-JKLM'], new Date(), null),
+  );
+});
+
+test('recovery code delivery spends budget and sends in the background', async () => {
+  const sent = [],
+    events = [];
+  let remaining = 1;
+  const delivery = createChallengeDelivery({
+    mailer: { send: async (m) => (sent.push(m), { providerId: 'id' }) },
+    appOrigin: null,
+    issue: async () => null,
+    reserveBudget: async () => remaining-- > 0,
+    log: (e) => events.push(e),
+  });
+  assert.equal(await delivery.recoveryCodes('a@example.org', sampleCodes, new Date()), true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].subject, 'Your Ovi recovery codes');
+  assert.equal(await delivery.recoveryCodes('a@example.org', sampleCodes, new Date()), false);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(events, ['RECOVERY_CODES_SENT', 'DAILY_BUDGET_EXHAUSTED']);
 });

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.15.0",
+    "version": "2.16.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -14917,6 +14917,10 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "emailed": {
+            "type": "boolean",
+            "description": "True when a backup copy of the codes is being emailed to the account's verified address."
           }
         },
         "required": [

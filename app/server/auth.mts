@@ -28,6 +28,8 @@ import { hostingConfig } from './hosting.mts';
 import { RECOVERY_CODE_COUNT, recoveryCodes, recoveryHash } from './recovery-codes.mts';
 import { setActor } from './request-context.mts';
 import { type ChallengeDelivery, inBackground } from './email.mts';
+import { emailReachable } from './notification-email.mts';
+import { environmentPolicy } from './pilot-identifiers.mts';
 const id = () => new mongoose.Types.ObjectId(),
   days = 30 * 86400000;
 const cookie = 'cc_refresh_token';
@@ -729,7 +731,7 @@ export function mountAuth(
     const a = await auth(req);
     await limitIdentifier('mfa-recovery', a.userId.toHexString(), 5);
     const codes = recoveryCodes(RECOVERY_CODE_COUNT);
-    const createdAt = await tx(async (s) => {
+    const { createdAt, address } = await tx(async (s) => {
       const session = await sessionCheck(a, s),
         opt = { session: s },
         now = new Date();
@@ -752,11 +754,22 @@ export function mountAuth(
       );
       ensure(r.matchedCount === 1, 409, 'VERSION_CONFLICT');
       await accountEvent(s, req, a.userId, 'MFA_RECOVERY_CODES_GENERATED');
-      return now;
+      return {
+        createdAt: now,
+        address: emailReachable(u, environmentPolicy()) ? u.emailNormalized : null,
+      };
     });
+    // A backup copy goes to the account's own verified address (owner decision, 24 Dec 2026).
+    // Email failures never fail the request: the codes on screen are still valid.
+    let emailed = false;
+    if (delivery && address)
+      emailed = await delivery.recoveryCodes(address, codes, createdAt).catch(() => {
+        console.warn('Email delivery: RECOVERY_CODES_FAILED');
+        return false;
+      });
     // Shown once: never cache the response.
     res.set('Cache-Control', 'no-store');
-    res.json(output('MfaRecoveryCodes', { codes, createdAt: createdAt.toISOString() }));
+    res.json(output('MfaRecoveryCodes', { codes, createdAt: createdAt.toISOString(), emailed }));
   });
   api.post('/auth/password', async (req, res) => {
     await common(req, '/auth/password');

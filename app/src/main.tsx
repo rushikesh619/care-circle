@@ -1279,14 +1279,19 @@ function App() {
               )}
             </>
           )}
-          {account && !firstChoice && (
-            <Privacy
-              key={me}
-              request={request}
-              groups={groups}
-              disabled={disabled}
-              onError={setError}
-            />
+          {account && onboard && !firstChoice && (
+            // Not part of getting started, so kept out of the way; still reachable before a
+            // first circle exists, so an account can be exported or deleted without one.
+            <details className="onboarding-privacy">
+              <summary>Privacy and your data</summary>
+              <Privacy
+                key={me}
+                request={request}
+                groups={groups}
+                disabled={disabled}
+                onError={setError}
+              />
+            </details>
           )}
           <footer>{copy.footer}</footer>
         </main>
@@ -1741,6 +1746,13 @@ function Root() {
     copy = useWording();
   useEffect(() => {
     void loadDataMode();
+    // A tab left open across a deployment would keep the old flow (and send its consent terms);
+    // ask again whenever the page comes back into view.
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void loadDataMode();
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
   }, []);
   useEffect(() => {
     if (mode) document.title = copy.documentTitle;

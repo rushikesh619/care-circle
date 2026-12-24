@@ -31,6 +31,11 @@ export function RecoveryCodeList({
         Save these now. They are shown only once; each works one time. If you lose your phone,
         choose “Lost your phone? Use a recovery code” when signing in and enter one of them.
       </p>
+      {codes.emailed && (
+        <p className="muted">
+          A backup copy is on its way to your email address. Keep that email private.
+        </p>
+      )}
       <ol className="recovery-codes">
         {codes.codes.map((c) => (
           <li key={c}>
