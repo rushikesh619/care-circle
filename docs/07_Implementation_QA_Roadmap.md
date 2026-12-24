@@ -1890,3 +1890,16 @@ the six-digit test code `111111` could never be submitted. Owner decision: six d
 - Eight-digit codes emailed before the deploy stop working; they live ten minutes, so use Resend.
 - Tests: `tests/identity-code-rules.test.mjs` (new), updated email, identity-lifecycle and mocked
   browser cases. CI not yet run on this change.
+
+## Reminder trigger opened as a plain GET — 24 December 2026 IST
+
+Owner request, 24 December: the scheduler link must be an open GET, so it keeps working without a
+token that could expire. This replaces the secret-protected POST described just above, which was
+never deployed; `RECONCILE_TRIGGER_SECRET` no longer exists.
+
+- `GET /internal/reconcile` needs no credential, reads nothing from the request and returns only
+  `status` and `lastPass`. At most one pass starts every 4 minutes, so public calls cannot cause
+  more passes than the 5-minute schedule. Email stays bounded by opt-in, claims and the daily limit.
+- The link exists only on a hosted deployment (`CARE_CIRCLE_PUBLIC_ORIGIN` set), never in QA.
+- Accepted risk: anyone who finds the link can see whether the last pass succeeded and start one.
+- Tests: `tests/reconcile-trigger.test.mjs` (4 cases, including a 1,000-call flood).

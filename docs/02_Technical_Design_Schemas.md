@@ -155,7 +155,7 @@ sections above are written for the v1 design; 03 and 04 carry the matching amend
 - **Latency:** a change made by another member appears within about one poll (5 seconds) once
   its outbox event is published. On the free pilot host there is no background worker, so
   publication and reminders wait for the next pass: about 5 minutes with the external scheduler
-  (`POST /internal/reconcile`), but 3 to 10 hours with GitHub's schedule alone (observed 20–24
+  (`GET /internal/reconcile`), but 3 to 10 hours with GitHub's schedule alone (observed 20–24
   December). A dose reminder is created only within 45 minutes of the dose. A host with a watch-mode worker publishes within seconds.
 - **Later release:** real-time delivery (Socket.IO), a queue broker and SMS or push can be added
   without changing the stored model; the outbox and job records already hold what they need.

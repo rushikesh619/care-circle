@@ -177,17 +177,17 @@ same pass every minute.
 A dose reminder is created only within 45 minutes of the dose time, so passes must run often. Set
 this up once; without it most dose reminders are never created.
 
-1. Generate a secret: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
-2. Render → the service → Environment: add `RECONCILE_TRIGGER_SECRET` with that value, and check
-   that `EMAIL_FROM_NAME` is set. Deploy. The log shows `Startup: reconcile trigger enabled`.
-3. In a scheduler such as cron-job.org, create a job every 5 minutes: method `POST`, URL
-   `https://care-circle-pilot.onrender.com/internal/reconcile`, header
-   `Authorization: Bearer <the secret>`.
-4. Run it once: it answers 202 with `{"status":"started","lastPass":null}`, and the Render log
+1. Deploy on Render. The log shows `Startup: reconcile trigger open at GET /internal/reconcile`.
+   No environment variable is needed; the link exists whenever `CARE_CIRCLE_PUBLIC_ORIGIN` is set.
+2. In a scheduler such as cron-job.org, create a job every 5 minutes for
+   `https://care-circle-pilot.onrender.com/internal/reconcile` (method GET, no header or token).
+3. Run it once: it answers 200 with `{"status":"started","lastPass":null}`, and the Render log
    ends with `Reconciliation pass complete.` Later calls report the previous result in `lastPass`.
+   `recent` means a pass started less than 4 minutes ago; `running` means one is in progress.
 
-The secret can only start a pass; it gives no access to data. To replace it, change it in both
-places. Calls every 5 minutes also keep the free service awake, which uses about 744 of
+The link is open on purpose, so no credential can expire. It reads no input, returns no care data
+and starts at most one pass every 4 minutes however often it is called.
+Calls every 5 minutes also keep the free service awake, which uses about 744 of
 Render's 750 free hours a month, so run no other free service in that workspace. The first call
 after a sleep or deploy can time out while the service starts; the next one succeeds. The GitHub
 workflow stays on as a backup, and passes that overlap are safe.

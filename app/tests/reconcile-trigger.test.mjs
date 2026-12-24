@@ -2,42 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MIN_INTERVAL_MS,
-  authorized,
   createTrigger,
+  triggerEnabled,
   triggerHandler,
-  triggerSecret,
 } from '../server/reconcile-trigger.mts';
 
-const secret = 's'.repeat(32);
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-test('the trigger is off without a secret and refuses a weak one', () => {
-  for (const off of [undefined, '', '   '])
-    assert.equal(triggerSecret({ RECONCILE_TRIGGER_SECRET: off }), null);
-  assert.equal(triggerSecret({ RECONCILE_TRIGGER_SECRET: ' ' + secret + ' ' }), secret);
-  for (const weak of [
-    'short',
-    's'.repeat(31),
-    's'.repeat(257),
-    's'.repeat(20) + ' ' + 's'.repeat(20),
-  ])
-    assert.throws(() => triggerSecret({ RECONCILE_TRIGGER_SECRET: weak }), /32 to 256/);
+test('the link exists only on a hosted deployment outside QA', () => {
+  assert.equal(triggerEnabled(true, { CARE_CIRCLE_STAGE: 'synthetic-atlas' }), true);
+  assert.equal(triggerEnabled(false, { CARE_CIRCLE_STAGE: 'synthetic-atlas' }), false);
+  assert.equal(triggerEnabled(true, { CARE_CIRCLE_STAGE: 'synthetic-qa' }), false);
 });
 
-test('only the exact bearer secret is accepted', () => {
-  assert.equal(authorized('Bearer ' + secret, secret), true);
-  for (const bad of [
-    undefined,
-    '',
-    secret,
-    'Bearer ',
-    'bearer ' + secret,
-    'Bearer ' + secret + 'x',
-  ])
-    assert.equal(authorized(bad, secret), false);
-});
-
-test('one pass at a time, at most one a minute, and the last result is reported', async () => {
+test('one pass at a time, at most one per interval, and the last result is reported', async () => {
   let time = 0,
     runs = 0,
     finish;
@@ -67,27 +45,30 @@ test('one pass at a time, at most one a minute, and the last result is reported'
   assert.equal(runs, 4);
 });
 
-test('the handler starts nothing without the secret and answers 202 with it', () => {
-  let started = 0;
-  const handler = triggerHandler(secret, () => {
-    started++;
-    return { status: 'started', lastPass: null };
-  });
-  const sent = {};
-  const res = {
-    status(code) {
-      sent.code = code;
-      return this;
+test('a flood of calls starts one pass, and a five-minute schedule always gets one', async () => {
+  let time = 0,
+    runs = 0;
+  const trigger = createTrigger(
+    () => {
+      runs++;
+      return Promise.resolve(true);
     },
-    json(body) {
-      sent.body = body;
-    },
-  };
-  const request = (header) => ({ get: () => header });
-  assert.throws(() => handler(request(undefined), res), { status: 401, code: 'INVALID_TOKEN' });
-  assert.throws(() => handler(request('Bearer wrong'), res), { status: 401 });
-  assert.equal(started, 0);
-  handler(request('Bearer ' + secret), res);
-  assert.equal(started, 1);
-  assert.deepEqual(sent, { code: 202, body: { status: 'started', lastPass: null } });
+    () => time,
+  );
+  for (let i = 0; i < 1000; i++) {
+    trigger();
+    if (i % 100 === 0) await settle();
+  }
+  assert.equal(runs, 1);
+  assert.ok(MIN_INTERVAL_MS < 5 * 60_000);
+  time += 5 * 60_000;
+  assert.equal(trigger().status, 'started');
+});
+
+test('the handler needs no token, reads nothing from the request and returns only the state', () => {
+  const state = { status: 'started', lastPass: null },
+    sent = [];
+  const untouchable = new Proxy({}, { get: () => assert.fail('request was read') });
+  triggerHandler(() => state)(untouchable, { json: (body) => sent.push(body) });
+  assert.deepEqual(sent, [state]);
 });

@@ -36,7 +36,7 @@ import { hostingConfig } from './hosting.mts';
 import { emailConfig, createMailer, createChallengeDelivery } from './email.mts';
 import { applyChecklistBatch, checklistChanges } from './checklist-rules.mts';
 import { relationShown } from './group-rules.mts';
-import { TRIGGER_PATH, triggerHandler, triggerSecret } from './reconcile-trigger.mts';
+import { TRIGGER_PATH, triggerEnabled, triggerHandler } from './reconcile-trigger.mts';
 import { recipientAtCreation } from './recipient-rules.mts';
 import { consentTerms, consentInput, consentSummary, type ConsentRow } from './consent-rules.mts';
 import { acceptedScanFilter, activeScanner } from './vault-scanner.mts';
@@ -162,7 +162,7 @@ const redisOptions = redisConfig();
 const hosting = hostingConfig();
 const emailSettings = emailConfig();
 const vaultScanner = activeScanner();
-const reconcileSecret = triggerSecret();
+const reconcileLink = triggerEnabled(hosting.hosted);
 const startupWatchdog = setInterval(
   () => console.warn('Startup: still initializing after 60 seconds. Check Atlas status.'),
   60000,
@@ -207,8 +207,10 @@ app.get('/health/redis', async (_req, res) => {
   const ok = await redis.health();
   res.status(ok ? 200 : 503).json({ status: ok ? 'ok' : 'unavailable' });
 });
-if (reconcileSecret) app.post(TRIGGER_PATH, triggerHandler(reconcileSecret));
-console.log('Startup: reconcile trigger ' + (reconcileSecret ? 'enabled' : 'off'));
+if (reconcileLink) app.get(TRIGGER_PATH, triggerHandler());
+console.log(
+  'Startup: reconcile trigger ' + (reconcileLink ? 'open at GET ' + TRIGGER_PATH : 'off'),
+);
 async function auth(req: Request): Promise<Authenticated> {
   let p;
   try {

@@ -1,32 +1,25 @@
 // Lets an external scheduler start one reconcile pass over HTTPS. The free host has no background
 // worker and GitHub's scheduled runs arrive hours apart, while a dose reminder is only created
 // within 45 minutes of the dose, so passes must be started on time by something else.
-// Off unless RECONCILE_TRIGGER_SECRET is set. The caller can only start a pass: the response
-// carries no care data, and the pass is the same `server/reconcile.mjs` that GitHub runs.
-import { createHash, timingSafeEqual } from 'node:crypto';
+// Open by owner decision (24 Dec 2026): a plain GET without a token, so a scheduler never stops
+// because a credential expired. That is acceptable only because a caller can do nothing but start
+// a pass that is due anyway: no input is read, no care data is returned, and however many calls
+// arrive, at most one pass runs per MIN_INTERVAL_MS. Keep it that way.
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { RequestHandler } from 'express';
-import { ensure } from './rules.mts';
 
 export const TRIGGER_PATH = '/internal/reconcile';
-/** Triggers closer together than this do not start another pass. */
-export const MIN_INTERVAL_MS = 60_000;
+/**
+ * Calls closer together than this do not start another pass. Just under the scheduler's five
+ * minutes, so strangers calling the link cannot cause more passes than the schedule itself.
+ */
+export const MIN_INTERVAL_MS = 4 * 60_000;
 const PASS_TIMEOUT_MS = 8 * 60_000;
 
-/** The configured secret, or null when the trigger is off. A weak secret stops the server. */
-export function triggerSecret(env: NodeJS.ProcessEnv = process.env): string | null {
-  const value = (env.RECONCILE_TRIGGER_SECRET ?? '').trim();
-  if (!value) return null;
-  if (!/^[\x21-\x7e]{32,256}$/.test(value))
-    throw new Error('RECONCILE_TRIGGER_SECRET must be 32 to 256 characters without spaces.');
-  return value;
-}
-
-const digest = (value: string) => createHash('sha256').update(value).digest();
-/** Whether an Authorization header carries the secret; compared in constant time. */
-export const authorized = (header: string | undefined, secret: string): boolean =>
-  timingSafeEqual(digest(header ?? ''), digest('Bearer ' + secret));
+/** The link exists only on a hosted deployment; local and QA servers never spawn passes. */
+export const triggerEnabled = (hosted: boolean, env: NodeJS.ProcessEnv = process.env): boolean =>
+  hosted && env.CARE_CIRCLE_STAGE !== 'synthetic-qa';
 
 /** Runs one pass in its own process, so a failing pass can never take the API down. */
 export function runPass(): Promise<boolean> {
@@ -69,10 +62,9 @@ export function createTrigger(run: () => Promise<boolean> = runPass, now = Date.
   };
 }
 
-/** Answers 202 at once; the pass continues after the response, so schedulers never time out. */
-export function triggerHandler(secret: string, trigger = createTrigger()): RequestHandler {
-  return (req, res) => {
-    ensure(authorized(req.get('Authorization'), secret), 401, 'INVALID_TOKEN');
-    res.status(202).json(trigger());
+/** Answers 200 at once; the pass continues after the response, so schedulers never time out. */
+export function triggerHandler(trigger = createTrigger()): RequestHandler {
+  return (_req, res) => {
+    res.json(trigger());
   };
 }
