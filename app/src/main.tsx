@@ -850,7 +850,11 @@ function App() {
       if (durable) await removeRetry(identity, command.key);
       setPending(null);
       setNeedsReview(false);
-      await loadSnapshot(command.group);
+      // The action is confirmed: unlock the screen now and refresh the records in the
+      // background, instead of keeping everything disabled until the snapshot arrives.
+      loadSnapshot(command.group).catch(() =>
+        setError('Saved. The records could not be refreshed; select Refresh to update them.'),
+      );
       return true;
     } catch (e) {
       if (isSessionError(e)) {
@@ -1516,7 +1520,23 @@ function App() {
                       {sosRows(snap.group, todayIn(snap.group.timezone)).map((row) => (
                         <div key={row.label} className={row.known ? undefined : 'unknown'}>
                           <small>{row.label}</small>
-                          <strong>{row.value}</strong>
+                          {row.entries ? (
+                            <ul className="sos-entries">
+                              {row.entries.map((e, i) => (
+                                <li key={i}>
+                                  <strong>{e.name}</strong>
+                                  {e.details && (
+                                    <span>
+                                      {row.label === 'Allergies' ? 'Reaction: ' : ''}
+                                      {e.details}
+                                    </span>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <strong>{row.value}</strong>
+                          )}
                         </div>
                       ))}
                     </div>

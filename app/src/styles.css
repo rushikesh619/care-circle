@@ -254,6 +254,32 @@ p {
 .details strong {
   display: block;
 }
+.sos-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.sos-entries li + li {
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+}
+.sos-entries span {
+  display: block;
+  color: #3d5059;
+}
+.health-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+@media (max-width: 640px) {
+  .health-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 /* A field nobody has recorded: set apart so "Unknown" is never read as a recorded value. */
 .details > .unknown strong {
   color: #5d6b70;
@@ -775,6 +801,97 @@ footer {
 }
 .handover-card .status {
   margin: 0;
+}
+/* Status tones: each state its own colour, so cancelled never reads like completed. */
+.status.tone-neutral {
+  color: #3f4f58;
+  background: #e8edf0;
+}
+.status.tone-info {
+  color: #1d4f8c;
+  background: #e3edfa;
+}
+.status.tone-progress {
+  color: #5a2d91;
+  background: #efe6fa;
+}
+.status.tone-success {
+  color: #1d6b2e;
+  background: #e1f3e5;
+}
+.status.tone-accepted {
+  color: #075b51;
+  background: #e1f2ef;
+}
+.status.tone-warning {
+  color: #7a4d00;
+  background: #fdf0d5;
+}
+.status.tone-danger {
+  color: #9b1c1c;
+  background: #fbe4e4;
+}
+.handover-card p .status {
+  display: inline-block;
+  padding: 1px 8px;
+  font-size: 12px;
+}
+.note-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.note-count {
+  font-weight: 600;
+}
+.severity {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 20px;
+  border: 1px solid transparent;
+}
+.severity-low {
+  color: #3f4f58;
+  background: #e8edf0;
+}
+.severity-medium {
+  color: #7a4d00;
+  background: #fdf0d5;
+}
+.severity-high {
+  color: #9a3b00;
+  background: #fde3d0;
+}
+.severity-critical {
+  color: #fff;
+  background: #b42318;
+}
+.task-note {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  margin-top: 8px;
+}
+.task-note p {
+  margin: 4px 0;
+}
+.datetime-12 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.datetime-12 legend {
+  padding: 0 4px;
+}
+@media (max-width: 640px) {
+  .datetime-12 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .datetime-12 > label:first-of-type {
+    grid-column: 1 / -1;
+  }
 }
 .handover-card .actions {
   margin-top: 14px;

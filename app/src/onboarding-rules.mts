@@ -14,23 +14,47 @@ export type Authority = (typeof authorityChoices)[number]['value'];
 /** How a health list is recorded: not recorded, explicitly none, or the listed entries. */
 export type ListMode = 'unknown' | 'none' | 'list';
 
-/** Lines of a typed list: null (unknown), [] (none known) or the trimmed non-blank lines. */
-export function healthList(mode: string, text: string): string[] | null {
-  if (mode === 'unknown') return null;
-  if (mode === 'none') return [];
-  return text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
+/** One allergy or condition as typed: what it is, and optional details (reaction or notes). */
+export type HealthRow = { name: string; details: string };
+/** One allergy or condition as sent: details left out when blank. */
+export type HealthEntry = { name: string; details?: string };
+const MAX_ENTRIES = 50,
+  MAX_NAME = 200,
+  MAX_DETAILS = 500;
+
+/** Editable rows for a stored list; an empty or unknown list starts with one blank row. */
+export function healthRows(list: readonly HealthEntry[] | null | undefined): HealthRow[] {
+  return list?.length
+    ? list.map((x) => ({ name: x.name, details: x.details ?? '' }))
+    : [{ name: '', details: '' }];
 }
 
-/** Why a typed list cannot be saved, or '' when it can. */
-export function healthListProblem(mode: string, text: string): string {
-  const items = healthList(mode, text);
-  return mode !== 'list' ||
-    (items && items.length >= 1 && items.length <= 50 && items.every((x) => x.length <= 200))
-    ? ''
-    : 'Enter 1–50 items, one per line, at most 200 characters each.';
+/** A typed list: null (unknown), [] (none known) or the trimmed entries, blank rows dropped. */
+export function healthList(mode: string, rows: readonly HealthRow[]): HealthEntry[] | null {
+  if (mode === 'unknown') return null;
+  if (mode === 'none') return [];
+  return rows
+    .map((r) => ({ name: r.name.trim(), details: r.details.trim() }))
+    .filter((r) => r.name || r.details)
+    .map((r) => (r.details ? { name: r.name, details: r.details } : { name: r.name }));
+}
+
+/** Why a typed list cannot be saved, or '' when it can. `what` names the list in the message. */
+export function healthListProblem(
+  mode: string,
+  rows: readonly HealthRow[],
+  what = 'items',
+): string {
+  if (mode !== 'list') return '';
+  const items = healthList(mode, rows) ?? [];
+  if (!items.length || items.length > MAX_ENTRIES) return 'Enter 1–50 ' + what + '.';
+  if (items.some((x) => !x.name))
+    return 'In ' + what + ', every row with details needs a name too.';
+  if (items.some((x) => x.name.length > MAX_NAME))
+    return 'Names of ' + what + ' can be at most 200 characters.';
+  if (items.some((x) => (x.details ?? '').length > MAX_DETAILS))
+    return 'Details of ' + what + ' can be at most 500 characters.';
+  return '';
 }
 
 export type HealthDraft = {
@@ -38,9 +62,9 @@ export type HealthDraft = {
   gender: string;
   bloodGroup: string;
   allergyMode: string;
-  allergies: string;
+  allergies: HealthRow[];
   conditionMode: string;
-  conditions: string;
+  conditions: HealthRow[];
 };
 /** Step 2 as it starts, and as "Skip for now" leaves it: everything unknown. */
 export const unknownHealth: HealthDraft = {
@@ -48,17 +72,17 @@ export const unknownHealth: HealthDraft = {
   gender: 'UNKNOWN',
   bloodGroup: 'UNKNOWN',
   allergyMode: 'unknown',
-  allergies: '',
+  allergies: healthRows(null),
   conditionMode: 'unknown',
-  conditions: '',
+  conditions: healthRows(null),
 };
 
 /** First problem that stops step 2 from continuing, or '' when it can. */
 export function healthProblem(draft: HealthDraft, today: string): string {
   return (
     dobProblem(draft.dob, today) ||
-    healthListProblem(draft.allergyMode, draft.allergies) ||
-    healthListProblem(draft.conditionMode, draft.conditions)
+    healthListProblem(draft.allergyMode, draft.allergies, 'allergies') ||
+    healthListProblem(draft.conditionMode, draft.conditions, 'conditions')
   );
 }
 

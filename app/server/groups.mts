@@ -39,7 +39,12 @@ import {
   boundIdentifierMatches,
 } from './invite-crypto.mts';
 import { loadKeyring, macSign, macValid, type Keyring } from './keys.mts';
-import { recipientPatch, hospitalInput, insuranceInput } from './recipient-rules.mts';
+import {
+  recipientPatch,
+  hospitalInput,
+  insuranceInput,
+  groupWithHealthEntries,
+} from './recipient-rules.mts';
 import {
   dateOrders,
   enumParam,
@@ -194,7 +199,8 @@ export function mountGroups(
 ) {
   const c = <K extends keyof Collections>(n: K) => db.collection<Collections[K]>(n),
     opt = (s: Session) => ({ session: s });
-  const groupDto = (g: GroupRow, m: MemberRow) => dto('Group', { ...g, role: m.role });
+  const groupDto = (g: GroupRow, m: MemberRow) =>
+    dto('Group', { ...groupWithHealthEntries(g), role: m.role });
   const inviteDto = (i: InviteRow, a?: Authenticated) =>
     dto('Invite', {
       ...i,

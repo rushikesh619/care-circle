@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.17.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.18.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
@@ -20,8 +20,8 @@ export type Recipient = {
   dob?: string | null;
   gender?: 'MALE' | 'FEMALE' | 'OTHER' | 'UNKNOWN';
   bloodGroup?: 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-' | 'UNKNOWN';
-  allergies?: Array<string> | null;
-  chronicConditions?: Array<string> | null;
+  allergies?: Array<HealthEntry> | null;
+  chronicConditions?: Array<HealthEntry> | null;
   verifiedAt?: string | null;
 };
 export type Contact = {
@@ -138,6 +138,15 @@ export type Task = {
   checklist: Array<Checklist>;
   outcome?: Outcome;
   updatedAt: string;
+  noteSummary?: {
+    total: number;
+    LOW: number;
+    MEDIUM: number;
+    HIGH: number;
+    CRITICAL: number;
+    UNRATED: number;
+  };
+  reassignReason?: string;
 };
 export type TaskNote = {
   id: string;
@@ -145,6 +154,7 @@ export type TaskNote = {
   authorId: string;
   text: string;
   occurredAt: string;
+  severity?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 };
 export type MedicationInput =
   | {
@@ -433,6 +443,7 @@ export type ConsentSummary = {
   recordedAt: string;
   recordedBy?: string | null;
 };
+export type HealthEntry = { name: string; details?: string };
 export type VaultStatus = { enabled: boolean; virusScanning?: boolean };
 export interface ApiSchemas {
   Error: ApiErrorBody;
@@ -487,5 +498,6 @@ export interface ApiSchemas {
   NotificationPreferencesUpdate: NotificationPreferencesUpdate;
   NotificationPreferences: NotificationPreferences;
   ConsentSummary: ConsentSummary;
+  HealthEntry: HealthEntry;
   VaultStatus: VaultStatus;
 }

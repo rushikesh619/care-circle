@@ -72,11 +72,25 @@ test('QA-BIZ-01 real handover creation, acceptance, note, checklist and completi
       body: {
         assignmentVersion: row.assignmentVersion,
         text: 'Synthetic note',
+        severity: 'HIGH',
         clientOccurredAt: new Date().toISOString(),
       },
     }),
     200,
     'Task',
+  );
+  assert.deepEqual(row.noteSummary, {
+    total: 1,
+    LOW: 0,
+    MEDIUM: 0,
+    HIGH: 1,
+    CRITICAL: 0,
+    UNRATED: 0,
+  });
+  assert.equal(
+    (await db.collection('task_notes').findOne({ taskId: new mongoose.Types.ObjectId(row.id) }))
+      .severity,
+    'HIGH',
   );
   assert.equal(
     await db
@@ -303,6 +317,14 @@ test('QA-BIZ-03 decline, reassign, stale assignee rejection and cancellation', a
   const recipient = await addRecipient(f);
   const { admin, family, caregiver } = f.actors;
   const path = '/tasks/' + f.task;
+  // Start from an unassigned handover: the fixture's is already the caregiver's, and assigning
+  // it to the member who holds it is refused (SAME_ASSIGNEE, checked below).
+  await db
+    .collection('tasks')
+    .updateOne(
+      { _id: f.task },
+      { $set: { assigneeId: null, assignmentStatus: 'UNASSIGNED' }, $unset: { assignedAt: '' } },
+    );
   const assign = { method: 'PATCH', version: 1, body: { assigneeId: String(caregiver.userId) } };
   await rejectActors(path + '/assign', [caregiver, recipient, other.actors.admin], assign);
   denied(
@@ -363,6 +385,76 @@ test('QA-BIZ-03 decline, reassign, stale assignee rejection and cancellation', a
   );
   row = ok(await call(path + '/respond', family, accept), 200, 'Task');
   assert.equal(row.assignmentStatus, 'ACCEPTED');
+  // Reassigning to the member who already holds it is refused; a reassignment needs a reason.
+  denied(
+    await call(path + '/assign', admin, {
+      method: 'PATCH',
+      version: row.version,
+      body: { assigneeId: String(family.userId), reason: 'Synthetic reason' },
+    }),
+    422,
+    'SAME_ASSIGNEE',
+  );
+  denied(
+    await call(path + '/assign', admin, {
+      method: 'PATCH',
+      version: row.version,
+      body: { assigneeId: String(caregiver.userId) },
+    }),
+    422,
+    'VALIDATION_FAILED',
+  );
+  // An accepted assignment can still be declined: it goes back unassigned with the reason kept.
+  row = ok(
+    await call(path + '/respond', family, {
+      method: 'POST',
+      version: row.version,
+      body: {
+        assignmentVersion: row.assignmentVersion,
+        action: 'DECLINE',
+        declineReason: 'Synthetic change of plans after accepting',
+      },
+    }),
+    200,
+    'Task',
+  );
+  assert.equal(row.assignmentStatus, 'UNASSIGNED');
+  assert.equal(row.assigneeId, null);
+  assert.equal(
+    (
+      await db
+        .collection('task_assignment_history')
+        .findOne({ taskId: f.task, reason: 'Synthetic change of plans after accepting' })
+    ).action,
+    'DECLINED',
+  );
+  row = ok(
+    await call(path + '/assign', admin, {
+      method: 'PATCH',
+      version: row.version,
+      body: { assigneeId: String(family.userId) },
+    }),
+    200,
+    'Task',
+  );
+  row = ok(
+    await call(path + '/assign', admin, {
+      method: 'PATCH',
+      version: row.version,
+      body: { assigneeId: String(caregiver.userId), reason: 'Synthetic availability change' },
+    }),
+    200,
+    'Task',
+  );
+  assert.equal(row.reassignReason, 'Synthetic availability change');
+  assert.equal(
+    (
+      await db
+        .collection('task_assignment_history')
+        .findOne({ taskId: f.task, action: 'REASSIGNED', reason: 'Synthetic availability change' })
+    ).assigneeId.toString(),
+    String(caregiver.userId),
+  );
   const cancel = {
     method: 'POST',
     version: row.version,
@@ -1248,8 +1340,14 @@ const mutationCoverage = [
     schema: 'Task',
     method: 'PATCH',
     path: (f) => taskResource(f) + '/assign',
-    body: (f) => ({ assigneeId: String(f.actors.family.userId) }),
-    check: (x) => assert.equal(x.assignmentStatus, 'PENDING_ACCEPTANCE'),
+    body: (f) => ({
+      assigneeId: String(f.actors.family.userId),
+      reason: 'Fictional availability change',
+    }),
+    check: (x) => {
+      assert.equal(x.assignmentStatus, 'PENDING_ACCEPTANCE');
+      assert.equal(x.reassignReason, 'Fictional availability change');
+    },
   },
   {
     id: 'QA-EXIST-03',

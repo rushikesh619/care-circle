@@ -62,11 +62,11 @@ Use independent assignmentStatus UNASSIGNED/PENDING_ACCEPTANCE/ACCEPTED, executi
 | Action | Preconditions | Result |
 |---|---|---|
 | Create | A/F, valid group links | UNASSIGNED or PENDING_ACCEPTANCE, NOT_STARTED |
-| Assign / reassign | A/F, nonterminal, eligible active member | PENDING_ACCEPTANCE, NOT_STARTED; assignmentVersion++ |
+| Assign / reassign | A/F, nonterminal, eligible active member other than the current assignee (422 SAME_ASSIGNEE); reassign needs reason 1–500 | PENDING_ACCEPTANCE, NOT_STARTED; assignmentVersion++; reason in history and on the task |
 | Accept | exact assignee, eligible role, pending, matching assignmentVersion/version | ACCEPTED; IN_PROGRESS immediately if within 2h of start |
-| Decline | same as accept, nonblank reason 1–500 | UNASSIGNED, assignee null, history DECLINED, notify creator |
+| Decline | exact assignee, eligible role, pending or accepted, matching assignmentVersion/version, nonblank reason 1–500 | UNASSIGNED, NOT_STARTED, assignee null, history DECLINED, notify creator |
 | Start worker | accepted, nonterminal, now >= scheduledAt-2h, current versions | IN_PROGRESS |
-| Checklist / note | accepted assignee, nonterminal, expected task version | explicit isDone, item modifiedAt/by; first checked item starts task; note append |
+| Checklist / note | accepted assignee, nonterminal, expected task version | explicit isDone, item modifiedAt/by; first checked item starts task; note append with severity LOW/MEDIUM/HIGH/CRITICAL (LOW if omitted), task note counts per severity |
 | Complete | accepted assignee, NOT_STARTED or IN_PROGRESS, current assignment/version | COMPLETED, outcome and timeline atomically |
 | Cancel | A or F creator, nonterminal, reason | CANCELLED; invalidate jobs, notify assignee |
 | Correct completion | A, completed, reason, current version | append outcome revision and timeline correction |

@@ -392,7 +392,7 @@ test('QA-WORKER-03 stale assignment alert is invisible after reassignment', asyn
       await call(node, '/tasks/' + f.task + '/assign', f.actors.admin, {
         method: 'PATCH',
         version: current.version,
-        body: { assigneeId: String(f.actors.family.userId) },
+        body: { assigneeId: String(f.actors.family.userId), reason: 'Synthetic reassignment' },
       }),
       200,
       'Task',

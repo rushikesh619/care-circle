@@ -20,6 +20,14 @@ import {
   type QueuedDose,
 } from './dose-queue-rules.mts';
 import { ListControls } from './ListControls';
+import { DateTime12 } from './DateTime12';
+import {
+  noteSeverityLabels,
+  noteSeverityOrder,
+  noteSummaryText,
+  statusTone,
+  type NoteSeverity,
+} from './handover-display.mts';
 import { emptyFilters, withDayRange, withListQuery, type ListFilters } from './list-query.mts';
 import { loadDraft, pendingChanges, saveDraft, toggleDraft } from './checklist-drafts.mts';
 import {
@@ -112,7 +120,11 @@ const manager = (p: Props) => ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(p.grou
 const active = (t: Task) => !['COMPLETED', 'CANCELLED'].includes(t.executionStatus);
 const run = (p: Props, path: string, method: string, body?: RequestBody, version?: number) =>
   p.submit({ path, method, body, version, key: crypto.randomUUID(), group: p.group.id });
-function usePage<T>(p: Props, path: string, parse: (raw: unknown) => Page<T>) {
+/**
+ * A paged list. A live list reloads whenever a new snapshot arrives (`p.stamp`); a list that is
+ * not live loads once per path and then only when Refresh is pressed.
+ */
+function usePage<T>(p: Props, path: string, parse: (raw: unknown) => Page<T>, live = true) {
   const [items, setItems] = useState<T[]>([]),
     [cursor, setCursor] = useState<string | null>(null),
     [loading, setLoading] = useState(true);
@@ -143,7 +155,8 @@ function usePage<T>(p: Props, path: string, parse: (raw: unknown) => Page<T>) {
       if (n === seq.current) setLoading(false);
     }
   }
-  const loadLatest = useLatestCallback(load);
+  const loadLatest = useLatestCallback(load),
+    stamp = live ? p.stamp : '';
   useEffect(() => {
     const sequence = seq;
     if (lastPath.current !== path) {
@@ -155,7 +168,7 @@ function usePage<T>(p: Props, path: string, parse: (raw: unknown) => Page<T>) {
     return () => {
       sequence.current++;
     };
-  }, [path, p.stamp, loadLatest]);
+  }, [path, stamp, loadLatest]);
   return { items, cursor, loading, load, onError: p.onError };
 }
 function PageMore({
@@ -215,6 +228,8 @@ function TaskForm({ p, task, done }: { p: Props; task?: Task; done: () => void }
     p,
     '/groups/' + p.group.id + '/documents',
     pageReader('DocumentPage'),
+    // Background sync must not reload the picker (and flash "Loading") while the form is open.
+    false,
   );
   const prereqChoices = [
     ...new Map(
@@ -227,6 +242,10 @@ function TaskForm({ p, task, done }: { p: Props; task?: Task; done: () => void }
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (p.disabled) return;
+    if (!when) {
+      p.onError('Choose the scheduled date.');
+      return;
+    }
     const lines = check
       .split('\n')
       .map((x) => x.trim())
@@ -293,15 +312,12 @@ function TaskForm({ p, task, done }: { p: Props; task?: Task; done: () => void }
           onChange={(e) => setDesc(e.target.value)}
         />
       </label>
-      <label>
-        Scheduled time (your device timezone)
-        <input
-          type="datetime-local"
-          required
-          value={when}
-          onChange={(e) => setWhen(e.target.value)}
-        />
-      </label>
+      <DateTime12
+        label="Scheduled time (your device timezone)"
+        required
+        value={when}
+        onChange={setWhen}
+      />
       <label>
         {copy.facility}
         <input maxLength={200} value={facility} onChange={(e) => setFacility(e.target.value)} />
@@ -380,12 +396,13 @@ function TaskForm({ p, task, done }: { p: Props; task?: Task; done: () => void }
 }
 function TaskCard({ p, t }: { p: Props; t: Task }) {
   const [mode, setMode] = useState(''),
-    [assignee, setAssignee] = useState(t.assigneeId || ''),
+    [assignee, setAssignee] = useState(''),
     [note, setNote] = useState(''),
     [summary, setSummary] = useState(t.outcome?.summaryNote || ''),
     [docReason, setDocReason] = useState(t.outcome?.noDocumentReason || ''),
     [checkReason, setCheckReason] = useState(t.outcome?.incompleteChecklistReason || ''),
     [reason, setReason] = useState(''),
+    [severity, setSeverity] = useState<NoteSeverity>('LOW'),
     [notes, setNotes] = useState<TaskNote[] | null>(null),
     [notesCursor, setNotesCursor] = useState<string | null>(null),
     [notesOrder, setNotesOrder] = useState<ListFilters>(emptyFilters),
@@ -395,7 +412,21 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
     ),
     [uploading, setUploading] = useState(false),
     [draft, setDraft] = useState(() => loadDraft(p.me, p.group.id, t)),
-    [savedVersion, setSavedVersion] = useState<number | null>(null);
+    [savedVersion, setSavedVersion] = useState<number | null>(null),
+    // Version this card showed when its last action was confirmed. Until the refreshed task
+    // arrives (or 20 s pass), the card's actions wait instead of sending a stale version; the
+    // rest of the screen stays usable.
+    [staleVersion, setStaleVersion] = useState<number | null>(null);
+  useEffect(() => {
+    if (staleVersion === null) return undefined;
+    if (t.version !== staleVersion) {
+      setStaleVersion(null);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setStaleVersion(null), 20000);
+    return () => clearTimeout(timer);
+  }, [t.version, staleVersion]);
+  const disabled = p.disabled || staleVersion !== null;
   // After a save, keep showing the saved ticks until the refreshed task arrives.
   useEffect(() => {
     if (savedVersion !== null && t.version !== savedVersion) {
@@ -403,7 +434,15 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
       setSavedVersion(null);
     }
   }, [t.version, savedVersion]);
-  const path = '/tasks/' + t.id,
+  const noteSummary = t.noteSummary ?? {
+      total: 0,
+      LOW: 0,
+      MEDIUM: 0,
+      HIGH: 0,
+      CRITICAL: 0,
+      UNRATED: 0,
+    },
+    path = '/tasks/' + t.id,
     own = t.assigneeId === p.me && p.group.role !== 'CARE_RECIPIENT',
     writable = own && active(t) && t.assignmentStatus === 'ACCEPTED',
     incomplete = t.checklist.some((i) => !i.isDone),
@@ -437,10 +476,15 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
     setDraft(undefined);
   }
   async function action(suffix: string, method: string, b: RequestBody) {
-    if (await run(p, path + suffix, method, b, t.version)) {
+    const version = t.version;
+    if (await run(p, path + suffix, method, b, version)) {
+      setStaleVersion(version);
       setMode('');
       setNote('');
       setReason('');
+      setSeverity('LOW');
+      // An open notes list shows the note just added.
+      if (suffix === '/notes' && notes) await loadNotes();
     }
   }
   async function loadNotes(more = false, order: ListFilters = notesOrder) {
@@ -460,18 +504,43 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
   }
   return (
     <article className="card handover-card">
+      {staleVersion !== null && (
+        <p className="muted" role="status">
+          Saved. Updating this handover…
+        </p>
+      )}
       <div className="section-head">
         <h2>{t.title}</h2>
-        <span className="status">{title(t.executionStatus)}</span>
+        <span className={'status tone-' + statusTone(t.executionStatus)}>
+          {title(t.executionStatus)}
+        </span>
       </div>
       <p>
-        {title(t.type)} · {p.fmt(t.scheduledAt)} · {title(t.assignmentStatus)}
+        {title(t.type)} · {p.fmt(t.scheduledAt)} ·{' '}
+        <span className={'status tone-' + statusTone(t.assignmentStatus)}>
+          {title(t.assignmentStatus)}
+        </span>
       </p>
       {t.isOverdue && <p className="error">Overdue · not completed</p>}
       {t.description && <p>{t.description}</p>}
       <p className="muted">
         Assigned to: {p.members.find((m) => m.userId === t.assigneeId)?.name || 'Unassigned'}
       </p>
+      {t.reassignReason && <p className="muted">Reassigned because: {t.reassignReason}</p>}
+      {noteSummary.total > 0 && (
+        <p className="note-summary" aria-label={noteSummaryText(noteSummary)}>
+          <span className="note-count">
+            {noteSummary.total === 1 ? '1 note' : noteSummary.total + ' notes'}
+          </span>
+          {noteSeverityOrder
+            .filter((k) => noteSummary[k] > 0)
+            .map((k) => (
+              <span key={k} className={'severity severity-' + k.toLowerCase()}>
+                {noteSummary[k]} {noteSeverityLabels[k]}
+              </span>
+            ))}
+        </p>
+      )}
       {t.location && (
         <p>
           {[t.location.facilityName, t.location.doctorName, t.location.address]
@@ -499,7 +568,7 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
               <input
                 type="checkbox"
                 checked={ticked(i)}
-                disabled={p.disabled || !writable || savedVersion !== null}
+                disabled={disabled || !writable || savedVersion !== null}
                 onChange={(e) => setDraft(toggleDraft(p.me, p.group.id, t, i.id, e.target.checked))}
               />
               {i.label}
@@ -511,12 +580,12 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
                 {changes.length === 1 ? '1 unsaved change' : changes.length + ' unsaved changes'}
               </span>
               <div className="actions">
-                <button disabled={p.disabled} onClick={discardChecklist}>
+                <button disabled={disabled} onClick={discardChecklist}>
                   Discard changes
                 </button>
                 <button
                   className="primary"
-                  disabled={p.disabled}
+                  disabled={disabled}
                   onClick={safeHandler(p.onError, saveChecklist)}
                 >
                   Save checklist
@@ -539,10 +608,10 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
       <div className="actions">
         {manager(p) && active(t) && (
           <>
-            <button disabled={p.disabled} onClick={() => setMode('edit')}>
+            <button disabled={disabled} onClick={() => setMode('edit')}>
               Edit
             </button>
-            <button disabled={p.disabled} onClick={() => setMode('assign')}>
+            <button disabled={disabled} onClick={() => setMode('assign')}>
               {t.assigneeId ? 'Reassign' : 'Assign'}
             </button>
           </>
@@ -551,7 +620,7 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
           <>
             <button
               className="primary"
-              disabled={p.disabled}
+              disabled={disabled}
               onClick={safeHandler(p.onError, () =>
                 action('/respond', 'POST', {
                   assignmentVersion: t.assignmentVersion,
@@ -561,19 +630,21 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
             >
               Accept
             </button>
-            <button disabled={p.disabled} onClick={() => setMode('decline')}>
-              Decline
-            </button>
           </>
+        )}
+        {own && active(t) && ['PENDING_ACCEPTANCE', 'ACCEPTED'].includes(t.assignmentStatus) && (
+          <button disabled={disabled} onClick={() => setMode('decline')}>
+            Decline
+          </button>
         )}
         {writable && (
           <>
-            <button disabled={p.disabled} onClick={() => setMode('note')}>
+            <button disabled={disabled} onClick={() => setMode('note')}>
               Add note
             </button>
             <button
               className="primary"
-              disabled={p.disabled || changes.length > 0}
+              disabled={disabled || changes.length > 0}
               title={changes.length > 0 ? 'Save or discard checklist changes first' : undefined}
               onClick={() => setMode('complete')}
             >
@@ -586,23 +657,26 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
             (p.group.role === 'FAMILY_MEMBER' && t.createdBy === p.me)) && (
             <button
               className="danger-outline"
-              disabled={p.disabled}
+              disabled={disabled}
               onClick={() => setMode('cancel')}
             >
               Cancel task
             </button>
           )}
         {p.group.role === 'PRIMARY_ADMIN' && t.executionStatus === 'COMPLETED' && (
-          <button disabled={p.disabled} onClick={() => setMode('correct')}>
+          <button disabled={disabled} onClick={() => setMode('correct')}>
             Correct outcome
           </button>
         )}
         <button
-          disabled={p.disabled}
+          disabled={disabled}
           onClick={safeHandler(p.onError, () => (notes ? setNotes(null) : loadNotes()))}
         >
-          {' '}
-          {notes ? 'Hide notes' : 'View notes'}
+          {notes
+            ? 'Hide notes'
+            : noteSummary.total
+              ? 'View notes (' + noteSummary.total + ')'
+              : 'View notes'}
         </button>
       </div>
       {[...(t.prerequisiteDocIds || []), ...(t.outcome?.uploadedDocIds || [])].length > 0 && (
@@ -615,7 +689,7 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
           ].map((id) => (
             <button
               key={id}
-              disabled={p.disabled}
+              disabled={disabled}
               onClick={safeHandler(p.onError, async () => {
                 try {
                   const d = await readResponse(p.request, 'Document', '/documents/' + id);
@@ -632,7 +706,7 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
       )}
       {writable && mode === 'complete' && (
         <>
-          <button disabled={p.disabled} onClick={() => setUploading(!uploading)}>
+          <button disabled={disabled} onClick={() => setUploading(!uploading)}>
             {uploading ? 'Close evidence upload' : 'Upload completion evidence'}
           </button>
           {uploading && (
@@ -655,7 +729,10 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
           className="group-form care-form"
           onSubmit={(e) => {
             e.preventDefault();
-            void action('/assign', 'PATCH', { assigneeId: assignee });
+            void action('/assign', 'PATCH', {
+              assigneeId: assignee,
+              ...(t.assigneeId ? { reason: reason.trim() } : {}),
+            });
           }}
         >
           <label>
@@ -663,7 +740,8 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
             <select required value={assignee} onChange={(e) => setAssignee(e.target.value)}>
               <option value="">Select a member</option>
               {p.members
-                .filter((m) => m.role !== 'CARE_RECIPIENT')
+                // The current assignee already holds it: reassigning to them is not a change.
+                .filter((m) => m.role !== 'CARE_RECIPIENT' && m.userId !== t.assigneeId)
                 .map((m) => (
                   <option key={m.userId} value={m.userId}>
                     {m.name}
@@ -671,8 +749,20 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
                 ))}
             </select>
           </label>
-          <button className="primary" disabled={p.disabled}>
-            Confirm assignment
+          {t.assigneeId && (
+            <label>
+              Reason for reassigning
+              <textarea
+                required
+                maxLength={500}
+                rows={2}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </label>
+          )}
+          <button className="primary" disabled={disabled}>
+            {t.assigneeId ? 'Confirm reassignment' : 'Confirm assignment'}
           </button>
         </form>
       )}
@@ -691,11 +781,30 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
                   : {
                       assignmentVersion: t.assignmentVersion,
                       text: note,
+                      severity,
                       clientOccurredAt: new Date().toISOString(),
                     },
             );
           }}
         >
+          {mode === 'note' && (
+            <label>
+              Severity
+              <select
+                value={severity}
+                onChange={(e) => {
+                  const v = noteSeverityOrder.find((k) => k === e.target.value);
+                  if (v) setSeverity(v);
+                }}
+              >
+                {[...noteSeverityOrder].reverse().map((k) => (
+                  <option key={k} value={k}>
+                    {noteSeverityLabels[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label>
             {mode === 'note' ? 'Note' : 'Reason'}
             <textarea
@@ -706,7 +815,7 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
               onChange={(e) => setNote(e.target.value)}
             />
           </label>
-          <button className="primary" disabled={p.disabled}>
+          <button className="primary" disabled={disabled}>
             Confirm {mode}
           </button>
         </form>
@@ -746,7 +855,7 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
                     {e.title}{' '}
                     <button
                       type="button"
-                      disabled={p.disabled}
+                      disabled={disabled}
                       aria-label={'Remove ' + e.title}
                       onClick={() => setEvidence((x) => x.filter((y) => y.id !== e.id))}
                     >
@@ -798,13 +907,13 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
               />
             </label>
           )}
-          <button className="primary" disabled={p.disabled}>
+          <button className="primary" disabled={disabled}>
             Confirm {mode === 'complete' ? 'completion' : 'correction'}
           </button>
         </form>
       )}
       {mode && mode !== 'edit' && (
-        <button type="button" disabled={p.disabled} onClick={() => setMode('')}>
+        <button type="button" disabled={disabled} onClick={() => setMode('')}>
           Close form
         </button>
       )}
@@ -821,7 +930,12 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
           />
           {notes.length ? (
             notes.map((n) => (
-              <div key={n.id}>
+              <div key={n.id} className="task-note">
+                {n.severity && (
+                  <span className={'severity severity-' + n.severity.toLowerCase()}>
+                    {noteSeverityLabels[n.severity]}
+                  </span>
+                )}
                 <p>{n.text}</p>
                 <small>
                   {p.members.find((m) => m.userId === n.authorId)?.name || 'Member'} ·{' '}
@@ -833,7 +947,7 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
             <p>No notes.</p>
           )}
           {notesCursor && (
-            <button disabled={p.disabled} onClick={safeHandler(p.onError, () => loadNotes(true))}>
+            <button disabled={disabled} onClick={safeHandler(p.onError, () => loadNotes(true))}>
               Load more notes
             </button>
           )}

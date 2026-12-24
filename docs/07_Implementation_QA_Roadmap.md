@@ -1998,3 +1998,41 @@ the reserved fictional numbers unchanged.
   run: all unit tests (292 pass), typecheck, ESLint, Prettier; the full mocked browser suite on
   desktop Chromium (35; one unrelated offline two-tab test failed once under load and passed
   3 of 3 on its own).
+
+## Handover and SOS feedback round — 25 December 2026 IST
+
+Owner feedback from pilot testing, all in one change.
+
+- REST 2.18.0, recipient health lists: each allergy or condition is now an entry
+  `{ name, details? }` (new `HealthEntry`: name 1–200, details 1–500) instead of a plain string.
+  For an allergy the name is what causes it and details the reaction; for a condition, details
+  are notes such as since when or treatment. Lists stored as strings before this read back as
+  entries with that name and no details (`groupWithHealthEntries` on every Group DTO); nothing
+  is migrated in place. The SOS card lists each entry on its own line with its reaction or
+  details; the onboarding and profile forms have a row per entry with Add/Remove.
+- Decline after acceptance: `POST /tasks/{id}/respond` with `DECLINE` is accepted while the
+  assignment is pending or accepted (previously pending only, 409 `INVALID_TRANSITION`). The
+  handover returns unassigned, `NOT_STARTED`, with history `DECLINED` and the reason, as before.
+- Reassignment: `PATCH /tasks/{id}/assign` refuses the current assignee (422 `SAME_ASSIGNEE`)
+  and needs `reason` (1–500) when the handover already has an assignee. The reason is stored on
+  the `REASSIGNED` history entry and shown on the card as `reassignReason` until a decline or a
+  later first assignment clears it. The assignee picker leaves out the current assignee.
+- Note severity: `POST /tasks/{id}/notes` takes `severity` LOW / MEDIUM / HIGH / CRITICAL
+  (LOW when omitted); notes return it. Tasks keep `noteCounts` and return `noteSummary` (total
+  and per severity; UNRATED for notes from before severities, counted once from the notes).
+  A collapsed card shows "N notes" with a coloured badge per severity, and View notes shows
+  the count.
+- Client: the handover scheduled time is a date with hour, minutes (5-minute steps) and AM/PM,
+  the same on every browser. Each execution and assignment status has its own colour
+  (cancelled red, completed green, unassigned amber, and so on). The handover form's vault
+  document picker loads once instead of reloading on every background sync. After a confirmed
+  save the screen unlocks immediately and the snapshot refreshes in the background; only the
+  changed handover card waits ("Saved. Updating this handover…", at most 20 s) so it cannot send
+  a stale version.
+- Tests: new `tests/handover-display.test.mjs` (status tones, note counts, 12-hour time);
+  recipient, onboarding, consent and SOS unit tests moved to entries. QA-BIZ-03 now starts from
+  an unassigned handover and covers SAME_ASSIGNEE, the required reassignment reason, decline
+  after acceptance and the stored reason; QA-EXIST-02 and the distributed-recovery reassignment
+  send a reason; the main journey checks a HIGH note's severity and `noteSummary`. Local run:
+  all unit tests (300 pass), typecheck, contract check, syntax check, ESLint, Prettier and the
+  Vite build. Not run: the MongoDB-backed QA suites and the browser specs.

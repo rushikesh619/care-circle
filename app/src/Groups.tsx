@@ -17,6 +17,7 @@ import { useLatestCallback } from './use-latest-callback';
 import { ListControls } from './ListControls';
 import { emptyFilters, filterLocal, withListQuery, type ListFilters } from './list-query.mts';
 import { dobProblem, earliestDob, todayIn } from './sos-rules.mts';
+import { healthList, healthListProblem, healthRows, type HealthRow } from './onboarding-rules.mts';
 type ContactDraft = Omit<Contact, 'category'> & { category: string };
 type Props = {
   request: ApiRequest;
@@ -791,7 +792,7 @@ export function GroupProfile(p: Props & { group: Group }) {
           ? 'list'
           : 'none',
     ),
-    [allergies, setAllergies] = useState((g.recipient.allergies || []).join('\n')),
+    [allergies, setAllergies] = useState(() => healthRows(g.recipient.allergies)),
     [conditionMode, setConditionMode] = useState(
       g.recipient.chronicConditions === null || g.recipient.chronicConditions === undefined
         ? 'unknown'
@@ -799,7 +800,7 @@ export function GroupProfile(p: Props & { group: Group }) {
           ? 'list'
           : 'none',
     ),
-    [conditions, setConditions] = useState((g.recipient.chronicConditions || []).join('\n'));
+    [conditions, setConditions] = useState(() => healthRows(g.recipient.chronicConditions));
   const [name, setName] = useState(g.name),
     [recipient, setRecipient] = useState(g.recipient.name),
     [dob, setDob] = useState(g.recipient.dob || ''),
@@ -829,20 +830,6 @@ export function GroupProfile(p: Props & { group: Group }) {
     setContacts((x) => x.map((c, j) => (j === i ? { ...c, [k]: v } : c)));
   }
   const disabled = p.busy || !!uncertain;
-  const list = (mode: string, value: string) =>
-    mode === 'unknown'
-      ? null
-      : mode === 'none'
-        ? []
-        : value
-            .split('\n')
-            .map((x) => x.trim())
-            .filter(Boolean);
-  const healthValid = (mode: string, value: string) =>
-    mode !== 'list' ||
-    (list(mode, value)!.length > 0 &&
-      list(mode, value)!.length <= 50 &&
-      list(mode, value)!.every((x) => x.length <= 200));
   const today = todayIn(g.timezone);
   // Blank insurance fields are left out; with none filled in, insurance is saved as unknown.
   const insurance: Record<string, string> = {};
@@ -860,8 +847,11 @@ export function GroupProfile(p: Props & { group: Group }) {
         className="group-form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!healthValid(allergyMode, allergies) || !healthValid(conditionMode, conditions)) {
-            p.onError('Enter 1–50 items, one per line, at most 200 characters each.');
+          const listError =
+            healthListProblem(allergyMode, allergies, 'allergies') ||
+            healthListProblem(conditionMode, conditions, 'conditions');
+          if (listError) {
+            p.onError(listError);
             return;
           }
           const dobError = dobProblem(dob, today);
@@ -884,8 +874,8 @@ export function GroupProfile(p: Props & { group: Group }) {
                 dob: dob || null,
                 gender,
                 bloodGroup: blood,
-                allergies: list(allergyMode, allergies),
-                chronicConditions: list(conditionMode, conditions),
+                allergies: healthList(allergyMode, allergies),
+                chronicConditions: healthList(conditionMode, conditions),
               },
               preferredHospital: hospital.trim() || null,
               insurance: Object.keys(insurance).length ? insurance : null,
@@ -948,6 +938,7 @@ export function GroupProfile(p: Props & { group: Group }) {
         </label>
         <HealthList
           title="Allergies"
+          kind="allergy"
           mode={allergyMode}
           setMode={setAllergyMode}
           value={allergies}
@@ -956,6 +947,7 @@ export function GroupProfile(p: Props & { group: Group }) {
         />
         <HealthList
           title="Conditions"
+          kind="condition"
           mode={conditionMode}
           setMode={setConditionMode}
           value={conditions}
@@ -1145,8 +1137,13 @@ export function GroupProfile(p: Props & { group: Group }) {
   );
 }
 
+/**
+ * An allergy or condition list: its record status, and for a listed one a row per entry with
+ * what it is (allergen or condition) and its details (reaction, or notes).
+ */
 export function HealthList({
   title,
+  kind,
   mode,
   setMode,
   value,
@@ -1154,13 +1151,20 @@ export function HealthList({
   disabled,
 }: {
   title: string;
+  kind: 'allergy' | 'condition';
   mode: string;
   setMode: (v: string) => void;
-  value: string;
-  setValue: (v: string) => void;
+  value: HealthRow[];
+  setValue: (v: HealthRow[]) => void;
   disabled: boolean;
 }) {
   const copy = useWording();
+  const allergy = kind === 'allergy',
+    nameLabel = allergy ? 'Allergic to' : 'Condition',
+    detailsLabel = allergy ? 'Reaction' : 'Details',
+    rows = value.length ? value : healthRows(null);
+  const change = (i: number, patch: Partial<HealthRow>) =>
+    setValue(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
     <fieldset disabled={disabled}>
       <legend>{title}</legend>
@@ -1173,16 +1177,47 @@ export function HealthList({
         </select>
       </label>
       {mode === 'list' && (
-        <label>
-          {title} (one per line)
-          <textarea
-            rows={3}
-            required
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder={copy.healthListPlaceholder}
-          />
-        </label>
+        <>
+          {rows.map((r, i) => (
+            <div className="health-row" key={i} role="group" aria-label={title + ' ' + (i + 1)}>
+              <label>
+                {nameLabel}
+                <input
+                  required={i === 0}
+                  maxLength={200}
+                  value={r.name}
+                  placeholder={allergy ? copy.allergenPlaceholder : copy.conditionPlaceholder}
+                  onChange={(e) => change(i, { name: e.target.value })}
+                />
+              </label>
+              <label>
+                {detailsLabel} <span className="muted">(optional)</span>
+                <input
+                  maxLength={500}
+                  value={r.details}
+                  placeholder={
+                    allergy ? copy.reactionPlaceholder : copy.conditionDetailsPlaceholder
+                  }
+                  onChange={(e) => change(i, { details: e.target.value })}
+                />
+              </label>
+              {rows.length > 1 && (
+                <button
+                  type="button"
+                  aria-label={'Remove ' + (r.name.trim() || title.toLowerCase() + ' ' + (i + 1))}
+                  onClick={() => setValue(rows.filter((_, j) => j !== i))}
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          ))}
+          {rows.length < 50 && (
+            <button type="button" onClick={() => setValue([...rows, { name: '', details: '' }])}>
+              {allergy ? 'Add another allergy' : 'Add another condition'}
+            </button>
+          )}
+        </>
       )}
     </fieldset>
   );

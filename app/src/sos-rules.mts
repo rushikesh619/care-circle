@@ -65,15 +65,18 @@ export function dobProblem(value: string, today: string): string {
   return '';
 }
 
-export type SosRow = { label: string; value: string; known: boolean };
+/** One allergy or condition on the card: what it is, and its reaction or notes when recorded. */
+export type SosEntry = { name: string; details?: string };
+/** A card row. List rows (allergies, conditions) also carry their entries, one per line. */
+export type SosRow = { label: string; value: string; known: boolean; entries?: SosEntry[] };
 type SosContact = { name: string; category: string; phone: string; priority: number };
 export type SosGroup = {
   recipient: {
     dob?: string | null;
     gender?: string;
     bloodGroup?: string;
-    allergies?: string[] | null;
-    chronicConditions?: string[] | null;
+    allergies?: readonly (SosEntry | string)[] | null;
+    chronicConditions?: readonly (SosEntry | string)[] | null;
   };
   preferredHospital?: string | null;
   insurance?: { provider?: string; policyNumber?: string; tpaPhone?: string } | null;
@@ -88,11 +91,27 @@ const coded = (label: string, value: unknown, labels?: Record<string, string>): 
   typeof value === 'string' && value && value !== 'UNKNOWN'
     ? known(label, labels?.[value] ?? value)
     : unknown(label);
+/** An entry as recorded; a plain string (a snapshot saved before details existed) is its name. */
+function entryOf(x: unknown): SosEntry | null {
+  if (typeof x === 'string') return x.trim() ? { name: x.trim() } : null;
+  if (typeof x !== 'object' || x === null) return null;
+  const { name, details } = x as { name?: unknown; details?: unknown };
+  if (typeof name !== 'string' || !name.trim()) return null;
+  return typeof details === 'string' && details.trim()
+    ? { name: name.trim(), details: details.trim() }
+    : { name: name.trim() };
+}
+/** One entry as text: "Peanuts — itching" or just "Peanuts". */
+export const entryText = (e: SosEntry) => (e.details ? e.name + ' — ' + e.details : e.name);
 // null or missing: never recorded. []: a member stated there are none. Otherwise the entries.
-const listRow = (label: string, value: unknown): SosRow =>
-  Array.isArray(value)
-    ? known(label, value.length ? value.join(', ') : NONE_KNOWN)
-    : unknown(label);
+function listRow(label: string, value: unknown): SosRow {
+  if (!Array.isArray(value)) return unknown(label);
+  const items: unknown[] = value;
+  const entries = items.map(entryOf).filter((x): x is SosEntry => x !== null);
+  return entries.length
+    ? { ...known(label, entries.map(entryText).join('; ')), entries }
+    : known(label, NONE_KNOWN);
+}
 
 /** The SOS card's rows, in display order. `today` is the circle's current date (YYYY-MM-DD). */
 export function sosRows(group: SosGroup, today: string): SosRow[] {

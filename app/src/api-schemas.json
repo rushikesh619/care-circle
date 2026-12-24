@@ -215,9 +215,7 @@
           {
             "type": "array",
             "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "$ref": "#/components/schemas/HealthEntry"
             },
             "maxItems": 50
           },
@@ -231,9 +229,7 @@
           {
             "type": "array",
             "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "$ref": "#/components/schemas/HealthEntry"
             },
             "maxItems": 50
           },
@@ -921,6 +917,50 @@
       "updatedAt": {
         "type": "string",
         "format": "date-time"
+      },
+      "noteSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Note count in total and at each severity. UNRATED counts notes recorded before severities existed.",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "LOW": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "MEDIUM": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "HIGH": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "CRITICAL": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "UNRATED": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": ["total", "LOW", "MEDIUM", "HIGH", "CRITICAL", "UNRATED"]
+      },
+      "reassignReason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "description": "Why the handover was last reassigned; cleared by a decline."
       }
     },
     "required": [
@@ -973,6 +1013,10 @@
       "occurredAt": {
         "type": "string",
         "format": "date-time"
+      },
+      "severity": {
+        "type": "string",
+        "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
       }
     },
     "required": ["id", "taskId", "authorId", "text", "occurredAt"]
@@ -2893,6 +2937,24 @@
       }
     },
     "required": ["authorityType", "recordedAt"]
+  },
+  "HealthEntry": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "One allergy (name = allergen, details = reaction) or condition (name = condition, details = notes such as since when or treatment).",
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "details": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      }
+    },
+    "required": ["name"]
   },
   "VaultStatus": {
     "type": "object",

@@ -13,6 +13,7 @@ export const bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'U
 export const MAX_AGE_YEARS = 130;
 const MAX_LIST_ITEMS = 50,
   MAX_ITEM_LENGTH = 200,
+  MAX_DETAILS_LENGTH = 500,
   isoDate = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** True for a real calendar date written YYYY-MM-DD (rejects 2026-02-30 and similar). */
@@ -40,24 +41,63 @@ export function dobInput(value: unknown, today: string): string | null {
 }
 
 /**
- * Allergy or condition list: null (unknown), [] (none known) or 1–50 entries of 1–200 characters.
- * Entries are trimmed and repeated entries (ignoring case) are stored once, in the order given.
+ * One allergy or condition: what it is (the allergen, or the condition) and optional details
+ * (the reaction, or notes such as since when and treatment).
  */
-export function healthListInput(value: unknown): string[] | null {
+export type HealthEntry = { name: string; details?: string };
+
+/**
+ * Allergy or condition list: null (unknown), [] (none known) or 1–50 entries. Each entry has a
+ * name of 1–200 characters and optional details of at most 500; blank details are left out.
+ * Entries are trimmed and repeated names (ignoring case) are stored once, in the order given.
+ */
+export function healthListInput(value: unknown): HealthEntry[] | null {
   if (value === null) return null;
   ensure(Array.isArray(value) && value.length <= MAX_LIST_ITEMS, 422, 'VALIDATION_FAILED');
   const seen = new Set<string>(),
-    items: string[] = [];
+    items: HealthEntry[] = [];
   for (const raw of value) {
-    const item = typeof raw === 'string' ? raw.trim() : '';
-    ensure(item && item.length <= MAX_ITEM_LENGTH, 422, 'VALIDATION_FAILED');
-    const key = item.toLowerCase();
+    ensure(isRecord(raw), 422, 'VALIDATION_FAILED');
+    const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+    ensure(name && name.length <= MAX_ITEM_LENGTH, 422, 'VALIDATION_FAILED');
+    ensure(raw.details === undefined || typeof raw.details === 'string', 422, 'VALIDATION_FAILED');
+    const details = typeof raw.details === 'string' ? raw.details.trim() : '';
+    ensure(details.length <= MAX_DETAILS_LENGTH, 422, 'VALIDATION_FAILED');
+    const key = name.toLowerCase();
     if (!seen.has(key)) {
       seen.add(key);
-      items.push(item);
+      items.push(details ? { name, details } : { name });
     }
   }
   return items;
+}
+
+/**
+ * A stored allergy or condition list as the API returns it. Lists saved before entries had
+ * details hold plain strings; each reads as an entry with that name and no details.
+ */
+export function storedHealthList(value: unknown): HealthEntry[] | null | undefined {
+  if (!Array.isArray(value)) return value === null ? null : undefined;
+  const items: unknown[] = value;
+  return items.flatMap((x): HealthEntry[] => {
+    if (typeof x === 'string') return x.trim() ? [{ name: x.trim() }] : [];
+    if (!isRecord(x) || typeof x.name !== 'string' || !x.name.trim()) return [];
+    return typeof x.details === 'string' && x.details.trim()
+      ? [{ name: x.name.trim(), details: x.details.trim() }]
+      : [{ name: x.name.trim() }];
+  });
+}
+
+/** A stored group with its recipient's health lists in the current entry shape. */
+export function groupWithHealthEntries<T extends { recipient?: unknown }>(group: T): T {
+  if (!isRecord(group.recipient)) return group;
+  const recipient = { ...group.recipient };
+  for (const key of ['allergies', 'chronicConditions']) {
+    const list = storedHealthList(recipient[key]);
+    if (list === undefined) delete recipient[key];
+    else recipient[key] = list;
+  }
+  return { ...group, recipient };
 }
 
 /**

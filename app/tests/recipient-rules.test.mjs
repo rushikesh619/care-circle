@@ -4,6 +4,8 @@ import {
   MAX_AGE_YEARS,
   dobInput,
   healthListInput,
+  storedHealthList,
+  groupWithHealthEntries,
   hospitalInput,
   insuranceInput,
   isCalendarDate,
@@ -52,17 +54,53 @@ test('date of birth: future, too old, impossible and non-string values are rejec
 test('health lists keep unknown, none known and listed apart', () => {
   assert.equal(healthListInput(null), null);
   assert.deepEqual(healthListInput([]), []);
-  assert.deepEqual(healthListInput(['  Penicillin ', 'Latex', 'penicillin']), [
-    'Penicillin',
-    'Latex',
-  ]);
+  assert.deepEqual(
+    healthListInput([
+      { name: '  Penicillin ', details: ' Rash ' },
+      { name: 'Latex', details: '  ' },
+      { name: 'penicillin', details: 'Repeated' },
+    ]),
+    [{ name: 'Penicillin', details: 'Rash' }, { name: 'Latex' }],
+  );
+});
+
+test('stored lists read in the entry shape; strings saved before details are names', () => {
+  assert.equal(storedHealthList(null), null);
+  assert.equal(storedHealthList(undefined), undefined);
+  assert.deepEqual(storedHealthList([]), []);
+  assert.deepEqual(
+    storedHealthList(['Peanut it causes itching', { name: 'Dust', details: 'Sneezing' }]),
+    [{ name: 'Peanut it causes itching' }, { name: 'Dust', details: 'Sneezing' }],
+  );
+  const group = groupWithHealthEntries({
+    name: 'Fictional circle',
+    recipient: { name: 'Fictional recipient', allergies: ['Latex'], chronicConditions: null },
+  });
+  assert.deepEqual(group.recipient.allergies, [{ name: 'Latex' }]);
+  assert.equal(group.recipient.chronicConditions, null);
 });
 
 test('health lists reject blanks, long entries, non-strings and more than 50 entries', () => {
-  for (const bad of [[''], ['   '], ['x'.repeat(201)], [7], 'Latex', {}, Array(51).fill('a')])
+  for (const bad of [
+    [{ name: '' }],
+    [{ name: '   ' }],
+    [{ name: 'x'.repeat(201) }],
+    [{ name: 'Latex', details: 'x'.repeat(501) }],
+    [{ name: 'Latex', details: 7 }],
+    [{ details: 'Reaction only' }],
+    ['Latex'],
+    [7],
+    'Latex',
+    {},
+    Array(51).fill({ name: 'a' }),
+  ])
     assert.throws(() => healthListInput(bad), invalid);
-  assert.equal(healthListInput(Array.from({ length: 50 }, (_, i) => 'item ' + i)).length, 50);
-  assert.equal(healthListInput(['x'.repeat(200)])[0].length, 200);
+  assert.equal(
+    healthListInput(Array.from({ length: 50 }, (_, i) => ({ name: 'item ' + i }))).length,
+    50,
+  );
+  assert.equal(healthListInput([{ name: 'x'.repeat(200) }])[0].name.length, 200);
+  assert.equal(healthListInput([{ name: 'a', details: 'x'.repeat(500) }])[0].details.length, 500);
 });
 
 test('a name-only edit keeps every stored field and never fabricates a value (AC-09)', () => {
@@ -80,7 +118,7 @@ test('supplied fields are saved and can be set back to unknown', () => {
       gender: 'FEMALE',
       bloodGroup: 'O+',
       allergies: [],
-      chronicConditions: [' Fictional condition '],
+      chronicConditions: [{ name: ' Fictional condition ', details: ' Since 2015 ' }],
     },
     today,
   );
@@ -90,7 +128,7 @@ test('supplied fields are saved and can be set back to unknown', () => {
     gender: 'FEMALE',
     bloodGroup: 'O+',
     allergies: [],
-    chronicConditions: ['Fictional condition'],
+    chronicConditions: [{ name: 'Fictional condition', details: 'Since 2015' }],
     verifiedAt: null,
   });
   const cleared = recipientPatch(
@@ -108,7 +146,9 @@ test('supplied fields are saved and can be set back to unknown', () => {
   assert.equal(cleared.gender, 'UNKNOWN');
   assert.equal(cleared.bloodGroup, 'UNKNOWN');
   assert.equal(cleared.allergies, null);
-  assert.deepEqual(cleared.chronicConditions, ['Fictional condition']);
+  assert.deepEqual(cleared.chronicConditions, [
+    { name: 'Fictional condition', details: 'Since 2015' },
+  ]);
 });
 
 test('an edit clears the review mark and a client cannot set it', () => {

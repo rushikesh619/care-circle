@@ -37,7 +37,8 @@ import { emailConfig, createMailer, createChallengeDelivery } from './email.mts'
 import { applyChecklistBatch, checklistChanges } from './checklist-rules.mts';
 import { relationShown } from './group-rules.mts';
 import { TRIGGER_PATH, triggerEnabled, triggerHandler } from './reconcile-trigger.mts';
-import { recipientAtCreation } from './recipient-rules.mts';
+import { recipientAtCreation, groupWithHealthEntries } from './recipient-rules.mts';
+import { noteCountsFromGroups, noteSummary } from './note-rules.mts';
 import { consentTerms, consentInput, consentSummary, type ConsentRow } from './consent-rules.mts';
 import { acceptedScanFilter, activeScanner } from './vault-scanner.mts';
 import { runInRequest, setActor } from './request-context.mts';
@@ -307,7 +308,8 @@ async function scope(a: Authenticated, g: Id, s: Session, write = false) {
   return { member, group, consent };
 }
 mountGroups(api, db, auth, sessionCheck, scope);
-const groupDto = (g: GroupRow, m: { role: string }) => dto('Group', { ...g, role: m.role });
+const groupDto = (g: GroupRow, m: { role: string }) =>
+  dto('Group', { ...groupWithHealthEntries(g), role: m.role });
 api.post('/groups', async (req, res) => {
   input('/groups', 'post', req.body);
   const a = await auth(req),
@@ -531,6 +533,20 @@ async function taskDto(t: GroupResource, role: string, s: Session) {
     ).map((x) => idText(x._id)),
   );
   const visible = (x: Id[]) => x.filter((i) => allowed.has(idText(i)));
+  // Tasks from before note counts were kept are counted from their notes.
+  const counts = isRecord(t.noteCounts)
+    ? t.noteCounts
+    : noteCountsFromGroups(
+        await c('task_notes')
+          .aggregate<{ _id: unknown; n: number }>(
+            [
+              { $match: { groupId: t.groupId, taskId: t._id } },
+              { $group: { _id: '$severity', n: { $sum: 1 } } },
+            ],
+            { session: s },
+          )
+          .toArray(),
+      );
   return dto('Task', {
     ...t,
     isOverdue:
@@ -538,6 +554,7 @@ async function taskDto(t: GroupResource, role: string, s: Session) {
       Date.now() >= +t.scheduledAt + 7200000,
     prerequisiteDocIds: visible(prerequisites),
     outcome: outcome ? { ...outcome, uploadedDocIds: visible(evidence) } : undefined,
+    noteSummary: noteSummary(counts),
   });
 }
 mountHandovers(api, db, auth, scope, taskDto);

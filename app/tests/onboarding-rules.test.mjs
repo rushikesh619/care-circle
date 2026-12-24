@@ -8,6 +8,7 @@ import {
   creationBody,
   healthList,
   healthListProblem,
+  healthRows,
   healthProblem,
   unknownHealth,
 } from '../src/onboarding-rules.mts';
@@ -29,25 +30,48 @@ const draft = (over = {}) => ({
   ...over,
 });
 
+const row = (name, details = '') => ({ name, details });
 test('typed lists keep unknown, none known and listed apart', () => {
-  assert.equal(healthList('unknown', 'ignored'), null);
-  assert.deepEqual(healthList('none', 'ignored'), []);
-  assert.deepEqual(healthList('list', ' Penicillin \n\n Latex\n'), ['Penicillin', 'Latex']);
-  assert.equal(healthListProblem('unknown', ''), '');
-  assert.equal(healthListProblem('none', ''), '');
-  assert.equal(healthListProblem('list', 'Latex'), '');
-  for (const bad of ['', '  \n ', 'x'.repeat(201), Array(51).fill('a').join('\n')])
+  assert.equal(healthList('unknown', [row('ignored')]), null);
+  assert.deepEqual(healthList('none', [row('ignored')]), []);
+  assert.deepEqual(healthList('list', [row(' Penicillin ', ' Rash '), row(''), row(' Latex ')]), [
+    { name: 'Penicillin', details: 'Rash' },
+    { name: 'Latex' },
+  ]);
+  assert.equal(healthListProblem('unknown', []), '');
+  assert.equal(healthListProblem('none', []), '');
+  assert.equal(healthListProblem('list', [row('Latex', 'Hives')]), '');
+  for (const bad of [
+    [],
+    [row('  ', ' ')],
+    [row('', 'Reaction without an allergen')],
+    [row('x'.repeat(201))],
+    [row('Latex', 'x'.repeat(501))],
+    Array(51).fill(row('a')),
+  ])
     assert.notEqual(healthListProblem('list', bad), '');
+});
+
+test('stored entries become editable rows; nothing stored starts one blank row', () => {
+  assert.deepEqual(healthRows(null), [row('')]);
+  assert.deepEqual(healthRows([]), [row('')]);
+  assert.deepEqual(healthRows([{ name: 'Peanuts', details: 'Itching' }, { name: 'Dust' }]), [
+    row('Peanuts', 'Itching'),
+    row('Dust'),
+  ]);
 });
 
 test('step 2 can always be left unknown and reports the first problem otherwise', () => {
   assert.equal(healthProblem(unknownHealth, today), '');
   assert.match(healthProblem({ ...unknownHealth, dob: '2027-01-01' }, today), /future/);
-  assert.match(healthProblem({ ...unknownHealth, allergyMode: 'list' }, today), /1–50 items/);
-  assert.match(healthProblem({ ...unknownHealth, conditionMode: 'list' }, today), /1–50 items/);
+  assert.match(healthProblem({ ...unknownHealth, allergyMode: 'list' }, today), /1–50 allergies/);
+  assert.match(
+    healthProblem({ ...unknownHealth, conditionMode: 'list' }, today),
+    /1–50 conditions/,
+  );
   assert.equal(
     healthProblem(
-      { ...unknownHealth, dob: '1950-03-12', allergyMode: 'list', allergies: 'Latex' },
+      { ...unknownHealth, dob: '1950-03-12', allergyMode: 'list', allergies: [row('Latex')] },
       today,
     ),
     '',
@@ -72,9 +96,9 @@ test('entered details and the consent choice are sent as entered', () => {
         gender: 'FEMALE',
         bloodGroup: 'O+',
         allergyMode: 'none',
-        allergies: '',
+        allergies: [],
         conditionMode: 'list',
-        conditions: 'Fictional condition\n',
+        conditions: [row('Fictional condition', 'Fictional details'), row('')],
       },
     }),
   );
@@ -84,7 +108,7 @@ test('entered details and the consent choice are sent as entered', () => {
     gender: 'FEMALE',
     bloodGroup: 'O+',
     allergies: [],
-    chronicConditions: ['Fictional condition'],
+    chronicConditions: [{ name: 'Fictional condition', details: 'Fictional details' }],
   });
   assert.equal(body.consent.authorityType, 'AUTHORIZED_REPRESENTATIVE');
 });

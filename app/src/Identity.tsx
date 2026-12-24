@@ -719,6 +719,7 @@ export function Onboarding({
                 </label>
                 <HealthList
                   title="Allergies"
+                  kind="allergy"
                   mode={health.allergyMode}
                   setMode={(v) => setDetail({ allergyMode: v })}
                   value={health.allergies}
@@ -727,6 +728,7 @@ export function Onboarding({
                 />
                 <HealthList
                   title="Conditions"
+                  kind="condition"
                   mode={health.conditionMode}
                   setMode={(v) => setDetail({ conditionMode: v })}
                   value={health.conditions}

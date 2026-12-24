@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.17.0",
+    "version": "2.18.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -163,11 +163,7 @@
                     "maxLength": 128
                   }
                 },
-                "required": [
-                  "name",
-                  "identifier",
-                  "password"
-                ]
+                "required": ["name", "identifier", "password"]
               }
             }
           }
@@ -328,11 +324,7 @@
                     "maxLength": 128
                   }
                 },
-                "required": [
-                  "identifier",
-                  "code",
-                  "password"
-                ]
+                "required": ["identifier", "code", "password"]
               }
             }
           }
@@ -476,9 +468,7 @@
                     "maxLength": 254
                   }
                 },
-                "required": [
-                  "identifier"
-                ]
+                "required": ["identifier"]
               }
             }
           }
@@ -645,10 +635,7 @@
                     "description": "Single-use recovery code (case, spaces and dashes ignored), instead of mfaCode when the authenticator is unavailable."
                   }
                 },
-                "required": [
-                  "identifier",
-                  "password"
-                ]
+                "required": ["identifier", "password"]
               }
             }
           }
@@ -928,9 +915,7 @@
                     "maxLength": 254
                   }
                 },
-                "required": [
-                  "identifier"
-                ]
+                "required": ["identifier"]
               }
             }
           }
@@ -1084,11 +1069,7 @@
                     "maxLength": 128
                   }
                 },
-                "required": [
-                  "identifier",
-                  "code",
-                  "password"
-                ]
+                "required": ["identifier", "code", "password"]
               }
             }
           }
@@ -1376,11 +1357,7 @@
                       "maxLength": 1000
                     }
                   },
-                  "required": [
-                    "enrollmentId",
-                    "secret",
-                    "otpauthUri"
-                  ]
+                  "required": ["enrollmentId", "secret", "otpauthUri"]
                 }
               }
             }
@@ -1640,10 +1617,7 @@
                     "maxLength": 6
                   }
                 },
-                "required": [
-                  "enrollmentId",
-                  "code"
-                ]
+                "required": ["enrollmentId", "code"]
               }
             }
           }
@@ -2790,9 +2764,7 @@
                     "maxItems": 50
                   }
                 },
-                "required": [
-                  "contacts"
-                ]
+                "required": ["contacts"]
               }
             }
           }
@@ -2844,10 +2816,7 @@
             "description": "newest (default) or oldest first, by creation time. Bound into the cursor with every filter.",
             "schema": {
               "type": "string",
-              "enum": [
-                "newest",
-                "oldest"
-              ]
+              "enum": ["newest", "oldest"]
             }
           },
           {
@@ -2857,12 +2826,7 @@
             "description": "Read-model status; PENDING excludes expired invites.",
             "schema": {
               "type": "string",
-              "enum": [
-                "PENDING",
-                "ACCEPTED",
-                "EXPIRED",
-                "REVOKED"
-              ]
+              "enum": ["PENDING", "ACCEPTED", "EXPIRED", "REVOKED"]
             }
           }
         ],
@@ -3148,11 +3112,7 @@
                 "properties": {
                   "role": {
                     "type": "string",
-                    "enum": [
-                      "FAMILY_MEMBER",
-                      "CARE_RECIPIENT",
-                      "CAREGIVER"
-                    ]
+                    "enum": ["FAMILY_MEMBER", "CARE_RECIPIENT", "CAREGIVER"]
                   },
                   "relationLabel": {
                     "type": "string",
@@ -3171,10 +3131,7 @@
                     "maxLength": 254
                   }
                 },
-                "required": [
-                  "role",
-                  "maxUses"
-                ],
+                "required": ["role", "maxUses"],
                 "allOf": [
                   {
                     "if": {
@@ -3183,14 +3140,10 @@
                           "const": 1
                         }
                       },
-                      "required": [
-                        "maxUses"
-                      ]
+                      "required": ["maxUses"]
                     },
                     "then": {
-                      "required": [
-                        "intendedIdentifier"
-                      ]
+                      "required": ["intendedIdentifier"]
                     }
                   }
                 ]
@@ -3520,9 +3473,7 @@
                     "maxLength": 43
                   }
                 },
-                "required": [
-                  "token"
-                ]
+                "required": ["token"]
               }
             }
           }
@@ -3574,10 +3525,7 @@
             "description": "newest (default) or oldest first, by creation time. Bound into the cursor with every filter.",
             "schema": {
               "type": "string",
-              "enum": [
-                "newest",
-                "oldest"
-              ]
+              "enum": ["newest", "oldest"]
             }
           },
           {
@@ -3587,11 +3535,7 @@
             "description": "Only join requests in this state.",
             "schema": {
               "type": "string",
-              "enum": [
-                "PENDING_APPROVAL",
-                "APPROVED",
-                "REJECTED"
-              ]
+              "enum": ["PENDING_APPROVAL", "APPROVED", "REJECTED"]
             }
           }
         ],
@@ -3903,9 +3847,7 @@
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "approve"
-                ]
+                "required": ["approve"]
               }
             }
           }
@@ -4612,9 +4554,7 @@
                     "pattern": "^[a-fA-F0-9]{24}$"
                   }
                 },
-                "required": [
-                  "userId"
-                ]
+                "required": ["userId"]
               }
             }
           }
@@ -4683,11 +4623,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": [
-                "UNASSIGNED",
-                "PENDING_ACCEPTANCE",
-                "ACCEPTED"
-              ]
+              "enum": ["UNASSIGNED", "PENDING_ACCEPTANCE", "ACCEPTED"]
             }
           },
           {
@@ -4696,12 +4632,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": [
-                "NOT_STARTED",
-                "IN_PROGRESS",
-                "COMPLETED",
-                "CANCELLED"
-              ]
+              "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED", "CANCELLED"]
             }
           },
           {
@@ -4729,11 +4660,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": [
-                "APPOINTMENT",
-                "ERRAND",
-                "LAB_TEST"
-              ]
+              "enum": ["APPOINTMENT", "ERRAND", "LAB_TEST"]
             }
           },
           {
@@ -4743,11 +4670,7 @@
             "description": "newest = most recently created first; scheduled-desc (default) or scheduled-asc by scheduled time.",
             "schema": {
               "type": "string",
-              "enum": [
-                "newest",
-                "scheduled-desc",
-                "scheduled-asc"
-              ]
+              "enum": ["newest", "scheduled-desc", "scheduled-asc"]
             }
           }
         ],
@@ -5347,11 +5270,7 @@
                 "properties": {
                   "type": {
                     "type": "string",
-                    "enum": [
-                      "APPOINTMENT",
-                      "ERRAND",
-                      "LAB_TEST"
-                    ]
+                    "enum": ["APPOINTMENT", "ERRAND", "LAB_TEST"]
                   },
                   "title": {
                     "type": "string",
@@ -5396,7 +5315,7 @@
       "patch": {
         "operationId": "patch_tasks_taskId_assign",
         "summary": "Assign/reassign task",
-        "description": "Assign/reassign task; FSD §2 and resource ownership predicates are normative.",
+        "description": "Assign/reassign task. Reassigning to the current assignee is 422 SAME_ASSIGNEE; a reassignment needs a reason. FSD §2 and resource ownership predicates are normative.",
         "x-authorized-roles": "PRIMARY_ADMIN,FAMILY_MEMBER",
         "parameters": [
           {
@@ -5566,11 +5485,15 @@
                     "minLength": 24,
                     "maxLength": 24,
                     "pattern": "^[a-fA-F0-9]{24}$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "description": "Required when the task already has an assignee (a reassignment)."
                   }
                 },
-                "required": [
-                  "assigneeId"
-                ]
+                "required": ["assigneeId"]
               }
             }
           }
@@ -5581,7 +5504,7 @@
       "post": {
         "operationId": "post_tasks_taskId_respond",
         "summary": "Accept or decline",
-        "description": "Accept or decline; FSD §2 and resource ownership predicates are normative.",
+        "description": "Accept a pending assignment, or decline a pending or accepted one; FSD §2 and resource ownership predicates are normative.",
         "x-authorized-roles": "Eligible assigned A/F/C only",
         "parameters": [
           {
@@ -5753,10 +5676,7 @@
                   },
                   "action": {
                     "type": "string",
-                    "enum": [
-                      "ACCEPT",
-                      "DECLINE"
-                    ]
+                    "enum": ["ACCEPT", "DECLINE"]
                   },
                   "declineReason": {
                     "type": "string",
@@ -5764,10 +5684,7 @@
                     "maxLength": 500
                   }
                 },
-                "required": [
-                  "assignmentVersion",
-                  "action"
-                ],
+                "required": ["assignmentVersion", "action"],
                 "allOf": [
                   {
                     "if": {
@@ -5776,14 +5693,10 @@
                           "const": "DECLINE"
                         }
                       },
-                      "required": [
-                        "action"
-                      ]
+                      "required": ["action"]
                     },
                     "then": {
-                      "required": [
-                        "declineReason"
-                      ]
+                      "required": ["declineReason"]
                     }
                   }
                 ]
@@ -5985,10 +5898,7 @@
                           "type": "boolean"
                         }
                       },
-                      "required": [
-                        "id",
-                        "isDone"
-                      ]
+                      "required": ["id", "isDone"]
                     }
                   },
                   "clientOccurredAt": {
@@ -5996,11 +5906,7 @@
                     "format": "date-time"
                   }
                 },
-                "required": [
-                  "assignmentVersion",
-                  "items",
-                  "clientOccurredAt"
-                ]
+                "required": ["assignmentVersion", "items", "clientOccurredAt"]
               }
             }
           }
@@ -6200,11 +6106,7 @@
                     "format": "date-time"
                   }
                 },
-                "required": [
-                  "assignmentVersion",
-                  "isDone",
-                  "clientOccurredAt"
-                ]
+                "required": ["assignmentVersion", "isDone", "clientOccurredAt"]
               }
             }
           }
@@ -6256,10 +6158,7 @@
             "description": "newest (default) or oldest first, by note time. Bound into the cursor with every filter.",
             "schema": {
               "type": "string",
-              "enum": [
-                "newest",
-                "oldest"
-              ]
+              "enum": ["newest", "oldest"]
             }
           }
         ],
@@ -6567,13 +6466,14 @@
                   "clientOccurredAt": {
                     "type": "string",
                     "format": "date-time"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"],
+                    "description": "Defaults to LOW when omitted."
                   }
                 },
-                "required": [
-                  "assignmentVersion",
-                  "text",
-                  "clientOccurredAt"
-                ]
+                "required": ["assignmentVersion", "text", "clientOccurredAt"]
               }
             }
           }
@@ -6980,9 +6880,7 @@
                     "maxLength": 500
                   }
                 },
-                "required": [
-                  "reason"
-                ]
+                "required": ["reason"]
               }
             }
           }
@@ -7273,10 +7171,7 @@
             "description": "newest (default) or oldest first, by creation time. Bound into the cursor with every filter.",
             "schema": {
               "type": "string",
-              "enum": [
-                "newest",
-                "oldest"
-              ]
+              "enum": ["newest", "oldest"]
             }
           },
           {
@@ -8064,9 +7959,7 @@
                     "maxLength": 500
                   }
                 },
-                "required": [
-                  "reason"
-                ]
+                "required": ["reason"]
               }
             }
           }
@@ -8250,10 +8143,7 @@
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "actedAt",
-                  "warningAcknowledged"
-                ]
+                "required": ["actedAt", "warningAcknowledged"]
               }
             }
           }
@@ -8313,13 +8203,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": [
-                "SCHEDULED",
-                "TAKEN",
-                "SKIPPED",
-                "MISSED",
-                "CANCELLED"
-              ]
+              "enum": ["SCHEDULED", "TAKEN", "SKIPPED", "MISSED", "CANCELLED"]
             }
           },
           {
@@ -8340,10 +8224,7 @@
             "description": "newest (default) or oldest first, by creation time. Bound into the cursor with every filter.",
             "schema": {
               "type": "string",
-              "enum": [
-                "newest",
-                "oldest"
-              ]
+              "enum": ["newest", "oldest"]
             }
           }
         ],
@@ -8642,10 +8523,7 @@
                 "properties": {
                   "status": {
                     "type": "string",
-                    "enum": [
-                      "TAKEN",
-                      "SKIPPED"
-                    ]
+                    "enum": ["TAKEN", "SKIPPED"]
                   },
                   "actedAt": {
                     "type": "string",
@@ -8665,10 +8543,7 @@
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "status",
-                  "actedAt"
-                ],
+                "required": ["status", "actedAt"],
                 "allOf": [
                   {
                     "if": {
@@ -8677,14 +8552,10 @@
                           "const": "SKIPPED"
                         }
                       },
-                      "required": [
-                        "status"
-                      ]
+                      "required": ["status"]
                     },
                     "then": {
-                      "required": [
-                        "skipReason"
-                      ]
+                      "required": ["skipReason"]
                     }
                   }
                 ]
@@ -9191,10 +9062,7 @@
                 "properties": {
                   "status": {
                     "type": "string",
-                    "enum": [
-                      "TAKEN",
-                      "SKIPPED"
-                    ]
+                    "enum": ["TAKEN", "SKIPPED"]
                   },
                   "actedAt": {
                     "type": "string",
@@ -9219,11 +9087,7 @@
                     "maxLength": 500
                   }
                 },
-                "required": [
-                  "status",
-                  "actedAt",
-                  "reason"
-                ],
+                "required": ["status", "actedAt", "reason"],
                 "allOf": [
                   {
                     "if": {
@@ -9232,14 +9096,10 @@
                           "const": "SKIPPED"
                         }
                       },
-                      "required": [
-                        "status"
-                      ]
+                      "required": ["status"]
                     },
                     "then": {
-                      "required": [
-                        "skipReason"
-                      ]
+                      "required": ["skipReason"]
                     }
                   }
                 ]
@@ -9444,12 +9304,7 @@
                     "maximum": 2147483647
                   }
                 },
-                "required": [
-                  "fileName",
-                  "mimeType",
-                  "sizeBytes",
-                  "checksum"
-                ]
+                "required": ["fileName", "mimeType", "sizeBytes", "checksum"]
               }
             }
           }
@@ -9957,18 +9812,10 @@
                   },
                   "summaryProvenance": {
                     "type": "string",
-                    "enum": [
-                      "USER_ENTERED",
-                      "CLINICIAN_PROVIDED"
-                    ]
+                    "enum": ["USER_ENTERED", "CLINICIAN_PROVIDED"]
                   }
                 },
-                "required": [
-                  "uploadId",
-                  "title",
-                  "category",
-                  "documentDate"
-                ]
+                "required": ["uploadId", "title", "category", "documentDate"]
               }
             }
           }
@@ -10052,10 +9899,7 @@
             "description": "newest (default) or oldest first, by upload time. Bound into the cursor with every filter.",
             "schema": {
               "type": "string",
-              "enum": [
-                "newest",
-                "oldest"
-              ]
+              "enum": ["newest", "oldest"]
             }
           }
         ],
@@ -10822,9 +10666,7 @@
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "sharedWithCaregivers"
-                ]
+                "required": ["sharedWithCaregivers"]
               }
             }
           }
@@ -11077,10 +10919,7 @@
             "description": "newest (default) or oldest first, by occurrence time. Bound into the cursor with every filter.",
             "schema": {
               "type": "string",
-              "enum": [
-                "newest",
-                "oldest"
-              ]
+              "enum": ["newest", "oldest"]
             }
           }
         ],
@@ -11271,10 +11110,7 @@
             "description": "newest (default) or oldest first, by occurrence time. Bound into the cursor with every filter.",
             "schema": {
               "type": "string",
-              "enum": [
-                "newest",
-                "oldest"
-              ]
+              "enum": ["newest", "oldest"]
             }
           },
           {
@@ -11586,9 +11422,7 @@
                     "maxLength": 2000
                   }
                 },
-                "required": [
-                  "text"
-                ]
+                "required": ["text"]
               }
             }
           }
@@ -11629,10 +11463,7 @@
             "description": "newest (default) or oldest first, by creation time. Bound into the cursor with every filter.",
             "schema": {
               "type": "string",
-              "enum": [
-                "newest",
-                "oldest"
-              ]
+              "enum": ["newest", "oldest"]
             }
           },
           {
@@ -11642,11 +11473,7 @@
             "description": "Only notifications in this state.",
             "schema": {
               "type": "string",
-              "enum": [
-                "UNREAD",
-                "READ",
-                "RESOLVED"
-              ]
+              "enum": ["UNREAD", "READ", "RESOLVED"]
             }
           }
         ],
@@ -12091,17 +11918,10 @@
                   },
                   "platform": {
                     "type": "string",
-                    "enum": [
-                      "WEB",
-                      "ANDROID",
-                      "IOS"
-                    ]
+                    "enum": ["WEB", "ANDROID", "IOS"]
                   }
                 },
-                "required": [
-                  "token",
-                  "platform"
-                ]
+                "required": ["token", "platform"]
               }
             }
           }
@@ -12576,9 +12396,7 @@
                     "maxLength": 2000
                   }
                 },
-                "required": [
-                  "type"
-                ]
+                "required": ["type"]
               }
             }
           }
@@ -12617,10 +12435,7 @@
             "description": "newest (default) or oldest first, by request time. Bound into the cursor with every filter.",
             "schema": {
               "type": "string",
-              "enum": [
-                "newest",
-                "oldest"
-              ]
+              "enum": ["newest", "oldest"]
             }
           },
           {
@@ -12630,12 +12445,7 @@
             "description": "Only requests in this state.",
             "schema": {
               "type": "string",
-              "enum": [
-                "PENDING",
-                "IN_REVIEW",
-                "RESOLVED",
-                "REJECTED"
-              ]
+              "enum": ["PENDING", "IN_REVIEW", "RESOLVED", "REJECTED"]
             }
           },
           {
@@ -12645,13 +12455,7 @@
             "description": "Only requests of this type.",
             "schema": {
               "type": "string",
-              "enum": [
-                "ACCESS",
-                "EXPORT",
-                "RECTIFY",
-                "DELETE",
-                "WITHDRAW"
-              ]
+              "enum": ["ACCESS", "EXPORT", "RECTIFY", "DELETE", "WITHDRAW"]
             }
           }
         ],
@@ -13208,14 +13012,10 @@
                 },
                 "oneOf": [
                   {
-                    "required": [
-                      "code"
-                    ]
+                    "required": ["code"]
                   },
                   {
-                    "required": [
-                      "recoveryCode"
-                    ]
+                    "required": ["recoveryCode"]
                   }
                 ]
               }
@@ -13623,9 +13423,7 @@
                     }
                   }
                 },
-                "required": [
-                  "codes"
-                ]
+                "required": ["codes"]
               }
             }
           }
@@ -14459,9 +14257,7 @@
                     "pattern": "^[A-Za-z0-9_-]{43}$"
                   }
                 },
-                "required": [
-                  "token"
-                ]
+                "required": ["token"]
               }
             }
           }
@@ -14493,9 +14289,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": [
-                    "enabled"
-                  ],
+                  "required": ["enabled"],
                   "properties": {
                     "enabled": {
                       "type": "boolean"
@@ -14556,10 +14350,7 @@
                       "minimum": 1
                     }
                   },
-                  "required": [
-                    "revision",
-                    "membershipVersion"
-                  ]
+                  "required": ["revision", "membershipVersion"]
                 }
               }
             }
@@ -15007,17 +14798,10 @@
                 "maxLength": 100
               }
             },
-            "required": [
-              "code",
-              "message",
-              "details",
-              "requestId"
-            ]
+            "required": ["code", "message", "details", "requestId"]
           }
         },
-        "required": [
-          "error"
-        ]
+        "required": ["error"]
       },
       "User": {
         "type": "object",
@@ -15043,11 +14827,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "id",
-          "name",
-          "timezone"
-        ]
+        "required": ["id", "name", "timezone"]
       },
       "MfaRecoveryCodes": {
         "type": "object",
@@ -15069,10 +14849,7 @@
             "format": "date-time"
           }
         },
-        "required": [
-          "codes",
-          "createdAt"
-        ]
+        "required": ["codes", "createdAt"]
       },
       "MfaRecoveryStatus": {
         "type": "object",
@@ -15095,10 +14872,7 @@
             ]
           }
         },
-        "required": [
-          "remaining",
-          "createdAt"
-        ]
+        "required": ["remaining", "createdAt"]
       },
       "PasswordChange": {
         "type": "object",
@@ -15115,10 +14889,7 @@
             "maxLength": 128
           }
         },
-        "required": [
-          "currentPassword",
-          "newPassword"
-        ]
+        "required": ["currentPassword", "newPassword"]
       },
       "ProfileUpdate": {
         "type": "object",
@@ -15130,9 +14901,7 @@
             "maxLength": 200
           }
         },
-        "required": [
-          "name"
-        ]
+        "required": ["name"]
       },
       "Auth": {
         "type": "object",
@@ -15150,11 +14919,7 @@
             "const": 900
           }
         },
-        "required": [
-          "accessToken",
-          "user",
-          "expiresIn"
-        ]
+        "required": ["accessToken", "user", "expiresIn"]
       },
       "Member": {
         "type": "object",
@@ -15192,12 +14957,7 @@
             "maximum": 2147483647
           }
         },
-        "required": [
-          "userId",
-          "name",
-          "role",
-          "version"
-        ]
+        "required": ["userId", "name", "role", "version"]
       },
       "Recipient": {
         "type": "object",
@@ -15221,12 +14981,7 @@
           },
           "gender": {
             "type": "string",
-            "enum": [
-              "MALE",
-              "FEMALE",
-              "OTHER",
-              "UNKNOWN"
-            ]
+            "enum": ["MALE", "FEMALE", "OTHER", "UNKNOWN"]
           },
           "bloodGroup": {
             "type": "string",
@@ -15247,9 +15002,7 @@
               {
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200
+                  "$ref": "#/components/schemas/HealthEntry"
                 },
                 "maxItems": 50
               },
@@ -15263,9 +15016,7 @@
               {
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200
+                  "$ref": "#/components/schemas/HealthEntry"
                 },
                 "maxItems": 50
               },
@@ -15286,9 +15037,7 @@
             ]
           }
         },
-        "required": [
-          "name"
-        ]
+        "required": ["name"]
       },
       "Contact": {
         "type": "object",
@@ -15307,13 +15056,7 @@
           },
           "category": {
             "type": "string",
-            "enum": [
-              "DOCTOR",
-              "HOSPITAL",
-              "AMBULANCE",
-              "FAMILY",
-              "INSURANCE"
-            ]
+            "enum": ["DOCTOR", "HOSPITAL", "AMBULANCE", "FAMILY", "INSURANCE"]
           },
           "phone": {
             "type": "string",
@@ -15342,12 +15085,7 @@
             ]
           }
         },
-        "required": [
-          "name",
-          "category",
-          "phone",
-          "priority"
-        ]
+        "required": ["name", "category", "phone", "priority"]
       },
       "Insurance": {
         "type": "object",
@@ -15423,11 +15161,7 @@
             "properties": {
               "authorityType": {
                 "type": "string",
-                "enum": [
-                  "SELF",
-                  "AUTHORIZED_REPRESENTATIVE",
-                  "OTHER_REVIEWED"
-                ]
+                "enum": ["SELF", "AUTHORIZED_REPRESENTATIVE", "OTHER_REVIEWED"]
               },
               "noticeVersion": {
                 "type": "string",
@@ -15445,19 +15179,10 @@
                 "maxLength": 500
               }
             },
-            "required": [
-              "authorityType",
-              "noticeVersion",
-              "scope"
-            ]
+            "required": ["authorityType", "noticeVersion", "scope"]
           }
         },
-        "required": [
-          "name",
-          "timezone",
-          "recipient",
-          "consent"
-        ]
+        "required": ["name", "timezone", "recipient", "consent"]
       },
       "Group": {
         "type": "object",
@@ -15570,11 +15295,7 @@
           },
           "role": {
             "type": "string",
-            "enum": [
-              "FAMILY_MEMBER",
-              "CARE_RECIPIENT",
-              "CAREGIVER"
-            ]
+            "enum": ["FAMILY_MEMBER", "CARE_RECIPIENT", "CAREGIVER"]
           },
           "relationLabel": {
             "type": "string",
@@ -15594,12 +15315,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "PENDING",
-              "ACCEPTED",
-              "EXPIRED",
-              "REVOKED"
-            ]
+            "enum": ["PENDING", "ACCEPTED", "EXPIRED", "REVOKED"]
           },
           "expiresAt": {
             "type": "string",
@@ -15637,10 +15353,7 @@
             "pattern": "^[A-Za-z0-9_-]+$"
           }
         },
-        "required": [
-          "invite",
-          "token"
-        ]
+        "required": ["invite", "token"]
       },
       "Redemption": {
         "type": "object",
@@ -15671,20 +15384,10 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "PENDING_APPROVAL",
-              "APPROVED",
-              "REJECTED"
-            ]
+            "enum": ["PENDING_APPROVAL", "APPROVED", "REJECTED"]
           }
         },
-        "required": [
-          "id",
-          "groupId",
-          "version",
-          "userId",
-          "status"
-        ]
+        "required": ["id", "groupId", "version", "userId", "status"]
       },
       "Checklist": {
         "type": "object",
@@ -15746,12 +15449,7 @@
             ]
           }
         },
-        "required": [
-          "id",
-          "label",
-          "isDone",
-          "modifiedAt"
-        ]
+        "required": ["id", "label", "isDone", "modifiedAt"]
       },
       "Location": {
         "type": "object",
@@ -15779,9 +15477,7 @@
             "pattern": "^https://"
           }
         },
-        "required": [
-          "facilityName"
-        ]
+        "required": ["facilityName"]
       },
       "TaskInput": {
         "type": "object",
@@ -15789,11 +15485,7 @@
         "properties": {
           "type": {
             "type": "string",
-            "enum": [
-              "APPOINTMENT",
-              "ERRAND",
-              "LAB_TEST"
-            ]
+            "enum": ["APPOINTMENT", "ERRAND", "LAB_TEST"]
           },
           "title": {
             "type": "string",
@@ -15850,19 +15542,12 @@
                   "maxLength": 200
                 }
               },
-              "required": [
-                "label"
-              ]
+              "required": ["label"]
             },
             "maxItems": 100
           }
         },
-        "required": [
-          "type",
-          "title",
-          "scheduledAt",
-          "requiresDocumentUpload"
-        ]
+        "required": ["type", "title", "scheduledAt", "requiresDocumentUpload"]
       },
       "Outcome": {
         "type": "object",
@@ -15970,11 +15655,7 @@
           },
           "type": {
             "type": "string",
-            "enum": [
-              "APPOINTMENT",
-              "ERRAND",
-              "LAB_TEST"
-            ]
+            "enum": ["APPOINTMENT", "ERRAND", "LAB_TEST"]
           },
           "title": {
             "type": "string",
@@ -16008,20 +15689,11 @@
           },
           "assignmentStatus": {
             "type": "string",
-            "enum": [
-              "UNASSIGNED",
-              "PENDING_ACCEPTANCE",
-              "ACCEPTED"
-            ]
+            "enum": ["UNASSIGNED", "PENDING_ACCEPTANCE", "ACCEPTED"]
           },
           "executionStatus": {
             "type": "string",
-            "enum": [
-              "NOT_STARTED",
-              "IN_PROGRESS",
-              "COMPLETED",
-              "CANCELLED"
-            ]
+            "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED", "CANCELLED"]
           },
           "isOverdue": {
             "type": "boolean"
@@ -16052,6 +15724,57 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "noteSummary": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Note count in total and at each severity. UNRATED counts notes recorded before severities existed.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "LOW": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "MEDIUM": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "HIGH": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "CRITICAL": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "UNRATED": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "total",
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "CRITICAL",
+              "UNRATED"
+            ]
+          },
+          "reassignReason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why the handover was last reassigned; cleared by a decline."
           }
         },
         "required": [
@@ -16104,15 +15827,13 @@
           "occurredAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
           }
         },
-        "required": [
-          "id",
-          "taskId",
-          "authorId",
-          "text",
-          "occurredAt"
-        ]
+        "required": ["id", "taskId", "authorId", "text", "occurredAt"]
       },
       "MedicationInput": {
         "oneOf": [
@@ -16719,10 +16440,7 @@
           },
           "doseType": {
             "type": "string",
-            "enum": [
-              "SCHEDULED",
-              "PRN"
-            ]
+            "enum": ["SCHEDULED", "PRN"]
           },
           "scheduledAt": {
             "anyOf": [
@@ -16737,22 +16455,11 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "SCHEDULED",
-              "TAKEN",
-              "SKIPPED",
-              "MISSED",
-              "CANCELLED"
-            ]
+            "enum": ["SCHEDULED", "TAKEN", "SKIPPED", "MISSED", "CANCELLED"]
           },
           "reminderState": {
             "type": "string",
-            "enum": [
-              "NOT_APPLICABLE",
-              "PENDING",
-              "SENT",
-              "FAILED"
-            ]
+            "enum": ["NOT_APPLICABLE", "PENDING", "SENT", "FAILED"]
           },
           "medicationName": {
             "type": "string",
@@ -16810,10 +16517,7 @@
                     "format": "date-time"
                   }
                 },
-                "required": [
-                  "userId",
-                  "expiresAt"
-                ]
+                "required": ["userId", "expiresAt"]
               },
               {
                 "type": "null"
@@ -16883,19 +16587,11 @@
           },
           "summaryProvenance": {
             "type": "string",
-            "enum": [
-              "USER_ENTERED",
-              "CLINICIAN_PROVIDED"
-            ]
+            "enum": ["USER_ENTERED", "CLINICIAN_PROVIDED"]
           },
           "mimeType": {
             "type": "string",
-            "enum": [
-              "application/pdf",
-              "image/jpeg",
-              "image/png",
-              "image/webp"
-            ]
+            "enum": ["application/pdf", "image/jpeg", "image/png", "image/webp"]
           },
           "sizeBytes": {
             "type": "integer",
@@ -17003,12 +16699,7 @@
             "pattern": "^[a-fA-F0-9]{24}$"
           }
         },
-        "required": [
-          "id",
-          "version",
-          "state",
-          "expiresAt"
-        ]
+        "required": ["id", "version", "state", "expiresAt"]
       },
       "Timeline": {
         "type": "object",
@@ -17091,10 +16782,7 @@
           },
           "detailBasis": {
             "type": "string",
-            "enum": [
-              "EVENT",
-              "PARTIAL"
-            ]
+            "enum": ["EVENT", "PARTIAL"]
           },
           "sourceTitle": {
             "type": "string",
@@ -17107,10 +16795,7 @@
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": [
-                "label",
-                "value"
-              ],
+              "required": ["label", "value"],
               "properties": {
                 "label": {
                   "type": "string",
@@ -17124,10 +16809,7 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": [
-                    "TEXT",
-                    "DATETIME"
-                  ]
+                  "enum": ["TEXT", "DATETIME"]
                 }
               }
             }
@@ -17161,10 +16843,7 @@
           },
           "actorType": {
             "type": "string",
-            "enum": [
-              "USER",
-              "SYSTEM"
-            ]
+            "enum": ["USER", "SYSTEM"]
           },
           "actorId": {
             "anyOf": [
@@ -17305,18 +16984,11 @@
           },
           "priority": {
             "type": "string",
-            "enum": [
-              "NORMAL",
-              "HIGH"
-            ]
+            "enum": ["NORMAL", "HIGH"]
           },
           "state": {
             "type": "string",
-            "enum": [
-              "UNREAD",
-              "READ",
-              "RESOLVED"
-            ]
+            "enum": ["UNREAD", "READ", "RESOLVED"]
           },
           "createdAt": {
             "type": "string",
@@ -17350,23 +17022,14 @@
           },
           "platform": {
             "type": "string",
-            "enum": [
-              "WEB",
-              "ANDROID",
-              "IOS"
-            ]
+            "enum": ["WEB", "ANDROID", "IOS"]
           },
           "lastSeenAt": {
             "type": "string",
             "format": "date-time"
           }
         },
-        "required": [
-          "id",
-          "version",
-          "platform",
-          "lastSeenAt"
-        ]
+        "required": ["id", "version", "platform", "lastSeenAt"]
       },
       "PrivacyRequest": {
         "type": "object",
@@ -17385,22 +17048,11 @@
           },
           "type": {
             "type": "string",
-            "enum": [
-              "ACCESS",
-              "EXPORT",
-              "RECTIFY",
-              "DELETE",
-              "WITHDRAW"
-            ]
+            "enum": ["ACCESS", "EXPORT", "RECTIFY", "DELETE", "WITHDRAW"]
           },
           "status": {
             "type": "string",
-            "enum": [
-              "PENDING",
-              "IN_REVIEW",
-              "RESOLVED",
-              "REJECTED"
-            ]
+            "enum": ["PENDING", "IN_REVIEW", "RESOLVED", "REJECTED"]
           },
           "requestedAt": {
             "type": "string",
@@ -17423,13 +17075,7 @@
             "description": "ACCESS and EXPORT requests only: the requester may download the export until this instant."
           }
         },
-        "required": [
-          "id",
-          "version",
-          "type",
-          "status",
-          "requestedAt"
-        ]
+        "required": ["id", "version", "type", "status", "requestedAt"]
       },
       "Snapshot": {
         "type": "object",
@@ -17521,10 +17167,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "MemberPage": {
         "type": "object",
@@ -17550,10 +17193,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "InvitePage": {
         "type": "object",
@@ -17579,10 +17219,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "RedemptionPage": {
         "type": "object",
@@ -17608,10 +17245,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "TaskPage": {
         "type": "object",
@@ -17637,10 +17271,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "TaskNotePage": {
         "type": "object",
@@ -17666,10 +17297,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "MedicationPage": {
         "type": "object",
@@ -17695,10 +17323,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "DosePage": {
         "type": "object",
@@ -17724,10 +17349,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "DocumentPage": {
         "type": "object",
@@ -17753,10 +17375,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "TimelinePage": {
         "type": "object",
@@ -17782,10 +17401,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "AuditPage": {
         "type": "object",
@@ -17811,10 +17427,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "NotificationPage": {
         "type": "object",
@@ -17840,10 +17453,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "PrivacyRequestPage": {
         "type": "object",
@@ -17869,10 +17479,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "PrivacyExport": {
         "type": "object",
@@ -17937,13 +17544,7 @@
                 "format": "date-time"
               }
             },
-            "required": [
-              "id",
-              "name",
-              "timezone",
-              "mfaEnabled",
-              "createdAt"
-            ]
+            "required": ["id", "name", "timezone", "mfaEnabled", "createdAt"]
           },
           "circles": {
             "type": "array",
@@ -18078,11 +17679,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "PENDING_APPROVAL",
-              "APPROVED",
-              "REJECTED"
-            ]
+            "enum": ["PENDING_APPROVAL", "APPROVED", "REJECTED"]
           },
           "name": {
             "anyOf": [
@@ -18142,10 +17739,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "NotificationPreferencesUpdate": {
         "type": "object",
@@ -18156,17 +17750,11 @@
           },
           "emailScope": {
             "type": "string",
-            "enum": [
-              "ALL",
-              "HIGH_PRIORITY"
-            ],
+            "enum": ["ALL", "HIGH_PRIORITY"],
             "description": "ALL notifications, or HIGH_PRIORITY alerts only (unconfirmed doses, escalations, overdue handovers)."
           }
         },
-        "required": [
-          "emailEnabled",
-          "emailScope"
-        ]
+        "required": ["emailEnabled", "emailScope"]
       },
       "NotificationPreferences": {
         "type": "object",
@@ -18177,21 +17765,14 @@
           },
           "emailScope": {
             "type": "string",
-            "enum": [
-              "ALL",
-              "HIGH_PRIORITY"
-            ],
+            "enum": ["ALL", "HIGH_PRIORITY"],
             "description": "ALL notifications, or HIGH_PRIORITY alerts only (unconfirmed doses, escalations, overdue handovers)."
           },
           "emailDeliverable": {
             "type": "boolean"
           }
         },
-        "required": [
-          "emailEnabled",
-          "emailScope",
-          "emailDeliverable"
-        ]
+        "required": ["emailEnabled", "emailScope", "emailDeliverable"]
       },
       "ConsentSummary": {
         "type": "object",
@@ -18228,10 +17809,25 @@
             "description": "User who recorded the consent; match against the snapshot roster for a name."
           }
         },
-        "required": [
-          "authorityType",
-          "recordedAt"
-        ]
+        "required": ["authorityType", "recordedAt"]
+      },
+      "HealthEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "One allergy (name = allergen, details = reaction) or condition (name = condition, details = notes such as since when or treatment).",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "details": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": ["name"]
       }
     }
   }

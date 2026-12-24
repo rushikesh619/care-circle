@@ -116,7 +116,7 @@ test('a new recipient stores skipped details as unknown and entered details as g
         gender: 'MALE',
         bloodGroup: 'B-',
         allergies: [],
-        chronicConditions: ['Fictional condition'],
+        chronicConditions: [{ name: 'Fictional condition', details: 'Fictional details' }],
       },
       today,
     ),
@@ -126,7 +126,7 @@ test('a new recipient stores skipped details as unknown and entered details as g
       gender: 'MALE',
       bloodGroup: 'B-',
       allergies: [],
-      chronicConditions: ['Fictional condition'],
+      chronicConditions: [{ name: 'Fictional condition', details: 'Fictional details' }],
     },
   );
 });

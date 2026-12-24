@@ -94,8 +94,8 @@ test('recorded details are shown as entered', () => {
           dob: '1950-03-12',
           gender: 'FEMALE',
           bloodGroup: 'O+',
-          allergies: ['Penicillin', 'Latex'],
-          chronicConditions: ['Fictional condition'],
+          allergies: [{ name: 'Penicillin', details: 'Rash and swelling' }, { name: 'Latex' }],
+          chronicConditions: [{ name: 'Fictional condition', details: 'Since 2015' }],
         },
         preferredHospital: ' Fictional hospital ',
         insurance: {
@@ -115,8 +115,12 @@ test('recorded details are shown as entered', () => {
   assert.equal(rows['Date of birth'].value, '12 Mar 1950 · 76 years');
   assert.equal(rows.Gender.value, 'Female');
   assert.equal(rows['Blood group'].value, 'O+');
-  assert.equal(rows.Allergies.value, 'Penicillin, Latex');
-  assert.equal(rows.Conditions.value, 'Fictional condition');
+  assert.equal(rows.Allergies.value, 'Penicillin — Rash and swelling; Latex');
+  assert.deepEqual(rows.Allergies.entries, [
+    { name: 'Penicillin', details: 'Rash and swelling' },
+    { name: 'Latex' },
+  ]);
+  assert.equal(rows.Conditions.value, 'Fictional condition — Since 2015');
   assert.equal(rows['Preferred hospital'].value, 'Fictional hospital');
   assert.equal(rows.Doctor.value, 'Dr First · +12025550102');
   assert.equal(rows.Insurance.value, 'Fictional insurer · Policy TEST-001 · TPA +12025550142');

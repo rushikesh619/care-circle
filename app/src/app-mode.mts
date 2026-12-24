@@ -71,7 +71,10 @@ const synthetic = {
     'Confirm that these saved fictional contact details have been reviewed? This does not ' +
     'verify phone ownership.',
   healthListSpecify: 'Specify fictional details',
-  healthListPlaceholder: 'Fictional test entry',
+  allergenPlaceholder: 'Fictional allergen',
+  reactionPlaceholder: 'Fictional reaction',
+  conditionPlaceholder: 'Fictional condition',
+  conditionDetailsPlaceholder: 'Fictional details',
   facility: 'Fictional facility',
   clinician: 'Fictional clinician',
   medicationHint:
@@ -140,7 +143,10 @@ const real: Wording = {
     'Confirm that these saved contact details have been checked? This does not verify phone ' +
     'ownership.',
   healthListSpecify: 'List them',
-  healthListPlaceholder: 'One per line',
+  allergenPlaceholder: 'e.g. Peanuts, penicillin, dust',
+  reactionPlaceholder: 'e.g. Itching, rash, swelling, breathing difficulty',
+  conditionPlaceholder: 'e.g. Hypertension, type 2 diabetes',
+  conditionDetailsPlaceholder: 'e.g. Since 2015, on medication, last episode',
   facility: 'Hospital or clinic',
   clinician: 'Doctor',
   medicationHint:

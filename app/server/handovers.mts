@@ -8,6 +8,7 @@ import { ensure, taskReadable, taskWritable } from './rules.mts';
 import { dateOrders, listOrder, taskOrders } from './list-order.mts';
 import { dto } from './contracts.mts';
 import { canReadDocument, validEvidence } from './vault-rules.mts';
+import { noteCountsFromGroups, noteCountsOf, noteSeverities } from './note-rules.mts';
 import {
   careService,
   id,
@@ -30,6 +31,7 @@ type StoredTask = VersionedResource & {
   checklist: (Record<string, unknown> & { isDone: boolean })[];
   requiresDocumentUpload?: boolean;
   outcome?: StoredOutcome;
+  noteCounts?: unknown;
 };
 type Body = Record<string, unknown>;
 type TaskPatch = Body & { scheduledAt?: Date };
@@ -178,6 +180,23 @@ export function mountHandovers(
       opt(x.s),
     );
   }
+  /**
+   * Notes on a task, counted by severity. A task keeps its counts as notes are added; for a task
+   * from before that, they are counted once from its notes.
+   */
+  async function noteCounts(x: RequestContext, t: StoredTask): Promise<Record<string, number>> {
+    if (isRecord(t.noteCounts)) return noteCountsOf(t.noteCounts);
+    const rows = await c('task_notes')
+      .aggregate<{ _id: unknown; n: number }>(
+        [
+          { $match: { groupId: x.g, taskId: t._id } },
+          { $group: { _id: '$severity', n: { $sum: 1 } } },
+        ],
+        opt(x.s),
+      )
+      .toArray();
+    return noteCountsFromGroups(rows);
+  }
   async function invalidate(x: RequestContext, t: StoredTask) {
     await c('job_execution_records').updateMany(
       { groupId: x.g, resourceId: t._id, status: { $in: ['PENDING', 'RUNNING', 'FAILED'] } },
@@ -257,6 +276,7 @@ export function mountHandovers(
         createdBy: x.a.userId,
         createdAt: now,
         updatedAt: now,
+        noteCounts: {},
         ...(assignee ? { assignedAt: now } : {}),
       });
       await c('tasks').insertOne(t, opt(x.s));
@@ -306,16 +326,27 @@ export function mountHandovers(
   task('/assign', 'patch', 'ASSIGN_TASK', manage, async (x, t, b) => {
     open(t);
     const u = oid(b.assigneeId);
+    // Reassigning to the member who already holds the handover would only reset their acceptance.
+    ensure(!same(t.assigneeId, u), 422, 'SAME_ASSIGNEE');
+    // Taking a handover away from someone needs a recorded reason; a first assignment does not.
+    const reason = t.assigneeId ? clean(b.reason, 1, 500) : null;
     await eligible(x, u);
     await invalidate(x, t);
-    const n = await changeTask(x, 'tasks', t, {
-      assigneeId: u,
-      assignmentStatus: 'PENDING_ACCEPTANCE',
-      executionStatus: 'NOT_STARTED',
-      assignmentVersion: t.assignmentVersion + 1,
-      assignedAt: new Date(),
-    });
-    await history(x, n, t.assigneeId ? 'REASSIGNED' : 'ASSIGNED', u);
+    const n = await changeTask(
+      x,
+      'tasks',
+      t,
+      {
+        assigneeId: u,
+        assignmentStatus: 'PENDING_ACCEPTANCE',
+        executionStatus: 'NOT_STARTED',
+        assignmentVersion: t.assignmentVersion + 1,
+        assignedAt: new Date(),
+        ...(reason ? { reassignReason: reason } : {}),
+      },
+      reason ? {} : { reassignReason: '' },
+    );
+    await history(x, n, t.assigneeId ? 'REASSIGNED' : 'ASSIGNED', u, reason);
     await notify(x, u, 'TASK_ASSIGNED', n, n.assignmentVersion);
     if (t.assigneeId && !same(t.assigneeId, u))
       await notify(x, t.assigneeId, 'TASK_UNASSIGNED', n, n.assignmentVersion);
@@ -330,8 +361,15 @@ export function mountHandovers(
     async (x, t, b) => {
       open(t);
       current(t, b);
-      ensure(t.assignmentStatus === 'PENDING_ACCEPTANCE', 409, 'INVALID_TRANSITION');
       const accept = b.action === 'ACCEPT';
+      // Accept only a pending assignment. Decline a pending or an accepted one: an assignee who
+      // can no longer go hands it back, and it returns to the managers unassigned.
+      ensure(
+        t.assignmentStatus === 'PENDING_ACCEPTANCE' ||
+          (!accept && t.assignmentStatus === 'ACCEPTED'),
+        409,
+        'INVALID_TRANSITION',
+      );
       const n = await changeTask(
         x,
         'tasks',
@@ -349,7 +387,7 @@ export function mountHandovers(
               executionStatus: 'NOT_STARTED',
               assignmentVersion: t.assignmentVersion + 1,
             },
-        accept ? {} : { assignedAt: '' },
+        accept ? {} : { assignedAt: '', reassignReason: '' },
       );
       await history(
         x,
@@ -379,6 +417,8 @@ export function mountHandovers(
               checklist: [],
               prerequisiteDocIds: [],
               outcome: undefined,
+              noteCounts: {},
+              reassignReason: undefined,
             },
             x.member.role,
             x.s,
@@ -395,21 +435,30 @@ export function mountHandovers(
     async (x, t, b) => {
       current(t, b);
       const now = new Date(),
-        client = instant(b.clientOccurredAt);
+        client = instant(b.clientOccurredAt),
+        severity = b.severity === undefined ? 'LOW' : b.severity;
       ensure(+client <= +now + 120000, 422, 'VALIDATION_FAILED');
+      ensure(
+        typeof severity === 'string' && noteSeverities.includes(severity),
+        422,
+        'VALIDATION_FAILED',
+      );
+      const counts = { ...(await noteCounts(x, t)) };
+      counts[severity] = (counts[severity] ?? 0) + 1;
       await c('task_notes').insertOne(
         {
           groupId: x.g,
           taskId: t._id,
           authorId: x.a.userId,
           text: clean(b.text),
+          severity,
           occurredAt: now,
           clientOccurredAt: client,
           createdAt: now,
         },
         opt(x.s),
       );
-      const n = await changeTask(x, 'tasks', t, {});
+      const n = await changeTask(x, 'tasks', t, { noteCounts: counts });
       await event(x, 'TASK_NOTE_ADDED', 'TASK', n);
       return n;
     },
