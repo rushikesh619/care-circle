@@ -1,6 +1,8 @@
 import { safeHandler } from './safe-handler';
 import { useDataMode, useWording } from './app-mode-store';
-import { phonePattern } from './app-mode.mts';
+import { fictionalPhonePattern } from './app-mode.mts';
+import { PhoneField } from './PhoneField';
+import { phoneBlank, phoneProblem } from './phone-rules.mts';
 import { needsRelationship, relationshipFields, roleSummary } from './relationship.mts';
 import { useEffect, useRef, useState } from 'react';
 import type { Group, Member, Invite, AdminRedemption, Contact } from './api-types';
@@ -846,7 +848,9 @@ export function GroupProfile(p: Props & { group: Group }) {
   const insurance: Record<string, string> = {};
   if (insurer.trim()) insurance.provider = insurer.trim();
   if (policy.trim()) insurance.policyNumber = policy.trim();
-  if (tpaPhone.trim()) insurance.tpaPhone = tpaPhone.trim();
+  const real = dataMode === 'real',
+    tpaGiven = real ? !phoneBlank(tpaPhone) : !!tpaPhone.trim();
+  if (tpaGiven) insurance.tpaPhone = tpaPhone.trim();
   const contactsDirty = JSON.stringify(contacts) !== JSON.stringify(g.emergencyContacts || []);
   return (
     <details className="card">
@@ -863,6 +867,11 @@ export function GroupProfile(p: Props & { group: Group }) {
           const dobError = dobProblem(dob, today);
           if (dobError) {
             p.onError(dobError);
+            return;
+          }
+          const tpaError = real && tpaGiven ? phoneProblem(tpaPhone) : null;
+          if (tpaError) {
+            p.onError(copy.tpaPhone + ': ' + tpaError);
             return;
           }
           void save(
@@ -973,16 +982,20 @@ export function GroupProfile(p: Props & { group: Group }) {
             Policy number
             <input maxLength={100} value={policy} onChange={(e) => setPolicy(e.target.value)} />
           </label>
-          <label>
-            {copy.tpaPhone}
-            <input
-              maxLength={32}
-              pattern={phonePattern(dataMode)}
-              title={copy.phoneTitle}
-              value={tpaPhone}
-              onChange={(e) => setTpaPhone(e.target.value)}
-            />
-          </label>
+          {real ? (
+            <PhoneField label={copy.tpaPhone} value={tpaPhone} onChange={setTpaPhone} />
+          ) : (
+            <label>
+              {copy.tpaPhone}
+              <input
+                maxLength={32}
+                pattern={fictionalPhonePattern}
+                title={copy.phoneTitle}
+                value={tpaPhone}
+                onChange={(e) => setTpaPhone(e.target.value)}
+              />
+            </label>
+          )}
         </fieldset>
         <button className="primary" disabled={disabled}>
           Save profile
@@ -995,6 +1008,14 @@ export function GroupProfile(p: Props & { group: Group }) {
         className="group-form"
         onSubmit={(e) => {
           e.preventDefault();
+          if (real)
+            for (const [i, c] of contacts.entries()) {
+              const problem = phoneProblem(c.phone, true);
+              if (problem) {
+                p.onError('Contact ' + (i + 1) + ': ' + problem);
+                return;
+              }
+            }
           void save(
             base + '/emergency-contacts',
             'PUT',
@@ -1028,16 +1049,26 @@ export function GroupProfile(p: Props & { group: Group }) {
                 ))}
               </select>
             </label>
-            <label>
-              {copy.contactPhone}
-              <input
-                required
-                pattern={'112|108|102|' + phonePattern(dataMode)}
-                title={copy.phoneTitle}
+            {real ? (
+              <PhoneField
+                label={copy.contactPhone}
                 value={c.phone}
-                onChange={(e) => update(i, 'phone', e.target.value)}
+                onChange={(v) => update(i, 'phone', v)}
+                allowPublic
+                required
               />
-            </label>
+            ) : (
+              <label>
+                {copy.contactPhone}
+                <input
+                  required
+                  pattern={'112|108|102|' + fictionalPhonePattern}
+                  title={copy.phoneTitle}
+                  value={c.phone}
+                  onChange={(e) => update(i, 'phone', e.target.value)}
+                />
+              </label>
+            )}
             <p className="muted">
               {c.verifiedAt
                 ? copy.contactConfirmed + new Date(c.verifiedAt).toLocaleString()
@@ -1065,7 +1096,7 @@ export function GroupProfile(p: Props & { group: Group }) {
                       );
                   }}
                 >
-                  {c.verifiedAt ? 'Reconfirm test contact' : 'Confirm test contact'}
+                  {c.verifiedAt ? copy.reconfirmContact : copy.confirmContact}
                 </button>
               )}
             <button
@@ -1084,15 +1115,18 @@ export function GroupProfile(p: Props & { group: Group }) {
             onClick={() =>
               setContacts((x) => [
                 ...x,
-                { name: '', category: 'DOCTOR', phone: '', priority: x.length + 1 },
+                { name: '', category: 'DOCTOR', phone: real ? '+91' : '', priority: x.length + 1 },
               ])
             }
           >
             Add contact
           </button>
-          <button className="primary" disabled={disabled}>
-            Save contacts
-          </button>
+          {/* Only when there is something to save: an added, edited or removed contact. */}
+          {contactsDirty && (
+            <button className="primary" disabled={disabled}>
+              Save contacts
+            </button>
+          )}
         </div>
       </form>
       {uncertain && (

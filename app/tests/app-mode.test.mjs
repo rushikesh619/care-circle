@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { consentTerms, parseDataMode, phonePattern, wording } from '../src/app-mode.mts';
+import { consentTerms, parseDataMode, fictionalPhonePattern, wording } from '../src/app-mode.mts';
+import { isIndianPhone } from '../src/phone-rules.mts';
 import { creationBody, unknownHealth } from '../src/onboarding-rules.mts';
-import { dataMode, fictionalPhone, internationalPhone } from '../server/app-env.mts';
+import { dataMode, fictionalPhone, indianPhone } from '../server/app-env.mts';
 import { consentInput, consentTerms as serverConsentTerms } from '../server/consent-rules.mts';
 
 test('the flow comes only from a healthy server answer; only an explicit "real" is real', () => {
@@ -66,7 +67,7 @@ test('client and server agree on consent terms, and the server accepts what the 
   });
 });
 
-test('the phone field pattern matches the server rule in each flow', () => {
+test('the client phone rules match the server rule in each flow', () => {
   const samples = [
     '+12025550142',
     '+919876543210',
@@ -78,10 +79,18 @@ test('the phone field pattern matches the server rule in each flow', () => {
     '108',
     '',
   ];
-  const form = (mode) => new RegExp('^(?:' + phonePattern(mode) + ')$');
-  for (const phone of samples) {
-    assert.equal(form('synthetic').test(phone), fictionalPhone.test(phone), 'synthetic ' + phone);
-    assert.equal(form('real').test(phone), internationalPhone.test(phone), 'real ' + phone);
+  const form = new RegExp('^(?:' + fictionalPhonePattern + ')$');
+  for (const phone of [
+    ...samples,
+    '+913221567890',
+    '+91876756130211',
+    '+91 20 24567890',
+    '+91 20 2456789',
+    '+91 755 2345678',
+    '+91 020 24567890',
+  ]) {
+    assert.equal(form.test(phone), fictionalPhone.test(phone), 'synthetic ' + phone);
+    assert.equal(isIndianPhone(phone), indianPhone(phone), 'real ' + phone);
   }
 });
 

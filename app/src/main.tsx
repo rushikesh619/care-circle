@@ -62,6 +62,7 @@ import { sosRows, todayIn } from './sos-rules.mts';
 import { consentLine } from './onboarding-rules.mts';
 import { checklistCommand, journalIdentity } from './retry-journal-rules.mts';
 import { recoverRetry, saveRetry, removeRetry, markRetryReview } from './retry-journal.mts';
+import { formatPhone } from './phone-rules.mts';
 const tabs = [
   'Overview',
   'Handovers',
@@ -1523,7 +1524,7 @@ function App() {
                     {snap.group.emergencyContacts.length ? (
                       snap.group.emergencyContacts.map((c) => (
                         <p key={c.id}>
-                          {c.name} · {c.phone} ·{' '}
+                          {c.name} · {formatPhone(c.phone)} ·{' '}
                           {c.verifiedAt ? copy.contactConfirmed + fmt(c.verifiedAt) : 'Unverified'}
                         </p>
                       ))

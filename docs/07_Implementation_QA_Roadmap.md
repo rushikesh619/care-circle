@@ -1966,3 +1966,35 @@ Owner decision: replace the automatic recovery-code email with an "Email me a co
   refusal explained, retry sends the same codes). Local run: all unit tests (271 pass),
   typecheck, contract check, ESLint, and the auth and recovery-codes browser specs on desktop
   Chromium (30 pass). Not run: the MongoDB-backed auth suite for the new endpoint.
+
+## Indian phone numbers in the real flow — 25 December 2026 IST
+
+Owner request: Ovi operates in India only. Numbers are typed without +91 and stored with it; the
+user chooses Mobile or Landline and each is checked by its own rule. Dev (synthetic flow) keeps
+the reserved fictional numbers unchanged.
+
+- Stored forms (server `server/app-env.mts` `indianPhone`, client `src/phone-rules.mts`, kept in
+  step by `tests/app-mode.test.mjs`):
+  - Mobile `+91XXXXXXXXXX`: exactly 10 digits, first digit 6–9 (refuses `+913221567890` and
+    12-digit numbers such as `+91876756130211`).
+  - Landline `+91 SS NNNNNNNN`: STD code without its 0 (2–4 digits, first 1–8) and number (6–8
+    digits, first 2–9), 10 digits together. The space-separated STD code keeps the two parts
+    apart so they can be shown separately; the contract (`phone`, 2–32 characters) is unchanged.
+  - Public 112/108/102 for emergency contacts, unchanged.
+- Client (`src/PhoneField.tsx`), used for the TPA helpline and every emergency contact in the
+  real flow: a Mobile/Landline (and, for contacts, Public emergency) choice; Mobile shows a fixed
+  +91 and a digits-only field (a pasted +91 or leading 0 is dropped, at most 10 digits);
+  Landline shows a 0 prefix with an STD code field and a number field grouped for reading
+  ("2456 7890"). Letters cannot be typed. A plain-words problem shows once the field is left,
+  and saving refuses an incomplete number before any request.
+- Display: contact lists and the SOS card show "+91 98765 43210" and "020 2456 7890".
+- "Save contacts" appears only when a contact was added, edited or removed. Real-flow contact
+  buttons read "Confirm contact" / "Reconfirm contact" (were "… test contact").
+- Existing real-flow values in other formats (for example `+12025550142` saved on stage before
+  this change) are refused on the next save of that list or profile until corrected.
+- Tests: `tests/phone-rules.test.mjs` (new, 5 cases), updated phone cases in
+  `tests/app-env.test.mjs` and `tests/app-mode.test.mjs`; mocked browser `real-flow.spec.mjs`
+  covers typing, refusal, landline grouping, the saved values and the hidden Save button. Local
+  run: all unit tests (292 pass), typecheck, ESLint, Prettier; the full mocked browser suite on
+  desktop Chromium (35; one unrelated offline two-tab test failed once under load and passed
+  3 of 3 on its own).

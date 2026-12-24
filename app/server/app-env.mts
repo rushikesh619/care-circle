@@ -51,14 +51,25 @@ export const testCodeActive = (env: NodeJS.ProcessEnv = process.env): boolean =>
 export const acceptsTestCode = (code: unknown, env: NodeJS.ProcessEnv = process.env): boolean =>
   testCodeActive(env) && code === TEST_CODE;
 
-/** A phone number in international format: + and 8 to 15 digits, no leading zero. */
-export const internationalPhone = /^\+[1-9]\d{7,14}$/;
+/**
+ * Indian numbers, the only ones the real flow stores (Ovi operates in India only; owner
+ * decision, 24 Dec 2026). Mobile: +91 and 10 digits starting 6–9. Landline: "+91 STD NUMBER",
+ * the STD code without its 0 (2–4 digits, first 1–8) and the number (6–8 digits, first 2–9),
+ * 10 digits together. Same rule as the client's src/phone-rules.mts.
+ */
+const indianMobile = /^\+91[6-9]\d{9}$/;
+const indianLandline = /^\+91 ([1-8]\d{1,3}) ([2-9]\d{5,7})$/;
+export function indianPhone(phone: string): boolean {
+  if (indianMobile.test(phone)) return true;
+  const m = indianLandline.exec(phone);
+  return m !== null && m[1].length + m[2].length === 10;
+}
 /** Reserved fictional numbers, the only ones the synthetic flow accepts. */
 export const fictionalPhone = /^\+120255501\d{2}$/;
 
 /** Whether a phone number may be stored in the current flow. */
 export const phoneAllowed = (phone: string, env: NodeJS.ProcessEnv = process.env): boolean =>
-  (realFlow(env) ? internationalPhone : fictionalPhone).test(phone);
+  realFlow(env) ? indianPhone(phone) : fictionalPhone.test(phone);
 /** Error code for a refused phone number in the current flow. */
 export const phoneRefusal = (env: NodeJS.ProcessEnv = process.env): string =>
   realFlow(env) ? 'VALIDATION_FAILED' : 'SYNTHETIC_PHONE_REQUIRED';

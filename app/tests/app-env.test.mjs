@@ -6,7 +6,7 @@ import {
   appEnv,
   dataMode,
   fictionalPhone,
-  internationalPhone,
+  indianPhone,
   phoneAllowed,
   phoneRefusal,
   realFlow,
@@ -79,25 +79,40 @@ test('the synthetic flow sees only synthetic records; the real flow sees every r
   assert.deepEqual(syntheticOnly(production), {});
 });
 
-test('phone numbers: fictional only in dev, international format in the real flow', () => {
+test('phone numbers: fictional only in dev, Indian mobile or landline in the real flow', () => {
   assert.equal(phoneAllowed('+12025550142', dev), true);
   assert.equal(phoneAllowed('+919876543210', dev), false);
   assert.equal(phoneRefusal(dev), 'SYNTHETIC_PHONE_REQUIRED');
-  for (const ok of ['+919876543210', '+12025550142', '+442071234567', '+12345678'])
-    assert.equal(phoneAllowed(ok, stage), true, ok);
-  for (const bad of [
-    '9876543210',
-    '+0919876543210',
-    '+91 98765 43210',
-    '+1234567',
-    '+1234567890123456',
-    '',
-    '+91-9876543210',
+  for (const ok of [
+    '+919876543210',
+    '+916000000000',
+    '+91 20 24567890',
+    '+91 11 23456789',
+    '+91 755 2345678',
+    '+91 2162 234567',
   ])
-    assert.equal(phoneAllowed(bad, production), false, bad);
+    for (const env of [stage, production]) assert.equal(phoneAllowed(ok, env), true, ok);
+  for (const bad of [
+    '9876543210', // no country code
+    '+913221567890', // mobile starting with 3
+    '+91876756130211', // 12 digits
+    '+91987654321', // 9 digits
+    '+12025550142', // not Indian
+    '+442071234567',
+    '+0919876543210',
+    '+91 98765 43210', // a mobile written with spaces
+    '+91 020 24567890', // STD code with its trunk 0
+    '+91 20 2456789', // 9 digits in all
+    '+91 20 14567890', // number starting with 1
+    '+91 9 123456789', // one-digit STD code
+    '+91-9876543210',
+    '+91 20 2456wxyz',
+    '',
+  ])
+    for (const env of [stage, production]) assert.equal(phoneAllowed(bad, env), false, bad);
   assert.equal(phoneRefusal(stage), 'VALIDATION_FAILED');
   assert.equal(fictionalPhone.test('+12025550199'), true);
-  assert.equal(internationalPhone.test('+12025550199'), true);
+  assert.equal(indianPhone('+12025550199'), false);
 });
 
 test('account emails: invited or fictional in dev, any well-formed address in the real flow', () => {

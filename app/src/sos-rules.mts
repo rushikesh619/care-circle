@@ -2,6 +2,7 @@
 // has a row: a value that was never recorded reads "Unknown" and is flagged so the card can set
 // it apart, an explicitly empty allergy or condition list reads "None known", and nothing is
 // filled in on the member's behalf. Pure functions so the card and the edit form share one rule.
+import { formatPhone } from './phone-rules.mts';
 
 /** Oldest date of birth the form accepts, in whole years (the server applies the same limit). */
 export const MAX_AGE_YEARS = 130;
@@ -105,7 +106,7 @@ export function sosRows(group: SosGroup, today: string): SosRow[] {
       ? [
           group.insurance.provider,
           group.insurance.policyNumber && 'Policy ' + group.insurance.policyNumber,
-          group.insurance.tpaPhone && 'TPA ' + group.insurance.tpaPhone,
+          group.insurance.tpaPhone && 'TPA ' + formatPhone(group.insurance.tpaPhone),
         ].filter((x): x is string => !!x)
       : [];
   return [
@@ -125,7 +126,7 @@ export function sosRows(group: SosGroup, today: string): SosRow[] {
     listRow('Allergies', r.allergies),
     listRow('Conditions', r.chronicConditions),
     textRow('Preferred hospital', group.preferredHospital),
-    doctor ? known('Doctor', doctor.name + ' · ' + doctor.phone) : unknown('Doctor'),
+    doctor ? known('Doctor', doctor.name + ' · ' + formatPhone(doctor.phone)) : unknown('Doctor'),
     insurance.length ? known('Insurance', insurance.join(' · ')) : unknown('Insurance'),
   ];
 }

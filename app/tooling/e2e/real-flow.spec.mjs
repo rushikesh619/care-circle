@@ -23,7 +23,8 @@ test('the real flow shows no synthetic wording and records the care-coordination
   page,
 }) => {
   let group = null;
-  const posts = [];
+  const posts = [],
+    contactSaves = [];
   await page.route('**/health/live', (route) =>
     route.fulfill({ json: { status: 'ok', stage: 'synthetic-atlas', dataMode: 'real' } }),
   );
@@ -63,6 +64,20 @@ test('the real flow shows no synthetic wording and records the care-coordination
         updatedAt: timestamp,
       };
       return route.fulfill({ status: 201, json: group });
+    }
+    if (path === '/groups/' + groupId + '/emergency-contacts' && method === 'PUT') {
+      const body = request.postDataJSON();
+      contactSaves.push(body);
+      group = {
+        ...group,
+        version: group.version + 1,
+        emergencyContacts: body.contacts.map((c, i) => ({
+          ...c,
+          id: '00000000000000000000001' + i,
+          verifiedAt: null,
+        })),
+      };
+      return route.fulfill({ json: group });
     }
     if (path === '/groups')
       return route.fulfill({ json: { items: group ? [group] : [], nextCursor: null } });
@@ -132,10 +147,55 @@ test('the real flow shows no synthetic wording and records the care-coordination
   await expect(page.getByText('In an emergency call 112.').first()).toBeVisible();
   await expect(page.getByText(/synthetic|fictional|staging/i)).toHaveCount(0);
 
-  // The profile form takes a real phone number format and has no fictional labels.
+  // The profile form takes Indian numbers (mobile or landline) and has no fictional labels.
   await page.getByText('Edit recipient and emergency contacts').click();
-  await expect(page.getByLabel('TPA helpline')).toHaveAttribute('pattern', '\\+[1-9][0-9]{7,14}');
   await expect(page.getByLabel('Preferred hospital')).toBeVisible();
+  await expect(page.getByLabel('TPA helpline type')).toHaveValue('MOBILE');
+  // Letters cannot be typed, and a pasted +91 is dropped: the field holds the 10 digits only.
+  await page.getByLabel('TPA helpline mobile number').fill('+91 98765abc43210');
+  await expect(page.getByLabel('TPA helpline mobile number')).toHaveValue('9876543210');
+
+  // No contacts and nothing changed: there is nothing to save.
+  const saveContacts = page.getByRole('button', { name: 'Save contacts' });
+  await expect(saveContacts).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add contact' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Dr Mehta');
+  const mobile = page.getByLabel('Phone mobile number');
+  await mobile.fill('3221567890');
+  await mobile.blur();
+  await expect(page.getByText('Mobile numbers start with 6, 7, 8 or 9.')).toBeVisible();
+  await mobile.fill('98765432109999');
+  await expect(mobile).toHaveValue('9876543210');
+  await expect(page.getByText('Mobile numbers start with 6, 7, 8 or 9.')).toHaveCount(0);
+
+  // A landline keeps the STD code apart and groups the number for reading.
+  await page.getByRole('button', { name: 'Add contact' }).click();
+  await page.getByLabel('Name', { exact: true }).nth(1).fill('City clinic');
+  await page.getByLabel('Phone type').nth(1).selectOption('LANDLINE');
+  await page.getByLabel('Phone STD code').fill('020');
+  await expect(page.getByLabel('Phone STD code')).toHaveValue('20');
+  await page.getByLabel('Phone landline number').fill('2456789');
+  await saveContacts.click();
+  await expect(
+    page.locator('.field-problem', {
+      hasText: 'With STD code 020 the landline number has 8 digits.',
+    }),
+  ).toBeVisible();
+  expect(contactSaves).toHaveLength(0);
+  await page.getByLabel('Phone landline number').fill('24567890');
+  await expect(page.getByLabel('Phone landline number')).toHaveValue('2456 7890');
+  await saveContacts.click();
+  await expect(page.getByText('Saved successfully.').first()).toBeVisible();
+  expect(contactSaves).toEqual([
+    {
+      contacts: [
+        { name: 'Dr Mehta', category: 'DOCTOR', phone: '+919876543210', priority: 1 },
+        { name: 'City clinic', category: 'DOCTOR', phone: '+91 20 24567890', priority: 2 },
+      ],
+    },
+  ]);
+  await expect(saveContacts).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Confirm contact' }).first()).toBeVisible();
 });
 
 test('a server that reports the synthetic flow keeps the synthetic wording', async ({ page }) => {

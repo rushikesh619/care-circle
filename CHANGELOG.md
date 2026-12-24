@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Phone numbers in stage and production are Indian only: choose Mobile (10 digits starting 6–9, typed without +91, stored as `+91XXXXXXXXXX`) or Landline (STD code and number, stored as `+91 SS NNNNNNNN` and shown as `0SS NNNN NNNN`). Phone fields accept digits only. "Save contacts" shows only when there is a change. Dev keeps its fictional numbers.
 - Emailed verification and password reset codes are now six digits (previously eight), so the form also accepts the `111111` test code in dev and stage. Code entries are limited to 30 per account and purpose a day as well as 8 per ten minutes. The sign-in screens explain a refused code in plain words, and a reload while waiting for a code returns to that step.
 - On-time reminders: an open `GET /internal/reconcile` lets an external scheduler start a reconcile pass, at most one every 4 minutes. GitHub's schedule ran only every 3 to 10 hours, so most dose reminders, which are created only within 45 minutes of the dose, were never created.
 - Recovery codes can be emailed to the account's verified address as a backup with an "Email me a copy" button (REST 2.17.0, `POST /auth/mfa/recovery-codes/email`; only the caller's current codes are accepted). Nothing is emailed automatically. The onboarding screen keeps privacy requests behind a collapsed link. A tab left open across a deployment re-checks the flow, and a refused consent reloads the current notice.

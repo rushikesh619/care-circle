@@ -20,9 +20,11 @@ export const consentTerms = (mode: DataMode) =>
     ? { noticeVersion: 'v1-draft', scope: 'CARE_COORDINATION' }
     : { noticeVersion: 'synthetic-v1', scope: 'SYNTHETIC_TEST_ONLY' };
 
-/** HTML pattern for a phone field: reserved fictional numbers, or international format. */
-export const phonePattern = (mode: DataMode) =>
-  mode === 'real' ? '\\+[1-9][0-9]{7,14}' : '\\+120255501[0-9]{2}';
+/**
+ * HTML pattern for a phone field in the synthetic flow: reserved fictional numbers. The real
+ * flow takes Indian numbers through its own mobile/landline fields (src/phone-rules.mts).
+ */
+export const fictionalPhonePattern = '\\+120255501[0-9]{2}';
 
 const synthetic = {
   documentTitle: 'Ovi — Staging',
@@ -63,6 +65,8 @@ const synthetic = {
     'Confirm test contact to attest to the saved fictional details. This is not telephone ' +
     'ownership verification and these are not dial links.',
   contactPhone: 'Test phone',
+  confirmContact: 'Confirm test contact',
+  reconfirmContact: 'Reconfirm test contact',
   contactConfirmPrompt:
     'Confirm that these saved fictional contact details have been reviewed? This does not ' +
     'verify phone ownership.',
@@ -122,13 +126,16 @@ const real: Wording = {
   hospital: 'Preferred hospital',
   insurance: 'Insurance',
   tpaPhone: 'TPA helpline',
-  phoneTitle: 'Use international format, for example +919876543210',
+  phoneTitle: 'A 10-digit mobile number, or a landline as STD code and number',
   contactsHelp:
-    'Enter phone numbers in international format, for example +919876543210. Public ' +
-    '112/108/102 must be labeled “Public…” and set to Ambulance. Save each contact, then use ' +
+    'Choose Mobile (10 digits; +91 is added for you) or Landline (STD code and number). For ' +
+    'public 112/108/102 choose Public emergency, label the contact “Public…” and set it to ' +
+    'Ambulance. Save each contact, then use ' +
     'Confirm contact once someone has checked the saved details. This is not telephone ' +
     'ownership verification and these are not dial links.',
   contactPhone: 'Phone',
+  confirmContact: 'Confirm contact',
+  reconfirmContact: 'Reconfirm contact',
   contactConfirmPrompt:
     'Confirm that these saved contact details have been checked? This does not verify phone ' +
     'ownership.',

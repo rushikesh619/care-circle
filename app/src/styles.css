@@ -1151,3 +1151,36 @@ footer {
   font-size: 0.92rem;
   line-height: 1.45;
 }
+.group-form fieldset.phone-field,
+.phone-field {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.phone-field > legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.phone-inputs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.phone-inputs input {
+  flex: 1;
+  min-width: 0;
+}
+.phone-inputs .phone-std {
+  flex: 0 0 5.5em;
+}
+.phone-prefix {
+  color: #52606d;
+  font-variant-numeric: tabular-nums;
+}
+.field-problem {
+  color: #b42318;
+}
