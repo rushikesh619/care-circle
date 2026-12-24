@@ -39,6 +39,17 @@ type NotificationRow = VersionedResource & {
   subjectId?: Id;
 };
 type VisibleRow = { n: NotificationRow; source: NotificationSource };
+/** The stored fields mark-all-read filters on and changes. */
+type ReadState = {
+  _id: Id;
+  userId: Id;
+  groupId: Id;
+  sourceId: Id;
+  state: string;
+  version: number;
+  readAt?: Date;
+  updatedAt?: Date;
+};
 /** How many of the newest unread notifications the unread count looks at. */
 export const UNREAD_SCAN = 50;
 const memberId = (value: unknown) => (value instanceof mongoose.Types.ObjectId ? value : undefined);
@@ -268,7 +279,7 @@ export function mountNotifications(
       await tx(async (s) => {
         await sessionCheck(a, s);
         const now = new Date(),
-          result = await c<NotificationRow>('notifications').updateMany(
+          result = await c<ReadState>('notifications').updateMany(
             {
               userId: a.userId,
               state: 'UNREAD',
