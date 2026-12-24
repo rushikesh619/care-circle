@@ -1894,8 +1894,9 @@ the six-digit test code `111111` could never be submitted. Owner decision: six d
 ## Reminder trigger opened as a plain GET — 24 December 2026 IST
 
 Owner request, 24 December: the scheduler link must be an open GET, so it keeps working without a
-token that could expire. This replaces the secret-protected POST described just above, which was
-never deployed; `RECONCILE_TRIGGER_SECRET` no longer exists.
+token that could expire. This replaces the secret-protected POST from earlier the same day
+(`802f82d`, on Render from 51c50ec). `RECONCILE_TRIGGER_SECRET` is no longer read; delete it from
+Render if it was added.
 
 - `GET /internal/reconcile` needs no credential, reads nothing from the request and returns only
   `status` and `lastPass`. At most one pass starts every 4 minutes, so public calls cannot cause
@@ -1903,3 +1904,4 @@ never deployed; `RECONCILE_TRIGGER_SECRET` no longer exists.
 - The link exists only on a hosted deployment (`CARE_CIRCLE_PUBLIC_ORIGIN` set), never in QA.
 - Accepted risk: anyone who finds the link can see whether the last pass succeeded and start one.
 - Tests: `tests/reconcile-trigger.test.mjs` (4 cases, including a 1,000-call flood).
+  Commit `78d6244`, targeted QA run 51615053408 passed. Not yet verified on the hosted service.
