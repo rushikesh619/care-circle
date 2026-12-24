@@ -151,7 +151,7 @@ Forgot test password uses the existing password-reset API contract. Request is g
 
 ## Pilot email verification increment (candidate)
 
-Registration and password reset can deliver their eight-digit codes by email when
+Registration and password reset can deliver their six-digit codes by email when
 `EMAIL_PROVIDER` is set. Real addresses register only if `CARE_CIRCLE_PILOT_EMAILS` invites
 them; `@example.test` remains available. Responses stay generic and delivery happens after the
 response. A persistent daily budget protects the provider's free quota. Without a provider, the

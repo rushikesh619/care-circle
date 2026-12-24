@@ -8,6 +8,14 @@ import type { MfaRecoveryCodes } from './api-types';
 import { RecoveryCodeList } from './RecoveryCodeList';
 import { RECOVERY_CODE_HELP } from './account-rules.mts';
 import { RESEND_COOLDOWN_SECONDS, resendLabel, resendWait } from './resend-timer.mts';
+import {
+  CODE_DIGITS,
+  CODE_PATTERN,
+  cleanCode,
+  identityError,
+  loadPending,
+  savePending,
+} from './identity-code-rules.mts';
 import { HealthList } from './Groups';
 import { earliestDob, todayIn } from './sos-rules.mts';
 import {
@@ -43,10 +51,12 @@ export function Identity({
 }) {
   const copy = useWording(),
     realFlow = useDataMode() === 'real';
+  // A reload while a code is awaited returns to that step instead of to Sign in.
+  const [pending] = useState(() => loadPending());
   const [mode, setMode] = useState<
       'login' | 'register' | 'verify' | 'fixture' | 'reset-request' | 'reset-confirm'
-    >('login'),
-    [identifier, setIdentifier] = useState(''),
+    >(pending?.mode ?? 'login'),
+    [identifier, setIdentifier] = useState(pending?.identifier ?? ''),
     [name, setName] = useState(''),
     [password, setPassword] = useState(''),
     [code, setCode] = useState(''),
@@ -54,7 +64,9 @@ export function Identity({
     [notice, setNotice] = useState(''),
     [needsMfa, setNeedsMfa] = useState(false),
     [useRecovery, setUseRecovery] = useState(false),
-    [resendAllowedAt, setResendAllowedAt] = useState(0),
+    [resendAllowedAt, setResendAllowedAt] = useState(
+      pending ? pending.sentAt + RESEND_COOLDOWN_SECONDS * 1000 : 0,
+    ),
     [clock, setClock] = useState(() => Date.now());
   const wait = resendWait(resendAllowedAt, clock);
   useEffect(() => {
@@ -66,8 +78,10 @@ export function Identity({
     }, 1000);
     return () => clearInterval(timer);
   }, [resendAllowedAt]);
-  function startCooldown() {
+  /** A code was requested: start the resend countdown and remember the step for a reload. */
+  function codeRequested(step: 'verify' | 'reset-confirm') {
     const now = Date.now();
+    savePending({ mode: step, identifier: identifier.trim(), sentAt: now });
     setClock(now);
     setResendAllowedAt(now + RESEND_COOLDOWN_SECONDS * 1000);
   }
@@ -80,18 +94,19 @@ export function Identity({
         method: 'POST',
         body: JSON.stringify({ identifier }),
       });
-      startCooldown();
+      codeRequested(mode === 'verify' ? 'verify' : 'reset-confirm');
       setCode('');
       setNotice(
         'If this address is eligible, a new code is on its way and earlier codes stop working. Check your inbox and spam folder.',
       );
     } catch (e) {
-      onError(e instanceof Error ? e.message.replaceAll('_', ' ') : 'Request failed.');
+      onError(identityError(mode, e));
     } finally {
       setBusy(false);
     }
   }
   function change(next: typeof mode) {
+    savePending(null);
     setMode(next);
     setNeedsMfa(false);
     setUseRecovery(false);
@@ -118,7 +133,7 @@ export function Identity({
           body: JSON.stringify(confirming ? { identifier, code, password } : { identifier }),
         });
         change(confirming ? 'login' : 'reset-confirm');
-        if (!confirming) startCooldown();
+        if (!confirming) codeRequested('reset-confirm');
         setNotice(
           confirming
             ? 'Password reset complete. Sign in again; your existing authenticator is still required if enrolled.'
@@ -141,11 +156,12 @@ export function Identity({
         const registeredPassword = password;
         change('verify');
         setPassword(registeredPassword);
-        startCooldown();
+        codeRequested('verify');
         setNotice(
           'Registration submitted. If this address can register, a verification code is on its way. Check your inbox and spam folder; the code expires in 10 minutes. Without email delivery, ask the local development operator.',
         );
       } else {
+        savePending(null);
         setPassword('');
         setCode('');
         await onAuthenticated(parseAuthSession(result), needsMfa && useRecovery);
@@ -159,7 +175,7 @@ export function Identity({
             ? 'That recovery code was not accepted. Check it, or use another unused code.'
             : 'Enter a fresh six-digit code from your authenticator app.',
         );
-      } else onError(e instanceof Error ? e.message.replaceAll('_', ' ') : 'Request failed.');
+      } else onError(identityError(mode, e));
     } finally {
       setBusy(false);
     }
@@ -197,8 +213,8 @@ export function Identity({
       {notice && <p role="status">{notice}</p>}
       {mode === 'verify' && (
         <p className="muted">
-          Enter the code from your email and the password you registered with. No code? Check spam,
-          then use Resend code once the timer allows it.
+          Enter the {CODE_DIGITS}-digit code from your email and the password you registered with.
+          No code? Check spam, then use Resend code once the timer allows it.
         </p>
       )}
       <form onSubmit={safeHandler(onError, submit)}>
@@ -272,16 +288,23 @@ export function Identity({
                   inputMode={useRecovery && mode === 'login' ? 'text' : 'numeric'}
                   autoComplete="one-time-code"
                   pattern={
-                    mode !== 'login'
-                      ? '[0-9]{8}'
-                      : useRecovery
-                        ? '[A-Za-z2-7 \\-]{12,20}'
-                        : '[0-9]{6}'
+                    useRecovery && mode === 'login' ? '[A-Za-z2-7 \\-]{12,20}' : CODE_PATTERN
                   }
-                  placeholder={useRecovery && mode === 'login' ? 'XXXX-XXXX-XXXX' : undefined}
+                  title={
+                    useRecovery && mode === 'login'
+                      ? undefined
+                      : 'Enter the ' + CODE_DIGITS + '-digit code'
+                  }
+                  placeholder={
+                    useRecovery && mode === 'login' ? 'XXXX-XXXX-XXXX' : CODE_DIGITS + ' digits'
+                  }
                   required
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
+                  onChange={(e) =>
+                    setCode(
+                      useRecovery && mode === 'login' ? e.target.value : cleanCode(e.target.value),
+                    )
+                  }
                 />
               </label>
             )}

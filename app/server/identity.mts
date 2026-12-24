@@ -1,3 +1,4 @@
+import { CHALLENGE_CODE_DIGITS } from './challenge-policy.mts';
 import {
   type BinaryLike,
   randomBytes,
@@ -74,7 +75,9 @@ export async function passwordMatches(p: string, encoded: unknown) {
 }
 export const resetCodeHash = (key: BinaryLike, email: string, code: string) =>
   keyedHash(key, 'synthetic-password-reset:' + email + ':' + code);
-export const verificationCode = () => String(randomInt(0, 100000000)).padStart(8, '0');
+/** A uniformly random code; leading zeros are kept. */
+export const verificationCode = () =>
+  String(randomInt(0, 10 ** CHALLENGE_CODE_DIGITS)).padStart(CHALLENGE_CODE_DIGITS, '0');
 export type ChallengePurpose = 'SYNTHETIC_VERIFY' | 'SYNTHETIC_PASSWORD_RESET';
 /** Purpose-bound keyed hash under the ring's challenge key (codes live ten minutes). */
 export const challengeHash = (

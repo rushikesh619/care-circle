@@ -1871,3 +1871,22 @@ dose, so most would never have been created; other alerts arrived hours late.
 - Owner decision, 24 December: the `111111` test code stays accepted in `dev` and `stage`.
 - Owner setup needed before this has any effect: the secret on Render, a deploy, and the
   scheduler job. Not yet verified on the hosted service.
+
+## Six-digit email codes — 24 December 2026 IST
+
+Finding (manual browser QA on stage): the Verify and reset forms required exactly eight digits, so
+the six-digit test code `111111` could never be submitted. Owner decision: six digits everywhere.
+
+- `CHALLENGE_CODE_DIGITS` in `server/challenge-policy.mts` is the one server definition: generation,
+  the email template and the reset check use it. The client mirrors it in
+  `src/identity-code-rules.mts`, and a unit case keeps the two equal. No contract change (the
+  contract requires at least 6 characters).
+- Six digits are 100 times easier to guess than eight, so entries are now also limited to 30 per
+  account, purpose and UTC day, besides 8 per ten minutes. Trade-off: someone who knows an address
+  can use up its entries and delay that person's reset until the next UTC day.
+- Refused codes, wrong sign-in details and rate limits read as plain sentences, not error codes.
+- A reload while a code is awaited returns to that step with the address and resend countdown.
+  `sessionStorage` holds the step, address and time for up to an hour; never a password or code.
+- Eight-digit codes emailed before the deploy stop working; they live ten minutes, so use Resend.
+- Tests: `tests/identity-code-rules.test.mjs` (new), updated email, identity-lifecycle and mocked
+  browser cases. CI not yet run on this change.

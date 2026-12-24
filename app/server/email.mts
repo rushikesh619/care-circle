@@ -1,6 +1,7 @@
 // Transactional email for identity challenges (verification and password reset).
 // Dependency-free: providers are called over HTTPS with the built-in fetch, because free
 // hosting tiers commonly block outbound SMTP. Never log API keys, recipients or codes.
+import { isChallengeCode } from './challenge-policy.mts';
 import { isMailbox } from './pilot-identifiers.mts';
 import { realFlow } from './app-env.mts';
 
@@ -169,7 +170,7 @@ export function challengeEmail(
   code: string,
   appOrigin: string | null,
 ): EmailMessage {
-  if (!/^[0-9]{8}$/.test(code)) throw new Error('Challenge codes must be eight digits.');
+  if (!isChallengeCode(code)) throw new Error('Challenge codes must be six digits.');
   const purpose = kind === 'verify' ? 'verify your email address' : 'reset your password';
   const subject = kind === 'verify' ? 'Your Ovi verification code' : 'Your Ovi password reset code';
   const where = appOrigin ? ' at ' + appOrigin : '';

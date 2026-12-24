@@ -197,22 +197,23 @@ test('mailer refuses malformed recipients before contacting the provider', async
 });
 
 test('challenge emails carry only the code, expiry and synthetic-data notice', () => {
-  const verify = challengeEmail('verify', 'a@example.org', '01234567', 'https://pilot.example.org');
+  const verify = challengeEmail('verify', 'a@example.org', '012345', 'https://pilot.example.org');
   assert.equal(verify.to, 'a@example.org');
   assert.equal(verify.subject, 'Your Ovi verification code');
   assert.match(verify.text, /verify your email address at https:\/\/pilot\.example\.org/);
-  assert.match(verify.text, /\n01234567\n/);
+  assert.match(verify.text, /\n012345\n/);
   assert.match(verify.text, /10 minutes/);
   assert.match(verify.text, /synthetic test data only/);
-  assert.match(verify.html, />01234567</);
-  const reset = challengeEmail('reset', 'a@example.org', '76543210', null);
+  assert.match(verify.html, />012345</);
+  const reset = challengeEmail('reset', 'a@example.org', '654321', null);
   assert.equal(reset.subject, 'Your Ovi password reset code');
   assert.match(reset.text, /^Use this code to reset your password:/);
   assert.match(reset.text, /password is unchanged/);
-  const hostile = challengeEmail('verify', 'a@example.org', '01234567', 'https://x"><script>');
+  const hostile = challengeEmail('verify', 'a@example.org', '012345', 'https://x"><script>');
   assert.ok(!hostile.html.includes('<script>'));
   assert.ok(hostile.html.includes('&quot;&gt;&lt;script&gt;'));
-  assert.throws(() => challengeEmail('verify', 'a@example.org', '1234', null), /eight digits/);
+  assert.throws(() => challengeEmail('verify', 'a@example.org', '1234', null), /six digits/);
+  assert.throws(() => challengeEmail('verify', 'a@example.org', '12345678', null), /six digits/);
 });
 
 test('delivery skips ineligible accounts without spending budget', async () => {
@@ -240,7 +241,7 @@ test('delivery sends issued codes until the daily budget is exhausted', async ()
   const delivery = createChallengeDelivery({
     mailer: { send: async (m) => (sent.push(m), { providerId: 'id' }) },
     appOrigin: 'https://pilot.example.org',
-    issue: async (kind, email) => (issued.push([kind, email]), '24681357'),
+    issue: async (kind, email) => (issued.push([kind, email]), '246813'),
     reserveBudget: async () => remaining-- > 0,
     log: (e) => events.push(e),
   });
@@ -252,7 +253,7 @@ test('delivery sends issued codes until the daily budget is exhausted', async ()
   ]);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].subject, 'Your Ovi password reset code');
-  assert.match(sent[0].text, /24681357/);
+  assert.match(sent[0].text, /246813/);
   assert.deepEqual(events, ['RESET_SENT', 'DAILY_BUDGET_EXHAUSTED']);
 });
 

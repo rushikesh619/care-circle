@@ -1,6 +1,7 @@
 # CareCircle changelog
 
 ## Unreleased — synthetic staging foundation
+- Emailed verification and password reset codes are now six digits (previously eight), so the form also accepts the `111111` test code in dev and stage. Code entries are limited to 30 per account and purpose a day as well as 8 per ten minutes. The sign-in screens explain a refused code in plain words, and a reload while waiting for a code returns to that step.
 - On-time reminders: `POST /internal/reconcile` lets an external scheduler start a reconcile pass (off unless `RECONCILE_TRIGGER_SECRET` is set). GitHub's schedule ran only every 3 to 10 hours, so most dose reminders, which are created only within 45 minutes of the dose, were never created.
 - Test sign-in code (dev and stage only): the fixed code `111111` is accepted for email verification, password reset and MFA, so testers need not read the emailed code or open an authenticator. Never accepted in production. In stage (real data) this is an account-takeover vector, so keep only disposable test accounts there; startup logs a warning.
 - Real-flow switch, client half (R2): the app renders the flow the server reports on `/health/live`. In the real flow the synthetic banners, "Fictional" labels, fictional phone patterns, synthetic tick boxes and the test-fixture sign-in entry are gone; circle creation shows the care-coordination notice (`v1-draft`, a draft for legal review) with an agreement box; phone fields take international format; the vault keeps its not-virus-scanned warning. The synthetic flow is unchanged.

@@ -18,7 +18,7 @@ after(async () => {
   await mongoose.disconnect();
 });
 const oid = () => new mongoose.Types.ObjectId();
-const code = () => String(randomInt(0, 100000000)).padStart(8, '0');
+const code = () => String(randomInt(0, 1000000)).padStart(6, '0');
 const challengeKey = () => loadKeyring().current.key('challenge');
 const password = () => randomBytes(24).toString('hex');
 async function request(
@@ -141,7 +141,7 @@ test('QA-ID-01 real registration, verification, reset and logout revoke old acce
     challengeHash('SYNTHETIC_PASSWORD_RESET', challengeKey(), identifier, reset),
     new Date(Date.now() + 600000),
   );
-  const wrong = reset === '00000000' ? '00000001' : '00000000';
+  const wrong = reset === '000000' ? '000001' : '000000';
   deny(
     await request('/auth/password-reset/confirm', {
       body: { identifier, code: wrong, password: newPassword },
@@ -313,7 +313,7 @@ test('QA-ID-04 issued email challenges replace open codes, honor the resend cool
   );
   const issuedAt = new Date();
   const first = await issueChallenge(db, secret, identifier, 'SYNTHETIC_VERIFY', issuedAt);
-  assert.match(first, /^[0-9]{8}$/);
+  assert.match(first, /^[0-9]{6}$/);
   // Resend cooldown: no new code within 60 seconds, from the service or the public endpoint.
   assert.equal(
     await issueChallenge(db, secret, identifier, 'SYNTHETIC_VERIFY', new Date(+issuedAt + 59000)),
@@ -336,7 +336,7 @@ test('QA-ID-04 issued email challenges replace open codes, honor the resend cool
     'SYNTHETIC_VERIFY',
     new Date(+issuedAt + 61000),
   );
-  assert.match(second, /^[0-9]{8}$/);
+  assert.match(second, /^[0-9]{6}$/);
   const user = await db.collection('users').findOne({ emailNormalized: identifier });
   assert.equal(
     await db
@@ -354,7 +354,7 @@ test('QA-ID-04 issued email challenges replace open codes, honor the resend cool
   assert.equal(await issueChallenge(db, secret, identifier, 'SYNTHETIC_VERIFY'), null);
   assert.match(
     await issueChallenge(db, secret, identifier, 'SYNTHETIC_PASSWORD_RESET'),
-    /^[0-9]{8}$/,
+    /^[0-9]{6}$/,
   );
 
   // A far-future UTC day isolates this counter from real sends and from the TTL monitor.

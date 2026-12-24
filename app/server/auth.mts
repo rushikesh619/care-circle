@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { syntheticOnly, realFlow, acceptsTestCode } from './app-env.mts';
+import { CODE_ATTEMPTS_PER_DAY, DAY_MS, isChallengeCode } from './challenge-policy.mts';
 import type { Router, Request, Response, CookieOptions } from 'express';
 import type { Auth, SessionCheck, UserRow, SessionRow, Id, Session } from './http-types.mts';
 import { isRecord } from './domain-types.mts';
@@ -131,16 +132,21 @@ export function mountAuth(
     limited.set(k, prev);
     ensure(prev.count <= 30, 429, 'RATE_LIMITED');
   }
-  async function limitIdentifier(purpose: string, email: string, max = 8) {
+  async function limitIdentifier(purpose: string, email: string, max = 8, windowMs = 600000) {
     const now = Date.now(),
-      window = Math.floor(now / 600000),
+      window = Math.floor(now / windowMs),
       k = keyedHash(ring().current.key('attempts'), purpose + ':' + email + ':' + window);
     const r = await c('auth_attempts').findOneAndUpdate(
       { _id: k },
-      { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date((window + 2) * 600000) } },
+      { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date((window + 2) * windowMs) } },
       { upsert: true, returnDocument: 'after' },
     );
     ensure(r && r.count <= max, 429, 'RATE_LIMITED');
+  }
+  /** Limits entries of an emailed code, both in the short window and over the UTC day. */
+  async function limitCodeEntry(purpose: string, email: string) {
+    await limitIdentifier(purpose, email);
+    await limitIdentifier(purpose + '-day', email, CODE_ATTEMPTS_PER_DAY, DAY_MS);
   }
   const common = async (req: Request, path?: string) => {
     origin(req);
@@ -297,7 +303,7 @@ export function mountAuth(
     await common(req, '/auth/verify');
     const body = requestBody(req);
     const email = identifier(field(body, 'identifier'));
-    await limitIdentifier('verify', email);
+    await limitCodeEntry('verify', email);
     const pending = await c('users').findOne({
       emailNormalized: email,
       ...syntheticOnly(),
@@ -429,9 +435,9 @@ export function mountAuth(
     await common(req, '/auth/password-reset/confirm');
     const body = requestBody(req),
       email = identifier(field(body, 'identifier'));
-    await limitIdentifier('password-reset-confirm', email);
+    await limitCodeEntry('password-reset-confirm', email);
     const code = field(body, 'code');
-    ensure(/^[0-9]{8}$/.test(code) || acceptsTestCode(code), 401, 'INVALID_CREDENTIALS');
+    ensure(isChallengeCode(code), 401, 'INVALID_CREDENTIALS');
     const encoded = await passwordHash(field(body, 'password'));
     const changed = await tx(async (s) => {
       const opt = { session: s },
