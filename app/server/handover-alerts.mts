@@ -1,4 +1,5 @@
 import { idText, sameId, type EntityId } from './domain-types.mts';
+import { attendedByRecipient } from './notification-recipients.mts';
 
 const hour = 3600000;
 export type HandoverAlertKind =
@@ -11,6 +12,8 @@ export type AlertTask = {
   groupId: EntityId;
   assigneeId: EntityId | null;
   createdBy: EntityId;
+  /** APPOINTMENT, ERRAND or LAB_TEST; decides whether the care recipient is reminded. */
+  type?: unknown;
   assignmentStatus: string;
   executionStatus: string;
   assignmentVersion: number;
@@ -85,7 +88,10 @@ export function alertAudience(type: HandoverAlertKind, task: AlertTask, member: 
     task.assigneeId !== null &&
     sameId(task.assigneeId, member.userId) &&
     eligibleRoles.includes(member.role);
-  if (reminder(type)) return assigned;
+  // Reminders go to whoever is taking the handover, and to the care recipient for a visit they
+  // attend themselves. The care recipient receives no escalation or overdue alert.
+  if (reminder(type))
+    return assigned || (member.role === 'CARE_RECIPIENT' && attendedByRecipient(task.type));
   const manager =
     member.role === 'PRIMARY_ADMIN' ||
     (member.role === 'FAMILY_MEMBER' && sameId(task.createdBy, member.userId));

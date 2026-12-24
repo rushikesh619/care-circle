@@ -2158,6 +2158,43 @@
       "createdAt": {
         "type": "string",
         "format": "date-time"
+      },
+      "sourceType": {
+        "type": "string",
+        "enum": ["TASK", "DOSE", "JOIN_REQUEST"],
+        "description": "What the notification is about: a handover, a dose, or a request to join the care circle."
+      },
+      "sourceId": {
+        "type": "string",
+        "minLength": 24,
+        "maxLength": 24,
+        "pattern": "^[a-fA-F0-9]{24}$",
+        "description": "For a handover: its id, returned by the inbox list only and only for a member who may read it. Never set for doses or join requests."
+      },
+      "sourceTitle": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "description": "The handover's title, only for a member who may read that handover. Never set for doses."
+      },
+      "actorName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "description": "Display name of the member who made the change, while they are still a member of the circle. Absent for system reminders and alerts."
+      },
+      "subjectId": {
+        "type": "string",
+        "minLength": 24,
+        "maxLength": 24,
+        "pattern": "^[a-fA-F0-9]{24}$",
+        "description": "For an assignment: the member who now holds the handover, while they are still a member of the circle."
+      },
+      "subjectName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "description": "Display name of that member."
       }
     },
     "required": ["id", "groupId", "version", "type", "priority", "state", "createdAt"]
@@ -2612,6 +2649,35 @@
     },
     "required": ["items", "nextCursor"]
   },
+  "NotificationUnreadCount": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "count": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 50,
+        "description": "Unread notifications the account can still see, among its 50 newest unread ones."
+      },
+      "capped": {
+        "type": "boolean",
+        "description": "True when older unread notifications exist that were not counted."
+      }
+    },
+    "required": ["count", "capped"]
+  },
+  "NotificationReadAll": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "updated": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "How many notifications changed from UNREAD to READ."
+      }
+    },
+    "required": ["updated"]
+  },
   "PrivacyRequestPage": {
     "type": "object",
     "additionalProperties": false,
@@ -2889,6 +2955,10 @@
         "type": "string",
         "enum": ["ALL", "HIGH_PRIORITY"],
         "description": "ALL notifications, or HIGH_PRIORITY alerts only (unconfirmed doses, escalations, overdue handovers)."
+      },
+      "allUpdates": {
+        "type": "boolean",
+        "description": "Optional. Left out, the stored choice is kept."
       }
     },
     "required": ["emailEnabled", "emailScope"]
@@ -2907,6 +2977,10 @@
       },
       "emailDeliverable": {
         "type": "boolean"
+      },
+      "allUpdates": {
+        "type": "boolean",
+        "description": "Applies in circles where the account is the care recipient. False (default): only reminders before visits they attend and notices when such a visit is cancelled or moved. True: every handover update."
       }
     },
     "required": ["emailEnabled", "emailScope", "emailDeliverable"]

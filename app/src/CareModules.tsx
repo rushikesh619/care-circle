@@ -8,6 +8,7 @@ import type {
   Document,
   Group,
   Member,
+  Notification,
   Task,
   TaskNote,
   Medication,
@@ -41,6 +42,14 @@ import {
   type NoteSeverity,
 } from './handover-display.mts';
 import { emptyFilters, withDayRange, withListQuery, type ListFilters } from './list-query.mts';
+import {
+  groupNotifications,
+  notificationInitial,
+  notificationTarget,
+  notificationText,
+  timeAgo,
+  type NotificationTarget,
+} from './notification-text.mts';
 import { loadDraft, pendingChanges, saveDraft, toggleDraft } from './checklist-drafts.mts';
 import {
   defaultTaskFilters,
@@ -1072,7 +1081,54 @@ function TaskCard({ p, t }: { p: Props; t: Task }) {
     </article>
   );
 }
-export function Handovers(p: Props) {
+/**
+ * The handover a notification pointed at, shown above the list whatever the list's filters and
+ * paging. It is read again whenever the records change, and closes itself with a message when
+ * the handover can no longer be read.
+ */
+function FocusedHandover({ p, taskId, close }: { p: Props; taskId: string; close: () => void }) {
+  const [task, setTask] = useState<Task | null>(null);
+  const closeLatest = useLatestCallback(close),
+    read = useLatestCallback(() => readResponse(p.request, 'Task', '/tasks/' + taskId)),
+    fail = useLatestCallback(p.onError);
+  useEffect(() => {
+    let active = true;
+    read()
+      .then((t) => {
+        if (active) setTask(t);
+      })
+      .catch(() => {
+        if (!active) return;
+        fail('That handover is no longer available to you.');
+        closeLatest();
+      });
+    return () => {
+      active = false;
+    };
+  }, [taskId, p.stamp, read, fail, closeLatest]);
+  return (
+    <section className="focus-panel" aria-label="Handover opened from a notification">
+      <div className="section-head">
+        <h2>From your notification</h2>
+        <button type="button" onClick={close}>
+          Show all handovers
+        </button>
+      </div>
+      {task ? (
+        <TaskCard key={task.id + ':' + task.assignmentVersion} p={p} t={task} />
+      ) : (
+        <article className="card">Loading handover…</article>
+      )}
+    </section>
+  );
+}
+export function Handovers(
+  p: Props & {
+    /** A handover to show first, opened from a notification. */
+    focusTaskId?: string;
+    onFocusClosed?: () => void;
+  },
+) {
   const [create, setCreate] = useState(false),
     [filters, setFilters] = useState<TaskListFilters>(defaultTaskFilters);
   const list = usePage(
@@ -1082,8 +1138,17 @@ export function Handovers(p: Props) {
   );
   const set = <K extends keyof TaskListFilters>(k: K, v: TaskListFilters[K]) =>
     setFilters((f) => ({ ...f, [k]: v }));
+  const others = p.focusTaskId ? list.items.filter((t) => t.id !== p.focusTaskId) : list.items;
   return (
     <div className="stack">
+      {p.focusTaskId && (
+        <FocusedHandover
+          key={p.focusTaskId}
+          p={p}
+          taskId={p.focusTaskId}
+          close={() => p.onFocusClosed?.()}
+        />
+      )}
       <article className="card">
         <div className="section-head">
           <h2>Care handovers</h2>
@@ -1183,12 +1248,16 @@ export function Handovers(p: Props) {
           )}
         </div>
       </article>
-      {list.items.map((t) => (
+      {others.map((t) => (
         <TaskCard key={t.id + ':' + t.assignmentVersion} p={p} t={t} />
       ))}
-      {!list.items.length && (
+      {!others.length && (
         <article className="card">
-          {list.loading ? 'Loading handovers…' : 'No authorized handovers match this filter.'}
+          {list.loading
+            ? 'Loading handovers…'
+            : p.focusTaskId
+              ? 'No other handovers match this filter.'
+              : 'No authorized handovers match this filter.'}
         </article>
       )}
       <PageMore data={list} disabled={p.disabled} />
@@ -2076,25 +2145,88 @@ export function History(p: Props) {
   );
 }
 
-const notificationLabels: Record<string, string> = {
-  DOSE_MISSED_ALERT: 'Dose unconfirmed at deadline',
-  DOSE_REMINDER: 'Scheduled dose awaiting confirmation',
-  TASK_SLA_ESCALATED: 'Handover awaiting acceptance',
-  TASK_REMINDER_24H: 'Handover reminder: 24-hour window',
-  TASK_REMINDER_2H: 'Handover reminder: two-hour window',
-  TASK_OVERDUE: 'Handover overdue',
-};
+/** Maps a notification to the timeline icon family used when nobody is named. */
+const notificationIcon = (n: Notification) =>
+  n.type === 'JOIN_REQUEST'
+    ? 'MEMBER_JOINED'
+    : n.type.startsWith('DOSE_')
+      ? 'MEDICATION_STARTED'
+      : n.type.startsWith('TASK_')
+        ? 'TASK_COMPLETED'
+        : n.type;
 
-export function Inbox(p: Props & { groups: Group[] }) {
-  const [filters, setFilters] = useState<ListFilters>(emptyFilters);
+export function Inbox(
+  p: Props & {
+    groups: Group[];
+    /** Opens the record a notification is about (another circle's too). */
+    onOpen: (n: Notification, target: NotificationTarget) => void;
+    /** Called after notifications were marked read, so the unread badge can refresh. */
+    onRead: () => void;
+  },
+) {
+  const [filters, setFilters] = useState<ListFilters>(emptyFilters),
+    [marking, setMarking] = useState(false);
   const list = usePage(p, withListQuery('/notifications', filters), pageReader('NotificationPage'));
+  const groups = groupNotifications(list.items),
+    anyUnread = list.items.some((n) => n.state === 'UNREAD'),
+    blocked = p.disabled || marking;
+  async function markOne(n: Notification) {
+    if (await run(p, '/notifications/' + n.id + '/read', 'POST', undefined, n.version)) {
+      p.onRead();
+      await list.load();
+    }
+  }
+  /** One request for every unread notification, or for those about one handover. */
+  async function markAll(sourceId?: string) {
+    if (blocked) return false;
+    setMarking(true);
+    try {
+      await readResponse(
+        p.request,
+        'NotificationReadAll',
+        '/notifications/read-all' + (sourceId ? '?sourceId=' + encodeURIComponent(sourceId) : ''),
+        { method: 'POST' },
+      );
+      p.onRead();
+      await list.load();
+      return true;
+    } catch (e) {
+      p.onError(e instanceof Error ? title(e.message) : 'Unable to mark notifications as read');
+      return false;
+    } finally {
+      setMarking(false);
+    }
+  }
+  async function open(n: Notification, target: NotificationTarget, unreadInGroup: number) {
+    // Opening is reading: the entry (and earlier updates on the same handover) is marked read.
+    if (unreadInGroup > 1 && n.sourceId) {
+      if (!(await markAll(n.sourceId))) return;
+    } else if (n.state === 'UNREAD') {
+      if (!(await run(p, '/notifications/' + n.id + '/read', 'POST', undefined, n.version))) return;
+      p.onRead();
+    }
+    p.onOpen(n, target);
+  }
   return (
     <div className="stack">
       <article className="card">
-        <h2>Notification inbox</h2>
+        <div className="section-head">
+          <h2>Notification inbox</h2>
+          {anyUnread && (
+            <button
+              type="button"
+              disabled={blocked}
+              onClick={safeHandler(p.onError, async () => {
+                await markAll();
+              })}
+            >
+              Mark all as read
+            </button>
+          )}
+        </div>
         <p className="muted">
-          In-app events for your authorized care circles. External push and email reminders are not
-          enabled.
+          Updates on handovers and doses in your care circles, newest first. Open one to go to the
+          record it is about.
         </p>
         <ListControls
           label="Filter and sort notifications"
@@ -2110,35 +2242,89 @@ export function Inbox(p: Props & { groups: Group[] }) {
           ]}
         />
       </article>
-      {list.items.map((n) => (
-        <article className="card" key={n.id}>
-          <div className="section-head">
-            <h3>{notificationLabels[n.type] ?? title(n.type)}</h3>
-            <span className="status">
-              {n.priority === 'HIGH' ? 'High priority · ' : ''}
-              {title(n.state)}
-            </span>
-          </div>
-          <p>
-            {p.groups.find((g) => g.id === n.groupId)?.name || 'Authorized care circle'} ·{' '}
-            {p.fmt(n.createdAt)}
-          </p>
-          {n.state === 'UNREAD' && (
-            <button
-              disabled={p.disabled}
-              onClick={safeHandler(p.onError, async () => {
-                if (await run(p, '/notifications/' + n.id + '/read', 'POST', undefined, n.version))
-                  await list.load();
-              })}
-            >
-              Mark as read
-            </button>
-          )}
-        </article>
-      ))}
+      {groups.map(({ head: n, earlier }) => {
+        const text = notificationText(n, p.me),
+          target = notificationTarget(n),
+          initial = notificationInitial(n),
+          unread = n.state === 'UNREAD',
+          unreadInGroup = [n, ...earlier].filter((x) => x.state === 'UNREAD').length,
+          ago = timeAgo(n.createdAt);
+        return (
+          <article
+            className={'card notification' + (unreadInGroup ? ' notification-unread' : '')}
+            key={n.id}
+          >
+            <div className="section-head">
+              <div className="notification-main">
+                <span className="avatar" aria-hidden="true">
+                  {initial || <TimelineIcon type={notificationIcon(n)} />}
+                </span>
+                <div>
+                  <h3>{text.title}</h3>
+                  {text.detail && <p className="notification-detail">{text.detail}</p>}
+                </div>
+              </div>
+              <span className="status">
+                {n.priority === 'HIGH' ? 'High priority · ' : ''}
+                {title(n.state)}
+              </span>
+            </div>
+            <p className="muted">
+              {p.groups.find((g) => g.id === n.groupId)?.name || 'Authorized care circle'} ·{' '}
+              <time dateTime={n.createdAt}>
+                {ago ? ago + ' (' + p.fmt(n.createdAt) + ')' : p.fmt(n.createdAt)}
+              </time>
+            </p>
+            {earlier.length > 0 && (
+              <details className="notification-earlier">
+                <summary>
+                  {earlier.length === 1 ? '1 earlier update' : earlier.length + ' earlier updates'}
+                </summary>
+                <ul>
+                  {earlier.map((x) => (
+                    <li key={x.id}>
+                      {notificationText(x, p.me).title}
+                      <span className="muted">
+                        {' '}
+                        · {timeAgo(x.createdAt) || p.fmt(x.createdAt)}
+                        {x.state === 'UNREAD' ? ' · Unread' : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            <div className="actions">
+              {target && (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={blocked}
+                  onClick={safeHandler(p.onError, () => open(n, target, unreadInGroup))}
+                >
+                  {target.action}
+                </button>
+              )}
+              {unread && (
+                <button
+                  type="button"
+                  disabled={blocked}
+                  onClick={safeHandler(p.onError, () => markOne(n))}
+                >
+                  Mark as read
+                </button>
+              )}
+            </div>
+          </article>
+        );
+      })}
       {!list.items.length && (
         <article className="card">
-          {list.loading ? 'Loading inbox…' : 'No visible notifications match this filter.'}
+          {list.loading
+            ? 'Loading inbox…'
+            : filters.values.state
+              ? 'No notifications match this filter.'
+              : 'You have no notifications yet. Updates from your care circles will appear here.'}
         </article>
       )}
       <PageMore data={list} disabled={p.disabled} />

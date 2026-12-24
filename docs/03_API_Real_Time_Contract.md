@@ -16,7 +16,7 @@ OpenAPI lists methods, paths, DTOs and status families. FSD §2 controls resourc
 | Medication | GET/POST groups/{groupId}/medications; GET/PATCH medications/{medId}; PATCH medications/{medId}/stop; POST medications/{medId}/prn-logs; GET groups/{groupId}/medication-logs; POST medication-logs/{logId}/claim, release, ack, correct | schedule revision, slot CAS, PRN warning acknowledgement, late/skip reasons |
 | Vault | POST groups/{groupId}/documents/presign-upload; GET upload-sessions/{uploadId}; POST upload-sessions/{uploadId}/validate; POST groups/{groupId}/documents; GET groups/{groupId}/documents; GET documents/{docId}; GET documents/{docId}/content; PATCH documents/{docId}/sharing; DELETE documents/{docId}; POST documents/{docId}/restore | uploader session + validated object; metadata commit; gateway streams authorized bytes; no v2 direct presigned GET |
 | History/SOS | GET groups/{groupId}/timeline, audit-logs; POST groups/{groupId}/emergency-notes | source-filtered timeline; audit A/F; manual note by A/F |
-| Notifications | GET notifications; POST notifications/{notificationId}/read; POST devices; DELETE devices/{deviceId} | current user only; current source authorization; revoke device on logout |
+| Notifications | GET notifications; GET notifications/unread-count; POST notifications/{notificationId}/read; POST notifications/read-all; POST devices; DELETE devices/{deviceId} | current user only; current source authorization; revoke device on logout |
 | Sync/privacy | GET groups/{groupId}/snapshot; POST privacy-requests; GET privacy-requests; GET privacy-requests/{requestId}; GET privacy-requests/{requestId}/export | snapshot scoped, current membership; own privacy requests; review and resolution by the operator CLI outside the user API; export download only by the requester while the window is open |
 
 ## Real-time protocol
@@ -154,6 +154,24 @@ stored-pending invites past expiry); redemptions `status`; notifications `state`
 request's sort and filters and returns 400 `INVALID_CURSOR` if reused with different ones. Response
 schemas are unchanged. Members and the circle list are bounded and unpaginated; the UI filters and
 sorts them in the browser.
+
+REST 2.20.0 (notifications): `Notification` gains optional fields, returned by the inbox list
+only and only for a record the caller may read: `sourceType` (`TASK`, `DOSE`, `JOIN_REQUEST`),
+`sourceId` and `sourceTitle` (a handover's id and title; never set for doses or join requests),
+`actorName` (the member who
+made the change, while still a member of the circle; absent for system reminders and alerts),
+`subjectId` and `subjectName` (for an assignment, the member who now holds the handover).
+`GET /notifications/unread-count` returns `{count, capped}`: the unread notifications the caller
+can still see among their 50 newest unread ones, with `capped` true when older unread ones were
+not counted. `POST /notifications/read-all` marks every unread notification of the caller read
+(optionally only those about one record, `?sourceId=`), returns `{updated}`, takes no body and no
+Idempotency-Key, and is idempotent. Notification types written by handover changes:
+`TASK_CREATED`, `TASK_ASSIGNED`, `TASK_UNASSIGNED`, `TASK_ACCEPTED`, `TASK_DECLINED`,
+`TASK_NOTE_ADDED`, `TASK_COMPLETED`, `TASK_CORRECTED`, `TASK_CANCELLED`, `TASK_RESCHEDULED`; a
+join request waiting for approval writes `JOIN_REQUEST` to every admin and is shown only while it
+is still pending. Recipients follow the role hierarchy in `server/notification-recipients.mts`;
+the person who made the change is never among them. `NotificationPreferences` gains `allUpdates`
+(the care recipient's choice; optional on `PUT`, where leaving it out keeps the stored value).
 
 REST 2.11.0: `GET /account/notification-preferences` returns `{emailEnabled, emailScope,
 emailDeliverable}` for the caller; `PUT` replaces `{emailEnabled, emailScope}` (`ALL` or

@@ -47,6 +47,7 @@ type TaskRow = {
   scheduledAt: Date;
   updatedAt: Date;
   createdBy: Id;
+  type?: string;
   assignedAt?: Date;
   reminderEligibleFrom?: Date;
 };

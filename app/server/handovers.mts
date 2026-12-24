@@ -119,7 +119,7 @@ export function mountHandovers(
   taskDto: (task: GroupResource, role: string, session: Session) => Promise<unknown>,
 ) {
   const h = careService(api, db, auth, scope),
-    { c, opt, event, timeline, notify, change, route, read, page } = h;
+    { c, opt, event, timeline, notifyHandover, change, route, read, page } = h;
   const changeTask = async (
     x: RequestContext,
     collection: string,
@@ -280,10 +280,9 @@ export function mountHandovers(
         ...(assignee ? { assignedAt: now } : {}),
       });
       await c('tasks').insertOne(t, opt(x.s));
-      if (assignee) {
-        await history(x, t, 'ASSIGNED', assignee);
-        await notify(x, assignee, 'TASK_ASSIGNED', t, t.assignmentVersion);
-      }
+      if (assignee) await history(x, t, 'ASSIGNED', assignee);
+      // The assignee is told it is theirs; the levels above the creator are told it exists.
+      await notifyHandover(x, 'TASK_CREATED', t, t.assignmentVersion);
       await event(x, 'TASK_CREATED', 'TASK', t);
       return t;
     },
@@ -320,6 +319,7 @@ export function mountHandovers(
       await invalidate(x, t);
     }
     const n = await changeTask(x, 'tasks', t, p);
+    if (rescheduled) await notifyHandover(x, 'TASK_RESCHEDULED', n, n.scheduleVersion);
     await event(x, 'TASK_UPDATED', 'TASK', n);
     return n;
   });
@@ -347,9 +347,7 @@ export function mountHandovers(
       reason ? {} : { reassignReason: '' },
     );
     await history(x, n, t.assigneeId ? 'REASSIGNED' : 'ASSIGNED', u, reason);
-    await notify(x, u, 'TASK_ASSIGNED', n, n.assignmentVersion);
-    if (t.assigneeId && !same(t.assigneeId, u))
-      await notify(x, t.assigneeId, 'TASK_UNASSIGNED', n, n.assignmentVersion);
+    await notifyHandover(x, 'TASK_ASSIGNED', n, n.assignmentVersion, t.assigneeId);
     await event(x, 'TASK_ASSIGNED', 'TASK', n);
     return n;
   });
@@ -397,7 +395,7 @@ export function mountHandovers(
         accept ? null : clean(b.declineReason, 1, 500),
       );
       if (!accept) await invalidate(x, t);
-      await notify(x, t.createdBy, accept ? 'TASK_ACCEPTED' : 'TASK_DECLINED', n, n.version);
+      await notifyHandover(x, accept ? 'TASK_ACCEPTED' : 'TASK_DECLINED', n, n.version);
       await event(x, accept ? 'TASK_ACCEPTED' : 'TASK_DECLINED', 'TASK', n);
       return n;
     },
@@ -459,6 +457,7 @@ export function mountHandovers(
         opt(x.s),
       );
       const n = await changeTask(x, 'tasks', t, { noteCounts: counts });
+      await notifyHandover(x, 'TASK_NOTE_ADDED', n, n.version);
       await event(x, 'TASK_NOTE_ADDED', 'TASK', n);
       return n;
     },
@@ -526,6 +525,7 @@ export function mountHandovers(
       n,
       correction ? 'Handover outcome corrected' : 'Handover completed',
     );
+    await notifyHandover(x, correction ? 'TASK_CORRECTED' : 'TASK_COMPLETED', n, n.version);
     await event(x, correction ? 'TASK_CORRECTED' : 'TASK_COMPLETED', 'TASK', n);
     return n;
   }
@@ -566,7 +566,7 @@ export function mountHandovers(
       });
       await invalidate(x, t);
       await history(x, n, 'CANCELLED', t.assigneeId, reason);
-      await notify(x, t.assigneeId, 'TASK_CANCELLED', n, n.version);
+      await notifyHandover(x, 'TASK_CANCELLED', n, n.version);
       await event(x, 'TASK_CANCELLED', 'TASK', n);
       return n;
     },

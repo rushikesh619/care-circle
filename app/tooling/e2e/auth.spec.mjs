@@ -232,6 +232,148 @@ test('handover inbox presents reminder and escalation labels with priority', asy
   await expect.poll(() => inboxQueries.at(-1)?.toString()).toBe('limit=30');
 });
 
+test('inbox says who did what, counts unread and opens the handover', async ({ page }) => {
+  const userId = '000000000000000000000001',
+    groupId = '000000000000000000000002',
+    taskId = '000000000000000000000003',
+    timestamp = '2026-12-09T12:00:00Z';
+  const token =
+    'test.' +
+    Buffer.from(
+      JSON.stringify({ sub: userId, sid: userId, exp: Math.floor(Date.now() / 1000) + 900 }),
+    ).toString('base64url') +
+    '.test';
+  const group = {
+    id: groupId,
+    version: 1,
+    membershipVersion: 1,
+    name: 'Synthetic QA circle',
+    timezone: 'Asia/Kolkata',
+    recipient: { name: 'Fictional recipient' },
+    emergencyContacts: [],
+    role: 'FAMILY_MEMBER',
+    updatedAt: timestamp,
+  };
+  const task = {
+    id: taskId,
+    groupId,
+    version: 3,
+    assignmentVersion: 2,
+    scheduleVersion: 1,
+    createdBy: userId,
+    type: 'APPOINTMENT',
+    title: 'Fictional clinic visit',
+    scheduledAt: timestamp,
+    assigneeId: '000000000000000000000009',
+    assignmentStatus: 'ACCEPTED',
+    executionStatus: 'NOT_STARTED',
+    isOverdue: false,
+    requiresDocumentUpload: false,
+    prerequisiteDocIds: [],
+    checklist: [],
+    updatedAt: timestamp,
+  };
+  const about = { sourceType: 'TASK', sourceId: taskId, sourceTitle: task.title };
+  let notifications = [
+    { type: 'TASK_ACCEPTED', actorName: 'Sunita', ...about },
+    { type: 'TASK_NOTE_ADDED', actorName: 'Sunita', ...about },
+    { type: 'DOSE_REMINDER', sourceType: 'DOSE' },
+  ].map((n, i) => ({
+    id: String(i + 5).padStart(24, '0'),
+    groupId,
+    version: 1,
+    priority: 'NORMAL',
+    state: 'UNREAD',
+    createdAt: timestamp,
+    ...n,
+  }));
+  const readAll = [];
+  await page.route('**/api/v2/**', async (route) => {
+    const request = route.request(),
+      url = new URL(request.url()),
+      path = url.pathname;
+    if (path === '/api/v2/auth/login')
+      return route.fulfill({
+        json: {
+          accessToken: token,
+          expiresIn: 900,
+          user: { id: userId, name: 'QA user', timezone: 'Asia/Kolkata', mfaEnabled: false },
+        },
+      });
+    if (path === '/api/v2/groups')
+      return route.fulfill({ json: { items: [group], nextCursor: null } });
+    if (path === '/api/v2/groups/' + groupId + '/snapshot')
+      return route.fulfill({
+        json: {
+          snapshotId: '11111111-1111-4111-8111-111111111111',
+          serverTime: timestamp,
+          group,
+          tasks: [task],
+          medications: [],
+          doseLogs: [],
+          truncated: false,
+          members: [{ userId, name: 'QA user', role: 'FAMILY_MEMBER', version: 1 }],
+        },
+      });
+    if (path === '/api/v2/notifications')
+      return route.fulfill({ json: { items: notifications, nextCursor: null } });
+    if (path === '/api/v2/notifications/unread-count')
+      return route.fulfill({
+        json: {
+          count: notifications.filter((n) => n.state === 'UNREAD').length,
+          capped: false,
+        },
+      });
+    if (path === '/api/v2/notifications/read-all' && request.method() === 'POST') {
+      const sourceId = url.searchParams.get('sourceId');
+      readAll.push(sourceId);
+      const before = notifications.filter((n) => n.state === 'UNREAD').length;
+      notifications = notifications.map((n) =>
+        !sourceId || n.sourceId === sourceId ? { ...n, state: 'READ' } : n,
+      );
+      return route.fulfill({
+        json: { updated: before - notifications.filter((n) => n.state === 'UNREAD').length },
+      });
+    }
+    if (path === '/api/v2/tasks/' + taskId) return route.fulfill({ json: task });
+    if (path === '/api/v2/groups/' + groupId + '/tasks')
+      return route.fulfill({ json: { items: [task], nextCursor: null } });
+    return route.fallback();
+  });
+  await page.getByLabel('Email address').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  // The unread count sits on the navigation item without changing its name.
+  const inbox = page.getByRole('button', { name: 'Notifications', exact: true });
+  await expect(page.locator('.nav-badge')).toHaveText('3');
+  await expect(page.locator('#nav-unread')).toHaveText('3 unread notifications');
+  await inbox.click();
+  // Both updates on the handover share one entry; the dose reminder keeps its own.
+  await expect(
+    page.getByRole('heading', { name: 'Sunita accepted “Fictional clinic visit”', exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('1 earlier update', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Scheduled dose awaiting confirmation', exact: true }),
+  ).toBeVisible();
+  // Opening the entry marks that handover's updates read in one request and shows the handover.
+  await page.getByRole('button', { name: 'Open handover' }).click();
+  await expect(page.getByRole('heading', { name: 'From your notification' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Fictional clinic visit' })).toBeVisible();
+  expect(readAll).toEqual([taskId]);
+  await expect(page.locator('.nav-badge')).toHaveText('1');
+  await page.getByRole('button', { name: 'Show all handovers' }).click();
+  await expect(page.getByRole('heading', { name: 'From your notification' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Fictional clinic visit' })).toBeVisible();
+  // "Mark all as read" clears what is left, and the badge disappears.
+  await inbox.click();
+  await page.getByRole('button', { name: 'Mark all as read' }).click();
+  await expect.poll(() => readAll).toEqual([taskId, null]);
+  await expect(page.locator('.nav-badge')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0);
+});
+
 test('caregivers have no relationship field in the roster, member editor or invite form', async ({
   page,
 }) => {

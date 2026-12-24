@@ -1,13 +1,26 @@
 import mongoose from 'mongoose';
 import type { Router, Request } from 'express';
 import type { Document, Filter } from 'mongodb';
-import type { Auth, Authenticated, Id, Session, Scope, RequestContext } from './http-types.mts';
+import type {
+  Auth,
+  Authenticated,
+  Id,
+  MemberRow,
+  Session,
+  Scope,
+  RequestContext,
+} from './http-types.mts';
 import { idText, sameId, isRecord } from './domain-types.mts';
 import { randomUUID, createHash } from 'node:crypto';
 import { loadKeyring, macSign, macValid } from './keys.mts';
 import { tx, oid, type Database } from './db.mts';
 import { Fault, ensure, canonical } from './rules.mts';
 import { input, output } from './contracts.mts';
+import {
+  handoverRecipients,
+  wantsAllUpdates,
+  type HandoverEvent,
+} from './notification-recipients.mts';
 export const id = () => new mongoose.Types.ObjectId();
 export const same = sameId;
 export const manager = (m: { role: string }) => ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(m.role);
@@ -25,6 +38,7 @@ export type GroupResource = { _id: Id; groupId: Id } & Record<string, unknown>;
 export type VersionedResource = GroupResource & { version: number };
 type ResourceRef = { _id: Id; version: number };
 type TimelineRef = { _id: Id; outcome?: { revision: number }; scheduleVersion?: number };
+type NotifiableTask = { _id: Id; createdBy: Id; assigneeId: Id | null; type?: unknown };
 type IdempotencyRow = {
   _id?: Id;
   userId: Id;
@@ -132,40 +146,72 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
       opt(ctx.s),
     );
   }
-  async function notify(
+  /**
+   * Tells the right members about a change to a handover (see notification-recipients.mts):
+   * up the role hierarchy from the person who made the change, plus the handover's creator and
+   * assignee, and never the person themselves. Each row records who made the change and, for an
+   * assignment, who now holds the handover.
+   */
+  async function notifyHandover(
     ctx: RequestContext,
-    u: Id | null | undefined,
-    type: string,
-    r: { _id: Id },
+    type: HandoverEvent,
+    task: NotifiableTask,
     stamp: number | string,
+    previousAssigneeId: Id | null = null,
   ) {
-    if (
-      !u ||
-      !(await c('group_memberships').findOne(
-        { groupId: ctx.g, userId: u, removedAt: null },
-        opt(ctx.s),
-      ))
-    )
-      return;
-    const now = new Date(),
-      dedupeKey = type + ':' + idText(r._id) + ':' + stamp;
-    await c('notifications').updateOne(
-      { userId: u, dedupeKey },
+    const members = await c<MemberRow>('group_memberships')
+      .find({ groupId: ctx.g, removedAt: null }, opt(ctx.s))
+      .limit(200)
+      .toArray();
+    const careRecipients = members.filter((m) => m.role === 'CARE_RECIPIENT').map((m) => m.userId),
+      optedIn = new Set<string>();
+    if (careRecipients.length)
+      for (const u of await c<{ _id: Id; notificationPreferences?: unknown }>('users')
+        .find(
+          { _id: { $in: careRecipients } },
+          { ...opt(ctx.s), projection: { notificationPreferences: 1 } },
+        )
+        .toArray())
+        if (wantsAllUpdates(u.notificationPreferences)) optedIn.add(idText(u._id));
+    const recipients = handoverRecipients(
       {
-        $setOnInsert: {
-          groupId: ctx.g,
-          type,
-          sourceId: r._id,
-          priority: 'NORMAL',
-          state: 'UNREAD',
-          deliveryState: 'PENDING',
-          createdAt: now,
-          updatedAt: now,
-          version: 1,
-        },
+        type,
+        actorId: ctx.a.userId,
+        actorRole: ctx.member.role,
+        task: { createdBy: task.createdBy, assigneeId: task.assigneeId, type: task.type },
+        previousAssigneeId,
       },
-      { ...opt(ctx.s), upsert: true },
+      members.map((m) => ({
+        userId: m.userId,
+        role: m.role,
+        allUpdates: optedIn.has(idText(m.userId)),
+      })),
     );
+    const now = new Date(),
+      subject =
+        (type === 'TASK_ASSIGNED' || type === 'TASK_CREATED') && task.assigneeId
+          ? { subjectId: task.assigneeId }
+          : {};
+    for (const r of recipients)
+      await c('notifications').updateOne(
+        { userId: r.userId, dedupeKey: r.type + ':' + idText(task._id) + ':' + stamp },
+        {
+          $setOnInsert: {
+            groupId: ctx.g,
+            type: r.type,
+            sourceId: task._id,
+            actorId: ctx.a.userId,
+            ...subject,
+            priority: 'NORMAL',
+            state: 'UNREAD',
+            deliveryState: 'PENDING',
+            createdAt: now,
+            updatedAt: now,
+            version: 1,
+          },
+        },
+        { ...opt(ctx.s), upsert: true },
+      );
   }
   async function change(
     ctx: RequestContext,
@@ -360,5 +406,5 @@ export function careService(api: Router, db: Database, auth: Auth, scope: Scope)
     }
     return output(schema, { items, nextCursor });
   }
-  return { c, opt, event, timeline, notify, change, route, read, page };
+  return { c, opt, event, timeline, notifyHandover, change, route, read, page };
 }

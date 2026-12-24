@@ -88,3 +88,23 @@ test('stale or no longer authorized alerts fail closed at inbox read', () => {
   assert.equal(alertVisible(sla, task, admin), true);
   assert.equal(alertVisible(sla, accepted, admin), false);
 });
+
+test('the care recipient is reminded of visits they attend, and never alerted', () => {
+  const recipient = { userId: 'recipient', role: 'CARE_RECIPIENT' };
+  const visit = { ...accepted, type: 'APPOINTMENT' };
+  for (const type of ['TASK_REMINDER_24H', 'TASK_REMINDER_2H']) {
+    assert.equal(alertAudience(type, visit, recipient), true, type);
+    assert.equal(alertAudience(type, { ...accepted, type: 'LAB_TEST' }, recipient), true, type);
+    // An errand is run for them: only whoever is taking it is reminded.
+    assert.equal(alertAudience(type, { ...accepted, type: 'ERRAND' }, recipient), false, type);
+    assert.equal(alertAudience(type, accepted, recipient), false, type);
+    assert.equal(alertAudience(type, visit, assignee), true, type);
+    assert.equal(alertAudience(type, visit, admin), false, type);
+  }
+  for (const type of ['TASK_SLA_ESCALATED', 'TASK_OVERDUE'])
+    assert.equal(alertAudience(type, visit, recipient), false, type);
+  const reminder = { type: 'TASK_REMINDER_24H', scheduleVersion: 1, assignmentVersion: 1 };
+  assert.equal(alertVisible(reminder, visit, recipient), true);
+  // A reminder for an earlier schedule is no longer current for anyone.
+  assert.equal(alertVisible({ ...reminder, scheduleVersion: 0 }, visit, recipient), false);
+});

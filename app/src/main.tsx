@@ -31,7 +31,7 @@ import {
 import { Toasts, StepUp, type Toast } from './Feedback';
 import { Brand, Loader } from './Brand';
 import { sessionIdentity, selectGroup, isRevokedGroup, isSessionError } from './session-rules.mjs';
-import type { Dose, Group, Snapshot } from './api-types';
+import type { Dose, Group, Notification, Snapshot } from './api-types';
 import {
   announceSynced,
   countOtherAccounts,
@@ -57,6 +57,7 @@ import {
   type QueuedDose,
 } from './dose-queue-rules.mts';
 import { human, isRecord, parseResponse, tokenClaims } from './api-response';
+import { unreadBadge, unreadLabel, type NotificationTarget } from './notification-text.mts';
 import { RECOVERY_WARNING_AT } from './account-rules.mts';
 import { useLatestCallback } from './use-latest-callback';
 import { syncRevision } from './sync-status.mts';
@@ -138,6 +139,9 @@ function App() {
     [gid, setGid] = useState(''),
     [snap, setSnap] = useState<Snapshot | null>(null),
     [tab, setTab] = useState('Overview'),
+    // Unread notifications for the navigation badge, and a handover opened from the inbox.
+    [unread, setUnread] = useState(0),
+    [focusTask, setFocusTask] = useState(''),
     [toasts, setToasts] = useState<Toast[]>([]),
     [stepUpOpen, setStepUpOpen] = useState(false),
     [busy, setBusy] = useState(false),
@@ -199,6 +203,8 @@ function App() {
     setSnap(null);
     setPending(null);
     setNeedsReview(false);
+    setUnread(0);
+    setFocusTask('');
     setAccount(null);
     setOnboard(false);
     setJoining(false);
@@ -351,7 +357,9 @@ function App() {
       !path.startsWith('/auth/refresh') &&
       !path.endsWith('/mfa/enroll') &&
       !path.endsWith('/presign-upload') &&
-      !path.endsWith('/validate')
+      !path.endsWith('/validate') &&
+      // Marking one notification, or one handover's updates, as read needs no message.
+      !(path.startsWith('/notifications/') && path !== '/notifications/read-all')
     ) {
       const msg = path.endsWith('/documents')
         ? 'Document saved successfully.'
@@ -392,7 +400,10 @@ function App() {
                                       : o.method === 'DELETE'
                                         ? 'Removed successfully.'
                                         : 'Changes saved successfully.';
-      toast('success', msg);
+      toast(
+        'success',
+        path === '/notifications/read-all' ? 'All notifications marked as read.' : msg,
+      );
     }
     return result;
   }
@@ -630,17 +641,22 @@ function App() {
       setBusy(false);
     }
   }
-  function switchGroup(g: string) {
-    if (pending || busy) return;
+  /** Makes `g` the open care circle and loads its records. Callers decide whether they may. */
+  function enterGroup(g: string) {
     generation.current++;
     setSnap(null);
     setGid(g);
     current.current = { ...current.current, gid: g };
-    setTab('Overview');
+    setFocusTask('');
     setOnboard(false);
     setJoining(false);
     setSecurity(false);
     void loadSnapshot(g, true, true);
+  }
+  function switchGroup(g: string) {
+    if (pending || busy) return;
+    enterGroup(g);
+    setTab('Overview');
   }
   function navigate(t: string) {
     if (busy || (pending && t !== 'Sync') || !token) return;
@@ -648,8 +664,48 @@ function App() {
     setJoining(false);
     setOnboard(false);
     setSecurity(false);
+    setFocusTask('');
     setTab(t);
   }
+  /**
+   * Goes to the record a notification is about, in another care circle if need be. The inbox
+   * calls this right after marking the notification read, before this component has rendered
+   * again, so it checks the live lock and session and not the busy state of an older render.
+   */
+  function openNotification(n: Notification, target: NotificationTarget) {
+    if (lock.current || !current.current.token) return;
+    if (n.groupId !== current.current.gid) {
+      if (!groups.some((g) => g.id === n.groupId)) {
+        toast('info', 'That care circle is no longer available to you.');
+        return;
+      }
+      enterGroup(n.groupId);
+    }
+    setJoining(false);
+    setOnboard(false);
+    setSecurity(false);
+    setFocusTask(target.taskId ?? '');
+    setTab(target.tab);
+  }
+  // Unread notifications for the navigation badge. Best effort: on failure the last count stays.
+  const loadUnread = useLatestCallback(async () => {
+    const identity = sessionIdentity(current.current.token);
+    if (!identity || offlineRef.current || !navigator.onLine) return;
+    try {
+      const counted = parseResponse(
+        'NotificationUnreadCount',
+        await request('/notifications/unread-count', {}, false),
+      );
+      if (sessionIdentity(current.current.token) === identity) setUnread(counted.count);
+    } catch {
+      // The inbox itself still shows what is unread.
+    }
+  });
+  // Counted again whenever a fresh snapshot arrives, which also follows other people's changes.
+  const snapshotTime = snap?.serverTime;
+  useEffect(() => {
+    if (token && online && snapshotTime) void loadUnread();
+  }, [token, online, snapshotTime, loadUnread]);
   const reloadLatest = useLatestCallback(reloadGroups);
   const snapshotLatest = useLatestCallback(loadSnapshot);
   const errorLatest = useLatestCallback(setError);
@@ -1325,16 +1381,32 @@ function App() {
       <aside>
         <Brand />
         <nav aria-label="Care workspace">
-          {tabs.map((t) => (
-            <button
-              key={t}
-              aria-current={tab === t ? 'page' : undefined}
-              disabled={busy || (!!pending && t !== 'Sync') || !token}
-              onClick={() => navigate(t)}
-            >
-              {t}
-            </button>
-          ))}
+          {tabs.map((t) => {
+            // The count is a description, so the button keeps the plain name "Notifications".
+            const badge = t === 'Notifications' ? unreadBadge(unread) : '';
+            return (
+              <button
+                key={t}
+                className={badge ? 'nav-with-badge' : undefined}
+                aria-current={tab === t ? 'page' : undefined}
+                aria-describedby={badge ? 'nav-unread' : undefined}
+                disabled={busy || (!!pending && t !== 'Sync') || !token}
+                onClick={() => navigate(t)}
+              >
+                {t}
+                {badge && (
+                  <span className="nav-badge" aria-hidden="true">
+                    {badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          {unreadBadge(unread) && (
+            <span id="nav-unread" className="visually-hidden">
+              {unreadLabel(unread)}
+            </span>
+          )}
         </nav>
         <p className="muted">
           Private care workspace
@@ -1443,6 +1515,7 @@ function App() {
                 request={request}
                 disabled={disabled}
                 onError={setError}
+                careRecipient={groups.some((g) => g.role === 'CARE_RECIPIENT')}
               />
               <Privacy
                 key={me + ':' + privacyRevision}
@@ -1588,6 +1661,8 @@ function App() {
                   onError={setError}
                   fmt={fmt}
                   setTransferBusy={setBusy}
+                  focusTaskId={focusTask || undefined}
+                  onFocusClosed={() => setFocusTask('')}
                 />
               )}
               {!online && tab === 'Medications' && (
@@ -1735,6 +1810,8 @@ function App() {
                   submit={send}
                   onError={setError}
                   fmt={fmt}
+                  onOpen={openNotification}
+                  onRead={() => void loadUnread()}
                 />
               )}
               {online && tab === 'Timeline' && (

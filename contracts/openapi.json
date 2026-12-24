@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.19.0",
+    "version": "2.20.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -11433,7 +11433,7 @@
       "get": {
         "operationId": "get_notifications",
         "summary": "Own authorized notifications",
-        "description": "Own authorized notifications; FSD §2 and resource ownership predicates are normative.",
+        "description": "Own authorized notifications; FSD §2 and resource ownership predicates are normative. Each item says what kind of record it is about (sourceType); for a handover it also carries the handover's id and title and the member who made the change, only where the account may read that handover.",
         "x-authorized-roles": "Authenticated",
         "parameters": [
           {
@@ -11733,6 +11733,160 @@
           },
           "422": {
             "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications/unread-count": {
+      "get": {
+        "operationId": "get_notifications_unread_count",
+        "summary": "Count own unread notifications",
+        "description": "Unread notifications the account can still see, for the navigation badge. Applies the same visibility rules as the inbox list to the 50 newest unread notifications.",
+        "x-authorized-roles": "Authenticated",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationUnreadCount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications/read-all": {
+      "post": {
+        "operationId": "post_notifications_read_all",
+        "summary": "Mark all own notifications read",
+        "description": "Marks every unread notification of the account as read, in the circles it is an active member of, including ones no longer shown. Idempotent: repeating the call changes nothing more. No request body and no Idempotency-Key.",
+        "x-authorized-roles": "Authenticated",
+        "parameters": [
+          {
+            "name": "sourceId",
+            "in": "query",
+            "required": false,
+            "description": "Only the notifications about this one record, such as every update on one handover.",
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationReadAll"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
             "content": {
               "application/json": {
                 "schema": {
@@ -17003,6 +17157,43 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "sourceType": {
+            "type": "string",
+            "enum": ["TASK", "DOSE", "JOIN_REQUEST"],
+            "description": "What the notification is about: a handover, a dose, or a request to join the care circle."
+          },
+          "sourceId": {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "For a handover: its id, returned by the inbox list only and only for a member who may read it. Never set for doses or join requests."
+          },
+          "sourceTitle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The handover's title, only for a member who may read that handover. Never set for doses."
+          },
+          "actorName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Display name of the member who made the change, while they are still a member of the circle. Absent for system reminders and alerts."
+          },
+          "subjectId": {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "For an assignment: the member who now holds the handover, while they are still a member of the circle."
+          },
+          "subjectName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Display name of that member."
           }
         },
         "required": [
@@ -17465,6 +17656,35 @@
         },
         "required": ["items", "nextCursor"]
       },
+      "NotificationUnreadCount": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 50,
+            "description": "Unread notifications the account can still see, among its 50 newest unread ones."
+          },
+          "capped": {
+            "type": "boolean",
+            "description": "True when older unread notifications exist that were not counted."
+          }
+        },
+        "required": ["count", "capped"]
+      },
+      "NotificationReadAll": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "updated": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many notifications changed from UNREAD to READ."
+          }
+        },
+        "required": ["updated"]
+      },
       "PrivacyRequestPage": {
         "type": "object",
         "additionalProperties": false,
@@ -17762,6 +17982,10 @@
             "type": "string",
             "enum": ["ALL", "HIGH_PRIORITY"],
             "description": "ALL notifications, or HIGH_PRIORITY alerts only (unconfirmed doses, escalations, overdue handovers)."
+          },
+          "allUpdates": {
+            "type": "boolean",
+            "description": "Optional. Left out, the stored choice is kept."
           }
         },
         "required": ["emailEnabled", "emailScope"]
@@ -17780,6 +18004,10 @@
           },
           "emailDeliverable": {
             "type": "boolean"
+          },
+          "allUpdates": {
+            "type": "boolean",
+            "description": "Applies in circles where the account is the care recipient. False (default): only reminders before visits they attend and notices when such a visit is cancelled or moved. True: every handover update."
           }
         },
         "required": ["emailEnabled", "emailScope", "emailDeliverable"]
