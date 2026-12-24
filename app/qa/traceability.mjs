@@ -181,6 +181,7 @@ const implementedMutationCases = {
   patch_tasks_taskId_checklist_itemId: ['QA-EXIST-06'],
   patch_tasks_taskId_checklist: ['QA-EXIST-11'],
   put_account_notification_preferences: ['QA-EXIST-12'],
+  post_notifications_read_all: ['QA-NOTIFY-02'],
   patch_medications_medId_stop: ['QA-EXIST-07'],
   post_medication_logs_logId_correct: ['QA-EXIST-08'],
   post_medication_logs_logId_ack: ['QA-EXIST-09'],
