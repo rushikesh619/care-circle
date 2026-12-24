@@ -269,7 +269,12 @@ function RecoveryCodes({ request, busy, setBusy, onError }: Props) {
         losing your phone. Keep them somewhere safe and offline.
       </p>
       {fresh ? (
-        <RecoveryCodeList codes={fresh} onError={onError} onDone={() => setFresh(null)} />
+        <RecoveryCodeList
+          codes={fresh}
+          request={request}
+          onError={onError}
+          onDone={() => setFresh(null)}
+        />
       ) : !status ? (
         <p>Loading…</p>
       ) : (

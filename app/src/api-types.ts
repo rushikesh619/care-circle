@@ -1,9 +1,9 @@
-// Derived from contracts/openapi.json (REST 2.16.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.17.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
 export type User = { id: string; name: string; timezone: string; mfaEnabled?: boolean };
-export type MfaRecoveryCodes = { codes: Array<string>; createdAt: string; emailed?: boolean };
+export type MfaRecoveryCodes = { codes: Array<string>; createdAt: string };
 export type MfaRecoveryStatus = { remaining: number; createdAt: string | null };
 export type PasswordChange = { currentPassword: string; newPassword: string };
 export type ProfileUpdate = { name: string };

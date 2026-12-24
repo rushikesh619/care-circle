@@ -1,5 +1,7 @@
 // A freshly generated set of recovery codes, shown once, with ways to keep them.
+import { useState } from 'react';
 import type { MfaRecoveryCodes } from './api-types';
+import type { ApiRequest } from './api-response';
 import { RECOVERY_FILE_NAME, recoveryCodesText } from './account-rules.mts';
 import { safeHandler } from './safe-handler';
 
@@ -16,26 +18,48 @@ function download(codes: MfaRecoveryCodes) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Plain words for a refused "Email me a copy". */
+export function emailCopyProblem(code: unknown): string {
+  if (code === 'EMAIL_UNAVAILABLE')
+    return 'Email is not available right now. Download or copy the codes instead.';
+  if (code === 'RATE_LIMITED') return 'Too many emails asked for. Try again in a few minutes.';
+  if (code === 'RECOVERY_CODES_MISMATCH')
+    return 'These codes are no longer current. Generate new codes from Account security.';
+  return 'The email could not be sent. Download or copy the codes instead.';
+}
+
 export function RecoveryCodeList({
   codes,
+  request,
   onError,
   onDone,
 }: {
   codes: MfaRecoveryCodes;
+  request: ApiRequest;
   onError: (message: string) => void;
   onDone: () => void;
 }) {
+  const [email, setEmail] = useState<'idle' | 'sending' | 'sent'>('idle');
+  async function emailCopy() {
+    if (email !== 'idle') return;
+    setEmail('sending');
+    try {
+      await request('/auth/mfa/recovery-codes/email', {
+        method: 'POST',
+        body: JSON.stringify({ codes: codes.codes }),
+      });
+      setEmail('sent');
+    } catch (e) {
+      setEmail('idle');
+      onError(emailCopyProblem(e && typeof e === 'object' && 'code' in e ? e.code : null));
+    }
+  }
   return (
     <>
       <p role="status">
         Save these now. They are shown only once; each works one time. If you lose your phone,
         choose “Lost your phone? Use a recovery code” when signing in and enter one of them.
       </p>
-      {codes.emailed && (
-        <p className="muted">
-          A backup copy is on its way to your email address. Keep that email private.
-        </p>
-      )}
       <ol className="recovery-codes">
         {codes.codes.map((c) => (
           <li key={c}>
@@ -55,10 +79,23 @@ export function RecoveryCodeList({
         >
           Copy codes
         </button>
+        <button type="button" disabled={email !== 'idle'} onClick={() => void emailCopy()}>
+          {email === 'sending' ? 'Sending…' : email === 'sent' ? 'Email sent' : 'Email me a copy'}
+        </button>
         <button type="button" className="primary" onClick={onDone}>
           I have saved them
         </button>
       </div>
+      {email === 'sent' ? (
+        <p className="muted" role="status">
+          A copy is on its way to your email address. Keep that email private: with it and your
+          password, anyone can sign in as you.
+        </p>
+      ) : (
+        <p className="muted">
+          Email me a copy sends these codes to your verified email address as a backup.
+        </p>
+      )}
     </>
   );
 }

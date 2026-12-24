@@ -731,7 +731,7 @@ export function mountAuth(
     const a = await auth(req);
     await limitIdentifier('mfa-recovery', a.userId.toHexString(), 5);
     const codes = recoveryCodes(RECOVERY_CODE_COUNT);
-    const { createdAt, address } = await tx(async (s) => {
+    const createdAt = await tx(async (s) => {
       const session = await sessionCheck(a, s),
         opt = { session: s },
         now = new Date();
@@ -754,22 +754,54 @@ export function mountAuth(
       );
       ensure(r.matchedCount === 1, 409, 'VERSION_CONFLICT');
       await accountEvent(s, req, a.userId, 'MFA_RECOVERY_CODES_GENERATED');
-      return {
-        createdAt: now,
-        address: emailReachable(u, environmentPolicy()) ? u.emailNormalized : null,
-      };
+      return now;
     });
-    // A backup copy goes to the account's own verified address (owner decision, 24 Dec 2026).
-    // Email failures never fail the request: the codes on screen are still valid.
-    let emailed = false;
-    if (delivery && address)
-      emailed = await delivery.recoveryCodes(address, codes, createdAt).catch(() => {
-        console.warn('Email delivery: RECOVERY_CODES_FAILED');
-        return false;
-      });
     // Shown once: never cache the response.
     res.set('Cache-Control', 'no-store');
-    res.json(output('MfaRecoveryCodes', { codes, createdAt: createdAt.toISOString(), emailed }));
+    res.json(output('MfaRecoveryCodes', { codes, createdAt: createdAt.toISOString() }));
+  });
+  // "Email me a copy": only on request, only to the account's own verified address, and only
+  // codes the caller already holds, so this cannot send arbitrary text or anyone else's codes
+  // (owner decision, 24 Dec 2026).
+  api.post('/auth/mfa/recovery-codes/email', async (req, res) => {
+    await common(req, '/auth/mfa/recovery-codes/email');
+    const body = requestBody(req);
+    const a = await auth(req);
+    await limitIdentifier('mfa-recovery-email', a.userId.toHexString(), 3);
+    const codes = body.codes;
+    ensure(
+      Array.isArray(codes) && codes.every((x) => typeof x === 'string'),
+      400,
+      'INVALID_REQUEST',
+    );
+    const { address, createdAt } = await tx(async (s) => {
+      await sessionCheck(a, s);
+      const u = await c('users').findOne(
+        { _id: a.userId, sessionEpoch: a.epoch, disabledAt: null },
+        { session: s },
+      );
+      ensure(u && u.mfaEnabled, 403, 'MFA_NOT_ENROLLED');
+      const held = new Set(u.mfaRecoveryHashes ?? []);
+      ensure(
+        codes.every((code) => {
+          const h = recoveryHash(code);
+          return h !== null && held.has(h);
+        }),
+        422,
+        'RECOVERY_CODES_MISMATCH',
+      );
+      ensure(delivery && emailReachable(u, environmentPolicy()), 503, 'EMAIL_UNAVAILABLE');
+      await accountEvent(s, req, a.userId, 'MFA_RECOVERY_CODES_EMAILED', {
+        count: codes.length,
+      });
+      return {
+        address: u.emailNormalized,
+        createdAt: u.mfaRecoveryCreatedAt ?? new Date(),
+      };
+    });
+    const queued = await delivery!.recoveryCodes(address, codes, createdAt);
+    ensure(queued, 503, 'EMAIL_UNAVAILABLE');
+    res.status(204).end();
   });
   api.post('/auth/password', async (req, res) => {
     await common(req, '/auth/password');

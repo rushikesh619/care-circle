@@ -1946,3 +1946,23 @@ Owner reports from stage after the switch to `APP_ENV=stage`:
   targeted run: email, app-mode, app-env, auth-types unit tests (35 pass), typecheck, contract
   check, ESLint, Prettier, and the mocked browser specs auth, circle-creation, real-flow and
   recovery-codes on desktop Chromium (33 pass).
+
+## Recovery codes emailed only on request — 24 December 2026 IST
+
+Owner decision: replace the automatic recovery-code email with an "Email me a copy" button.
+
+- REST 2.17.0: the optional `emailed` field of `MfaRecoveryCodes` (2.16.0) is removed, and
+  `POST /auth/mfa/recovery-codes` no longer emails anything. New `POST
+  /auth/mfa/recovery-codes/email` with `{ codes }` (1–10 codes) returns 204 after starting the
+  send. Every code must be one of the caller's current unused codes (422
+  `RECOVERY_CODES_MISMATCH`), so the endpoint cannot carry arbitrary text or old codes. It sends
+  only to the account's own verified, reachable address; 503 `EMAIL_UNAVAILABLE` without email
+  delivery, an unreachable address or a spent daily budget. Limited to 3 requests per account
+  per 10 minutes; each request records `MFA_RECOVERY_CODES_EMAILED` (count only, no codes).
+- Client: the codes screen (authenticator setup and Account security) has an "Email me a copy"
+  button next to Download and Copy. It sends the codes on screen, then shows "Email sent" and
+  a keep-private note; a refusal is explained in plain words and the button can be retried.
+- Tests: mocked browser `recovery-codes.spec.mjs` adds the button (nothing sent until pressed,
+  refusal explained, retry sends the same codes). Local run: all unit tests (271 pass),
+  typecheck, contract check, ESLint, and the auth and recovery-codes browser specs on desktop
+  Chromium (30 pass). Not run: the MongoDB-backed auth suite for the new endpoint.

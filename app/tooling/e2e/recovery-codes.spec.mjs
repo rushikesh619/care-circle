@@ -155,3 +155,40 @@ test('signing in with two-step sign-in but no recovery codes shows a reminder', 
     page.getByText('You have no recovery codes. Generate them in Account security'),
   ).toBeVisible();
 });
+
+test('"Email me a copy" sends the shown codes only when asked, and explains a refusal', async ({
+  page,
+}) => {
+  const user = { id: userId, name: 'QA user', timezone: 'Asia/Kolkata', mfaEnabled: true };
+  const bodies = [];
+  let refuse = true;
+  const calls = await signIn(page, user, (route, path, method) => {
+    if (path === '/auth/mfa/recovery-codes')
+      return method === 'POST'
+        ? route.fulfill({ json: { codes, createdAt: timestamp } })
+        : route.fulfill({ json: { remaining: 10, createdAt: timestamp } });
+    if (path === '/auth/mfa/recovery-codes/email') {
+      bodies.push(route.request().postDataJSON());
+      if (refuse) {
+        refuse = false;
+        return error(route, 503, 'EMAIL_UNAVAILABLE');
+      }
+      return route.fulfill({ status: 204 });
+    }
+    return null;
+  });
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await page.getByRole('button', { name: 'Account security' }).click();
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Generate new codes' }).click();
+  await expect(page.locator('.recovery-codes li')).toHaveCount(10);
+  // Nothing is emailed until the button is pressed.
+  expect(calls.filter((c) => c.endsWith('/email'))).toEqual([]);
+  const button = page.getByRole('button', { name: 'Email me a copy' });
+  await button.click();
+  await expect(page.getByText('Email is not available right now.')).toBeVisible();
+  await button.click();
+  await expect(page.getByRole('button', { name: 'Email sent' })).toBeDisabled();
+  await expect(page.getByText('A copy is on its way to your email address.')).toBeVisible();
+  expect(bodies).toEqual([{ codes }, { codes }]);
+});

@@ -371,9 +371,11 @@ function App() {
                                   ? 'Name updated.'
                                   : path === '/auth/mfa/recovery-codes'
                                     ? 'New recovery codes generated. Save them now.'
-                                    : o.method === 'DELETE'
-                                      ? 'Removed successfully.'
-                                      : 'Changes saved successfully.';
+                                    : path === '/auth/mfa/recovery-codes/email'
+                                      ? 'Recovery codes sent to your email.'
+                                      : o.method === 'DELETE'
+                                        ? 'Removed successfully.'
+                                        : 'Changes saved successfully.';
       toast('success', msg);
     }
     return result;

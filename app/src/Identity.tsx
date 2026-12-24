@@ -420,6 +420,7 @@ export function MfaSetup({
         </p>
         <RecoveryCodeList
           codes={codes}
+          request={request}
           onError={onError}
           onDone={() => {
             setCodes(null);
