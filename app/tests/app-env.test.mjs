@@ -163,6 +163,24 @@ test('emergency contacts and insurance follow the flow of the running process', 
       () => contactsInput([{ ...contact('+919876543210')[0], verifiedAt: new Date() }]),
       { code: 'SYNTHETIC_DATA_ONLY' },
     );
+    // Extra numbers of a contact follow the same rules and may not repeat a number.
+    const withOther = (otherPhones) => [{ ...contact('+919876543210')[0], otherPhones }];
+    assert.doesNotThrow(() => contactsInput(withOther(['+91 20 24567890', '108'])));
+    assert.throws(() => contactsInput(withOther(['+913221567890'])), { code: 'VALIDATION_FAILED' });
+    assert.throws(() => contactsInput(withOther(['+919876543210'])), { code: 'VALIDATION_FAILED' });
+    assert.throws(
+      () =>
+        contactsInput(
+          withOther([
+            '+918123456781',
+            '+918123456782',
+            '+918123456783',
+            '+918123456784',
+            '+918123456785',
+          ]),
+        ),
+      { code: 'VALIDATION_FAILED' },
+    );
   });
 });
 

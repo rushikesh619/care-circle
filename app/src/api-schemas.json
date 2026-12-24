@@ -276,6 +276,16 @@
         "minLength": 2,
         "maxLength": 32
       },
+      "otherPhones": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "maxItems": 4,
+        "uniqueItems": true
+      },
       "notes": {
         "type": "string",
         "minLength": 0,

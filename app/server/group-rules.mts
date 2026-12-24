@@ -50,6 +50,8 @@ type Contact = {
   name: string;
   category: string;
   phone: string;
+  /** More numbers for the same contact, after the main one. */
+  otherPhones?: string[];
   priority: number;
   verifiedAt?: Date | string | null;
   verifiedBy?: EntityId | null;
@@ -66,6 +68,15 @@ export function contactsInput(contacts: Contact[]) {
     // Labeled public emergency codes are always accepted. Otherwise the synthetic flow takes only
     // reserved fictional numbers and the real flow any number in international format.
     ensure(phoneAllowed(x.phone) || ['112', '108', '102'].includes(x.phone), 422, phoneRefusal());
+    // Extra numbers follow the same rules, and none repeats another number of the contact.
+    const other = x.otherPhones ?? [];
+    ensure(
+      other.length <= 4 && new Set([x.phone, ...other]).size === other.length + 1,
+      422,
+      'VALIDATION_FAILED',
+    );
+    for (const n of other)
+      ensure(phoneAllowed(n) || ['112', '108', '102'].includes(n), 422, phoneRefusal());
     ensure(!x.verifiedAt, 422, 'SYNTHETIC_DATA_ONLY');
     if (['112', '108', '102'].includes(x.phone))
       ensure(/^public\b/i.test(x.name) && x.category === 'AMBULANCE', 422, 'VALIDATION_FAILED');
@@ -81,7 +92,8 @@ export function retainContactConfirmation(before: Contact | null | undefined, ne
     before.verifiedAt &&
     before.name === next.name &&
     before.category === next.category &&
-    before.phone === next.phone
+    before.phone === next.phone &&
+    (before.otherPhones ?? []).join('|') === (next.otherPhones ?? []).join('|')
   )
     return { verifiedAt: before.verifiedAt, verifiedBy: before.verifiedBy ?? null };
   return { verifiedAt: null, verifiedBy: null };

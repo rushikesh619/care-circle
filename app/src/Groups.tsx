@@ -828,6 +828,17 @@ export function GroupProfile(p: Props & { group: Group }) {
   function update(i: number, k: 'name' | 'category' | 'phone', v: string) {
     setContacts((x) => x.map((c, j) => (j === i ? { ...c, [k]: v } : c)));
   }
+  // A contact's extra numbers, after the main one. An empty list is kept as no list.
+  function setOther(i: number, change: (other: string[]) => string[]) {
+    setContacts((x) =>
+      x.map((c, j) => {
+        if (j !== i) return c;
+        const { otherPhones: _old, ...rest } = c,
+          next = change(c.otherPhones ?? []);
+        return next.length ? { ...rest, otherPhones: next } : rest;
+      }),
+    );
+  }
   const disabled = p.busy || !!uncertain;
   const today = todayIn(g.timezone);
   // Blank insurance fields are left out; with none filled in, insurance is saved as unknown.
@@ -1001,7 +1012,10 @@ export function GroupProfile(p: Props & { group: Group }) {
           e.preventDefault();
           if (real)
             for (const [i, c] of contacts.entries()) {
-              const problem = phoneProblem(c.phone, true);
+              const numbers = [c.phone, ...(c.otherPhones ?? []).filter((n) => !phoneBlank(n))];
+              const problem =
+                numbers.map((n) => phoneProblem(n, true)).find(Boolean) ??
+                (new Set(numbers).size < numbers.length ? 'The same number is added twice.' : null);
               if (problem) {
                 p.onError('Contact ' + (i + 1) + ': ' + problem);
                 return;
@@ -1011,10 +1025,11 @@ export function GroupProfile(p: Props & { group: Group }) {
             base + '/emergency-contacts',
             'PUT',
             {
-              contacts: contacts.map(({ verifiedAt: _verifiedAt, ...c }, i) => ({
-                ...c,
-                priority: i + 1,
-              })),
+              contacts: contacts.map(({ verifiedAt: _verifiedAt, otherPhones, ...c }, i) => {
+                // Extra numbers left blank are not saved.
+                const other = (otherPhones ?? []).filter((n) => !phoneBlank(n));
+                return { ...c, ...(other.length ? { otherPhones: other } : {}), priority: i + 1 };
+              }),
             },
             g.version,
           );
@@ -1060,6 +1075,27 @@ export function GroupProfile(p: Props & { group: Group }) {
                 />
               </label>
             )}
+            {real &&
+              (c.otherPhones ?? []).map((n, k) => (
+                <PhoneField
+                  key={k}
+                  label={copy.contactPhone + ' ' + (k + 2)}
+                  value={n}
+                  onChange={(v) => setOther(i, (o) => o.map((x, m) => (m === k ? v : x)))}
+                  onRemove={() => setOther(i, (o) => o.filter((_, m) => m !== k))}
+                  allowPublic
+                />
+              ))}
+            {real && (c.otherPhones ?? []).length < 4 && (
+              <button
+                type="button"
+                className="link-button"
+                disabled={disabled}
+                onClick={() => setOther(i, (o) => [...o, '+91'])}
+              >
+                + Add another number
+              </button>
+            )}
             <p className="muted">
               {c.verifiedAt
                 ? copy.contactConfirmed + new Date(c.verifiedAt).toLocaleString()
@@ -1072,7 +1108,8 @@ export function GroupProfile(p: Props & { group: Group }) {
                   x.id === c.id &&
                   x.name === c.name &&
                   x.category === c.category &&
-                  x.phone === c.phone,
+                  x.phone === c.phone &&
+                  (x.otherPhones ?? []).join('|') === (c.otherPhones ?? []).join('|'),
               ) && (
                 <button
                   type="button"

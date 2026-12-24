@@ -168,6 +168,16 @@ test('the real flow shows no synthetic wording and records the care-coordination
   await expect(mobile).toHaveValue('9876543210');
   await expect(page.getByText('Mobile numbers start with 6, 7, 8 or 9.')).toHaveCount(0);
 
+  // One contact can hold more numbers, each with its own type; an extra one can be removed.
+  const addNumber = page.getByRole('button', { name: '+ Add another number' });
+  await addNumber.click();
+  await expect(page.getByLabel('Phone 2 type')).toHaveValue('MOBILE');
+  await page.getByLabel('Phone 2 mobile number').fill('8123456789');
+  await addNumber.click();
+  await page.getByLabel('Phone 3 type').selectOption('LANDLINE');
+  await page.getByRole('button', { name: 'Remove Phone 3' }).click();
+  await expect(page.getByLabel('Phone 3 type')).toHaveCount(0);
+
   // A landline keeps the STD code apart and groups the number for reading.
   await page.getByRole('button', { name: 'Add contact' }).click();
   await page.getByLabel('Name', { exact: true }).nth(1).fill('City clinic');
@@ -189,7 +199,13 @@ test('the real flow shows no synthetic wording and records the care-coordination
   expect(contactSaves).toEqual([
     {
       contacts: [
-        { name: 'Dr Mehta', category: 'DOCTOR', phone: '+919876543210', priority: 1 },
+        {
+          name: 'Dr Mehta',
+          category: 'DOCTOR',
+          phone: '+919876543210',
+          otherPhones: ['+918123456789'],
+          priority: 1,
+        },
         { name: 'City clinic', category: 'DOCTOR', phone: '+91 20 24567890', priority: 2 },
       ],
     },

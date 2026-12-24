@@ -57,6 +57,7 @@ export type StoredContact = {
   name: string;
   category: string;
   phone: string;
+  otherPhones?: string[];
   priority: number;
   notes?: string;
   verifiedAt?: Date | null;

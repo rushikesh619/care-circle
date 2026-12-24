@@ -23,6 +23,7 @@ export function PhoneField({
   allowPublic = false,
   required = false,
   disabled = false,
+  onRemove,
 }: {
   label: string;
   value: string;
@@ -30,6 +31,8 @@ export function PhoneField({
   allowPublic?: boolean;
   required?: boolean;
   disabled?: boolean;
+  /** Shown as a Remove button beside the type, for an extra number that can be taken away. */
+  onRemove?: () => void;
 }) {
   const id = useId(),
     [touched, setTouched] = useState(false);
@@ -45,17 +48,24 @@ export function PhoneField({
       }}
     >
       <legend>{label}</legend>
-      <select
-        aria-label={label + ' type'}
-        value={parts.kind}
-        onChange={(e) => onChange(emptyPhone(e.target.value as PhoneKind))}
-      >
-        <option value="MOBILE">Mobile</option>
-        <option value="LANDLINE">Landline</option>
-        {allowPublic && <option value="PUBLIC">Public emergency (112, 108, 102)</option>}
-      </select>
+      <div className="phone-type">
+        <select
+          aria-label={label + ' type'}
+          value={parts.kind}
+          onChange={(e) => onChange(emptyPhone(e.target.value as PhoneKind))}
+        >
+          <option value="MOBILE">Mobile</option>
+          <option value="LANDLINE">Landline</option>
+          {allowPublic && <option value="PUBLIC">Public emergency (112, 108, 102)</option>}
+        </select>
+        {onRemove && (
+          <button type="button" aria-label={'Remove ' + label} onClick={onRemove}>
+            Remove
+          </button>
+        )}
+      </div>
       {parts.kind === 'MOBILE' && (
-        <div className="phone-inputs">
+        <span className="phone-box">
           <span className="phone-prefix" aria-hidden="true">
             +91
           </span>
@@ -72,34 +82,43 @@ export function PhoneField({
               onChange(phoneValue({ ...parts, digits: mobileDigits(e.target.value) }))
             }
           />
-        </div>
+        </span>
       )}
       {parts.kind === 'LANDLINE' && (
         <div className="phone-inputs">
-          <span className="phone-prefix" aria-hidden="true">
-            0
-          </span>
-          <input
-            className="phone-std"
-            aria-label={label + ' STD code'}
-            inputMode="numeric"
-            placeholder="20"
-            required={required}
-            value={parts.std}
-            onChange={(e) => onChange(phoneValue({ ...parts, std: stdDigits(e.target.value) }))}
-          />
-          <input
-            aria-label={label + ' landline number'}
-            aria-describedby={problem ? id : undefined}
-            aria-invalid={problem ? true : undefined}
-            inputMode="numeric"
-            placeholder="2XXX XXXX"
-            required={required}
-            value={groupLandline(parts.number)}
-            onChange={(e) =>
-              onChange(phoneValue({ ...parts, number: landlineDigits(e.target.value) }))
-            }
-          />
+          <label className="phone-part phone-std">
+            <span className="phone-caption">STD code</span>
+            <span className="phone-box">
+              <span className="phone-prefix" aria-hidden="true">
+                0
+              </span>
+              <input
+                aria-label={label + ' STD code'}
+                inputMode="numeric"
+                placeholder="20"
+                required={required}
+                value={parts.std}
+                onChange={(e) => onChange(phoneValue({ ...parts, std: stdDigits(e.target.value) }))}
+              />
+            </span>
+          </label>
+          <label className="phone-part">
+            <span className="phone-caption">Number</span>
+            <span className="phone-box">
+              <input
+                aria-label={label + ' landline number'}
+                aria-describedby={problem ? id : undefined}
+                aria-invalid={problem ? true : undefined}
+                inputMode="numeric"
+                placeholder="2XXX XXXX"
+                required={required}
+                value={groupLandline(parts.number)}
+                onChange={(e) =>
+                  onChange(phoneValue({ ...parts, number: landlineDigits(e.target.value) }))
+                }
+              />
+            </span>
+          </label>
         </div>
       )}
       {parts.kind === 'PUBLIC' && (

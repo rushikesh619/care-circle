@@ -2036,3 +2036,20 @@ Owner feedback from pilot testing, all in one change.
   send a reason; the main journey checks a HIGH note's severity and `noteSummary`. Local run:
   all unit tests (300 pass), typecheck, contract check, syntax check, ESLint, Prettier and the
   Vite build. Not run: the MongoDB-backed QA suites and the browser specs.
+
+## Several numbers per emergency contact; joined phone boxes — 25 December 2026 IST
+
+- REST 2.19.0: `Contact` gains optional `otherPhones` (up to 4 unique numbers after the main
+  `phone`). Each extra number follows the same rules as the main one (Indian mobile, landline or
+  112/108/102 in stage and production; fictional numbers in dev), may not repeat another number
+  of the contact, and an empty list is stored as no list. Changing an extra number resets the
+  contact's confirmation like any other change.
+- Profile form (real flow): each contact has "+ Add another number"; every extra number has its
+  own type (Mobile, Landline, Public emergency) and a Remove button. Blank extra numbers are not
+  saved. The contacts list and the SOS doctor row show all numbers, the main one first.
+- Phone fields: `+91` and the landline `0` are now a shaded prefix inside the input box instead
+  of loose text; a landline shows "STD code" and "Number" captions above its two boxes.
+- Tests: extra-number validation (`app-env`), confirmation reset (`contact-confirmation`),
+  `formatContactPhones` (`phone-rules`), and the real-flow browser spec adds, removes and saves
+  an extra number. Local run: all unit tests (303 pass), typecheck, contract check, ESLint,
+  Prettier, and `real-flow.spec.mjs` on desktop and mobile Chromium.

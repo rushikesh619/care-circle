@@ -121,3 +121,11 @@ export function formatPhone(value: string): string {
   if (landline && isIndianPhone(value)) return '0' + landline[1] + ' ' + groupLandline(landline[2]);
   return value;
 }
+
+/** All of a contact's numbers for display, the main one first, e.g. "+91 98765 43210 / 020 2456 7890". */
+export function formatContactPhones(contact: {
+  phone: string;
+  otherPhones?: readonly string[];
+}): string {
+  return [contact.phone, ...(contact.otherPhones ?? [])].map(formatPhone).join(' / ');
+}

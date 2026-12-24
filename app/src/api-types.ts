@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.18.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.19.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
@@ -29,6 +29,7 @@ export type Contact = {
   name: string;
   category: 'DOCTOR' | 'HOSPITAL' | 'AMBULANCE' | 'FAMILY' | 'INSURANCE';
   phone: string;
+  otherPhones?: Array<string>;
   notes?: string;
   priority: number;
   verifiedAt?: string | null;

@@ -20,3 +20,18 @@ test('saved contact confirmation survives priority edit, resets on identity or p
   );
   assert.equal(retainContactConfirmation(null, before).verifiedAt, null);
 });
+
+test('contact confirmation resets when an extra number changes', () => {
+  const before = {
+    id: 'c1',
+    name: 'Dr A',
+    category: 'DOCTOR',
+    phone: '+12025550101',
+    otherPhones: ['+12025550103'],
+    priority: 1,
+    verifiedAt: new Date(),
+    verifiedBy: 'u1',
+  };
+  assert.ok(retainContactConfirmation(before, { ...before, priority: 2 }).verifiedAt);
+  assert.equal(retainContactConfirmation(before, { ...before, otherPhones: [] }).verifiedAt, null);
+});

@@ -176,13 +176,17 @@ function contactInput(value: unknown): Parameters<typeof contactsInput>[0] {
   ensure(Array.isArray(value), 400, 'INVALID_REQUEST');
   const list: unknown[] = value;
   return list.map((item) => {
-    const r = record(item);
+    const { otherPhones: rawOther, ...r } = record(item);
+    ensure(rawOther === undefined || Array.isArray(rawOther), 400, 'INVALID_REQUEST');
+    const otherPhones = ((rawOther as unknown[] | undefined) ?? []).map(text);
     return {
       ...r,
       name: text(r.name),
       category: text(r.category),
       phone: text(r.phone),
       priority: number(r.priority),
+      // An empty list is stored as no list, so an unchanged contact compares equal.
+      ...(otherPhones.length ? { otherPhones } : {}),
       ...(r.id === undefined ? {} : { id: text(r.id) }),
       ...(r.verifiedAt === undefined
         ? {}

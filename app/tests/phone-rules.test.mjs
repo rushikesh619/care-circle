@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   emptyPhone,
+  formatContactPhones,
   formatPhone,
   groupLandline,
   isIndianPhone,
@@ -69,4 +70,12 @@ test('stored numbers read naturally; anything else is shown unchanged', () => {
   assert.equal(formatPhone('+91 755 2345678'), '0755 234 5678');
   assert.equal(formatPhone('+12025550142'), '+12025550142');
   assert.equal(formatPhone('108'), '108');
+});
+
+test('a contact with more than one number shows them all, the main one first', () => {
+  assert.equal(formatContactPhones({ phone: '+919876543210' }), '+91 98765 43210');
+  assert.equal(
+    formatContactPhones({ phone: '+919876543210', otherPhones: ['+91 20 24567890', '108'] }),
+    '+91 98765 43210 / 020 2456 7890 / 108',
+  );
 });

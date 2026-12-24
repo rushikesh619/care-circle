@@ -1381,21 +1381,76 @@ input[type='file']:disabled::file-selector-button {
   margin-bottom: 6px;
   font-weight: 600;
 }
-.phone-inputs {
+.phone-type {
   display: flex;
-  align-items: center;
   gap: 8px;
 }
-.phone-inputs input {
+.phone-type select {
   flex: 1;
   min-width: 0;
 }
-.phone-inputs .phone-std {
-  flex: 0 0 5.5em;
+.group-form .phone-type button {
+  justify-self: auto;
+}
+/* STD code and number side by side, each with a small caption above. */
+.phone-inputs {
+  display: flex;
+  gap: 10px;
+}
+.group-form label.phone-part,
+.phone-part {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  font-weight: 400;
+}
+.group-form label.phone-std,
+.phone-std {
+  flex: 0 0 7.5em;
+}
+.phone-caption {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+/* One bordered box: the fixed prefix (+91 or 0) is a shaded part of it, not loose text. */
+.phone-box {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid #c9d6de;
+  border-radius: 9px;
+  background: white;
+  overflow: hidden;
+}
+.phone-box:focus-within {
+  outline: 3px solid #087b70;
+  outline-offset: 3px;
+}
+.group-form .phone-box input,
+.phone-box input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.phone-box input:focus-visible {
+  outline: none;
 }
 .phone-prefix {
-  color: #52606d;
+  display: flex;
+  align-items: center;
+  padding: 0 11px;
+  background: #f1f5f8;
+  border-right: 1px solid #c9d6de;
+  color: #3e4f5a;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+fieldset:disabled .phone-box {
+  background: #f5f7fa;
 }
 .field-problem {
   color: #b42318;
