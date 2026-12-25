@@ -1369,7 +1369,7 @@ function App() {
             </article>
           ) : !firstChoice ? (
             <article className="card login">
-              <small>WELCOME TO OVI</small>
+              <small>WELCOME</small>
               <h1>How would you like to get started?</h1>
               <p>
                 Join an existing circle using an invitation, or create a new circle as its

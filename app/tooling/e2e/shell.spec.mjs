@@ -313,8 +313,10 @@ test('account menu opens Settings by section and signs out', async ({ page }) =>
   await expect(account).toHaveText('AK');
   await account.click();
   const menu = page.getByRole('menu', { name: 'Account' });
-  await expect(menu).toContainText('Asha Kulkarni');
-  await expect(menu).toContainText('Family member in this care circle');
+  // Who is signed in is shown above the choices, not as one of them.
+  const identity = page.locator('.account-menu .menu-header');
+  await expect(identity).toContainText('Asha Kulkarni');
+  await expect(identity).toContainText('Family member in this care circle');
   await expect(menu.getByRole('menuitem')).toHaveText(['Settings', 'Sign out']);
   await menu.getByRole('menuitem', { name: 'Settings' }).click();
 

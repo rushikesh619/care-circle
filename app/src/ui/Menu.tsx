@@ -128,56 +128,55 @@ export function Menu({
         {trigger}
       </button>
       {open && (
-        <div id={id} className={'menu-popup menu-' + align} role="menu" aria-label={menuLabel}>
-          {header && (
-            <div className="menu-header" role="presentation">
-              {header}
-            </div>
-          )}
-          {groups.map((group, g) => (
-            <div
-              key={group.label ?? g}
-              className="menu-group"
-              role="group"
-              aria-label={group.label}
-            >
-              {group.label && (
-                <span className="menu-group-label" aria-hidden="true">
-                  {group.label}
-                </span>
-              )}
-              {group.items.map((item, i) => {
-                const at = offsets[g] + i;
-                return (
-                  <button
-                    key={item.id}
-                    ref={(el) => {
-                      items.current[at] = el;
-                    }}
-                    type="button"
-                    role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
-                    aria-checked={item.checked}
-                    tabIndex={-1}
-                    className={'menu-item' + (item.tone === 'danger' ? ' menu-item-danger' : '')}
-                    disabled={item.disabled}
-                    onKeyDown={(e) => onItemKey(e, at)}
-                    onClick={() => {
-                      dismiss();
-                      item.onSelect();
-                    }}
-                  >
-                    <span className="menu-item-icon" aria-hidden="true">
-                      {item.checked ? <Icon name="check" size={18} /> : item.icon}
-                    </span>
-                    <span className="menu-item-text">
-                      {item.label}
-                      {item.hint && <small>{item.hint}</small>}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+        <div className={'menu-popup menu-' + align}>
+          {/* Outside the menu role: a menu may only hold items and groups of items. */}
+          {header && <div className="menu-header">{header}</div>}
+          <div id={id} role="menu" aria-label={menuLabel}>
+            {groups.map((group, g) => (
+              <div
+                key={group.label ?? g}
+                className="menu-group"
+                role="group"
+                aria-label={group.label}
+              >
+                {group.label && (
+                  <span className="menu-group-label" aria-hidden="true">
+                    {group.label}
+                  </span>
+                )}
+                {group.items.map((item, i) => {
+                  const at = offsets[g] + i;
+                  return (
+                    <button
+                      key={item.id}
+                      ref={(el) => {
+                        items.current[at] = el;
+                      }}
+                      type="button"
+                      role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                      aria-checked={item.checked}
+                      tabIndex={-1}
+                      className={'menu-item' + (item.tone === 'danger' ? ' menu-item-danger' : '')}
+                      disabled={item.disabled}
+                      onKeyDown={(e) => onItemKey(e, at)}
+                      onClick={() => {
+                        dismiss();
+                        item.onSelect();
+                      }}
+                    >
+                      <span className="menu-item-icon" aria-hidden="true">
+                        {item.checked ? <Icon name="check" size={18} /> : item.icon}
+                      </span>
+                      <span className="menu-item-text">
+                        {item.label}
+                        {item.hint && <small>{item.hint}</small>}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>
