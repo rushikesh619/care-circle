@@ -1,0 +1,419 @@
+import { expect, test } from '@playwright/test';
+import { openSection, openSettings, signOut } from './shell-actions.mjs';
+
+// Workspace header and Settings (UI/UX step 2): circle switcher, SOS button, notification bell,
+// account menu and the Settings page. Every API call is mocked; nothing reaches a real server.
+
+const userId = '000000000000000000000001',
+  groupId = '000000000000000000000002',
+  otherGroupId = '000000000000000000000012',
+  taskId = '000000000000000000000003',
+  timestamp = '2026-12-09T12:00:00Z';
+const token =
+  'test.' +
+  Buffer.from(
+    JSON.stringify({ sub: userId, sid: userId, exp: Math.floor(Date.now() / 1000) + 900 }),
+  ).toString('base64url') +
+  '.test';
+const circle = (id, recipient, role) => ({
+  id,
+  version: 1,
+  membershipVersion: 1,
+  name: recipient + ' circle',
+  timezone: 'Asia/Kolkata',
+  recipient: { name: recipient },
+  emergencyContacts: [],
+  role,
+  updatedAt: timestamp,
+});
+const groups = [
+  circle(groupId, 'Fictional recipient', 'FAMILY_MEMBER'),
+  circle(otherGroupId, 'Second recipient', 'PRIMARY_ADMIN'),
+];
+const task = {
+  id: taskId,
+  groupId,
+  version: 3,
+  assignmentVersion: 2,
+  scheduleVersion: 1,
+  createdBy: userId,
+  type: 'APPOINTMENT',
+  title: 'Fictional clinic visit',
+  scheduledAt: timestamp,
+  assigneeId: '000000000000000000000009',
+  assignmentStatus: 'ACCEPTED',
+  executionStatus: 'NOT_STARTED',
+  isOverdue: false,
+  requiresDocumentUpload: false,
+  prerequisiteDocIds: [],
+  checklist: [],
+  updatedAt: timestamp,
+};
+
+function error(route, status, code) {
+  return route.fulfill({
+    status,
+    json: { error: { code, message: code, details: {}, requestId: 'synthetic-qa' } },
+  });
+}
+
+/**
+ * Signs in to a workspace with two care circles. `state` collects what the page asked for;
+ * `state.notifications` is the inbox the mocked server holds.
+ */
+async function workspace(page, state) {
+  await page.route('**/api/v2/**', async (route) => {
+    const request = route.request(),
+      url = new URL(request.url()),
+      path = url.pathname,
+      method = request.method();
+    if (path === '/api/v2/auth/refresh') return error(route, 401, 'SESSION_REVOKED');
+    if (method !== 'GET') state.calls.push(method + ' ' + path + url.search);
+    if (path === '/api/v2/auth/login')
+      return route.fulfill({
+        json: {
+          accessToken: token,
+          expiresIn: 900,
+          user: { id: userId, name: 'Asha Kulkarni', timezone: 'Asia/Kolkata', mfaEnabled: false },
+        },
+      });
+    if (path === '/api/v2/auth/logout' || path === '/api/v2/auth/logout-all')
+      return route.fulfill({ status: 204 });
+    if (path === '/api/v2/groups')
+      return route.fulfill({ json: { items: groups, nextCursor: null } });
+    const snapshot = /^\/api\/v2\/groups\/([0-9a-f]{24})\/snapshot$/.exec(path);
+    if (snapshot) {
+      const group = groups.find((g) => g.id === snapshot[1]);
+      state.snapshots.push(group.id);
+      return route.fulfill({
+        json: {
+          snapshotId: '11111111-1111-4111-8111-111111111111',
+          serverTime: state.serverTime ?? timestamp,
+          group,
+          tasks: group.id === groupId ? [task] : [],
+          medications: [],
+          doseLogs: [],
+          truncated: false,
+          members: [{ userId, name: 'Asha Kulkarni', role: group.role, version: 1 }],
+        },
+      });
+    }
+    if (path === '/api/v2/notifications') {
+      state.lists.push(url.search);
+      return route.fulfill({ json: { items: state.notifications, nextCursor: null } });
+    }
+    if (path === '/api/v2/notifications/unread-count')
+      return route.fulfill({
+        json: {
+          count: state.notifications.filter((n) => n.state === 'UNREAD').length,
+          capped: false,
+        },
+      });
+    if (path === '/api/v2/notifications/read-all' && method === 'POST') {
+      const sourceId = url.searchParams.get('sourceId');
+      const before = state.notifications.filter((n) => n.state === 'UNREAD').length;
+      state.notifications = state.notifications.map((n) =>
+        !sourceId || n.sourceId === sourceId ? { ...n, state: 'READ' } : n,
+      );
+      return route.fulfill({
+        json: {
+          updated: before - state.notifications.filter((n) => n.state === 'UNREAD').length,
+        },
+      });
+    }
+    if (path === '/api/v2/tasks/' + taskId) return route.fulfill({ json: task });
+    if (path === '/api/v2/groups/' + groupId + '/tasks')
+      return route.fulfill({ json: { items: [task], nextCursor: null } });
+    if (path === '/api/v2/privacy-requests')
+      return route.fulfill({ json: { items: [], nextCursor: null } });
+    if (path === '/api/v2/account/notification-preferences')
+      return route.fulfill({
+        json: {
+          emailEnabled: false,
+          emailScope: 'ALL',
+          allUpdates: false,
+          emailDeliverable: false,
+        },
+      });
+    if (path === '/api/v2/auth/mfa/recovery-codes')
+      return route.fulfill({ json: { remaining: 0, createdAt: timestamp } });
+    return error(route, 503, 'DEPENDENCY_UNAVAILABLE');
+  });
+  await page.goto('/');
+  await page.getByLabel('Email address').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+}
+
+const newState = (notifications = []) => ({ calls: [], snapshots: [], lists: [], notifications });
+
+test('circle switcher lists the care circles, switches between them and offers create and join', async ({
+  page,
+}) => {
+  const state = newState();
+  await workspace(page, state);
+  const switcher = page.getByRole('button', {
+    name: /^Select care recipient: Fictional recipient/,
+  });
+  await expect(switcher).toHaveAttribute('aria-expanded', 'false');
+
+  // Keyboard: Down opens on the current circle, the arrows move, Escape returns to the button.
+  await switcher.focus();
+  await page.keyboard.press('ArrowDown');
+  const menu = page.getByRole('menu', { name: 'Care circles' });
+  const current = menu.getByRole('menuitemradio', { name: /Fictional recipient/ });
+  await expect(current).toBeFocused();
+  await expect(current).toHaveAttribute('aria-checked', 'true');
+  await expect(current).toContainText('Family member');
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('menuitemradio', { name: /Second recipient/ })).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(menu.getByRole('menuitem', { name: 'Join with an invitation' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(current).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(switcher).toBeFocused();
+
+  // Create and join open as full views with a way back; the workspace is unchanged behind them.
+  await switcher.click();
+  await menu.getByRole('menuitem', { name: 'Create a care circle' }).click();
+  await expect(page.getByRole('heading', { name: 'Create a care circle' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to workspace' }).click();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await switcher.click();
+  await menu.getByRole('menuitem', { name: 'Join with an invitation' }).click();
+  await expect(page.getByRole('heading', { name: 'Join a care circle' })).toBeVisible();
+  // A workspace tab also leaves the view.
+  await page.getByRole('button', { name: 'Handovers', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Handovers', exact: true })).toBeVisible();
+
+  // Choosing the open circle again loads nothing; choosing the other one loads its records.
+  await switcher.click();
+  await current.click();
+  await expect(menu).toHaveCount(0);
+  expect(state.snapshots).toEqual([groupId]);
+  await switcher.click();
+  await menu.getByRole('menuitemradio', { name: /Second recipient/ }).click();
+  await expect(
+    page.getByRole('button', { name: /^Select care recipient: Second recipient/ }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Second recipient', exact: true })).toBeVisible();
+  expect(state.snapshots).toEqual([groupId, otherGroupId]);
+
+  // A click outside closes the list without choosing anything.
+  await page.getByRole('button', { name: /^Select care recipient/ }).click();
+  await expect(menu).toBeVisible();
+  await page.getByRole('heading', { name: 'Care overview' }).click();
+  await expect(menu).toHaveCount(0);
+  expect(state.snapshots).toEqual([groupId, otherGroupId]);
+});
+
+test('SOS brings the emergency card into view from any screen', async ({ page }) => {
+  const state = newState();
+  await workspace(page, state);
+  const sos = page.getByRole('button', { name: 'SOS: emergency details' });
+  await expect(sos).toHaveText('SOS');
+  await openSettings(page, 'Privacy and data');
+  await expect(page.getByRole('heading', { name: 'Privacy requests' })).toBeVisible();
+  await sos.click();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  const card = page.locator('#sos-card');
+  await expect(card).toBeFocused();
+  await expect(card).toBeInViewport();
+  await expect(card.getByRole('heading', { name: 'Fictional recipient' })).toBeVisible();
+  // From a workspace tab too, and the header stays on screen after scrolling.
+  await page.getByRole('button', { name: 'Handovers', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Handovers', exact: true })).toBeVisible();
+  await sos.click();
+  await expect(card).toBeFocused();
+  await expect(sos).toBeInViewport();
+  // No request was needed to show it.
+  expect(state.calls).toEqual(['POST /api/v2/auth/login']);
+});
+
+test('bell shows the unread count and recent updates, and opens the handover', async ({ page }) => {
+  const about = { sourceType: 'TASK', sourceId: taskId, sourceTitle: task.title };
+  const state = newState(
+    [
+      { type: 'TASK_ACCEPTED', actorName: 'Sunita', ...about },
+      { type: 'TASK_NOTE_ADDED', actorName: 'Sunita', ...about },
+      { type: 'DOSE_REMINDER', sourceType: 'DOSE' },
+    ].map((n, i) => ({
+      id: String(i + 5).padStart(24, '0'),
+      groupId,
+      version: 1,
+      priority: 'NORMAL',
+      state: 'UNREAD',
+      createdAt: timestamp,
+      ...n,
+    })),
+  );
+  await workspace(page, state);
+  const bell = page.getByRole('button', { name: 'Recent notifications' });
+  await expect(page.locator('.bell-badge')).toHaveText('3');
+  await expect(page.locator('#bell-unread')).toHaveText('3 unread notifications');
+  await expect(bell).toHaveAttribute('aria-describedby', 'bell-unread');
+
+  // The panel asks for the latest ten only, groups updates per handover and closes on Escape.
+  await bell.click();
+  const panel = page.getByRole('dialog', { name: 'Recent notifications' });
+  await expect(panel.getByRole('listitem')).toHaveCount(2);
+  expect(state.lists).toEqual(['?limit=10']);
+  const entry = panel.getByRole('button', { name: /Sunita accepted “Fictional clinic visit”/ });
+  await expect(entry).toContainText('Unread');
+  await expect(entry).toContainText('1 earlier update');
+  await expect(panel.getByText('Scheduled dose awaiting confirmation')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(bell).toBeFocused();
+
+  // Opening an entry marks that handover's updates read in one request and shows the handover.
+  await bell.click();
+  await entry.click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'From your notification' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Fictional clinic visit' })).toBeVisible();
+  expect(state.calls).toContain('POST /api/v2/notifications/read-all?sourceId=' + taskId);
+  await expect(page.locator('.bell-badge')).toHaveText('1');
+
+  // "Mark all as read" clears the rest; "See all notifications" opens the full list.
+  await bell.click();
+  await panel.getByRole('button', { name: 'Mark all as read' }).click();
+  await expect(panel.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0);
+  await expect(page.locator('.bell-badge')).toHaveCount(0);
+  expect(state.calls).toContain('POST /api/v2/notifications/read-all');
+  await expect(bell).not.toHaveClass(/bell-active/);
+  await panel.getByRole('button', { name: 'See all notifications' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Notification inbox' })).toBeVisible();
+  // The page has no sidebar item: no item is marked current and the bell shows it is open.
+  const sidebar = page.getByRole('navigation', { name: 'Care workspace' });
+  await expect(sidebar.getByRole('button')).toHaveText([
+    'Overview',
+    'Handovers',
+    'Medications',
+    'Vault',
+    'Timeline',
+    'Team',
+    'Sync',
+  ]);
+  await expect(sidebar.locator('[aria-current]')).toHaveCount(0);
+  await expect(bell).toHaveClass(/bell-active/);
+  await sidebar.getByRole('button', { name: 'Overview', exact: true }).click();
+  await expect(bell).not.toHaveClass(/bell-active/);
+});
+
+test('bell panel explains a failed load and can try again', async ({ page }) => {
+  const state = newState();
+  await workspace(page, state);
+  let fail = true;
+  await page.route('**/api/v2/notifications?*', (route) =>
+    fail ? error(route, 503, 'DEPENDENCY_UNAVAILABLE') : route.fallback(),
+  );
+  await page.getByRole('button', { name: 'Recent notifications' }).click();
+  const panel = page.getByRole('dialog', { name: 'Recent notifications' });
+  await expect(panel.getByRole('alert')).toContainText('Your notifications could not be loaded.');
+  fail = false;
+  await panel.getByRole('button', { name: 'Try again' }).click();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(panel.getByText('You have no notifications yet.')).toBeVisible();
+});
+
+test('account menu opens Settings by section and signs out', async ({ page }) => {
+  const state = newState();
+  await workspace(page, state);
+  const account = page.getByRole('button', { name: 'Account menu' });
+  await expect(account).toHaveText('AK');
+  await account.click();
+  const menu = page.getByRole('menu', { name: 'Account' });
+  // Who is signed in is shown above the choices, not as one of them.
+  const identity = page.locator('.account-menu .menu-header');
+  await expect(identity).toContainText('Asha Kulkarni');
+  await expect(identity).toContainText('Family member in this care circle');
+  await expect(menu.getByRole('menuitem')).toHaveText(['Settings', 'Sign out']);
+  // Settings opens at the top of the page, wherever the workspace was scrolled to.
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => globalThis.scrollTo(0, 300));
+  await account.click();
+  await menu.getByRole('menuitem', { name: 'Settings' }).click();
+  await expect.poll(() => page.evaluate(() => globalThis.scrollY)).toBe(0);
+
+  // One section at a time; the chosen one is marked and its heading takes focus.
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeFocused();
+  const sections = page.getByRole('navigation', { name: 'Settings sections' });
+  await expect(sections.getByRole('button')).toHaveText([
+    'Profile',
+    'Account security',
+    'Notification settings',
+    'Privacy and data',
+  ]);
+  await expect(sections.getByRole('button', { name: 'Profile' })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(page.getByRole('heading', { name: 'Your name' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Password' })).toHaveCount(0);
+  await openSection(page, 'Notification settings');
+  await expect(page.getByRole('heading', { name: 'Notification settings' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Email notifications' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your name' })).toHaveCount(0);
+  await openSection(page, 'Privacy and data');
+  await expect(page.getByRole('heading', { name: 'Privacy requests' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Delete account' })).toBeVisible();
+
+  // "Sign out of all devices" asks first; Cancel has focus and changes nothing.
+  await openSection(page, 'Account security');
+  await expect(page.getByRole('heading', { name: 'Password' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Authenticator', exact: true })).toBeVisible();
+  const everywhere = page.getByRole('button', { name: 'Sign out of all devices' });
+  await everywhere.click();
+  const question = page.getByRole('dialog', { name: 'Sign out of all devices?' });
+  await expect(question).toContainText('including this one');
+  await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(question).toHaveCount(0);
+  await expect(everywhere).toBeFocused();
+  expect(state.calls).toEqual(['POST /api/v2/auth/login']);
+
+  // Back to the workspace, then an ordinary sign-out from the menu.
+  await page.getByRole('button', { name: 'Back to workspace' }).click();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await signOut(page);
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  expect(state.calls).toEqual(['POST /api/v2/auth/login', 'POST /api/v2/auth/logout']);
+});
+
+test('sign out of all devices ends every session once confirmed', async ({ page }) => {
+  const state = newState();
+  await workspace(page, state);
+  await openSettings(page, 'Account security');
+  await page.getByRole('button', { name: 'Sign out of all devices' }).click();
+  await page
+    .getByRole('dialog', { name: 'Sign out of all devices?' })
+    .getByRole('button', { name: 'Sign out everywhere' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  expect(state.calls).toEqual(['POST /api/v2/auth/login', 'POST /api/v2/auth/logout-all']);
+});
+
+test('offline: the switcher gives way to the offline label and SOS still works', async ({
+  page,
+  context,
+}) => {
+  // Records synced just now: the offline copy is shown for up to 24 hours.
+  const state = { ...newState(), serverTime: new Date().toISOString() };
+  await workspace(page, state);
+  await page.getByRole('button', { name: 'Handovers', exact: true }).click();
+  await context.setOffline(true);
+  await expect(page.getByText('Fictional recipient · Offline')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Select care recipient/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Recent notifications' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Account menu' })).toBeDisabled();
+  await page.getByRole('button', { name: 'SOS: emergency details' }).click();
+  await expect(page.locator('#sos-card')).toBeFocused();
+  await expect(page.locator('.offline-banner')).toContainText('Offline · read-only');
+});

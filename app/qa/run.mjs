@@ -106,6 +106,12 @@ function failureBlocks(content) {
   const text = out.join('\n');
   return text ? '--- failures ---\n' + text.slice(0, 12000) + '\n--- output tail ---\n' : '';
 }
+/**
+ * The mocked browser suite runs in four browser engines here. It took 3 to 5 minutes at 172 tests
+ * and once hit the default 5-minute stage limit with every test so far passing, so it gets 10.
+ * Playwright's own per-test timeout still stops a test that hangs.
+ */
+const MOCKED_BROWSER_LIMIT_MS = 600000;
 function stage(name, command, args, env = childEnv, timeout = 300000, review) {
   const started = Date.now();
   const log = name + '.log';
@@ -559,7 +565,7 @@ async function targetBrowsers(mocked = false) {
       'mocked-browser',
       ['run', 'test:e2e'],
       { ...childEnv, QA_CROSS_BROWSER: 'true' },
-      300000,
+      MOCKED_BROWSER_LIMIT_MS,
     );
   return true;
 }
@@ -739,7 +745,7 @@ async function runFull() {
         'mocked-browser',
         ['run', 'test:e2e'],
         { ...childEnv, QA_CROSS_BROWSER: 'true' },
-        300000,
+        MOCKED_BROWSER_LIMIT_MS,
       );
     else unavailable('mocked-browser', 'Browser or application installation failed.');
   } else unavailable('browser-checks', 'Tooling installation failed.');

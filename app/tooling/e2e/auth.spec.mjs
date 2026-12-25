@@ -1,4 +1,10 @@
 import { expect, test } from '@playwright/test';
+import {
+  openNotifications,
+  openSection,
+  openSettings,
+  replaceRecoveryCodes,
+} from './shell-actions.mjs';
 
 function error(route, status, code) {
   return route.fulfill({
@@ -209,7 +215,7 @@ test('handover inbox presents reminder and escalation labels with priority', asy
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+  await openNotifications(page);
   for (const name of [
     'Handover awaiting acceptance',
     'Handover reminder: 24-hour window',
@@ -220,9 +226,10 @@ test('handover inbox presents reminder and escalation labels with priority', asy
   }
   await expect(page.getByText('High priority · UNREAD', { exact: true })).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Mark as read' })).toHaveCount(4);
-  // The default inbox request carries no sort or filter; toolbar choices go to the API.
-  expect(inboxQueries[0].get('sort')).toBe(null);
-  expect(inboxQueries[0].get('state')).toBe(null);
+  // The page's first request (the bell's panel asks for ten) carries no sort or filter;
+  // toolbar choices go to the API.
+  const first = inboxQueries.find((q) => q.get('limit') === '30');
+  expect(first.toString()).toBe('limit=30');
   await page.getByLabel('State').selectOption('UNREAD');
   await expect.poll(() => inboxQueries.at(-1)?.get('state')).toBe('UNREAD');
   await page.getByLabel('Sort by').selectOption('oldest');
@@ -344,11 +351,11 @@ test('inbox says who did what, counts unread and opens the handover', async ({ p
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  // The unread count sits on the navigation item without changing its name.
-  const inbox = page.getByRole('button', { name: 'Notifications', exact: true });
-  await expect(page.locator('.nav-badge')).toHaveText('3');
-  await expect(page.locator('#nav-unread')).toHaveText('3 unread notifications');
-  await inbox.click();
+  // The unread count sits on the header bell, as its description; the sidebar has no item.
+  await expect(page.locator('.bell-badge')).toHaveText('3');
+  await expect(page.locator('#bell-unread')).toHaveText('3 unread notifications');
+  await expect(page.getByRole('button', { name: 'Notifications', exact: true })).toHaveCount(0);
+  await openNotifications(page);
   // Both updates on the handover share one entry; the dose reminder keeps its own.
   await expect(
     page.getByRole('heading', { name: 'Sunita accepted “Fictional clinic visit”', exact: true }),
@@ -362,15 +369,15 @@ test('inbox says who did what, counts unread and opens the handover', async ({ p
   await expect(page.getByRole('heading', { name: 'From your notification' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Fictional clinic visit' })).toBeVisible();
   expect(readAll).toEqual([taskId]);
-  await expect(page.locator('.nav-badge')).toHaveText('1');
+  await expect(page.locator('.bell-badge')).toHaveText('1');
   await page.getByRole('button', { name: 'Show all handovers' }).click();
   await expect(page.getByRole('heading', { name: 'From your notification' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Fictional clinic visit' })).toBeVisible();
   // "Mark all as read" clears what is left, and the badge disappears.
-  await inbox.click();
+  await openNotifications(page);
   await page.getByRole('button', { name: 'Mark all as read' }).click();
   await expect.poll(() => readAll).toEqual([taskId, null]);
-  await expect(page.locator('.nav-badge')).toHaveCount(0);
+  await expect(page.locator('.bell-badge')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0);
 });
 
@@ -858,7 +865,7 @@ test('account email notification settings load, explain delivery and save one PU
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  await page.getByRole('button', { name: 'Account security' }).click();
+  await openSettings(page, 'Notification settings');
   const card = page.locator('article', {
     has: page.getByRole('heading', { name: 'Email notifications' }),
   });
@@ -983,7 +990,8 @@ test('account security: rename, recovery codes, password change and deletion req
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  await page.getByRole('button', { name: 'Account security' }).click();
+  await openSettings(page);
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   const card = (name) => page.locator('article', { has: page.getByRole('heading', { name }) });
 
   const profile = card('Your name');
@@ -993,12 +1001,21 @@ test('account security: rename, recovery codes, password change and deletion req
   await expect(profile.getByLabel('Display name')).toHaveValue('Renamed QA user');
   await expect(profile.getByRole('button', { name: 'Save name' })).toBeDisabled();
 
+  // Choosing a section moves focus to its heading.
+  await openSection(page, 'Account security');
+  await expect(page.getByRole('heading', { name: 'Account security', exact: true })).toBeFocused();
   const mfa = card('Authenticator');
   await expect(mfa.getByRole('alert')).toContainText(
     '2 unused codes left. Generate a new set soon.',
   );
-  page.once('dialog', (d) => d.accept());
+  // Declining the question keeps the current codes.
   await mfa.getByRole('button', { name: 'Generate new codes' }).click();
+  const question = page.getByRole('dialog', { name: 'Generate new recovery codes?' });
+  await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toHaveCount(0);
+  await expect(mfa.getByRole('button', { name: 'Generate new codes' })).toBeFocused();
+  await replaceRecoveryCodes(page, mfa);
   await expect(mfa.getByText('They are shown only once')).toBeVisible();
   await expect(mfa.locator('.recovery-codes li')).toHaveCount(10);
   await mfa.getByRole('button', { name: 'I have saved them' }).click();
@@ -1018,6 +1035,7 @@ test('account security: rename, recovery codes, password change and deletion req
     'Password changed. Every other device has been signed out.',
   );
 
+  await openSection(page, 'Privacy and data');
   const remove = card('Delete account');
   const request = remove.getByRole('button', { name: 'Request account deletion' });
   await expect(request).toBeDisabled();
@@ -1120,7 +1138,8 @@ test('recovery sign-in opens the replacement; the confirmation prompt takes a re
   await page.getByLabel('Recovery code').fill('AAAA-BBBB-CCCC');
   await page.getByRole('button', { name: 'Confirm and sign in' }).click();
 
-  // The extra: Account security opens with "Replace authenticator" already started.
+  // The extra: Settings opens on Account security with "Replace authenticator" already started.
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Account security' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Replace your authenticator' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Authenticator', exact: true })).toBeFocused();
@@ -1128,8 +1147,7 @@ test('recovery sign-in opens the replacement; the confirmation prompt takes a re
   await page.getByRole('button', { name: 'Keep current authenticator' }).click();
 
   // The confirmation prompt offers the same recovery-code link as sign-in.
-  page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Generate new codes' }).click();
+  await replaceRecoveryCodes(page);
   const prompt = page.getByRole('dialog', { name: 'Confirm your identity' });
   await expect(prompt.getByLabel('Authenticator code')).toBeVisible();
   await prompt.getByRole('button', { name: 'Lost your phone? Use a recovery code' }).click();
@@ -1257,7 +1275,7 @@ test('offline: last snapshot stays read-only with freshness; reconnect replaces 
   const before = { groupsServed, snapshots };
   await context.setOffline(false);
   await expect(banner).toBeHidden();
-  await expect(page.getByLabel('Select care recipient')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Select care recipient/ })).toBeVisible();
   expect(groupsServed).toBeGreaterThan(before.groupsServed);
   expect(snapshots).toBeGreaterThan(before.snapshots);
 });
@@ -1339,7 +1357,7 @@ test('offline: a dropped connection the browser still calls online is detected a
   down = false;
   // The health check (every 10 seconds) sees the server again and the workspace reloads.
   await expect(banner).toBeHidden({ timeout: 25000 });
-  await expect(page.getByLabel('Select care recipient')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Select care recipient/ })).toBeVisible();
   await expect.poll(() => snapshots).toBeGreaterThan(before);
 });
 

@@ -3,6 +3,7 @@ import axe from 'axe-core';
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { qaDatabase, fixture, baseUrl } from '../../qa/fixtures.mjs';
+import { signOut } from '../e2e/shell-actions.mjs';
 
 async function accessibleRecovery(page, label) {
   await page.evaluate(axe.source);
@@ -220,7 +221,7 @@ test('real login, handover mutation, persisted state, reload and logout', async 
       page.waitForResponse(
         (r) => r.url().endsWith('/api/v2/auth/logout') && r.request().method() === 'POST',
       ),
-      page.getByRole('button', { name: 'Sign out', exact: true }).click(),
+      signOut(page),
     ]);
     expect(logout.status(), 'Real logout HTTP status').toBe(204);
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
@@ -321,7 +322,7 @@ test('QA-ORDER-01 delayed older snapshot cannot replace newer authorized state',
       page.waitForResponse(
         (r) => r.url().endsWith('/api/v2/auth/logout') && r.request().method() === 'POST',
       ),
-      page.getByRole('button', { name: 'Sign out', exact: true }).click(),
+      signOut(page),
     ]);
     expect(logout.status(), 'Real logout HTTP status').toBe(204);
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
