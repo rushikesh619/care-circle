@@ -319,7 +319,7 @@ test('account menu opens Settings by section and signs out', async ({ page }) =>
   await menu.getByRole('menuitem', { name: 'Settings' }).click();
 
   // One section at a time; the chosen one is marked and its heading takes focus.
-  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeFocused();
   const sections = page.getByRole('navigation', { name: 'Settings sections' });
   await expect(sections.getByRole('button')).toHaveText([
     'Profile',

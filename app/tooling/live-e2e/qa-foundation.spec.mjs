@@ -5,6 +5,17 @@ import { fixture, qaDatabase } from '../../qa/fixtures.mjs';
 import { openSettings, signOut } from '../e2e/shell-actions.mjs';
 
 async function accessible(page, label) {
+  // Measured on the finished screen: partway through an opening animation a menu or dialog is
+  // semi-transparent and its text fails the contrast check. Endless animations (the loading
+  // ring) are not waited for.
+  await page.evaluate(() =>
+    Promise.all(
+      globalThis.document
+        .getAnimations()
+        .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
   await page.evaluate(axe.source);
   const violations = await page.evaluate(async () => {
     const result = await globalThis.axe.run({

@@ -2050,9 +2050,11 @@ nav button.nav-with-badge {
 .settings-section {
   max-width: 760px;
 }
+.settings > h1:focus,
 .settings-section > h2:focus {
   outline: none;
 }
+.settings > h1:focus-visible,
 .settings-section > h2:focus-visible {
   outline: 3px solid var(--color-primary);
   outline-offset: 4px;

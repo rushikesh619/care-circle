@@ -33,8 +33,15 @@ type Props = AccountProps & {
 
 export function Settings(p: Props) {
   const { section, busy } = p;
-  const heading = useRef<HTMLHeadingElement>(null);
+  const title = useRef<HTMLHeadingElement>(null),
+    heading = useRef<HTMLHeadingElement>(null);
   const picked = useRef(false);
+  // Opening Settings moves focus to its title so the change of page is announced. After a
+  // recovery-code sign-in the authenticator card takes focus instead.
+  const arrivedReplacing = useRef(!!p.startReplacing);
+  useEffect(() => {
+    if (!arrivedReplacing.current) title.current?.focus();
+  }, []);
   // Choosing a section moves focus to its heading, so keyboard and screen-reader users land in
   // the new content. Not when the page opens: a card may then take focus itself.
   useEffect(() => {
@@ -115,7 +122,9 @@ export function Settings(p: Props) {
         <Icon name="back" size={18} />
         Back to workspace
       </button>
-      <h1>Settings</h1>
+      <h1 ref={title} tabIndex={-1}>
+        Settings
+      </h1>
       <div className="settings-layout">
         <nav aria-label="Settings sections" className="settings-nav">
           {settingsSections.map((name) => (
