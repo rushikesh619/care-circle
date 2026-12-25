@@ -91,3 +91,24 @@ export async function pace(ms) {
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   writeFileSync(PACE, String(Date.now()));
 }
+
+/** Whether the retry journal on the device still holds a saved request. */
+export const journalHeld = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const open = globalThis.indexedDB.open('carecircle-retry-journal-v1', 1);
+        // Same store the app creates, so looking never leaves a database the app cannot use.
+        open.onupgradeneeded = () => open.result.createObjectStore('journal');
+        open.onerror = () => resolve('error');
+        open.onsuccess = () => {
+          const db = open.result,
+            get = db.transaction('journal', 'readonly').objectStore('journal').get('pending');
+          get.onerror = () => resolve('error');
+          get.onsuccess = () => {
+            db.close();
+            resolve(get.result ? 'held' : 'empty');
+          };
+        };
+      }),
+  );

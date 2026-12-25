@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { qaDatabase, fixture, baseUrl } from '../../qa/fixtures.mjs';
 import { signOut } from '../e2e/shell-actions.mjs';
-import { recorder, screenState } from './diag.mjs';
+import { journalHeld, recorder, screenState } from './diag.mjs';
 
 async function accessibleRecovery(page, label) {
   await page.evaluate(axe.source);
@@ -20,11 +20,8 @@ async function accessibleRecovery(page, label) {
   });
   expect.soft(violations, label + ' accessibility violations').toEqual([]);
 }
-test('real login, handover mutation, persisted state, reload and logout', async ({
-  page,
-  context,
-}, testInfo) => {
-  test.setTimeout(60000);
+const journey = async ({ page, context }, testInfo) => {
+  test.setTimeout(90000);
   const db = await qaDatabase();
   try {
     const f = await fixture(db);
@@ -64,8 +61,10 @@ test('real login, handover mutation, persisted state, reload and logout', async 
       })
       .toBe(true);
     await expect(item).toBeChecked();
+    const start = recorder(page);
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+    start.stop();
     await page.getByRole('button', { name: 'Handovers', exact: true }).click();
     const reloaded = page.getByRole('checkbox', { name: 'Review fictional checklist' });
     await expect(reloaded).toBeChecked();
@@ -88,6 +87,17 @@ test('real login, handover mutation, persisted state, reload and logout', async 
       { times: 1 },
     );
     // DIAGNOSTIC ONLY: explain a failure of the next assertion in the CI log.
+    const started = start.events.filter((e) => e[1] === 'req').map((e) => e[2] + ' ' + e[3]);
+    const heldJournal = await journalHeld(page);
+    console.log(
+      'DIAGLINE ' +
+        JSON.stringify({
+          journey: testInfo.title.slice(0, 24),
+          project: testInfo.project.name,
+          journal: heldJournal,
+          groupLoads: started.filter((x) => x === 'GET /groups').length,
+        }),
+    );
     const rec = recorder(page);
     await reloaded.click();
     rec.mark('ticked');
@@ -108,6 +118,8 @@ test('real login, handover mutation, persisted state, reload and logout', async 
         'DIAG-JOURNEY ' +
           JSON.stringify({
             lost: lost ?? null,
+            journal: heldJournal,
+            started,
             beforeSave,
             screen: await screenState(page),
             events: rec.events.slice(0, 80),
@@ -252,7 +264,15 @@ test('real login, handover mutation, persisted state, reload and logout', async 
     await context.setOffline(false);
     await mongoose.disconnect();
   }
-});
+};
+test('real login, handover mutation, persisted state, reload and logout', journey);
+// DIAGNOSTIC ONLY: the same journey five more times, spaced out so the sign-in limit holds.
+for (const copy of [1, 2, 3, 4, 5])
+  test('journey diagnostic copy ' + copy, async ({ page, context }, testInfo) => {
+    test.setTimeout(90000);
+    await new Promise((resolve) => setTimeout(resolve, 12000));
+    await journey({ page, context }, testInfo);
+  });
 
 test('QA-ORDER-01 delayed older snapshot cannot replace newer authorized state', async ({
   page,
