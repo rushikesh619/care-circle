@@ -19,6 +19,8 @@ export default tseslint.config(
       'tooling/test-results/**',
       '.husky/_/**',
       '.env*',
+      'tooling/live-e2e/diag.mjs',
+      'tooling/live-e2e/zz-diag.spec.mjs',
     ],
   },
   {

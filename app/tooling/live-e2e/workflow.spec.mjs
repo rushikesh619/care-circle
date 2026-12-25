@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { qaDatabase, fixture, baseUrl } from '../../qa/fixtures.mjs';
 import { signOut } from '../e2e/shell-actions.mjs';
+import { recorder, screenState } from './diag.mjs';
 
 async function accessibleRecovery(page, label) {
   await page.evaluate(axe.source);
@@ -86,14 +87,36 @@ test('real login, handover mutation, persisted state, reload and logout', async 
       },
       { times: 1 },
     );
+    // DIAGNOSTIC ONLY: explain a failure of the next assertion in the CI log.
+    const rec = recorder(page);
     await reloaded.click();
+    rec.mark('ticked');
+    const beforeSave = await screenState(page);
     await page.getByRole('button', { name: 'Save checklist' }).click();
-    await expect(
-      page.getByText(
-        'No confirmation received. Retry the same action from Sync; do not record it again.',
-        { exact: true },
-      ),
-    ).toBeVisible();
+    rec.mark('save-clicked');
+    try {
+      await expect(
+        page.getByText(
+          'No confirmation received. Retry the same action from Sync; do not record it again.',
+          { exact: true },
+        ),
+      ).toBeVisible();
+    } catch (e) {
+      await page.waitForTimeout(15000);
+      rec.stop();
+      throw new Error(
+        'DIAG-JOURNEY ' +
+          JSON.stringify({
+            lost: lost ?? null,
+            beforeSave,
+            screen: await screenState(page),
+            events: rec.events.slice(0, 80),
+          }) +
+          ' :: ' +
+          String(e).slice(0, 200),
+      );
+    }
+    rec.stop();
     expect(lost?.status).toBe(200);
     expect(lost?.key).toBeTruthy();
     const stored = await db.collection('tasks').findOne({ _id: f.task });

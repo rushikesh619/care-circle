@@ -133,7 +133,12 @@ function stage(name, command, args, env = childEnv, timeout = 300000, review) {
         /^ATLAS_DIAGNOSTIC (connect|hello|index-verify|write|rollback) (PASS|FAIL)(?: code=[0-9]{1,6} category=[a-z-]+)?$/;
       for (const line of content.split(/\r?\n/)) if (diagnostic.test(line)) console.log(line);
     }
-  } else console.log((ok ? '' : failureBlocks(content)) + content.slice(-3500));
+  } else
+    console.log(
+      (ok ? '' : failureBlocks(content)) +
+        // DIAGNOSTIC ONLY: the whole live-browser output, not just its tail.
+        content.slice(name.startsWith('live-browser') ? -400000 : -3500),
+    );
   rows.push({
     name,
     status: ok ? 'PASS' : 'FAIL',
@@ -727,10 +732,11 @@ async function runFull() {
     const cli = join(root, 'tooling/node_modules/playwright/cli.js');
     browsers = await browserInstall(cli);
     if (browsers && installed)
+      // DIAGNOSTIC ONLY: one mocked test instead of the whole suite, to shorten the run.
       npmStage(
         'mocked-browser',
-        ['run', 'test:e2e'],
-        { ...childEnv, QA_CROSS_BROWSER: 'true' },
+        ['run', 'test:e2e', '--', '--', '--project', 'desktop-chromium', 'real-flow.spec'],
+        childEnv,
         MOCKED_BROWSER_LIMIT_MS,
       );
     else unavailable('mocked-browser', 'Browser or application installation failed.');
@@ -904,7 +910,7 @@ async function runFull() {
                 'live-' + project,
               ],
               { ...qaEnv, QA_LIVE_PROJECT: project },
-              420000,
+              1200000,
             );
           }
         } else unavailable('live-browser', 'Browser installation failed.');

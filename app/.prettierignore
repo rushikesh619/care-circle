@@ -8,3 +8,7 @@ public/
 tooling/playwright-report/
 tooling/test-results/
 qa-results/
+tooling/live-e2e/diag.mjs
+tooling/live-e2e/zz-diag.spec.mjs
+tooling/live-e2e/workflow.spec.mjs
+qa/run.mjs
