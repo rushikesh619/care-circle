@@ -47,6 +47,8 @@ function pdfViewerFiles(): Plugin {
 export default defineConfig(({ mode }) => ({
   envDir: mode === 'qa' ? 'qa/no-env' : undefined,
   plugins: [pdfViewerFiles()],
+  // The PDF viewer is one chunk of about 560 kB that is fetched only for a PDF preview.
+  build: { chunkSizeWarningLimit: 700 },
   // Prepared when the dev server starts, so the first PDF preview does not reload the page.
   optimizeDeps: { include: ['pdfjs-dist/legacy/build/pdf.mjs'] },
   server: {
