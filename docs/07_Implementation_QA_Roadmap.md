@@ -2115,3 +2115,31 @@ Owner feedback from pilot testing, all in one change.
   quality workflow 51821284812 passed. The journey with both changes ran in the offline full
   regression 51821361749 (on `2363d54`, which contains this commit) and passed on both screen
   sizes.
+
+## Saved checklist request always shown at session start — 25 December 2026 IST
+
+- Found while looking for the intermittent live journey (previous section); not its cause.
+- Defect: a checklist save is written to the device before it is sent and removed once its
+  answer is handled. If the page closes in between, the next start of the same session looks
+  the request up and shows it on Sync as "Unconfirmed request". Only the first load of the care
+  circles did that look-up. When a newer load overtook it (the window gains focus while the
+  page starts, another tab signals a change, the connection returns), or when the first load
+  failed, the look-up was skipped: the page opened on Care overview, the request stayed on the
+  device, and the next checklist save was refused with "Saved retry could not be prepared.
+  Reload and review Sync before recording again." A reload could repeat the same thing.
+- Fix (`src/main.tsx`): the look-up stays due (`retryLookupDue`) from the session start until a
+  circle load has applied its result; signing out clears it. No API, contract or storage change.
+- Tests: new `tooling/e2e/unconfirmed-request.spec.mjs` (mocked, four cases on each screen
+  size): a confirmed save leaves nothing to review after a reload; a save with a lost answer is
+  shown after a reload and "Retry same request" sends the same key and data once; it is still
+  shown when the window gains focus while the page starts; it is still shown when the first
+  load of the circles fails and Refresh succeeds. The last two fail on the code before the fix
+  (checked locally, both sizes). No unit test: the change is in the page's session start, which
+  has no separate rule module.
+- Checks on `2363d54` (25 Dec 2026): Candidate preflight 51821349821 passed (401 unit tests);
+  quality 51821354871 passed (156 mocked-browser tests on desktop and mobile, 8 of them new);
+  offline full regression 51821361749: integration 13 passed and 1 skipped, business journeys
+  44 of 44, mocked browser 312 of 312 in four engines (11.7 minutes of the stage's 15), live
+  journeys pass on both screen sizes. It ends FAIL only on the six stale cases (QA-AUTH-WRITE
+  for three account operations, QA-DB-01, QA-VIS-01, QA-ORDER-01).
+- Not checked: a real phone or Safari on a device; the hosted site.
