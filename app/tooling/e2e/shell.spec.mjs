@@ -335,7 +335,12 @@ test('account menu opens Settings by section and signs out', async ({ page }) =>
   await expect(identity).toContainText('Asha Kulkarni');
   await expect(identity).toContainText('Family member in this care circle');
   await expect(menu.getByRole('menuitem')).toHaveText(['Settings', 'Sign out']);
+  // Settings opens at the top of the page, wherever the workspace was scrolled to.
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => globalThis.scrollTo(0, 300));
+  await account.click();
   await menu.getByRole('menuitem', { name: 'Settings' }).click();
+  await expect.poll(() => page.evaluate(() => globalThis.scrollY)).toBe(0);
 
   // One section at a time; the chosen one is marked and its heading takes focus.
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeFocused();

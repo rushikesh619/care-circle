@@ -1271,7 +1271,8 @@ function App() {
     if (!sosPress) return;
     const card = document.getElementById('sos-card');
     card?.scrollIntoView?.({ block: 'start' });
-    card?.focus();
+    // The card is already where it should be; focus must not move the page a second time.
+    card?.focus({ preventScroll: true });
   }, [sosPress]);
   const groupCreated = async (g: { id: string }) => {
     const identity = sessionIdentity(current.current.token);

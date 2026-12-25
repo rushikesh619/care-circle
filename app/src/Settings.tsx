@@ -36,11 +36,14 @@ export function Settings(p: Props) {
   const title = useRef<HTMLHeadingElement>(null),
     heading = useRef<HTMLHeadingElement>(null);
   const picked = useRef(false);
-  // Opening Settings moves focus to its title so the change of page is announced. After a
-  // recovery-code sign-in the authenticator card takes focus instead.
+  // Settings is a new page: it opens at the top, and its title takes focus so the change is
+  // announced. Focus alone would leave the page part-scrolled, with sidebar items half under the
+  // header on phones. After a recovery-code sign-in the authenticator card takes focus instead.
   const arrivedReplacing = useRef(!!p.startReplacing);
   useEffect(() => {
-    if (!arrivedReplacing.current) title.current?.focus();
+    if (arrivedReplacing.current) return;
+    window.scrollTo(0, 0);
+    title.current?.focus({ preventScroll: true });
   }, []);
   // Choosing a section moves focus to its heading, so keyboard and screen-reader users land in
   // the new content. Not when the page opens: a card may then take focus itself.
