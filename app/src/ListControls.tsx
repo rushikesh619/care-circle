@@ -65,6 +65,7 @@ export function ListControls({
   fields = [],
   sortLabels = dateSortLabels,
   defaults = emptyFilters(),
+  sort = true,
 }: {
   label: string;
   value: ListFilters;
@@ -74,24 +75,28 @@ export function ListControls({
   sortLabels?: Partial<Record<DateSort, string>>;
   /** What "Clear filters" restores; also decides when the button shows. */
   defaults?: ListFilters;
+  /** False for a list with one fixed order: no "Sort by" choice is offered. */
+  sort?: boolean;
 }) {
   const set = (key: string, v: string) =>
     onChange({ ...value, values: { ...value.values, [key]: v } });
   return (
     <div className="list-toolbar" role="group" aria-label={label}>
-      <label>
-        Sort by
-        <select
-          value={value.sort}
-          onChange={(e) => onChange({ ...value, sort: parseDateSort(e.target.value) })}
-        >
-          {Object.entries(sortLabels).map(([v, text]) => (
-            <option key={v} value={v}>
-              {text}
-            </option>
-          ))}
-        </select>
-      </label>
+      {sort && (
+        <label>
+          Sort by
+          <select
+            value={value.sort}
+            onChange={(e) => onChange({ ...value, sort: parseDateSort(e.target.value) })}
+          >
+            {Object.entries(sortLabels).map(([v, text]) => (
+              <option key={v} value={v}>
+                {text}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {fields.map((f) =>
         f.kind === 'select' ? (
           <label key={f.key}>

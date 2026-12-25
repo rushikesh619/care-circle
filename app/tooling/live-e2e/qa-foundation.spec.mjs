@@ -195,21 +195,23 @@ test('QA-UI-03 real medication acknowledgement persists and survives reload', as
     expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
     await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
     await page.getByRole('button', { name: 'Medications', exact: true }).click();
-    const confirmed = page.waitForEvent('dialog').then(async (dialog) => {
-      const type = dialog.type();
-      const message = dialog.message();
-      await dialog.accept();
-      expect(type).toBe('confirm');
-      expect(message).toContain('Record only an action that already happened');
-    });
+    // Taken opens one dialog with the reminder; nothing is recorded until it is confirmed.
+    await page.getByRole('button', { name: 'Taken', exact: true }).click();
+    const record = page.getByRole('dialog', { name: 'Record dose as taken' });
+    await expect(
+      record.getByText('Record only an action that already happened', { exact: false }),
+    ).toBeVisible();
+    expect((await db.collection('medication_logs').findOne({ _id: f.dose })).status).not.toBe(
+      'TAKEN',
+    );
+    await accessible(page, 'record dose dialog');
     const [response] = await Promise.all([
       page.waitForResponse(
         (r) =>
           r.url().endsWith('/medication-logs/' + f.dose + '/ack') &&
           r.request().method() === 'POST',
       ),
-      page.getByRole('button', { name: 'Taken', exact: true }).click(),
-      confirmed,
+      record.getByRole('button', { name: 'Confirm taken' }).click(),
     ]);
     expect(response.status()).toBe(200);
     await expect
@@ -221,10 +223,24 @@ test('QA-UI-03 real medication acknowledgement persists and survives reload', as
     const recorded = page
       .getByRole('article')
       .filter({ has: page.getByRole('heading', { name: 'Synthetic regimen', exact: true }) })
-      .filter({ has: page.getByText('TAKEN', { exact: true }) });
+      .filter({ has: page.getByText('Taken', { exact: true }) });
     await expect(recorded).toBeVisible();
     await expect(recorded.getByRole('button', { name: 'Taken', exact: true })).toHaveCount(0);
     await accessible(page, 'medication acknowledged');
+    // The other view of the page: what is prescribed.
+    await page
+      .getByRole('navigation', { name: 'Medication views' })
+      .getByRole('button', { name: 'Medicines', exact: true })
+      .click();
+    await expect(page.getByRole('heading', { name: 'Medicines', exact: true })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Loading medicines' })).toHaveCount(0);
+    await accessible(page, 'medicines view');
+    expect(
+      await page.evaluate(
+        () => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth + 1,
+      ),
+      'medicines view fits the screen',
+    ).toBe(true);
   } finally {
     await mongoose.disconnect();
   }

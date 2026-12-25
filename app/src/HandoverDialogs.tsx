@@ -2,80 +2,24 @@
 // a note, and the outcome (complete, or correct a completed one). Each sends the request the
 // inline forms always sent, closes only once the server confirmed it, and keeps what was typed
 // when the server refuses.
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState } from 'react';
 import type { Task } from './api-types';
 import type { RequestBody } from './api-response';
 import type { CareProps } from './care-common';
 import { noteSeverityLabels, noteSeverityOrder, type NoteSeverity } from './handover-display.mts';
-import { safeHandler } from './safe-handler';
-import { Dialog } from './ui/Dialog';
-import { useDiscardGuard } from './ui/use-discard-guard';
+import { FormDialog } from './ui/FormDialog';
 import { VaultUpload } from './Vault';
 
 /** Sends one action of a handover; resolves true once the server confirmed it. */
 export type Act = (suffix: string, method: string, body: RequestBody) => Promise<boolean>;
 type Common = { p: CareProps; t: Task; act: Act; close: () => void };
 
-/** The frame the three dialogs share: title, error display, discard question and saving state. */
+/** The frame the three dialogs share, with the page's own state and error display. */
 function ActionDialog({
-  heading,
   p,
-  dirty,
-  close,
-  send,
-  confirmLabel,
-  danger,
-  wide,
-  before,
-  children,
-}: {
-  heading: string;
-  p: CareProps;
-  dirty: boolean;
-  close: () => void;
-  send: () => Promise<boolean>;
-  confirmLabel: string;
-  danger?: boolean;
-  wide?: boolean;
-  /** Shown above the form, outside it (a control with a form of its own). */
-  before?: ReactNode;
-  children: ReactNode;
-}) {
-  const [saving, setSaving] = useState(false);
-  const { requestClose, question } = useDiscardGuard(dirty, close);
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (p.disabled || saving) return;
-    setSaving(true);
-    try {
-      if (await send()) close();
-    } finally {
-      setSaving(false);
-    }
-  }
-  return (
-    <Dialog
-      title={heading}
-      size={wide ? 'wide' : 'default'}
-      errors
-      busy={saving}
-      onClose={requestClose}
-    >
-      {question}
-      {before}
-      <form className="group-form care-form" onSubmit={safeHandler(p.onError, submit)}>
-        {children}
-        <div className="actions ui-dialog-actions">
-          <button type="button" disabled={saving} onClick={requestClose}>
-            Back
-          </button>
-          <button className={danger ? 'danger' : 'primary'} disabled={p.disabled || saving}>
-            {saving ? 'Saving…' : confirmLabel}
-          </button>
-        </div>
-      </form>
-    </Dialog>
-  );
+  ...rest
+}: { p: CareProps } & Omit<Parameters<typeof FormDialog>[0], 'disabled' | 'onError'>) {
+  return <FormDialog {...rest} disabled={p.disabled} onError={p.onError} />;
 }
 
 export function AssignDialog({ p, t, act, close }: Common) {

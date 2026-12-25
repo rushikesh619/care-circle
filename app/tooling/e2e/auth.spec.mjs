@@ -3,6 +3,7 @@ import {
   openNotifications,
   openSection,
   openSettings,
+  recordDose,
   replaceRecoveryCodes,
 } from './shell-actions.mjs';
 
@@ -1565,8 +1566,7 @@ test('offline Taken is saved encrypted, shown as pending, never twice, and sent 
   const state = await doseWorkspace(page);
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Medications', exact: true }).click();
-  page.on('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Taken' }).click();
+  await recordDose(page, 'Taken');
 
   const card = page.locator('article', { hasText: 'Fictional tablet' });
   await expect(card.getByText('Taken — pending sync')).toBeVisible();
@@ -1625,10 +1625,10 @@ test('a refused offline action needs review, is not resent, and is discarded onl
   });
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Medications', exact: true }).click();
-  // Answer the dialogs in order: confirmation, then the skip reason, then the discard prompts.
-  const answers = [(d) => d.accept(), (d) => d.accept('Felt unwell')];
+  // The discard prompts on Sync are still browser dialogs, answered in order further down.
+  const answers = [];
   page.on('dialog', (d) => (answers.shift() ?? ((x) => x.dismiss()))(d));
-  await page.getByRole('button', { name: 'Skipped' }).click();
+  await recordDose(page, 'Skipped', { reason: 'Felt unwell' });
   await expect(page.getByText('Skipped — pending sync')).toBeVisible();
 
   await context.setOffline(false);
@@ -1670,9 +1670,11 @@ test('when the device cannot store the action, nothing is shown as recorded', as
   const state = await doseWorkspace(page);
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Medications', exact: true }).click();
-  page.on('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Taken' }).click();
-  await expect(page.getByText(/Not saved on this device/)).toBeVisible();
+  // The dialog stays open and says why nothing was saved.
+  const dialog = await recordDose(page, 'Taken');
+  await expect(dialog.getByText(/Not saved on this device/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Back' }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(page.getByText('Taken — pending sync')).toHaveCount(0);
   await expect(page.getByText('Last confirmed: Scheduled')).toBeVisible();
   expect(state.acks).toHaveLength(0);
@@ -1687,8 +1689,7 @@ test('after losing access, queued actions are removed unrecorded and the circle 
   const state = await doseWorkspace(page);
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Medications', exact: true }).click();
-  page.on('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Taken' }).click();
+  await recordDose(page, 'Taken');
   await expect(page.getByText('Taken — pending sync')).toBeVisible();
   expect(await storedQueue(page)).toHaveLength(1);
 
@@ -1730,9 +1731,9 @@ test('another account never sends stored actions; the user deletes them or signs
   });
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Medications', exact: true }).click();
-  const answers = [(d) => d.accept()];
+  const answers = [];
   page.on('dialog', (d) => (answers.shift() ?? ((x) => x.dismiss()))(d));
-  await page.getByRole('button', { name: 'Taken' }).click();
+  await recordDose(page, 'Taken');
   await expect(page.getByText('Taken — pending sync')).toBeVisible();
   await context.setOffline(false);
   await expect.poll(() => first.acks.length, { timeout: 20000 }).toBe(1);
@@ -1779,8 +1780,7 @@ test('two tabs share the queue: the other tab shows the pending action and only 
 
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Medications', exact: true }).click();
-  page.on('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Taken' }).click();
+  await recordDose(page, 'Taken');
   await expect(page.getByText('Taken — pending sync')).toBeVisible();
   // The second tab learns of it without a reload and offers no second Taken.
   await expect(other.getByText('Taken — pending sync')).toBeVisible();

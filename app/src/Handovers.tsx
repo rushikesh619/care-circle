@@ -1,10 +1,10 @@
 // The Handovers page: the list with its filters, and the one panel or dialog that is open. The
 // open form lives here, keyed by the handover's id, so a refresh of the list (every snapshot)
 // never throws away what someone is typing.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Task } from './api-types';
 import { pageReader, readResponse, type RequestBody } from './api-response';
-import { PageMore, manager, run, usePage, type CareProps } from './care-common';
+import { PageMore, manager, run, usePage, useSettling, type CareProps } from './care-common';
 import { HandoverCard } from './HandoverCard';
 import type { HandoverAction } from './handover-card-rules.mts';
 import { HandoverDetails } from './HandoverDetails';
@@ -25,34 +25,6 @@ import { SkeletonCards } from './ui/Skeleton';
 import { useLatestCallback } from './use-latest-callback';
 
 type Open = { kind: 'create' } | { kind: HandoverAction | 'details'; task: Task };
-
-/**
- * Handovers whose last action was confirmed but whose refreshed copy has not arrived. Until it
- * does (or 20 seconds pass) that card's actions wait instead of sending a stale version; the
- * rest of the screen stays usable.
- */
-function useSettling() {
-  const [settling, setSettling] = useState<Record<string, number>>({});
-  const timers = useRef(new Set<number>());
-  useEffect(() => {
-    const pending = timers.current;
-    return () => pending.forEach((timer) => clearTimeout(timer));
-  }, []);
-  const mark = useCallback((id: string, version: number) => {
-    setSettling((all) => ({ ...all, [id]: version }));
-    const timer = window.setTimeout(() => {
-      timers.current.delete(timer);
-      setSettling((all) => {
-        if (all[id] !== version) return all;
-        const rest = { ...all };
-        delete rest[id];
-        return rest;
-      });
-    }, 20000);
-    timers.current.add(timer);
-  }, []);
-  return { isSettling: (t: Task) => settling[t.id] === t.version, mark };
-}
 
 /**
  * The handover a notification pointed at. It is read again whenever the records change, and

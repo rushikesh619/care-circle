@@ -1,6 +1,6 @@
 // What the care screens (handovers, medications, timeline, notifications) share: the props they
 // are given, how a write is sent, and paged lists.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Group, Member, Task } from './api-types';
 import { human, type ApiRequest, type Page, type RequestBody } from './api-response';
 import type { QueuedDose } from './dose-queue-rules.mts';
@@ -117,6 +117,36 @@ export function usePage<T>(
     failed,
     load,
     onError: p.onError,
+  };
+}
+/**
+ * Records whose last action was confirmed but whose refreshed copy has not arrived. Until it
+ * does (or 20 seconds pass) that record's actions wait instead of sending a stale version; the
+ * rest of the screen stays usable.
+ */
+export function useSettling() {
+  const [settling, setSettling] = useState<Record<string, number>>({});
+  const timers = useRef(new Set<number>());
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach((timer) => clearTimeout(timer));
+  }, []);
+  const mark = useCallback((id: string, version: number) => {
+    setSettling((all) => ({ ...all, [id]: version }));
+    const timer = window.setTimeout(() => {
+      timers.current.delete(timer);
+      setSettling((all) => {
+        if (all[id] !== version) return all;
+        const rest = { ...all };
+        delete rest[id];
+        return rest;
+      });
+    }, 20000);
+    timers.current.add(timer);
+  }, []);
+  return {
+    isSettling: (record: { id: string; version: number }) => settling[record.id] === record.version,
+    mark,
   };
 }
 export function PageMore({
