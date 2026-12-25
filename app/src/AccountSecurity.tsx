@@ -1,5 +1,6 @@
-// Account security: display name, password, authenticator and recovery codes, and account
-// deletion (filed as a privacy DELETE request, reviewed like every other privacy request).
+// Account cards shown on the Settings page: display name, password, authenticator and recovery
+// codes, and account deletion (filed as a privacy DELETE request, reviewed like every other
+// privacy request). Settings.tsx decides which section each card sits in.
 import React, { useEffect, useRef, useState } from 'react';
 import { PasswordInput } from './PasswordInput';
 import { human, readResponse, type ApiRequest } from './api-response';
@@ -16,8 +17,9 @@ import {
   passwordProblem,
 } from './account-rules.mts';
 import { RecoveryCodeList } from './RecoveryCodeList';
+import { useConfirm } from './ui/Dialog';
 
-type Props = {
+export type AccountProps = {
   request: ApiRequest;
   account: User;
   busy: boolean;
@@ -33,18 +35,7 @@ type Props = {
 const message = (e: unknown, fallback: string) =>
   e instanceof Error ? human(e.message) : fallback;
 
-export function AccountSecurity(props: Props) {
-  return (
-    <>
-      <ProfileCard {...props} />
-      <PasswordCard {...props} />
-      <AuthenticatorCard {...props} />
-      <DeleteAccountCard {...props} />
-    </>
-  );
-}
-
-function ProfileCard({ request, account, busy, setBusy, onError, onAccount }: Props) {
+export function ProfileCard({ request, account, busy, setBusy, onError, onAccount }: AccountProps) {
   const [name, setName] = useState(account.name);
   const next = nameToSave(name, account.name);
   async function save(e: React.FormEvent) {
@@ -87,7 +78,14 @@ function ProfileCard({ request, account, busy, setBusy, onError, onAccount }: Pr
   );
 }
 
-function PasswordCard({ request, account, busy, setBusy, onError, onSession }: Props) {
+export function PasswordCard({
+  request,
+  account,
+  busy,
+  setBusy,
+  onError,
+  onSession,
+}: AccountProps) {
   const [current, setCurrent] = useState(''),
     [next, setNext] = useState(''),
     [confirm, setConfirm] = useState(''),
@@ -167,7 +165,7 @@ function PasswordCard({ request, account, busy, setBusy, onError, onSession }: P
   );
 }
 
-function AuthenticatorCard(props: Props) {
+export function AuthenticatorCard(props: AccountProps) {
   const { request, account, busy, setBusy, onError, onMfaConfirmed, startReplacing } = props;
   const [replacing, setReplacing] = useState(!!startReplacing && !!account.mfaEnabled);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -220,10 +218,11 @@ function AuthenticatorCard(props: Props) {
   );
 }
 
-function RecoveryCodes({ request, busy, setBusy, onError }: Props) {
+function RecoveryCodes({ request, busy, setBusy, onError }: AccountProps) {
   const [status, setStatus] = useState<MfaRecoveryStatus | null>(null),
     [fresh, setFresh] = useState<MfaRecoveryCodes | null>(null);
   const live = useRef(true);
+  const { confirm, dialog } = useConfirm();
   const load = useLatestCallback(async () => {
     try {
       const s = await readResponse(request, 'MfaRecoveryStatus', '/auth/mfa/recovery-codes');
@@ -241,11 +240,15 @@ function RecoveryCodes({ request, busy, setBusy, onError }: Props) {
   }, [load]);
   async function generate() {
     if (busy) return;
-    if (
-      status?.remaining &&
-      !window.confirm('Generate new recovery codes? Every earlier code stops working.')
-    )
-      return;
+    if (status?.remaining) {
+      const agreed = await confirm({
+        title: 'Generate new recovery codes?',
+        message: 'Every earlier code stops working as soon as the new set is made.',
+        confirmLabel: 'Replace my codes',
+        tone: 'danger',
+      });
+      if (!agreed) return;
+    }
     setBusy(true);
     try {
       const codes = await readResponse(request, 'MfaRecoveryCodes', '/auth/mfa/recovery-codes', {
@@ -261,6 +264,7 @@ function RecoveryCodes({ request, busy, setBusy, onError }: Props) {
   }
   return (
     <div className="mfa-setup">
+      {dialog}
       <h3>Recovery codes</h3>
       <p className="muted">
         Single-use codes that sign you in when your authenticator is unavailable, for example after
@@ -299,7 +303,13 @@ function RecoveryCodes({ request, busy, setBusy, onError }: Props) {
   );
 }
 
-function DeleteAccountCard({ request, busy, setBusy, onError, onPrivacyChanged }: Props) {
+export function DeleteAccountCard({
+  request,
+  busy,
+  setBusy,
+  onError,
+  onPrivacyChanged,
+}: AccountProps) {
   const [open, setOpen] = useState<PrivacyRequest | null | undefined>(undefined),
     [typed, setTyped] = useState(''),
     [command, setCommand] = useState<string | null>(null);

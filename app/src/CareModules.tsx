@@ -50,6 +50,7 @@ import {
   timeAgo,
   type NotificationTarget,
 } from './notification-text.mts';
+import { readAll, readOne } from './notification-actions';
 import { loadDraft, pendingChanges, saveDraft, toggleDraft } from './checklist-drafts.mts';
 import {
   defaultTaskFilters,
@@ -2170,8 +2171,9 @@ export function Inbox(
   const groups = groupNotifications(list.items),
     anyUnread = list.items.some((n) => n.state === 'UNREAD'),
     blocked = p.disabled || marking;
+  const reader = { request: p.request, submit: p.submit, group: p.group.id };
   async function markOne(n: Notification) {
-    if (await run(p, '/notifications/' + n.id + '/read', 'POST', undefined, n.version)) {
+    if (await readOne(reader, n)) {
       p.onRead();
       await list.load();
     }
@@ -2181,12 +2183,7 @@ export function Inbox(
     if (blocked) return false;
     setMarking(true);
     try {
-      await readResponse(
-        p.request,
-        'NotificationReadAll',
-        '/notifications/read-all' + (sourceId ? '?sourceId=' + encodeURIComponent(sourceId) : ''),
-        { method: 'POST' },
-      );
+      await readAll(p.request, sourceId);
       p.onRead();
       await list.load();
       return true;
@@ -2202,7 +2199,7 @@ export function Inbox(
     if (unreadInGroup > 1 && n.sourceId) {
       if (!(await markAll(n.sourceId))) return;
     } else if (n.state === 'UNREAD') {
-      if (!(await run(p, '/notifications/' + n.id + '/read', 'POST', undefined, n.version))) return;
+      if (!(await readOne(reader, n))) return;
       p.onRead();
     }
     p.onOpen(n, target);
