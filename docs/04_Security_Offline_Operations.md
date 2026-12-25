@@ -306,6 +306,8 @@ request to `/api` or `/health`, a request to another site, or anything but `GET`
 or server answer passes through it. The page is fetched from the network first (the stored copy is
 used when the network fails, takes more than five seconds, or answers 5xx), so a release is picked
 up on the next online load, and a release is stored only when all of its files could be stored.
+Each file is stored as soon as it arrives: every response is `no-store`, so an unread one keeps
+its connection open, and holding several at once uses up the browser's connections to the site.
 The content security policy is unchanged: the worker is same-origin script.
 
 **Session renewal.** A renewal that gets no answer is no longer treated as a failed session: the

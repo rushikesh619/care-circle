@@ -21,6 +21,10 @@ const html = (body, status = 200) =>
 function worker(routes) {
   const stores = new Map();
   const requests = [];
+  // Responses fetched and neither stored nor handed to the page yet. The real server marks
+  // everything "no-store", so each of these holds a connection; a browser has six per site, this
+  // fake allows three.
+  const unread = new Set();
   const listeners = {};
   const pathOf = (key) => new URL(typeof key === 'string' ? key : key.url, origin).pathname;
   const cacheFor = (name) => {
@@ -29,6 +33,7 @@ function worker(routes) {
     return {
       match: (key) => Promise.resolve(entries.get(pathOf(key))?.clone()),
       put: (key, response) => {
+        unread.delete(response);
         entries.set(pathOf(key), response);
         return Promise.resolve();
       },
@@ -61,8 +66,12 @@ function worker(routes) {
       requests.push(path);
       const route = routes[path];
       if (!route) return Promise.reject(new TypeError('Failed to fetch'));
+      if (unread.size >= 3) return Promise.reject(new Error('No connection left: ' + path));
       try {
-        return Promise.resolve(route());
+        return Promise.resolve(route()).then((response) => {
+          unread.add(response);
+          return response;
+        });
       } catch (e) {
         return Promise.reject(e);
       }
@@ -86,6 +95,8 @@ function worker(routes) {
           (e) => e,
         )
       : undefined;
+    // The page reads what it is given.
+    unread.delete(settled);
     await Promise.all(pending);
     return { handled: !!answer, response: settled };
   }
@@ -129,6 +140,15 @@ test('install stores the document and every file it names, plus the logo the app
     w.requests.some((p) => p === '/x' || p === '/y'),
     false,
   );
+});
+
+test('files are stored one at a time, so unread responses never use up the connections', async () => {
+  const w = worker(release('aaa'));
+  await w.install();
+  // With three connections in this fake, an install that fetched everything first would stop
+  // partway through the files and store no document.
+  assert.ok(w.stored().includes('/'));
+  assert.equal(w.stored().length, 6);
 });
 
 test('install survives an unreachable server and stores nothing incomplete', async () => {

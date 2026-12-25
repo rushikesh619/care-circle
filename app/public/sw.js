@@ -36,8 +36,12 @@ function handles(request, origin) {
 
 /**
  * Stores a freshly fetched document together with every file it refers to. The document is
- * written last, and only if all of its files could be stored, so the stored shell is always
- * complete. Hashed files the new document no longer names are dropped.
+ * written last, and only if all of its files could be stored, so the stored document never
+ * names a file that is missing. Hashed files the new document no longer names are dropped.
+ *
+ * Each file is stored as soon as it arrives. The server marks every response "no-store", so a
+ * response that has not been read keeps its connection open; holding several unread ones uses up
+ * the browser's connections to the site and the next request never starts.
  */
 async function storeShell(response) {
   const cache = await caches.open(SHELL);
@@ -45,15 +49,13 @@ async function storeShell(response) {
   const stored = await cache.match(DOCUMENT);
   if (stored && (await stored.text()) === html) return;
   const wanted = [...new Set([...referenced(html), ...RUNTIME_FILES])];
-  const fetched = [];
   for (const path of wanted) {
     // A hashed file never changes; the others are fetched again with each new document.
     if (path.startsWith('/assets/') && (await cache.match(path))) continue;
     const file = await fetch(path, { cache: 'no-store' });
     if (!file.ok) throw new Error('Shell file unavailable: ' + path);
-    fetched.push([path, file]);
+    await cache.put(path, file);
   }
-  for (const [path, file] of fetched) await cache.put(path, file);
   await cache.put(DOCUMENT, response);
   for (const request of await cache.keys()) {
     const path = new URL(request.url).pathname;
