@@ -1,0 +1,31 @@
+// Steps through the workspace header that several browser tests share.
+
+/** Opens Settings from the account menu, then one of its sections when `section` is given. */
+export async function openSettings(page, section) {
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
+  if (section) await openSection(page, section);
+}
+
+/** Moves to another section of the Settings page that is already open. */
+export async function openSection(page, section) {
+  await page
+    .getByRole('navigation', { name: 'Settings sections' })
+    .getByRole('button', { name: section, exact: true })
+    .click();
+}
+
+/** Chooses "Sign out" in the account menu. */
+export async function signOut(page) {
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
+}
+
+/** Presses "Generate new codes" and agrees to replace the earlier set. */
+export async function replaceRecoveryCodes(page, scope = page) {
+  await scope.getByRole('button', { name: 'Generate new codes' }).click();
+  await page
+    .getByRole('dialog', { name: 'Generate new recovery codes?' })
+    .getByRole('button', { name: 'Replace my codes' })
+    .click();
+}

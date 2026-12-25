@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openSection, openSettings, replaceRecoveryCodes } from './shell-actions.mjs';
 
 function error(route, status, code) {
   return route.fulfill({
@@ -858,7 +859,7 @@ test('account email notification settings load, explain delivery and save one PU
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  await page.getByRole('button', { name: 'Account security' }).click();
+  await openSettings(page, 'Notification settings');
   const card = page.locator('article', {
     has: page.getByRole('heading', { name: 'Email notifications' }),
   });
@@ -983,7 +984,8 @@ test('account security: rename, recovery codes, password change and deletion req
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  await page.getByRole('button', { name: 'Account security' }).click();
+  await openSettings(page);
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   const card = (name) => page.locator('article', { has: page.getByRole('heading', { name }) });
 
   const profile = card('Your name');
@@ -993,12 +995,21 @@ test('account security: rename, recovery codes, password change and deletion req
   await expect(profile.getByLabel('Display name')).toHaveValue('Renamed QA user');
   await expect(profile.getByRole('button', { name: 'Save name' })).toBeDisabled();
 
+  // Choosing a section moves focus to its heading.
+  await openSection(page, 'Account security');
+  await expect(page.getByRole('heading', { name: 'Account security', exact: true })).toBeFocused();
   const mfa = card('Authenticator');
   await expect(mfa.getByRole('alert')).toContainText(
     '2 unused codes left. Generate a new set soon.',
   );
-  page.once('dialog', (d) => d.accept());
+  // Declining the question keeps the current codes.
   await mfa.getByRole('button', { name: 'Generate new codes' }).click();
+  const question = page.getByRole('dialog', { name: 'Generate new recovery codes?' });
+  await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toHaveCount(0);
+  await expect(mfa.getByRole('button', { name: 'Generate new codes' })).toBeFocused();
+  await replaceRecoveryCodes(page, mfa);
   await expect(mfa.getByText('They are shown only once')).toBeVisible();
   await expect(mfa.locator('.recovery-codes li')).toHaveCount(10);
   await mfa.getByRole('button', { name: 'I have saved them' }).click();
@@ -1018,6 +1029,7 @@ test('account security: rename, recovery codes, password change and deletion req
     'Password changed. Every other device has been signed out.',
   );
 
+  await openSection(page, 'Privacy and data');
   const remove = card('Delete account');
   const request = remove.getByRole('button', { name: 'Request account deletion' });
   await expect(request).toBeDisabled();
@@ -1120,7 +1132,8 @@ test('recovery sign-in opens the replacement; the confirmation prompt takes a re
   await page.getByLabel('Recovery code').fill('AAAA-BBBB-CCCC');
   await page.getByRole('button', { name: 'Confirm and sign in' }).click();
 
-  // The extra: Account security opens with "Replace authenticator" already started.
+  // The extra: Settings opens on Account security with "Replace authenticator" already started.
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Account security' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Replace your authenticator' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Authenticator', exact: true })).toBeFocused();
@@ -1128,8 +1141,7 @@ test('recovery sign-in opens the replacement; the confirmation prompt takes a re
   await page.getByRole('button', { name: 'Keep current authenticator' }).click();
 
   // The confirmation prompt offers the same recovery-code link as sign-in.
-  page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Generate new codes' }).click();
+  await replaceRecoveryCodes(page);
   const prompt = page.getByRole('dialog', { name: 'Confirm your identity' });
   await expect(prompt.getByLabel('Authenticator code')).toBeVisible();
   await prompt.getByRole('button', { name: 'Lost your phone? Use a recovery code' }).click();
@@ -1257,7 +1269,7 @@ test('offline: last snapshot stays read-only with freshness; reconnect replaces 
   const before = { groupsServed, snapshots };
   await context.setOffline(false);
   await expect(banner).toBeHidden();
-  await expect(page.getByLabel('Select care recipient')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Select care recipient/ })).toBeVisible();
   expect(groupsServed).toBeGreaterThan(before.groupsServed);
   expect(snapshots).toBeGreaterThan(before.snapshots);
 });
@@ -1339,7 +1351,7 @@ test('offline: a dropped connection the browser still calls online is detected a
   down = false;
   // The health check (every 10 seconds) sees the server again and the workspace reloads.
   await expect(banner).toBeHidden({ timeout: 25000 });
-  await expect(page.getByLabel('Select care recipient')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Select care recipient/ })).toBeVisible();
   await expect.poll(() => snapshots).toBeGreaterThan(before);
 });
 

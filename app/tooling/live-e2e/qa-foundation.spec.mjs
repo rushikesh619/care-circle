@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import axe from 'axe-core';
 import mongoose from 'mongoose';
 import { fixture, qaDatabase } from '../../qa/fixtures.mjs';
+import { openSettings, signOut } from '../e2e/shell-actions.mjs';
 
 async function accessible(page, label) {
   await page.evaluate(axe.source);
@@ -92,7 +93,34 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
         fullPage: true,
       });
     }
-    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    // The header's lists and the Settings page are checked the same way as the tabs.
+    await page.getByRole('button', { name: /^Select care recipient/ }).click();
+    await expect(page.getByRole('menu', { name: 'Care circles' })).toBeVisible();
+    await accessible(page, 'care circle list');
+    await page.keyboard.press('Escape');
+    await openSettings(page);
+    for (const section of [
+      'Profile',
+      'Account security',
+      'Notification settings',
+      'Privacy and data',
+    ]) {
+      await page
+        .getByRole('navigation', { name: 'Settings sections' })
+        .getByRole('button', { name: section, exact: true })
+        .click();
+      await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible();
+      await accessible(page, 'Settings: ' + section);
+      const overflow = await page.evaluate(
+        () => globalThis.document.documentElement.scrollWidth > globalThis.innerWidth + 1,
+      );
+      expect.soft(overflow, 'Settings: ' + section + ' horizontal overflow').toBe(false);
+    }
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await expect(page.getByRole('menu', { name: 'Account' })).toBeVisible();
+    await accessible(page, 'account menu');
+    await page.keyboard.press('Escape');
+    await signOut(page);
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   } finally {
     await mongoose.disconnect();
@@ -168,7 +196,7 @@ test('QA-UI-04 live account privacy intake persists with keyboard accessibility'
     ]);
     expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
     await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-    await page.getByRole('button', { name: 'Account security', exact: true }).click();
+    await openSettings(page, 'Privacy and data');
     await expect(page.getByRole('heading', { name: 'Privacy requests' })).toBeVisible();
     await page.getByLabel('Request type').selectOption('ACCESS');
     const submit = page.getByRole('button', { name: 'Submit request for review' });

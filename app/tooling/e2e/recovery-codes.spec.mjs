@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openSettings, replaceRecoveryCodes } from './shell-actions.mjs';
 
 // Where recovery codes come from: setup hands them out, sign-in explains them, and an account
 // with two-step sign-in but no codes is reminded. Every API call is mocked.
@@ -121,7 +122,7 @@ test('setting up the first authenticator hands out recovery codes', async ({ pag
     return null;
   });
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  await page.getByRole('button', { name: 'Account security' }).click();
+  await openSettings(page, 'Account security');
   const mfa = page.locator('article', {
     has: page.getByRole('heading', { name: 'Authenticator' }),
   });
@@ -133,7 +134,9 @@ test('setting up the first authenticator hands out recovery codes', async ({ pag
   await expect(mfa.locator('.recovery-codes li')).toHaveCount(10);
   await mfa.getByRole('button', { name: 'I have saved them' }).click();
   await expect(mfa.getByText('10 unused codes left.')).toBeVisible();
-  await expect(page.getByText('Generate recovery codes in Account security')).toHaveCount(0);
+  await expect(
+    page.getByText('Generate recovery codes in Settings under Account security'),
+  ).toHaveCount(0);
   expect(calls).toEqual([
     'POST /auth/login',
     'POST /auth/mfa/enroll',
@@ -152,7 +155,7 @@ test('signing in with two-step sign-in but no recovery codes shows a reminder', 
       : null,
   );
   await expect(
-    page.getByText('You have no recovery codes. Generate them in Account security'),
+    page.getByText('You have no recovery codes. Generate them in Settings under Account security'),
   ).toBeVisible();
 });
 
@@ -178,9 +181,8 @@ test('"Email me a copy" sends the shown codes only when asked, and explains a re
     return null;
   });
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  await page.getByRole('button', { name: 'Account security' }).click();
-  page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Generate new codes' }).click();
+  await openSettings(page, 'Account security');
+  await replaceRecoveryCodes(page);
   await expect(page.locator('.recovery-codes li')).toHaveCount(10);
   // Nothing is emailed until the button is pressed.
   expect(calls.filter((c) => c.endsWith('/email'))).toEqual([]);

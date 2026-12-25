@@ -14,10 +14,15 @@ import {
   type CareCommand,
 } from './CareModules';
 import { Privacy } from './Privacy';
-import { NotificationSettings } from './NotificationSettings';
 import { clearAllDrafts } from './checklist-drafts.mts';
 import { Identity, Onboarding } from './Identity';
-import { AccountSecurity } from './AccountSecurity';
+import { Settings } from './Settings';
+import { AppHeader } from './AppHeader';
+import { NotificationBell } from './NotificationBell';
+import { useConfirm } from './ui/Dialog';
+import { Icon } from './ui/Icon';
+import { headerBlocked, type SettingsSection } from './shell-rules.mts';
+import { enumLabel } from './list-query.mts';
 import { RedeemInvite, TeamManagement, GroupProfile, OfflineTeam } from './Groups';
 import {
   connectionFailure,
@@ -130,9 +135,13 @@ function App() {
     [restoring, setRestoring] = useState(true),
     [onboard, setOnboard] = useState(false),
     [joining, setJoining] = useState(false),
-    [security, setSecurity] = useState(false),
+    // The Settings page and the section it shows.
+    [settings, setSettings] = useState(false),
+    [section, setSection] = useState<SettingsSection>('Profile'),
     // After a recovery-code sign-in, Account security opens with the replacement started.
     [replaceFirst, setReplaceFirst] = useState(false),
+    // Counts presses of the SOS button; each one brings the emergency card into view.
+    [sosPress, setSosPress] = useState(0),
     [privacyRevision, setPrivacyRevision] = useState(0),
     [firstChoice, setFirstChoice] = useState<'create' | 'join' | null>(null),
     [groups, setGroups] = useState<Group[]>([]),
@@ -171,6 +180,7 @@ function App() {
         })
       : 'Unknown';
   const dismiss = useCallback((id: string) => setToasts((x) => x.filter((t) => t.id !== id)), []);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   function toast(kind: Toast['kind'], message: string) {
     if (!message) return;
     setToasts((x) =>
@@ -208,7 +218,7 @@ function App() {
     setAccount(null);
     setOnboard(false);
     setJoining(false);
-    setSecurity(false);
+    setSettings(false);
     setReplaceFirst(false);
     setFirstChoice(null);
   }
@@ -308,7 +318,7 @@ function App() {
     toast(
       'success',
       recovery
-        ? 'Confirmed with a recovery code; it cannot be used again. Replace your authenticator in Account security.'
+        ? 'Confirmed with a recovery code; it cannot be used again. Replace your authenticator in Settings under Account security.'
         : 'Authenticator confirmed.',
     );
   }
@@ -523,7 +533,7 @@ function App() {
         current.current = { ...current.current, gid: g };
         setJoining(false);
         setOnboard(!g);
-        setSecurity(false);
+        setSettings(false);
         setFirstChoice(null);
       }
       if (restored) {
@@ -557,7 +567,7 @@ function App() {
     setSnap(null);
     setOnboard(false);
     setJoining(false);
-    setSecurity(false);
+    setSettings(false);
     setReplaceFirst(false);
     setFirstChoice(null);
     if (!(await settleOtherAccounts())) return;
@@ -615,16 +625,31 @@ function App() {
     if (lock.current || pending) return;
     const owner = queueOwner(),
       unsynced = queue.length;
-    if (
-      unsynced &&
-      !window.confirm(
-        (unsynced === 1
-          ? '1 offline dose action has not been sent.'
-          : unsynced + ' offline dose actions have not been sent.') +
-          ' Signing out deletes them from this device. Sign out anyway?',
-      )
-    )
-      return;
+    if (all) {
+      const agreed = await confirm({
+        title: 'Sign out of all devices?',
+        message:
+          'Every phone, tablet and computer signed in to this account will be signed out, including this one.',
+        confirmLabel: 'Sign out everywhere',
+        tone: 'danger',
+      });
+      if (!agreed) return;
+    }
+    if (unsynced) {
+      const agreed = await confirm({
+        title: 'Sign out and delete unsent actions?',
+        message:
+          (unsynced === 1
+            ? '1 offline dose action has not been sent.'
+            : unsynced + ' offline dose actions have not been sent.') +
+          ' Signing out deletes them from this device.',
+        confirmLabel: 'Sign out anyway',
+        tone: 'danger',
+      });
+      if (!agreed) return;
+    }
+    // Something else may have started while the question was open.
+    if (lock.current) return;
     lock.current = true;
     setBusy(true);
     try {
@@ -650,7 +675,7 @@ function App() {
     setFocusTask('');
     setOnboard(false);
     setJoining(false);
-    setSecurity(false);
+    setSettings(false);
     void loadSnapshot(g, true, true);
   }
   function switchGroup(g: string) {
@@ -661,11 +686,34 @@ function App() {
   function navigate(t: string) {
     if (busy || (pending && t !== 'Sync') || !token) return;
     if (!gid) return;
-    setJoining(false);
-    setOnboard(false);
-    setSecurity(false);
+    closePanels();
     setFocusTask('');
     setTab(t);
+  }
+  /** Leaves Settings and the create or join views and shows the care workspace again. */
+  function closePanels() {
+    setJoining(false);
+    setOnboard(false);
+    setSettings(false);
+    setReplaceFirst(false);
+  }
+  /** Shows one full-page view in place of the workspace tabs. */
+  function openPanel(kind: 'create' | 'join' | 'settings') {
+    setOnboard(kind === 'create');
+    setJoining(kind === 'join');
+    setSettings(kind === 'settings');
+    setReplaceFirst(false);
+    if (kind === 'settings') setSection('Profile');
+  }
+  /**
+   * SOS: shows the emergency card of the open care circle. It works while a save is running, a
+   * request is unconfirmed or the device is offline, because it only changes what is on screen.
+   */
+  function openEmergency() {
+    closePanels();
+    setFocusTask('');
+    setTab('Overview');
+    setSosPress((n) => n + 1);
   }
   /**
    * Goes to the record a notification is about, in another care circle if need be. The inbox
@@ -683,7 +731,7 @@ function App() {
     }
     setJoining(false);
     setOnboard(false);
-    setSecurity(false);
+    setSettings(false);
     setFocusTask(target.taskId ?? '');
     setTab(target.tab);
   }
@@ -1200,12 +1248,12 @@ function App() {
       if (status.remaining === 0)
         toast(
           'info',
-          'You have no recovery codes. Generate them in Account security so a lost phone does not lock you out.',
+          'You have no recovery codes. Generate them in Settings under Account security so a lost phone does not lock you out.',
         );
       else if (status.remaining <= RECOVERY_WARNING_AT)
         toast(
           'info',
-          `Only ${status.remaining} recovery code${status.remaining === 1 ? '' : 's'} left. Generate a new set in Account security.`,
+          `Only ${status.remaining} recovery code${status.remaining === 1 ? '' : 's'} left. Generate a new set in Settings under Account security.`,
         );
     } catch {
       // A reminder only; signing in already succeeded.
@@ -1214,7 +1262,10 @@ function App() {
   const mfaConfirmed = (recoveryCodesSaved?: boolean) => {
     setAccount((a) => (a ? { ...a, mfaEnabled: true } : a));
     if (recoveryCodesSaved === false)
-      toast('info', 'Generate recovery codes in Account security in case you lose this device.');
+      toast(
+        'info',
+        'Generate recovery codes in Settings under Account security in case you lose this device.',
+      );
   };
   // A password change keeps this browser's session (same session id) under a new token.
   const sessionRenewed = (a: { accessToken: string; user: User }) => {
@@ -1223,6 +1274,13 @@ function App() {
     setToken(a.accessToken);
     setAccount(a.user);
   };
+  // After an SOS press the emergency card is scrolled into view and announced.
+  useEffect(() => {
+    if (!sosPress) return;
+    const card = document.getElementById('sos-card');
+    card?.scrollIntoView?.({ block: 'start' });
+    card?.focus();
+  }, [sosPress]);
   const groupCreated = async (g: { id: string }) => {
     const identity = sessionIdentity(current.current.token);
     await reloadGroups();
@@ -1265,8 +1323,9 @@ function App() {
                   sessionIdentity(current.current.token) === identity &&
                   navigator.onLine
                 ) {
+                  setSection('Account security');
                   setReplaceFirst(true);
-                  setSecurity(true);
+                  setSettings(true);
                   toast(
                     'info',
                     'You signed in with a recovery code; it cannot be used again. Replace your authenticator now, while this sign-in counts as confirmed (10 minutes).',
@@ -1274,7 +1333,7 @@ function App() {
                 } else
                   toast(
                     'info',
-                    'You signed in with a recovery code; it cannot be used again. In Account security, replace your authenticator and check how many codes are left.',
+                    'You signed in with a recovery code; it cannot be used again. In Settings under Account security, replace your authenticator and check how many codes are left.',
                   );
               }}
               busy={busy}
@@ -1310,7 +1369,7 @@ function App() {
             </article>
           ) : !firstChoice ? (
             <article className="card login">
-              <small>WELCOME TO CARECIRCLE</small>
+              <small>WELCOME TO OVI</small>
               <h1>How would you like to get started?</h1>
               <p>
                 Join an existing circle using an invitation, or create a new circle as its
@@ -1373,11 +1432,50 @@ function App() {
           <footer>{copy.footer}</footer>
         </main>
         <Toasts items={toasts} dismiss={dismiss} />
+        {confirmDialog}
         {stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
       </div>
     );
+  const backToWorkspace = (
+    <button type="button" className="back-link" disabled={disabled} onClick={closePanels}>
+      <Icon name="back" size={18} />
+      Back to workspace
+    </button>
+  );
   return (
     <div className="shell">
+      <AppHeader
+        groups={groups}
+        gid={gid}
+        roleName={enumLabel}
+        online={online}
+        offlineName={view ? view.group.recipient.name : ''}
+        account={account}
+        disabled={disabled}
+        blocked={headerBlocked({ online, busy, pending: !!pending })}
+        sosAvailable={!!view}
+        onSwitch={switchGroup}
+        onCreate={() => openPanel('create')}
+        onJoin={() => openPanel('join')}
+        onSettings={() => openPanel('settings')}
+        onSignOut={safeHandler<void>(setError, () => signOut())}
+        onEmergency={openEmergency}
+        bell={
+          <NotificationBell
+            unread={unread}
+            disabled={disabled}
+            blocked={headerBlocked({ online, busy, pending: !!pending })}
+            reader={{ request, submit: send, group: gid }}
+            groups={groups}
+            me={me}
+            fmt={fmt}
+            onOpen={openNotification}
+            onSeeAll={() => navigate('Notifications')}
+            onRead={() => void loadUnread()}
+            onError={setError}
+          />
+        }
+      />
       <aside>
         <Brand />
         <nav aria-label="Care workspace">
@@ -1415,128 +1513,50 @@ function App() {
         </p>
       </aside>
       <main>
-        <header>
-          <div>
-            <small>CARE RECIPIENT</small>
-            {token && online ? (
-              <select
-                aria-label="Select care recipient"
-                value={gid}
-                disabled={disabled}
-                onChange={(e) => switchGroup(e.target.value)}
-              >
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.recipient.name} · {name(g.role)}
-                  </option>
-                ))}
-              </select>
-            ) : token && view ? (
-              <strong>{view.group.recipient.name} · Offline</strong>
-            ) : (
-              <strong>{online ? copy.signedOutTitle : 'Workspace locked'}</strong>
-            )}
-          </div>
-          {token && (
-            <div className="actions">
-              {account && (
-                <button
-                  disabled={disabled}
-                  onClick={() => {
-                    setOnboard(!onboard);
-                    setJoining(false);
-                    setSecurity(false);
-                  }}
-                >
-                  {onboard ? 'Back to workspace' : 'New care circle'}
-                </button>
-              )}
-              {account && (
-                <button
-                  disabled={disabled}
-                  onClick={() => {
-                    setJoining(!joining);
-                    setOnboard(false);
-                    setSecurity(false);
-                  }}
-                >
-                  {joining ? 'Back to workspace' : 'Join care circle'}
-                </button>
-              )}
-              <button disabled={disabled} onClick={safeHandler(setError, () => signOut())}>
-                Sign out
-              </button>
-              {account && (
-                <button
-                  disabled={disabled}
-                  onClick={() => {
-                    setSecurity(!security);
-                    setReplaceFirst(false);
-                    setOnboard(false);
-                    setJoining(false);
-                  }}
-                >
-                  Account security
-                </button>
-              )}
-              {account && (
-                <button
-                  disabled={disabled}
-                  onClick={() => {
-                    if (window.confirm('Sign out all sessions?')) void signOut(true);
-                  }}
-                >
-                  Sign out all
-                </button>
-              )}
-            </div>
-          )}
-        </header>
         <section className="content">
           <div className="notice">{copy.workspaceNotice}</div>
-          {online && security && account ? (
-            <div className="stack">
-              <h1>Account security</h1>
-              <AccountSecurity
-                key={'security:' + me}
-                request={request}
-                account={account}
-                busy={disabled}
-                setBusy={setBusy}
-                onError={setError}
-                onAccount={setAccount}
-                onSession={sessionRenewed}
-                onMfaConfirmed={mfaConfirmed}
-                onPrivacyChanged={() => setPrivacyRevision((n) => n + 1)}
-                startReplacing={replaceFirst}
-              />
-              <NotificationSettings
-                key={'notify:' + me}
-                request={request}
-                disabled={disabled}
-                onError={setError}
-                careRecipient={groups.some((g) => g.role === 'CARE_RECIPIENT')}
-              />
-              <Privacy
-                key={me + ':' + privacyRevision}
-                request={request}
-                groups={groups}
-                disabled={disabled}
-                onError={setError}
-              />
-            </div>
-          ) : online && joining && account ? (
-            <RedeemInvite {...groupProps} />
-          ) : online && onboard && account ? (
-            <Onboarding
+          {online && settings && account ? (
+            <Settings
+              key={'settings:' + me}
+              section={section}
+              onSection={(next) => {
+                setSection(next);
+                // The replacement is offered once, on arrival; not again on returning here.
+                setReplaceFirst(false);
+              }}
+              onBack={closePanels}
+              groups={groups}
+              privacyRevision={privacyRevision}
+              onSignOutEverywhere={() => signOut(true)}
               request={request}
+              account={account}
               busy={disabled}
               setBusy={setBusy}
               onError={setError}
-              mfaEnabled={account?.mfaEnabled === true}
+              onAccount={setAccount}
+              onSession={sessionRenewed}
               onMfaConfirmed={mfaConfirmed}
-              onGroup={groupCreated}
+              onPrivacyChanged={() => setPrivacyRevision((n) => n + 1)}
+              startReplacing={replaceFirst}
             />
+          ) : online && joining && account ? (
+            <>
+              {backToWorkspace}
+              <RedeemInvite {...groupProps} />
+            </>
+          ) : online && onboard && account ? (
+            <>
+              {backToWorkspace}
+              <Onboarding
+                request={request}
+                busy={disabled}
+                setBusy={setBusy}
+                onError={setError}
+                mfaEnabled={account?.mfaEnabled === true}
+                onMfaConfirmed={mfaConfirmed}
+                onGroup={groupCreated}
+              />
+            </>
           ) : (!view || !snap) && busy ? (
             <Loader label="Loading your care workspace…" />
           ) : !view || !snap ? (
@@ -1600,7 +1620,7 @@ function App() {
                       </article>
                     ))}
                   </div>
-                  <article className="card sos">
+                  <article className="card sos" id="sos-card" tabIndex={-1}>
                     <small>EMERGENCY / SOS</small>
                     <h2>{snap.group.recipient.name}</h2>
                     <div className="details">
@@ -1850,6 +1870,7 @@ function App() {
         </section>
       </main>
       <Toasts items={toasts} dismiss={dismiss} />
+      {confirmDialog}
       {stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
     </div>
   );
