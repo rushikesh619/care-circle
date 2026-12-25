@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { openSection, openSettings, signOut } from './shell-actions.mjs';
 
-// Workspace header and Settings (UI/UX step 2): circle switcher, SOS button, notification bell,
-// account menu and the Settings page. Every API call is mocked; nothing reaches a real server.
+// Workspace header and Settings (UI/UX step 2): circle switcher, notification bell, account menu
+// and the Settings page. The SOS button's Emergency view is tested in emergency.spec.mjs. Every
+// API call is mocked; nothing reaches a real server.
 
 const userId = '000000000000000000000001',
   groupId = '000000000000000000000002',
@@ -211,29 +212,6 @@ test('circle switcher lists the care circles, switches between them and offers c
   expect(state.snapshots).toEqual([groupId, otherGroupId]);
 });
 
-test('SOS brings the emergency card into view from any screen', async ({ page }) => {
-  const state = newState();
-  await workspace(page, state);
-  const sos = page.getByRole('button', { name: 'SOS: emergency details' });
-  await expect(sos).toHaveText('SOS');
-  await openSettings(page, 'Privacy and data');
-  await expect(page.getByRole('heading', { name: 'Privacy requests' })).toBeVisible();
-  await sos.click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  const card = page.locator('#sos-card');
-  await expect(card).toBeFocused();
-  await expect(card).toBeInViewport();
-  await expect(card.getByRole('heading', { name: 'Fictional recipient' })).toBeVisible();
-  // From a workspace tab too, and the header stays on screen after scrolling.
-  await page.getByRole('button', { name: 'Handovers', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Handovers', exact: true })).toBeVisible();
-  await sos.click();
-  await expect(card).toBeFocused();
-  await expect(sos).toBeInViewport();
-  // No request was needed to show it.
-  expect(state.calls).toEqual(['POST /api/v2/auth/login']);
-});
-
 test('bell shows the unread count and recent updates, and opens the handover', async ({ page }) => {
   const about = { sourceType: 'TASK', sourceId: taskId, sourceTitle: task.title };
   const state = newState(
@@ -400,7 +378,7 @@ test('sign out of all devices ends every session once confirmed', async ({ page 
   expect(state.calls).toEqual(['POST /api/v2/auth/login', 'POST /api/v2/auth/logout-all']);
 });
 
-test('offline: the switcher gives way to the offline label and SOS still works', async ({
+test('offline: the switcher gives way to the offline label and SOS stays available', async ({
   page,
   context,
 }) => {
@@ -413,7 +391,7 @@ test('offline: the switcher gives way to the offline label and SOS still works',
   await expect(page.getByRole('button', { name: /^Select care recipient/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Recent notifications' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Account menu' })).toBeDisabled();
-  await page.getByRole('button', { name: 'SOS: emergency details' }).click();
-  await expect(page.locator('#sos-card')).toBeFocused();
+  // SOS needs no connection (the Emergency view has its own tests in emergency.spec.mjs).
+  await expect(page.getByRole('button', { name: 'SOS: emergency details' })).toBeEnabled();
   await expect(page.locator('.offline-banner')).toContainText('Offline · read-only');
 });

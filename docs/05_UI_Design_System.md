@@ -91,11 +91,28 @@ The unread count is shown as a badge ("9+" past nine) and exposed to assistive t
 The five header buttons are replaced by a header that stays at the top of the screen: the care circle switcher, an SOS button, the notification bell and an account menu. The header is the first element of the workspace on every screen size; on phones it carries the Care ring mark and the sidebar brand is hidden.
 
 - **Circle switcher** (`app/src/AppHeader.tsx`): a menu button named "Select care recipient: <name> · <role>". It lists the user's care circles as pick-one items with the open one checked, then "Create a care circle" and "Join with an invitation", which open as full views with a "Back to workspace" button. Offline it gives way to the text "<name> · Offline".
-- **SOS**: always enabled while records are on screen, including while a save is running, a request is unconfirmed or the device is offline. It shows Overview, scrolls the emergency card into view and moves focus to it. The full-screen emergency view is UI/UX step 3.
+- **SOS**: always enabled while records are on screen, including while a save is running, a request is unconfirmed or the device is offline. Since UI/UX step 3 it opens the Emergency view (below); in step 2 it scrolled to the emergency card on Overview.
 - **Bell** (`app/src/NotificationBell.tsx`): shows the unread count ("9+" past nine), exposed as the button's description. It opens a drawer with the ten latest notifications grouped per handover; opening an entry marks it read and goes to the record, as on the Notifications page. "Mark all as read" and "See all notifications" sit at the bottom. A failed load is explained inside the drawer with "Try again". The sidebar has no Notifications item (owner decision, 25 Dec): the full list with its filters opens from "See all notifications", and while that page is open the bell is highlighted.
 - **Account menu**: the user's initials; shows the name and the role in the open circle, then Settings and Sign out.
 - **Settings** (`app/src/Settings.tsx`): one page with four sections shown one at a time, Profile, Account security, Notification settings and Privacy and data. Choosing a section moves focus to its heading. "Sign out of all devices" lives in Account security. After a recovery-code sign-in Settings opens on Account security with the authenticator replacement started.
 - **Shared components** (`app/src/ui/`): `Menu` (menu-button keyboard pattern: arrows, Home, End, Escape, click outside), `Dialog` (native `<dialog>`; `variant="drawer"` slides in from the right and rises from the bottom under 740px; closing returns focus to the control that opened it), `useConfirm()` (replaces `window.confirm`; Cancel has focus first and the confirming button names the action) and `Icon` (inline line icons, no dependency). Errors that belong to a dialog are shown inside it, because the page behind a modal is inert.
 - Browser prompts replaced in this step: sign out of all devices, sign out with unsent offline dose actions, and generating a new set of recovery codes. The remaining `window.confirm` and `window.prompt` calls are replaced with the screens they belong to.
 - Toast messages appear below the header so they never cover SOS, the bell or the account menu.
+
+### Emergency view (UI/UX step 3, no API change)
+The SOS button opens a full-screen view over whatever page is open (`app/src/EmergencyView.tsx`, a `Dialog` with `variant="fullscreen"`). The page behind is untouched, so a half-filled form is still there when the view is closed; Escape or Close returns focus to SOS. It reads the snapshot on the device, so it opens at once and works offline, where it says "Offline · last synced …".
+
+Order, top to bottom:
+1. The recipient's name and age, and when the details were last updated.
+2. **Call for help**: "Call 112", then ambulance contacts, then the other contacts by saved priority. Every number of a contact has its own button, named "Call <name> on <number>". A saved 112 contact is not repeated under the 112 button. In the synthetic flow there are no call buttons at all; numbers are text and a line says calling is switched off.
+3. **Critical health details**: blood group (large), allergies and conditions, one entry per line.
+4. **Current medicines**: active regimens by name, with dose and instructions.
+5. **Hospital and insurance**: the preferred hospital with a Directions link (Apple Maps on Apple devices, Google Maps elsewhere; `app/src/map-links.mts`), and insurance with "Copy policy number" and "Call TPA helpline".
+6. Date of birth and gender.
+7. What is missing: "N emergency details are missing: …" with "Add now" for an admin or family member who is online; it closes the view and opens the profile editor on Overview. Caregivers and recipients see the list without the button.
+8. "Share emergency details", which asks first and then uses the device's share sheet, or copies the text where sharing is not available.
+
+Rules: a value nobody recorded reads "Unknown" and is never filled in; "None known" is a recorded answer and is not counted as missing. Order, call links, the missing list and the shared text come from pure functions in `app/src/emergency-rules.mts`. Call buttons are at least 44px high and full width on phones. What each control sends outside the app is listed in `docs/04_Security_Offline_Operations.md`.
+
+Wording changed with it: the real flow's contact help no longer says "these are not dial links" (they now are, in this view); the synthetic flow's still does.
 

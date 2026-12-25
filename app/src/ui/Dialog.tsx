@@ -1,6 +1,7 @@
 // Shared modal built on the browser's own <dialog>: the page behind is inert, focus stays inside,
 // Escape closes it and focus returns to the control that opened it. `variant="drawer"` slides in
-// from the right on wide screens and rises from the bottom on phones.
+// from the right on wide screens and rises from the bottom on phones; `variant="fullscreen"`
+// covers the whole window.
 import {
   useCallback,
   useEffect,
@@ -16,7 +17,7 @@ import { useLatestCallback } from '../use-latest-callback';
 type DialogProps = {
   title: string;
   onClose: () => void;
-  variant?: 'modal' | 'drawer';
+  variant?: 'modal' | 'drawer' | 'fullscreen';
   /** While true the dialog cannot be closed (a save is in progress). */
   busy?: boolean;
   /** Element id of text that explains the dialog, read out with its title. */

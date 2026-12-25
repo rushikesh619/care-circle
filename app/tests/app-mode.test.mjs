@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { consentTerms, parseDataMode, fictionalPhonePattern, wording } from '../src/app-mode.mts';
+import {
+  consentTerms,
+  dialLinksEnabled,
+  parseDataMode,
+  fictionalPhonePattern,
+  wording,
+} from '../src/app-mode.mts';
 import { isIndianPhone } from '../src/phone-rules.mts';
 import { creationBody, unknownHealth } from '../src/onboarding-rules.mts';
 import { dataMode, fictionalPhone, indianPhone } from '../server/app-env.mts';
@@ -123,4 +129,16 @@ test('the synthetic flow keeps its warnings', () => {
   assert.match(copy.authNotice, /No real patient data/);
   assert.match(copy.consentConfirm, /synthetic test data/);
   assert.match(copy.registerHint, /Never enter real patient information/);
+});
+
+test('saved numbers become call links only in the real flow', () => {
+  assert.equal(dialLinksEnabled('real'), true);
+  // Test numbers are fictional, and nobody may ring 112 from a test screen.
+  assert.equal(dialLinksEnabled('synthetic'), false);
+  assert.match(wording('synthetic').emergencyCallNote, /Calling is switched off/);
+  assert.match(wording('synthetic').contactsHelp, /these are not dial links/);
+  // The real flow says what the buttons do, and no longer claims there are no dial links.
+  assert.match(wording('real').emergencyCallNote, /does not place calls for you/);
+  assert.doesNotMatch(wording('real').contactsHelp, /not dial links/);
+  assert.match(wording('real').contactsHelp, /becomes a call button/);
 });
