@@ -53,6 +53,7 @@ const mutation = (token, body, key = randomUUID(), version = 1) => ({
   version,
 });
 const ack = (f, options) => api('/medication-logs/' + f.dose + '/ack', options);
+const oid = (value) => new mongoose.Types.ObjectId(value);
 
 test('API health, headers, authentication and cross-group access', async () => {
   const f = await fixture(db);
@@ -332,7 +333,12 @@ test('QA-EXIST-12 notification preferences default off, persist per account and 
     await api(path, { token: f.actors.family.token }),
     'NotificationPreferences',
   );
-  assert.deepEqual(initial, { emailEnabled: false, emailScope: 'ALL', emailDeliverable: false });
+  assert.deepEqual(initial, {
+    emailEnabled: false,
+    emailScope: 'ALL',
+    allUpdates: false,
+    emailDeliverable: false,
+  });
   const body = { emailEnabled: true, emailScope: 'HIGH_PRIORITY' };
   for (let i = 0; i < 2; i++)
     assert.deepEqual(
@@ -340,8 +346,27 @@ test('QA-EXIST-12 notification preferences default off, persist per account and 
         await api(path, { token: f.actors.family.token, method: 'PUT', body }),
         'NotificationPreferences',
       ),
-      { ...body, emailDeliverable: false },
+      { ...body, allUpdates: false, emailDeliverable: false },
     );
+  // The care recipient's "all updates" choice is stored, and a request without it keeps it.
+  assert.equal(
+    success(
+      await api(path, {
+        token: f.actors.family.token,
+        method: 'PUT',
+        body: { ...body, allUpdates: true },
+      }),
+      'NotificationPreferences',
+    ).allUpdates,
+    true,
+  );
+  assert.equal(
+    success(
+      await api(path, { token: f.actors.family.token, method: 'PUT', body }),
+      'NotificationPreferences',
+    ).allUpdates,
+    true,
+  );
   // Fictional @example.test accounts are never deliverable; another account is unaffected.
   assert.equal((await api(path, { token: f.actors.admin.token })).data.emailEnabled, false);
   const stored = await db.collection('users').findOne({ _id: f.actors.family.userId });
@@ -351,12 +376,137 @@ test('QA-EXIST-12 notification preferences default off, persist per account and 
     { emailEnabled: true },
     { emailEnabled: true, emailScope: 'SOME' },
     { emailEnabled: true, emailScope: 'ALL', extra: 1 },
+    { emailEnabled: true, emailScope: 'ALL', allUpdates: 'yes' },
   ])
     assert.equal(
       (await api(path, { token: f.actors.family.token, method: 'PUT', body: bad })).status,
       400,
     );
   assert.equal((await api(path, { method: 'PUT', body })).status, 401);
+});
+
+test('QA-NOTIFY-02 handover notifications: recipients by role, who did it, unread count and read-all', async () => {
+  const f = await fixture(db);
+  const { admin, family, caregiver } = f.actors;
+  const rows = db.collection('notifications');
+  const inbox = async (actor, taskId) =>
+    success(
+      await api('/notifications?limit=50', { token: actor.token }),
+      'NotificationPage',
+    ).items.filter((n) => n.sourceId === taskId);
+  const unread = async (actor) =>
+    success(
+      await api('/notifications/unread-count', { token: actor.token }),
+      'NotificationUnreadCount',
+    );
+  const created = success(
+    await api('/groups/' + f.group + '/tasks', {
+      token: family.token,
+      method: 'POST',
+      key: randomUUID(),
+      body: {
+        type: 'ERRAND',
+        title: 'Fictional notified handover',
+        scheduledAt: new Date(Date.now() + 3600000).toISOString(),
+        requiresDocumentUpload: false,
+        assigneeId: String(caregiver.userId),
+        checklist: [{ label: 'Synthetic item' }],
+      },
+    }),
+    'Task',
+    201,
+  );
+  // The family member who created it is told nothing; the assignee and the admin above are.
+  assert.equal(await rows.countDocuments({ sourceId: oid(created.id), userId: family.userId }), 0);
+  const assigned = await inbox(caregiver, created.id);
+  assert.deepEqual(
+    assigned.map((n) => [n.type, n.sourceType, n.sourceTitle, n.actorName, n.state]),
+    [['TASK_ASSIGNED', 'TASK', 'Fictional notified handover', 'Fictional family', 'UNREAD']],
+  );
+  assert.deepEqual(
+    (await inbox(admin, created.id)).map((n) => [n.type, n.actorName, n.subjectName]),
+    [['TASK_CREATED', 'Fictional family', 'Fictional caregiver']],
+  );
+  success(
+    await api('/tasks/' + created.id + '/respond', {
+      token: caregiver.token,
+      method: 'POST',
+      key: randomUUID(),
+      version: created.version,
+      body: { assignmentVersion: created.assignmentVersion, action: 'ACCEPT' },
+    }),
+    'Task',
+  );
+  // The caregiver's own action reaches the creator and the admin, never the caregiver.
+  assert.deepEqual(
+    (await inbox(caregiver, created.id)).map((n) => n.type),
+    ['TASK_ASSIGNED'],
+  );
+  assert.deepEqual(
+    (await inbox(family, created.id)).map((n) => [n.type, n.actorName]),
+    [['TASK_ACCEPTED', 'Fictional caregiver']],
+  );
+  assert.deepEqual((await inbox(admin, created.id)).map((n) => n.type).sort(), [
+    'TASK_ACCEPTED',
+    'TASK_CREATED',
+  ]);
+  // The count equals what the inbox lists as unread, and reading one handover's updates
+  // lowers it by exactly those rows without touching anyone else's.
+  const before = await unread(admin);
+  assert.equal(before.capped, false);
+  assert.equal(
+    before.count,
+    success(
+      await api('/notifications?state=UNREAD&limit=50', { token: admin.token }),
+      'NotificationPage',
+    ).items.length,
+  );
+  assert.equal(
+    success(
+      await api('/notifications/read-all?sourceId=' + created.id, {
+        token: admin.token,
+        method: 'POST',
+      }),
+      'NotificationReadAll',
+    ).updated,
+    2,
+  );
+  assert.equal((await unread(admin)).count, before.count - 2);
+  assert.equal(
+    await rows.countDocuments({ sourceId: oid(created.id), userId: admin.userId, state: 'READ' }),
+    2,
+  );
+  assert.equal(
+    await rows.countDocuments({
+      sourceId: oid(created.id),
+      userId: family.userId,
+      state: 'UNREAD',
+    }),
+    1,
+  );
+  // Reading everything is repeatable and leaves one audit entry for the change.
+  const all = '/notifications/read-all';
+  assert.ok(
+    success(await api(all, { token: family.token, method: 'POST' }), 'NotificationReadAll')
+      .updated >= 1,
+  );
+  assert.equal(
+    success(await api(all, { token: family.token, method: 'POST' }), 'NotificationReadAll').updated,
+    0,
+  );
+  assert.deepEqual(await unread(family), { count: 0, capped: false });
+  assert.equal(
+    await db
+      .collection('audit_logs')
+      .countDocuments({ actorId: family.userId, action: 'NOTIFICATIONS_READ_ALL' }),
+    1,
+  );
+  assert.equal(
+    (await api(all + '?sourceId=not-an-id', { token: family.token, method: 'POST' })).status,
+    400,
+  );
+  assert.equal((await api(all, { method: 'POST' })).status, 401);
+  assert.equal((await api('/notifications/unread-count')).status, 401);
 });
 
 test('QA-NOTIFY-01 email digests: opt-in, visibility, exactly-once claims, retry and budget', async () => {

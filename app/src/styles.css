@@ -1455,3 +1455,91 @@ fieldset:disabled .phone-box {
 .field-problem {
   color: #b42318;
 }
+
+/* Notifications: unread count in the navigation and sentence-style inbox entries. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+nav button.nav-with-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nav-badge {
+  min-width: 22px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: #a22525;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+.notification-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.notification-main .avatar {
+  flex: 0 0 40px;
+  font-weight: 700;
+}
+.notification-main h3 {
+  margin: 2px 0 0;
+  font-weight: 500;
+}
+/* Unread entries carry a bar and a heavier heading as well as the "UNREAD" label. */
+.notification-unread {
+  border-left: 4px solid var(--teal);
+}
+.notification-unread .notification-main h3 {
+  font-weight: 700;
+}
+.notification-detail {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+.notification .actions {
+  margin-top: 12px;
+}
+.notification-earlier {
+  margin: 8px 0 0;
+}
+.notification-earlier summary {
+  cursor: pointer;
+  color: #075b51;
+  font-weight: 600;
+}
+.notification-earlier summary:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 3px;
+}
+.notification-earlier ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+.notification-earlier li {
+  margin: 4px 0;
+}
+/* A handover opened from a notification, shown above the list. */
+.focus-panel {
+  border: 2px solid var(--teal);
+  border-radius: 16px;
+  padding: 12px 16px 4px;
+  margin: 12px 0;
+  background: #f3faf8;
+}
+.focus-panel > .section-head h2 {
+  margin: 0;
+}

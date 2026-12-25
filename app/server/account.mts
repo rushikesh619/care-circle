@@ -1,4 +1,5 @@
-// Per-account settings: email notification preferences (opt-in, default off) and display name.
+// Per-account settings: notification preferences (email is opt-in and off by default; a care
+// recipient may ask for every handover update) and display name.
 import type { Router } from 'express';
 import { syntheticOnly } from './app-env.mts';
 import type { Auth, Id, SessionCheck } from './http-types.mts';
@@ -8,6 +9,7 @@ import { dto, input, output } from './contracts.mts';
 import { isRecord } from './domain-types.mts';
 import { environmentPolicy } from './pilot-identifiers.mts';
 import { emailReachable, emailScopes, readPreferences } from './notification-email.mts';
+import { wantsAllUpdates } from './notification-recipients.mts';
 
 type AccountRow = {
   _id: Id;
@@ -34,6 +36,8 @@ export function mountAccount(
   function view(u: AccountRow) {
     return output('NotificationPreferences', {
       ...readPreferences(u.notificationPreferences),
+      // Only matters in circles where the account is the care recipient.
+      allUpdates: wantsAllUpdates(u.notificationPreferences),
       // True only when this deployment sends email and the account's address can receive it.
       emailDeliverable: emailEnabled && emailReachable(u, environmentPolicy()),
     });
@@ -56,20 +60,30 @@ export function mountAccount(
     ensure(
       isRecord(body) &&
         typeof body.emailEnabled === 'boolean' &&
-        emailScopes.some((v) => v === body.emailScope),
+        emailScopes.some((v) => v === body.emailScope) &&
+        (body.allUpdates === undefined || typeof body.allUpdates === 'boolean'),
       400,
       'INVALID_REQUEST',
     );
     res.json(
       await tx(async (s) => {
         await sessionCheck(a, s);
+        const filter = { _id: a.userId, ...syntheticOnly(), disabledAt: null },
+          before = await users.findOne(filter, { session: s });
+        ensure(before, 401, 'INVALID_TOKEN');
+        // A request that leaves allUpdates out keeps the stored choice.
+        const allUpdates =
+          typeof body.allUpdates === 'boolean'
+            ? body.allUpdates
+            : wantsAllUpdates(before.notificationPreferences);
         const u = await users.findOneAndUpdate(
-          { _id: a.userId, ...syntheticOnly(), disabledAt: null },
+          filter,
           {
             $set: {
               notificationPreferences: {
                 emailEnabled: body.emailEnabled,
                 emailScope: body.emailScope,
+                allUpdates,
                 updatedAt: new Date(),
               },
             },

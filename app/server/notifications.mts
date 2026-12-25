@@ -10,11 +10,13 @@ import type {
   Id,
   MemberRow,
   RequestContext,
+  Session,
 } from './http-types.mts';
 import { idText, isRecord } from './domain-types.mts';
 import { oid, tx, type Database } from './db.mts';
 import { Fault, ensure } from './rules.mts';
-import { notificationVisible } from './notification-visibility.mts';
+import { syntheticOnly } from './app-env.mts';
+import { notificationSource, type NotificationSource } from './notification-visibility.mts';
 import { dto, output } from './contracts.mts';
 import {
   dateOrders,
@@ -32,7 +34,25 @@ type NotificationRow = VersionedResource & {
   createdAt: Date;
   scheduleVersion?: number;
   assignmentVersion?: number;
+  /** Who made the change, and for an assignment who now holds the handover. */
+  actorId?: Id;
+  subjectId?: Id;
 };
+type VisibleRow = { n: NotificationRow; source: NotificationSource };
+/** The stored fields mark-all-read filters on and changes. */
+type ReadState = {
+  _id: Id;
+  userId: Id;
+  groupId: Id;
+  sourceId: Id;
+  state: string;
+  version: number;
+  readAt?: Date;
+  updatedAt?: Date;
+};
+/** How many of the newest unread notifications the unread count looks at. */
+export const UNREAD_SCAN = 50;
+const memberId = (value: unknown) => (value instanceof mongoose.Types.ObjectId ? value : undefined);
 function notificationRow(value: VersionedResource | null): NotificationRow {
   ensure(
     value &&
@@ -51,6 +71,8 @@ function notificationRow(value: VersionedResource | null): NotificationRow {
     type: value.type,
     state: value.state,
     createdAt: value.createdAt,
+    actorId: memberId(value.actorId),
+    subjectId: memberId(value.subjectId),
   };
 }
 export function mountNotifications(
@@ -62,8 +84,106 @@ export function mountNotifications(
 ) {
   const { c, opt, route, change, event } = careService(api, db, auth, scope);
   const ring = () => loadKeyring();
-  const visible = (n: NotificationRow, x: Pick<RequestContext, 'a' | 'member' | 's'>) =>
-    notificationVisible(db, n, { userId: x.a.userId, role: x.member.role }, x.s);
+  const source = (n: NotificationRow, x: Pick<RequestContext, 'a' | 'member' | 's'>) =>
+    notificationSource(db, n, { userId: x.a.userId, role: x.member.role }, x.s);
+  /** The circles the account is an active member of; notifications of any other are ignored. */
+  async function activeGroups(a: Authenticated, s: Session) {
+    const memberships = await c<MemberRow>('group_memberships')
+      .find({ userId: a.userId, removedAt: null }, opt(s))
+      .limit(101)
+      .toArray();
+    ensure(memberships.length <= 100, 503, 'DEPENDENCY_UNAVAILABLE');
+    return memberships.map((m) => m.groupId);
+  }
+  /**
+   * The rows this account may still see, each with what it is about. Access to a circle is
+   * resolved once; a circle the account can no longer read hides all its notifications.
+   */
+  async function visibleRows(a: Authenticated, s: Session, rows: NotificationRow[]) {
+    const allowed = new Map<string, MemberRow | null>(),
+      result: VisibleRow[] = [];
+    for (const row of rows) {
+      const n = notificationRow(row),
+        k = idText(n.groupId);
+      if (!allowed.has(k)) {
+        try {
+          const z = await scope(a, n.groupId, s);
+          allowed.set(k, z.member);
+        } catch (e) {
+          if (!(e instanceof Fault) || ![403, 404].includes(e.status)) throw e;
+          allowed.set(k, null);
+        }
+      }
+      const member = allowed.get(k);
+      if (!member) continue;
+      const about = await source(n, { a, s, member });
+      if (about) result.push({ n, source: about });
+    }
+    return result;
+  }
+  /**
+   * Display names of the people a page of notifications mentions, keyed by circle and user.
+   * A name is given only for someone who is still an active member of that circle.
+   */
+  async function memberNames(s: Session, rows: VisibleRow[]) {
+    const names = new Map<string, string>(),
+      groups = new Map<string, Id>(),
+      people = new Map<string, Id>();
+    for (const { n } of rows)
+      for (const u of [n.actorId, n.subjectId])
+        if (u) {
+          groups.set(idText(n.groupId), n.groupId);
+          people.set(idText(u), u);
+        }
+    if (!people.size) return names;
+    // One after the other: a transaction's session cannot run two operations at once.
+    const memberships = await c<MemberRow>('group_memberships')
+      .find(
+        {
+          groupId: { $in: [...groups.values()] },
+          userId: { $in: [...people.values()] },
+          removedAt: null,
+        },
+        opt(s),
+      )
+      .toArray();
+    const users = await c<{
+      _id: Id;
+      name?: unknown;
+      disabledAt?: Date | null;
+      synthetic?: boolean;
+    }>('users')
+      .find(
+        { _id: { $in: [...people.values()] }, ...syntheticOnly(), disabledAt: null },
+        { ...opt(s), projection: { name: 1 } },
+      )
+      .toArray();
+    const byUser = new Map(users.map((u) => [idText(u._id), u.name]));
+    for (const m of memberships) {
+      const name = byUser.get(idText(m.userId));
+      if (typeof name === 'string' && name)
+        names.set(idText(m.groupId) + ':' + idText(m.userId), name.slice(0, 200));
+    }
+    return names;
+  }
+  /** The wire form: the stored notification plus what it is about and who is involved. */
+  function project({ n, source: about }: VisibleRow, names: Map<string, string>) {
+    const named = (u: Id | undefined) =>
+        u ? names.get(idText(n.groupId) + ':' + idText(u)) : undefined,
+      actorName = named(n.actorId),
+      subjectName = named(n.subjectId);
+    return dto('Notification', {
+      ...n,
+      sourceType: about.type,
+      // Only a handover is identified, so the inbox can open it. Doses stay unidentified.
+      sourceId: about.type === 'TASK' ? n.sourceId : undefined,
+      sourceTitle: about.title?.slice(0, 200),
+      actorName,
+      // The subject is identified only while they are still a member of the circle.
+      subjectId: subjectName ? n.subjectId : undefined,
+      subjectName,
+    });
+  }
   function encode(a: Authenticated, query: string, r: NotificationRow) {
     const data = Buffer.from(
       JSON.stringify({
@@ -110,39 +230,82 @@ export function mountNotifications(
           const x = decode(a, query, req.query.cursor);
           q.$or = [{ createdAt: { [past]: x.at } }, { createdAt: x.at, _id: { [past]: x.id } }];
         }
-        const memberships = await c<MemberRow>('group_memberships')
-          .find({ userId: a.userId, removedAt: null }, opt(s))
-          .limit(101)
-          .toArray();
-        ensure(memberships.length <= 100, 503, 'DEPENDENCY_UNAVAILABLE');
-        q.groupId = { $in: memberships.map((m) => m.groupId) };
+        q.groupId = { $in: await activeGroups(a, s) };
         const rows = await c<NotificationRow>('notifications')
             .find(q, opt(s))
             .sort({ createdAt: order, _id: order })
             .limit(limit + 1)
             .toArray(),
           slice = rows.slice(0, limit),
-          items: unknown[] = [],
-          allowed = new Map<string, MemberRow | null>();
-        for (const n of slice) {
-          const k = idText(n.groupId);
-          if (!allowed.has(k)) {
-            try {
-              const z = await scope(a, n.groupId, s);
-              allowed.set(k, z.member);
-            } catch (e) {
-              if (!(e instanceof Fault) || ![403, 404].includes(e.status)) throw e;
-              allowed.set(k, null);
-            }
-          }
-          const member = allowed.get(k);
-          if (member && (await visible(n, { a, s, member }))) items.push(dto('Notification', n));
-        }
+          shown = await visibleRows(a, s, slice),
+          names = await memberNames(s, shown);
         return output('NotificationPage', {
-          items,
+          items: shown.map((row) => project(row, names)),
           nextCursor:
             rows.length > limit && slice.length ? encode(a, query, slice[slice.length - 1]) : null,
         });
+      }),
+    );
+  });
+  // How many unread notifications the account can still see, for the navigation badge. Looks
+  // at the newest UNREAD_SCAN unread rows; `capped` says older unread rows were not counted.
+  api.get('/notifications/unread-count', async (req, res) => {
+    const a = await auth(req);
+    res.json(
+      await tx(async (s) => {
+        await sessionCheck(a, s);
+        const rows = await c<NotificationRow>('notifications')
+          .find(
+            { userId: a.userId, state: 'UNREAD', groupId: { $in: await activeGroups(a, s) } },
+            opt(s),
+          )
+          .sort({ createdAt: -1, _id: -1 })
+          .limit(UNREAD_SCAN + 1)
+          .toArray();
+        return output('NotificationUnreadCount', {
+          count: (await visibleRows(a, s, rows.slice(0, UNREAD_SCAN))).length,
+          capped: rows.length > UNREAD_SCAN,
+        });
+      }),
+    );
+  });
+  // Marks every unread notification of the account as read, including ones that are no longer
+  // shown, so stale rows stop counting. Repeating the call changes nothing more.
+  api.post('/notifications/read-all', async (req, res) => {
+    const a = await auth(req),
+      // With sourceId, only the notifications about that one record (a handover's updates).
+      about = req.query.sourceId === undefined ? null : oid(req.query.sourceId);
+    res.json(
+      await tx(async (s) => {
+        await sessionCheck(a, s);
+        const now = new Date(),
+          result = await c<ReadState>('notifications').updateMany(
+            {
+              userId: a.userId,
+              state: 'UNREAD',
+              groupId: { $in: await activeGroups(a, s) },
+              ...(about ? { sourceId: about } : {}),
+            },
+            { $set: { state: 'READ', readAt: now, updatedAt: now }, $inc: { version: 1 } },
+            opt(s),
+          );
+        if (result.modifiedCount)
+          await c('audit_logs').insertOne(
+            {
+              groupId: null,
+              actorType: 'USER',
+              actorId: a.userId,
+              action: 'NOTIFICATIONS_READ_ALL',
+              entityType: 'USER',
+              entityId: a.userId,
+              requestId: req.requestId,
+              metadata: { count: result.modifiedCount },
+              occurredAt: now,
+              createdAt: now,
+            },
+            opt(s),
+          );
+        return output('NotificationReadAll', { updated: result.modifiedCount });
       }),
     );
   });
@@ -153,9 +316,10 @@ export function mountNotifications(
     param: 'notificationId',
     schema: 'Notification',
     body: false,
-    project: (r) => dto('Notification', r),
+    // The acknowledgement carries the stored state only; the inbox list gives the details.
+    project: (r) => dto('Notification', { ...r, sourceId: undefined, subjectId: undefined }),
     authorize: async (x, n) =>
-      ensure(await visible(notificationRow(n), x), 404, 'RESOURCE_NOT_FOUND'),
+      ensure(await source(notificationRow(n), x), 404, 'RESOURCE_NOT_FOUND'),
     apply: async (x, row) => {
       const n = notificationRow(row);
       if (n.state !== 'UNREAD') return n;

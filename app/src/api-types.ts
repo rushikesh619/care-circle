@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.19.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.20.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
@@ -353,6 +353,12 @@ export type Notification = {
   priority: 'NORMAL' | 'HIGH';
   state: 'UNREAD' | 'READ' | 'RESOLVED';
   createdAt: string;
+  sourceType?: 'TASK' | 'DOSE' | 'JOIN_REQUEST';
+  sourceId?: string;
+  sourceTitle?: string;
+  actorName?: string;
+  subjectId?: string;
+  subjectName?: string;
 };
 export type Device = {
   id: string;
@@ -394,6 +400,8 @@ export type DocumentPage = { items: Array<Document>; nextCursor: string | null }
 export type TimelinePage = { items: Array<Timeline>; nextCursor: string | null };
 export type AuditPage = { items: Array<Audit>; nextCursor: string | null };
 export type NotificationPage = { items: Array<Notification>; nextCursor: string | null };
+export type NotificationUnreadCount = { count: number; capped: boolean };
+export type NotificationReadAll = { updated: number };
 export type PrivacyRequestPage = { items: Array<PrivacyRequest>; nextCursor: string | null };
 export type PrivacyExport = {
   requestId: string;
@@ -432,11 +440,13 @@ export type AdminRedemptionPage = { items: Array<AdminRedemption>; nextCursor: s
 export type NotificationPreferencesUpdate = {
   emailEnabled: boolean;
   emailScope: 'ALL' | 'HIGH_PRIORITY';
+  allUpdates?: boolean;
 };
 export type NotificationPreferences = {
   emailEnabled: boolean;
   emailScope: 'ALL' | 'HIGH_PRIORITY';
   emailDeliverable: boolean;
+  allUpdates?: boolean;
 };
 export type ConsentSummary = {
   authorityType: string;
@@ -492,6 +502,8 @@ export interface ApiSchemas {
   TimelinePage: TimelinePage;
   AuditPage: AuditPage;
   NotificationPage: NotificationPage;
+  NotificationUnreadCount: NotificationUnreadCount;
+  NotificationReadAll: NotificationReadAll;
   PrivacyRequestPage: PrivacyRequestPage;
   PrivacyExport: PrivacyExport;
   AdminRedemption: AdminRedemption;

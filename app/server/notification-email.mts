@@ -80,6 +80,16 @@ export const notificationEmailLabels: Record<string, string> = {
   TASK_REMINDER_2H: 'Handover reminder: two-hour window',
   TASK_OVERDUE: 'Handover overdue',
   TASK_UNASSIGNED: 'Handover returned to unassigned',
+  TASK_CREATED: 'New handover',
+  TASK_ASSIGNED: 'Handover assigned',
+  TASK_ACCEPTED: 'Handover accepted',
+  TASK_DECLINED: 'Handover declined',
+  TASK_NOTE_ADDED: 'New note on a handover',
+  TASK_COMPLETED: 'Handover completed',
+  TASK_CORRECTED: 'Handover outcome corrected',
+  TASK_CANCELLED: 'Handover cancelled',
+  TASK_RESCHEDULED: 'Handover time changed',
+  JOIN_REQUEST: 'Request to join a care circle',
 };
 const label = (type: string) =>
   notificationEmailLabels[type] ??

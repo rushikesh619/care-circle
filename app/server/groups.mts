@@ -20,6 +20,7 @@ import { DateTime } from 'luxon';
 import { tx, oid, type Database } from './db.mts';
 import { Fault, ensure, canonical } from './rules.mts';
 import { input, dto, output } from './contracts.mts';
+import { handoverRecipients } from './notification-recipients.mts';
 import { secret, hash, identifier, keyedHash } from './identity.mts';
 import {
   admin,
@@ -100,6 +101,7 @@ type TaskRow = {
   assignmentVersion: number;
   version: number;
   createdBy?: Id;
+  type?: string;
   assignedAt?: Date;
   updatedAt?: Date;
   updatedBy?: Id;
@@ -396,7 +398,7 @@ export function mountGroups(
     ensure(r, 409, 'VERSION_CONFLICT');
     return r;
   }
-  async function notify(s: Session, g: Id, u: Id, task: Id, assignmentVersion: number) {
+  async function notify(s: Session, g: Id, u: Id, actor: Id, task: Id, assignmentVersion: number) {
     const now = new Date(),
       dedupeKey = 'unassigned:' + idText(task) + ':' + assignmentVersion;
     await c('notifications').updateOne(
@@ -406,6 +408,7 @@ export function mountGroups(
           groupId: g,
           type: 'TASK_UNASSIGNED',
           sourceId: task,
+          actorId: actor,
           priority: 'NORMAL',
           state: 'UNREAD',
           deliveryState: 'PENDING',
@@ -417,7 +420,19 @@ export function mountGroups(
       { ...opt(s), upsert: true },
     );
   }
-  async function unassign(s: Session, a: Authenticated, req: Request, g: Id, u: Id) {
+  /**
+   * Returns the open handovers of a member who left, was removed or lost an assignable role.
+   * Who is told follows the handover rule (notification-recipients.mts): the levels above the
+   * person who made the change, plus each handover's creator, never the departing member.
+   */
+  async function unassign(
+    s: Session,
+    a: Authenticated,
+    req: Request,
+    g: Id,
+    u: Id,
+    actorRole: string,
+  ) {
     const open = {
       groupId: g,
       assigneeId: u,
@@ -425,9 +440,14 @@ export function mountGroups(
     };
     const tasks = await c('tasks').find(open, opt(s)).limit(501).toArray();
     ensure(tasks.length <= 500, 503, 'DEPENDENCY_UNAVAILABLE');
-    const admins = await c('group_memberships')
-      .find({ groupId: g, role: admin, removedAt: null }, opt(s))
-      .toArray();
+    const members: MemberRow[] = tasks.length
+      ? (
+          await c('group_memberships')
+            .find({ groupId: g, removedAt: null }, opt(s))
+            .limit(200)
+            .toArray()
+        ).filter((m) => !same(m.userId, u))
+      : [];
     for (const t of tasks) {
       const now = new Date(),
         next = t.assignmentVersion + 1;
@@ -474,17 +494,16 @@ export function mountGroups(
       await event(s, a, req, g, 'TASK_ASSIGNED', 'TASK', t._id, t.version + 1, {
         assignmentVersion: next,
       });
-      const targets = new Map(admins.map((m) => [idText(m.userId), m.userId]));
-      if (t.createdBy) targets.set(idText(t.createdBy), t.createdBy);
-      for (const [uid, who] of targets)
-        if (
-          uid !== idText(u) &&
-          (await c('group_memberships').findOne(
-            { groupId: g, userId: who, removedAt: null },
-            opt(s),
-          ))
-        )
-          await notify(s, g, who, t._id, next);
+      for (const r of handoverRecipients(
+        {
+          type: 'TASK_UNASSIGNED',
+          actorId: a.userId,
+          actorRole,
+          task: { createdBy: t.createdBy ?? null, assigneeId: null, type: t.type },
+        },
+        members,
+      ))
+        await notify(s, g, r.userId, a.userId, t._id, next);
     }
   }
   async function recordMember(
@@ -1144,6 +1163,31 @@ export function mountGroups(
           'GROUP_CAPACITY_REACHED',
         );
       await c('invite_redemptions').insertOne(r, opt(s));
+      if (!direct) {
+        // A request waiting for approval is brought to every admin's inbox. The applicant is
+        // not a member yet, so the notification names nobody.
+        for (const m of await c('group_memberships')
+          .find({ groupId: g._id, role: admin, removedAt: null }, opt(s))
+          .limit(200)
+          .toArray())
+          await c('notifications').updateOne(
+            { userId: m.userId, dedupeKey: 'JOIN_REQUEST:' + idText(r._id) },
+            {
+              $setOnInsert: {
+                groupId: g._id,
+                type: 'JOIN_REQUEST',
+                sourceId: r._id,
+                priority: 'NORMAL',
+                state: 'UNREAD',
+                deliveryState: 'PENDING',
+                createdAt: now,
+                updatedAt: now,
+                version: 1,
+              },
+            },
+            { ...opt(s), upsert: true },
+          );
+      }
       await event(
         s,
         a,
@@ -1242,7 +1286,7 @@ export function mountGroups(
       membershipChange(await listMembers(z.group._id, s), m, role);
       await c('users').updateOne({ _id: m.userId }, { $inc: { onboardingFence: 1 } }, opt(s));
       const next = await changed('group_memberships', m, { role, relationLabel }, s);
-      if (!eligible(role)) await unassign(s, a, req, z.group._id, m.userId);
+      if (!eligible(role)) await unassign(s, a, req, z.group._id, m.userId, z.member.role);
       await recordMember(s, a, req, z.group, next, 'MEMBER_ROLE_CHANGED');
       return { body: await memberDto(next, s), ref: m._id, version: next.version };
     },
@@ -1257,7 +1301,7 @@ export function mountGroups(
     membershipChange(await listMembers(z.group._id, s), m, null);
     await c('users').updateOne({ _id: who }, { $inc: { onboardingFence: 1 } }, opt(s));
     const next = await changed('group_memberships', m, { removedAt: new Date() }, s);
-    await unassign(s, a, req, z.group._id, who);
+    await unassign(s, a, req, z.group._id, who, z.member.role);
     await recordMember(s, a, req, z.group, next, 'MEMBER_REMOVED');
     return { ref: m._id, version: next.version };
   }
