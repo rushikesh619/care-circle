@@ -8,7 +8,7 @@ import type { RequestBody } from './api-response';
 import type { CareProps } from './care-common';
 import { noteSeverityLabels, noteSeverityOrder, type NoteSeverity } from './handover-display.mts';
 import { FormDialog } from './ui/FormDialog';
-import { VaultUpload } from './Vault';
+import { VaultUpload } from './VaultUpload';
 
 /** Sends one action of a handover; resolves true once the server confirmed it. */
 export type Act = (suffix: string, method: string, body: RequestBody) => Promise<boolean>;
