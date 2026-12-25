@@ -105,23 +105,26 @@ const journey = async ({ page, context }, testInfo) => {
     const reloaded = page.getByRole('checkbox', { name: 'Review fictional checklist' });
     await expect(reloaded).toBeChecked();
     // QA-OFFLINE-01: server commits but the browser loses the response.
+    // The route stays for the rest of the journey and lets every later request through. A
+    // single-use route ({ times: 1 }) is taken away, and interception switched off, at the very
+    // moment the app sends its next request: the health check that follows a lost answer. That
+    // request was sometimes held and never answered, so the app waited out its five seconds.
     const pattern = '**' + mutationPath;
-    let lost;
-    await page.route(
-      pattern,
-      async (route) => {
-        const req = route.request();
-        const response = await route.fetch({ maxRetries: 0, maxRedirects: 0 });
-        lost = {
-          status: response.status(),
-          key: req.headers()['idempotency-key'],
-          version: req.headers()['if-match'],
-          body: req.postData(),
-        };
-        await route.abort('failed');
-      },
-      { times: 1 },
-    );
+    let lost,
+      used = false;
+    await page.route(pattern, async (route) => {
+      if (used) return route.fallback();
+      used = true;
+      const req = route.request();
+      const response = await route.fetch({ maxRetries: 0, maxRedirects: 0 });
+      lost = {
+        status: response.status(),
+        key: req.headers()['idempotency-key'],
+        version: req.headers()['if-match'],
+        body: req.postData(),
+      };
+      await route.abort('failed');
+    });
     await reloaded.click();
     rec.mark('ticked');
     await page.getByRole('button', { name: 'Save checklist' }).click();
