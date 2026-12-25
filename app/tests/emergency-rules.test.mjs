@@ -156,10 +156,10 @@ test('shareText: the recorded details as plain text, nothing invented', () => {
   const text = shareText({
     name: 'Kamala Devi',
     group: full,
-    medicines: [
+    medicines: activeMedicines([
       { name: 'Metformin', dosage: '500 mg', instructions: 'After food', isActive: true },
       { name: 'Stopped', dosage: '1', instructions: '', isActive: false },
-    ],
+    ]),
     today: '2026-12-25',
     updated: '25 Dec 2026, 11:07 am',
   });
@@ -186,7 +186,7 @@ test('shareText: the recorded details as plain text, nothing invented', () => {
   const bare = shareText({
     name: 'A',
     group: empty,
-    medicines: undefined,
+    medicines: [],
     today: '2026-12-25',
     updated: 'now',
   });

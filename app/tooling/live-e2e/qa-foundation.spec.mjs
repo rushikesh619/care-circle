@@ -1,34 +1,8 @@
 import { expect, test } from '@playwright/test';
-import axe from 'axe-core';
 import mongoose from 'mongoose';
 import { fixture, qaDatabase } from '../../qa/fixtures.mjs';
 import { openSettings, signOut } from '../e2e/shell-actions.mjs';
-
-async function accessible(page, label) {
-  // Measured on the finished screen: partway through an opening animation a menu or dialog is
-  // semi-transparent and its text fails the contrast check. Endless animations (the loading
-  // ring) are not waited for.
-  await page.evaluate(() =>
-    Promise.all(
-      globalThis.document
-        .getAnimations()
-        .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
-        .map((animation) => animation.finished.catch(() => undefined)),
-    ),
-  );
-  await page.evaluate(axe.source);
-  const violations = await page.evaluate(async () => {
-    const result = await globalThis.axe.run({
-      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
-    });
-    return result.violations.map(({ id, impact, nodes }) => ({
-      id,
-      impact,
-      targets: nodes.map((node) => node.target),
-    }));
-  });
-  expect.soft(violations, label + ' accessibility violations').toEqual([]);
-}
+import { accessible } from './accessibility.mjs';
 
 test('QA-UI-01 signed-out keyboard navigation and accessibility', async ({ page }) => {
   await page.goto('/');

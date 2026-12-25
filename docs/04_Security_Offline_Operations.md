@@ -242,3 +242,78 @@ person presses it:
 The policy number can be copied to the clipboard. None of these actions writes an audit row,
 because none changes or newly reads a record on the server.
 
+
+## Emergency details kept on this device (UI/UX step 4, 25 December 2026)
+
+Owner decision (25 December 2026): after more than 24 hours without a connection, and with no
+session at all, the SOS details must still open as they were when the connection was lost. This is
+the "explicitly approved offline unlock policy" that section 4 allows for, and it covers the
+emergency details only. Everything else keeps the rules of section 4: the offline workspace still
+locks after 24 hours, and nothing but the emergency details is readable without a session.
+
+**What is stored.** One record per care circle, written when that circle's snapshot loads
+(`app/src/emergency-card-rules.mts`, `cardFromSnapshot`): the recipient's name, date of birth,
+gender, blood group, allergies and conditions; the emergency contacts (name, type, numbers, note,
+priority); the preferred hospital; the insurer, policy number and TPA number; the active medicines
+(name, dose, instructions); the circle's time zone; and the server time of that snapshot. Fields
+are copied one by one, so nothing else in the snapshot can be stored: no handover, dose log,
+document, member, role, record id or version, and no token of any kind. A stored record is
+checked field by field before it is shown (`parseCard`); a record of any other shape is ignored.
+
+**How it is stored.** IndexedDB database `carecircle-emergency-card-v1`, the same way as the
+offline dose queue: AES-GCM with a key the page cannot export, stored beside the ciphertext, and
+the account and circle bound in as authenticated data. This hides the contents from someone
+browsing the device's storage. It does not protect against script running on the Ovi origin, and
+it is not a lock: **anyone holding the unlocked device can open the saved details without signing
+in**, by opening Ovi with no connection. That is the trade-off the owner accepted for an emergency
+card, and Settings says so in those words.
+
+**When it is shown.**
+- Signed in, no usable records (still loading, or offline past the 24-hour limit): the SOS button
+  opens the saved copy of the open circle, labelled "Saved on this device · last synced …".
+- Not signed in, and the server could not be asked about the session (no connection, or it
+  answered with a failure of its own): the sign-in screen lists the saved circles, each with an
+  SOS button. Nothing of the details is on the sign-in screen itself beyond the recipient's name
+  and the sync time.
+- A saved copy is read-only: no "Add now", no editing. Call links follow the flow remembered from
+  the last visit, so the synthetic flow still offers none.
+
+**When it is erased.** Until the server can tell an expired session from a revoked one (roadmap
+step 8), every refusal erases:
+- sign-out on this device, including "Sign out of all devices";
+- any session refusal by the server (401 `INVALID_TOKEN` or `SESSION_REVOKED`), at page start or
+  later. A lost connection, a timeout or a 5xx is not a refusal and erases nothing;
+- another account signing in on the device (that account's own cards are then kept instead);
+- the account no longer belonging to the circle, the next time its circles load (skipped while
+  the circle list is only partly loaded);
+- switching off "Keep emergency details on this device" in Settings → Privacy and data. The
+  switch is per device (`localStorage` key `ovi.emergencyCard`), on by default, and other open
+  tabs follow it.
+When one tab erases everything, the other open tabs are told at once and ask the server whether
+their own session still stands: a tab whose session ended with the first one is signed out too,
+and a tab with a session of its own stores its copy again. Two tabs never overwrite a newer copy
+with an older one.
+Known limit, to be closed by step 8: a session that merely expired while the device was offline
+is refused like a revoked one once the device is back online, so the copy is erased at that
+moment and saved again after the next sign-in. A device that stays offline keeps its copy. A
+device that is lost keeps its copy until it next reaches the server: local copies cannot be
+erased remotely (section 4).
+
+**Offline app shell.** `app/public/sw.js` is a service worker registered by built apps only
+(`app/src/offline-shell.ts`). It stores the page, the script and style files the page names, and
+the icons, in the cache `ovi-shell-v1`, so the app opens with no connection. It never handles a
+request to `/api` or `/health`, a request to another site, or anything but `GET`; no record, token
+or server answer passes through it. The page is fetched from the network first (the stored copy is
+used when the network fails, takes more than five seconds, or answers 5xx), so a release is picked
+up on the next online load, and a release is stored only when all of its files could be stored.
+Each file is stored as soon as it arrives: every response is `no-store`, so an unread one keeps
+its connection open, and holding several at once uses up the browser's connections to the site.
+The content security policy is unchanged: the worker is same-origin script.
+
+**Session renewal.** A renewal that gets no answer is no longer treated as a failed session: the
+records stay on screen (read-only if the server is unreachable) and the renewal is tried again.
+Before this step it blanked the workspace.
+
+**Privacy notice.** The versioned consent notice was not changed in this step. It does not yet
+say that emergency details are kept on the devices of circle members; adding that sentence is an
+owner and legal decision and needs a new notice version.
