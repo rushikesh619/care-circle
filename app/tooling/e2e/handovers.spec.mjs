@@ -234,7 +234,7 @@ const dialog = (page, name) => page.getByRole('dialog', { name, exact: true });
 const more = (page, title) => page.getByRole('button', { name: 'More actions for ' + title });
 /** The items of an open handover menu, in order. */
 const menuItems = (page) =>
-  page.getByRole('menu', { name: 'Handover actions' }).getByRole('menuitem').allInnerTexts();
+  page.getByRole('menu', { name: 'Handover actions' }).getByRole('menuitem');
 
 test('create: the panel validates beside the fields, sends the same request and closes', async ({
   page,
@@ -406,7 +406,7 @@ test('assignee: Accept is the main action, then Complete; the rest is in the men
   await more(page, 'Fictional clinic visit').focus();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitem', { name: 'Decline' })).toBeFocused();
-  expect(await menuItems(page)).toEqual(['Decline']);
+  await expect(menuItems(page)).toHaveText(['Decline']);
   await page.keyboard.press('Escape');
   await expect(more(page, 'Fictional clinic visit')).toBeFocused();
 
@@ -421,7 +421,7 @@ test('assignee: Accept is the main action, then Complete; the rest is in the men
   await expect(visit.getByRole('button', { name: 'Complete', exact: true })).toBeVisible();
   await expect(visit.getByRole('button', { name: 'Accept', exact: true })).toHaveCount(0);
   await more(page, 'Fictional clinic visit').click();
-  expect(await menuItems(page)).toEqual(['Add note', 'Decline']);
+  await expect(menuItems(page)).toHaveText(['Add note', 'Decline']);
 
   // Declining asks for a reason.
   await page.getByRole('menuitem', { name: 'Decline' }).click();
@@ -440,7 +440,7 @@ test('admin: assign an unassigned handover, then reassign it with a reason', asy
   await workspace(page, state);
   const visit = card(page, 'Fictional clinic visit');
   await more(page, 'Fictional clinic visit').click();
-  expect(await menuItems(page)).toEqual(['Edit', 'Cancel task']);
+  await expect(menuItems(page)).toHaveText(['Edit', 'Cancel task']);
   await page.keyboard.press('Escape');
 
   await visit.getByRole('button', { name: 'Assign', exact: true }).click();
@@ -467,7 +467,7 @@ test('admin: assign an unassigned handover, then reassign it with a reason', asy
   // Once someone holds it, assigning is no longer the main action: it is "Reassign" in the menu.
   await expect(visit.getByRole('button', { name: 'Assign', exact: true })).toHaveCount(0);
   await more(page, 'Fictional clinic visit').click();
-  expect(await menuItems(page)).toEqual(['Reassign', 'Edit', 'Cancel task']);
+  await expect(menuItems(page)).toHaveText(['Reassign', 'Edit', 'Cancel task']);
   await page.getByRole('menuitem', { name: 'Reassign' }).click();
   const reassign = dialog(page, 'Reassign handover');
   await expect(reassign).toContainText('now with Sunita Pawar');
@@ -591,7 +591,7 @@ test('an admin corrects the outcome of a completed handover', async ({ page }) =
   ]);
   await workspace(page, state);
   await more(page, 'Fictional clinic visit').click();
-  expect(await menuItems(page)).toEqual(['Correct outcome']);
+  await expect(menuItems(page)).toHaveText(['Correct outcome']);
   await page.getByRole('menuitem', { name: 'Correct outcome' }).click();
   const correct = dialog(page, 'Correct outcome');
   await expect(correct.getByLabel('Outcome summary')).toHaveValue('Fictional visit went well.');
