@@ -127,6 +127,8 @@ const contact = (c: unknown) =>
 /**
  * A stored card, checked field by field before anything is shown from it. Device storage can
  * be edited by anyone with the browser's tools, so a record of any other shape is refused whole.
+ * The size limits are the API contract's own or wider, so no record the server accepts is
+ * refused here.
  */
 export function parseCard(raw: unknown): EmergencyCard | null {
   if (!isRecord(raw) || raw.v !== 1) return null;
@@ -160,7 +162,7 @@ export function parseCard(raw: unknown): EmergencyCard | null {
     return null;
   if (
     !Array.isArray(raw.medicines) ||
-    raw.medicines.length > 200 ||
+    raw.medicines.length > 500 ||
     !raw.medicines.every(
       (m: unknown) =>
         isRecord(m) && text(m.name, 200) && text(m.dosage, 200) && text(m.instructions, 2000),

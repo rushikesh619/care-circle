@@ -19,6 +19,7 @@ import { testExternalServices } from './external-services.mjs';
 import { testRedis } from './redis-services.mjs';
 import { proxyClient } from './fault-proxy.mjs';
 import { qaTargets, selectTarget, targetNeedsCloud } from './targets.mjs';
+import { failureBlocks } from './failure-blocks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 process.chdir(root);
@@ -91,27 +92,12 @@ const qaEnv = {
   QA_ENABLE_PERFORMANCE: String(performanceEnabled),
 };
 
-// TAP failure blocks ("not ok" through the closing "..."), printed before the output tail so a
-// failure early in a long suite stays visible in CI logs.
-function failureBlocks(content) {
-  const lines = content.split(/\r?\n/),
-    out = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (!/^\s*not ok /.test(lines[i])) continue;
-    for (let j = i; j < lines.length && j < i + 60; j++) {
-      out.push(lines[j]);
-      if (j > i && /^\s*\.\.\.\s*$/.test(lines[j])) break;
-    }
-  }
-  const text = out.join('\n');
-  return text ? '--- failures ---\n' + text.slice(0, 12000) + '\n--- output tail ---\n' : '';
-}
 /**
  * The mocked browser suite runs in four browser engines here. It took 3 to 5 minutes at 172 tests
- * and once hit the default 5-minute stage limit with every test so far passing, so it gets 10.
- * Playwright's own per-test timeout still stops a test that hangs.
+ * and once hit the default 5-minute stage limit with every test so far passing; at 240 tests it
+ * took 9 minutes, so it gets 15. Playwright's own per-test timeout still stops a test that hangs.
  */
-const MOCKED_BROWSER_LIMIT_MS = 600000;
+const MOCKED_BROWSER_LIMIT_MS = 900000;
 function stage(name, command, args, env = childEnv, timeout = 300000, review) {
   const started = Date.now();
   const log = name + '.log';

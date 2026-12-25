@@ -196,6 +196,45 @@ test('parseCard refuses anything that is not exactly a card', () => {
   for (const [i, value] of broken.entries()) assert.equal(parseCard(value), null, 'case ' + i);
 });
 
+test('the largest record the API accepts is still a valid card', () => {
+  const snap = snapshot();
+  const entry = { name: 'n'.repeat(200), details: 'd'.repeat(500) };
+  snap.group.recipient = {
+    name: 'r'.repeat(200),
+    dob: '1950-03-04',
+    gender: 'UNKNOWN',
+    bloodGroup: 'UNKNOWN',
+    allergies: Array(50).fill(entry),
+    chronicConditions: Array(50).fill(entry),
+  };
+  snap.group.timezone = 'z'.repeat(100);
+  snap.group.emergencyContacts = Array.from({ length: 50 }, (_, i) => ({
+    id: String(i).padStart(24, '0'),
+    name: 'c'.repeat(200),
+    category: 'INSURANCE',
+    phone: '1'.repeat(32),
+    otherPhones: Array(4).fill('2'.repeat(32)),
+    notes: 'x'.repeat(500),
+    priority: 50,
+  }));
+  snap.group.preferredHospital = 'h'.repeat(200);
+  snap.group.insurance = {
+    provider: 'p'.repeat(200),
+    policyNumber: 'n'.repeat(100),
+    tpaPhone: '3'.repeat(32),
+  };
+  snap.medications = Array.from({ length: 500 }, (_, i) => ({
+    id: String(i),
+    name: 'm'.repeat(200),
+    dosage: 'd'.repeat(200),
+    instructions: 'i'.repeat(2000),
+    isActive: true,
+  }));
+  const card = cardFromSnapshot(userId, snap);
+  assert.equal(card.medicines.length, 500);
+  assert.ok(parseCard(JSON.parse(JSON.stringify(card))));
+});
+
 test('cardNeedsSave: changed details at once, unchanged ones every ten minutes', () => {
   const saved = cardFromSnapshot(userId, snapshot());
   const later = (ms) => ({
