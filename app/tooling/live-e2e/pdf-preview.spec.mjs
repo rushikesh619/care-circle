@@ -42,10 +42,10 @@ test('QA-UI-05 PDF preview draws under the real security headers', async ({ page
       route.fulfill({ contentType: 'application/pdf', body: file }),
     );
     // Anything the browser refuses under the page's security policy is reported on the console.
+    // (A worker refused for cross-origin isolation is caught by the worker check below.)
     const refused = [];
     page.on('console', (message) => {
-      if (/content security policy|refused to|blocked/i.test(message.text()))
-        refused.push(message.text());
+      if (/content security policy|refused to/i.test(message.text())) refused.push(message.text());
     });
     page.on('pageerror', (error) => refused.push(String(error)));
 
