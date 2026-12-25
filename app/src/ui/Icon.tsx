@@ -41,6 +41,44 @@ const paths = {
       <path d="M5 15V5h10" />
     </>
   ),
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.4" />
+      <circle cx="12" cy="12" r="1.4" />
+      <circle cx="19" cy="12" r="1.4" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="4" y="5" width="16" height="15" rx="2" />
+      <path d="M8 3v4M16 3v4M4 10h16" />
+    </>
+  ),
+  bag: (
+    <>
+      <path d="M5 8h14l-1 12H6L5 8z" />
+      <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+    </>
+  ),
+  flask: (
+    <>
+      <path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3" />
+      <path d="M7.5 15h9" />
+    </>
+  ),
+  alert: (
+    <>
+      <path d="M12 4l9 16H3l9-16z" />
+      <path d="M12 10v4M12 17v.5" />
+    </>
+  ),
+  filter: <path d="M4 6h16M7 12h10M10 18h4" />,
+  clipboard: (
+    <>
+      <rect x="6" y="5" width="12" height="16" rx="2" />
+      <path d="M9 5V3h6v2M9 11h6M9 15h4" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof paths;

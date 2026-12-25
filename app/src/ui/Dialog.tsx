@@ -11,7 +11,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { addErrorSink } from './error-sink.mts';
 import { Icon } from './Icon';
+import { restoreFocus } from './restore-focus';
 import { useLatestCallback } from '../use-latest-callback';
 
 type DialogProps = {
@@ -22,6 +24,13 @@ type DialogProps = {
   busy?: boolean;
   /** Element id of text that explains the dialog, read out with its title. */
   describedBy?: string;
+  /**
+   * Shows error messages inside the dialog while it is open (a form or anything that loads).
+   * The page's own messages sit under the backdrop, where they cannot be read or dismissed.
+   */
+  errors?: boolean;
+  /** `wide` for a form with several fields side by side. */
+  size?: 'default' | 'wide';
   className?: string;
   children: ReactNode;
 };
@@ -32,11 +41,20 @@ export function Dialog({
   variant = 'modal',
   busy = false,
   describedBy,
+  errors = false,
+  size = 'default',
   className,
   children,
 }: DialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null),
+    alert = useRef<HTMLParagraphElement>(null);
   const titleId = useId();
+  const [error, setError] = useState('');
+  useEffect(() => (errors ? addErrorSink(setError) : undefined), [errors]);
+  // A message that arrives while the person has scrolled down a long form is brought into view.
+  useEffect(() => {
+    if (error) alert.current?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
   const close = useLatestCallback(() => {
     if (!busy) onClose();
   });
@@ -45,6 +63,7 @@ export function Dialog({
   useLayoutEffect(() => {
     const el = dialog.current;
     if (!el) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     el.showModal();
     // The dialog has no padding of its own, so a click that lands on it is on the backdrop.
     const backdrop = (e: MouseEvent) => {
@@ -54,12 +73,18 @@ export function Dialog({
     return () => {
       el.removeEventListener('click', backdrop);
       el.close();
+      restoreFocus(opener);
     };
   }, [close]);
   return (
     <dialog
       ref={dialog}
-      className={'ui-dialog ui-dialog-' + variant + (className ? ' ' + className : '')}
+      className={
+        'ui-dialog ui-dialog-' +
+        variant +
+        (size === 'wide' ? ' ui-dialog-wide' : '') +
+        (className ? ' ' + className : '')
+      }
       aria-labelledby={titleId}
       aria-describedby={describedBy}
       onCancel={(e) => {
@@ -80,7 +105,15 @@ export function Dialog({
             <Icon name="close" />
           </button>
         </div>
-        <div className="ui-dialog-body">{children}</div>
+        {/* Each new attempt starts without the previous attempt's message. */}
+        <div className="ui-dialog-body" onSubmitCapture={() => setError('')}>
+          {error && (
+            <p ref={alert} className="ui-dialog-error" role="alert">
+              {error}
+            </p>
+          )}
+          {children}
+        </div>
       </div>
     </dialog>
   );

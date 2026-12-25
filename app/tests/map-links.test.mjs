@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MAX_PLACE_LENGTH, directionsUrl, isAppleDevice } from '../src/map-links.mts';
+import { MAX_PLACE_LENGTH, directionsUrl, isAppleDevice, placeLink } from '../src/map-links.mts';
 
 const agents = {
   iphone:
@@ -60,4 +60,42 @@ test('directions: nothing to go to gives no link, and long text is cut', () => {
   // A cut that lands on a space leaves no trailing space behind.
   const spaced = directionsUrl('b'.repeat(MAX_PLACE_LENGTH - 1) + ' ccc', false);
   assert.equal(new URL(spaced).searchParams.get('destination'), 'b'.repeat(MAX_PLACE_LENGTH - 1));
+});
+
+test('placeLink: a pasted https link opens exactly as pasted, on any device', () => {
+  const place = {
+    facilityName: 'Ruby Hall Clinic',
+    address: 'Sassoon Road, Pune',
+    mapUrl: ' https://maps.app.goo.gl/AbC123?g_st=ic ',
+  };
+  for (const apple of [true, false])
+    assert.deepEqual(placeLink(place, apple), {
+      href: 'https://maps.app.goo.gl/AbC123?g_st=ic',
+      kind: 'pasted',
+    });
+});
+
+test('placeLink: without a usable pasted link, directions go to the name and address', () => {
+  const place = { facilityName: 'Ruby Hall Clinic', address: 'Sassoon Road, Pune' };
+  assert.deepEqual(placeLink(place, false), {
+    href: 'https://www.google.com/maps/dir/?api=1&destination=Ruby%20Hall%20Clinic%2C%20Sassoon%20Road%2C%20Pune',
+    kind: 'directions',
+  });
+  assert.deepEqual(placeLink(place, true), {
+    href: 'https://maps.apple.com/?daddr=Ruby%20Hall%20Clinic%2C%20Sassoon%20Road%2C%20Pune',
+    kind: 'directions',
+  });
+  // The name alone is enough.
+  assert.equal(
+    placeLink({ facilityName: 'City Lab' }, false).href,
+    'https://www.google.com/maps/dir/?api=1&destination=City%20Lab',
+  );
+  // A saved link that is not https, or not a link at all, is never opened.
+  for (const mapUrl of ['http://maps.example/x', 'javascript:alert(1)', 'not a link', 'ftp://x/y'])
+    assert.equal(placeLink({ ...place, mapUrl }, false).kind, 'directions', mapUrl);
+});
+
+test('placeLink: nothing to go to gives no link', () => {
+  assert.equal(placeLink({ facilityName: '  ' }, false), null);
+  assert.equal(placeLink({ facilityName: '', address: '' }, true), null);
 });

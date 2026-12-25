@@ -1,6 +1,6 @@
 // Offline dose queue rules (Phase 4b, AC-07). Only LOG_MEDICATION_DOSE (Taken or Skipped) is
 // queued. Every stored entry is checked field by field, so nothing else can be replayed.
-import type { CareCommand } from './CareModules';
+import type { CareCommand } from './care-common';
 
 /** PENDING waits for a connection; SENDING was in flight (resent with the same key after a
  * restart); NEEDS_REVIEW was refused by the server or expired and is never sent again. */

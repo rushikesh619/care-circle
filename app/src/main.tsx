@@ -5,14 +5,9 @@ import { createRoot } from 'react-dom/client';
 import { parseAuthSession, type AuthSession, type User } from './auth-types';
 import './styles.css';
 import { Vault } from './Vault';
-import {
-  Handovers,
-  Medications,
-  OfflineDoses,
-  History,
-  Inbox,
-  type CareCommand,
-} from './CareModules';
+import { Medications, OfflineDoses, History, Inbox } from './CareModules';
+import type { CareCommand } from './care-common';
+import { Handovers } from './Handovers';
 import { Privacy } from './Privacy';
 import { clearAllDrafts } from './checklist-drafts.mts';
 import { Identity, Onboarding } from './Identity';
@@ -29,6 +24,7 @@ import {
 import { useEmergencyCards } from './use-emergency-cards';
 import { registerOfflineShell } from './offline-shell';
 import { useConfirm } from './ui/Dialog';
+import { routeError } from './ui/error-sink.mts';
 import { Icon } from './ui/Icon';
 import { headerBlocked, type SettingsSection } from './shell-rules.mts';
 import { enumLabel } from './list-query.mts';
@@ -198,6 +194,8 @@ function App() {
   const { confirm, dialog: confirmDialog } = useConfirm();
   function toast(kind: Toast['kind'], message: string) {
     if (!message) return;
+    // While a form dialog is open the page is inert under it: the dialog shows the error.
+    if (kind === 'error' && routeError(message)) return;
     setToasts((x) =>
       [...x.filter((t) => t.message !== message), { id: crypto.randomUUID(), kind, message }].slice(
         -4,

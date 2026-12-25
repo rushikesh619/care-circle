@@ -2,7 +2,7 @@ import { safeHandler } from './safe-handler';
 import { useWording } from './app-mode-store';
 import React, { useEffect, useRef, useState } from 'react';
 import { dateSortLabels, parseDateSort, type DateSort } from './list-query.mts';
-import type { CareCommand } from './CareModules';
+import type { CareCommand } from './care-common';
 import type { Group, Task, Member, Document, Upload } from './api-types';
 import { human, readResponse, type ApiRequest, type RequestBody } from './api-response';
 import { useLatestCallback } from './use-latest-callback';
