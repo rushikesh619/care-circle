@@ -55,6 +55,11 @@ export default tseslint.config(
     languageOptions: { globals: globals.browser },
   },
   {
+    // The offline app shell is a classic service-worker script, not a module.
+    files: ['public/sw.js'],
+    languageOptions: { sourceType: 'script', globals: globals.serviceworker },
+  },
+  {
     files: typedFiles,
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: {

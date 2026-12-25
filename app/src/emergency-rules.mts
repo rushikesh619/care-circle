@@ -116,14 +116,15 @@ export const missingSummary = (count: number): string =>
 export function shareText(input: {
   name: string;
   group: SosGroup;
-  medicines: readonly Medicine[] | undefined;
+  /** Medicines being taken now (see activeMedicines). */
+  medicines: readonly { name: string; dosage: string }[];
   today: string;
   updated: string;
 }): string {
   const rows = sosRows(input.group, input.today);
   const line = (row: SosRow) =>
     row.label + ': ' + (row.entries ? row.entries.map(entryText).join('; ') : row.value);
-  const medicines = activeMedicines(input.medicines).map(
+  const medicines = input.medicines.map(
     (m) => '- ' + [m.name, m.dosage].filter(Boolean).join(', '),
   );
   const contacts = callList(input.group.emergencyContacts).map(

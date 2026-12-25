@@ -1,6 +1,6 @@
 import { safeHandler } from './safe-handler';
 import { loadDataMode, useDataMode, useWording } from './app-mode-store';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { parseAuthSession, type AuthSession, type User } from './auth-types';
 import './styles.css';
@@ -19,7 +19,15 @@ import { Identity, Onboarding } from './Identity';
 import { Settings } from './Settings';
 import { AppHeader } from './AppHeader';
 import { NotificationBell } from './NotificationBell';
-import { EmergencyView } from './EmergencyView';
+import { EmergencyView, type EmergencySource } from './EmergencyView';
+import {
+  cardFromSnapshot,
+  detailsFromSnapshot,
+  formatSynced,
+  type EmergencyDetails,
+} from './emergency-card-rules.mts';
+import { useEmergencyCards } from './use-emergency-cards';
+import { registerOfflineShell } from './offline-shell';
 import { useConfirm } from './ui/Dialog';
 import { Icon } from './ui/Icon';
 import { headerBlocked, type SettingsSection } from './shell-rules.mts';
@@ -137,6 +145,9 @@ function App() {
     // that view to open the profile editor.
     [emergency, setEmergency] = useState(''),
     [profileRequest, setProfileRequest] = useState(false),
+    // The page started without a session because the server could not be reached.
+    [startedOffline, setStartedOffline] = useState(false),
+    [restoreAttempt, setRestoreAttempt] = useState(0),
     [privacyRevision, setPrivacyRevision] = useState(0),
     [firstChoice, setFirstChoice] = useState<'create' | 'join' | null>(null),
     [groups, setGroups] = useState<Group[]>([]),
@@ -166,6 +177,15 @@ function App() {
       reject: (e: Error) => void;
     } | null>(null),
     fixtureMode = useRef(false);
+  // Emergency details kept on this device (docs/04, "Emergency details kept on this device").
+  // If another tab erased them all, this tab asks the server whether its own session still
+  // stands: a refusal ends it here too, and a session that stands stores its copy again.
+  const deviceCards = useEmergencyCards(
+    useLatestCallback(() => {
+      if (current.current.token && !fixtureMode.current && navigator.onLine)
+        void reloadGroups('', false);
+    }),
+  );
   const fmt = (v: unknown) =>
     typeof v === 'string' || typeof v === 'number' || v instanceof Date
       ? new Date(v).toLocaleString('en-IN', {
@@ -195,6 +215,8 @@ function App() {
   }
   function clear() {
     setQueue([]);
+    // The session ended (signed out, or refused by the server): nothing stays on this device.
+    void deviceCards.eraseAll();
     const identity = sessionIdentity(current.current.token);
     if (journalIdentity(identity) && !fixtureMode.current)
       void removeRetry(identity).catch(() => {});
@@ -522,6 +544,13 @@ function App() {
         return;
       const g = selectGroup(items, restored?.group ?? old);
       setGroups(items);
+      // Emergency details of circles this account no longer belongs to leave the device. Only
+      // when the whole list is known: a longer list must not erase the circles of its later pages.
+      if (!fixtureMode.current && !list.nextCursor)
+        void deviceCards.keepOnly(
+          identity.split(':')[0],
+          items.map((x) => x.id),
+        );
       if (g !== old) {
         setSnap(null);
         setPending(null);
@@ -566,6 +595,9 @@ function App() {
     setSettings(false);
     setReplaceFirst(false);
     setFirstChoice(null);
+    setStartedOffline(false);
+    // Emergency details another account left on this device are erased before anything loads.
+    void (user ? deviceCards.keepOnly(user.id) : deviceCards.eraseAll());
     if (!(await settleOtherAccounts())) return;
     await reloadGroups('', true, true);
     await loadQueue();
@@ -601,14 +633,35 @@ function App() {
     return a;
   });
   const openLatestSession = useLatestCallback(openSession);
+  /**
+   * The page started and no session could be restored. If the server refused it, whatever an
+   * earlier session kept on this device is erased. If the server could not be asked, the saved
+   * emergency details stay and are offered on the sign-in screen.
+   */
+  const startWithoutSession = useLatestCallback(async (e: unknown) => {
+    if (isSessionError(e)) {
+      setStartedOffline(false);
+      await deviceCards.eraseAll();
+      return;
+    }
+    setStartedOffline(isConnectionFailure(e));
+    await deviceCards.reload();
+  });
   useEffect(() => {
     let active = true;
     void (async () => {
       try {
-        const a = await restoreSession();
+        let a: AuthSession;
+        try {
+          a = await restoreSession();
+        } catch (e) {
+          // No active refresh session: show the sign-in screen.
+          if (active) await startWithoutSession(e);
+          return;
+        }
         if (active) await openLatestSession(a.accessToken, a.user);
       } catch {
-        // No active refresh session: show the sign-in screen.
+        // The session is open; whatever failed to load reports itself on the page.
       } finally {
         if (active) setRestoring(false);
       }
@@ -616,7 +669,26 @@ function App() {
     return () => {
       active = false;
     };
-  }, [restoreSession, openLatestSession]);
+  }, [restoreSession, openLatestSession, startWithoutSession, restoreAttempt]);
+  // Started with no connection: once the server answers again, the session is restored without
+  // a reload (a page opened from the offline shell would otherwise stay on the sign-in screen).
+  useEffect(() => {
+    if (!startedOffline || token) return;
+    let active = true;
+    const check = () => {
+      if (!navigator.onLine) return;
+      void serverAnswers().then((ok) => {
+        if (active && ok) setRestoreAttempt((n) => n + 1);
+      });
+    };
+    const timer = window.setInterval(check, 10000);
+    window.addEventListener('online', check);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('online', check);
+    };
+  }, [startedOffline, token]);
   async function signOut(all = false) {
     if (lock.current || pending) return;
     const owner = queueOwner(),
@@ -894,11 +966,18 @@ function App() {
         try {
           await renewLatest(current.current.token);
         } catch (e) {
-          if (active && !isSessionError(e)) {
+          if (!active || isSessionError(e)) return;
+          if (isConnectionFailure(e)) {
+            // No answer is not a refusal: the records stay on screen, read-only if the server
+            // is unreachable, and the renewal is tried again.
+            const reachable = await serverAnswers();
+            if (!active) return;
+            if (!reachable) goOffline();
+          } else {
             setSnap(null);
             errorLatest('Unable to refresh your session. Reconnect and retry.');
-            retry = window.setTimeout(safeHandler(errorLatest, renew), 10000);
           }
+          retry = window.setTimeout(safeHandler(errorLatest, renew), 10000);
         }
       };
       const timer = window.setTimeout(
@@ -913,7 +992,7 @@ function App() {
     } catch {
       clearLatest();
     }
-  }, [token, account, busy, clearLatest, renewLatest, errorLatest]);
+  }, [token, account, busy, clearLatest, renewLatest, errorLatest, goOffline]);
   async function send(command: CareCommand): Promise<boolean> {
     if (
       lock.current ||
@@ -1210,9 +1289,33 @@ function App() {
   }
   // Offline, the last snapshot is shown read-only for at most 24 hours (the session lock is sooner).
   const view = snap && (online || offlineSnapshotUsable(snap.serverTime)) ? snap : null;
-  // The Emergency view belongs to the circle it was opened for. If those records leave the
-  // screen (another circle, sign-out, the offline time limit) it closes and stays closed.
-  const emergencyOpen = !!view && emergency === view.group.id;
+  // Keep the open circle's emergency details on this device while the setting is on.
+  const cardOwner = account?.id ?? '',
+    cardsEnabled = deviceCards.enabled,
+    storeCard = deviceCards.store;
+  useEffect(() => {
+    if (!snap || !cardOwner || !online || !cardsEnabled || fixtureMode.current) return;
+    const card = cardFromSnapshot(cardOwner, snap);
+    if (card) void storeCard(card);
+  }, [snap, cardOwner, online, cardsEnabled, storeCard]);
+  // What the Emergency view can show now: the records on screen; without them (still loading,
+  // or offline past the 24-hour limit) this account's copy on the device; with no session, the
+  // saved copy that was picked on the sign-in screen.
+  const liveDetails = useMemo(() => (view ? detailsFromSnapshot(view) : null), [view]);
+  const savedCard = view
+    ? undefined
+    : token
+      ? deviceCards.cards.find((c) => c.userId === cardOwner && c.groupId === gid)
+      : deviceCards.cards.find((c) => c.groupId === emergency);
+  const emergencyShown: { id: string; details: EmergencyDetails; source: EmergencySource } | null =
+    view && liveDetails
+      ? { id: view.group.id, details: liveDetails, source: online ? 'live' : 'offline' }
+      : savedCard
+        ? { id: savedCard.groupId, details: savedCard, source: 'device' }
+        : null;
+  // The Emergency view belongs to the circle it was opened for. If those details leave the
+  // screen (another circle, sign-out, the card erased) it closes and stays closed.
+  const emergencyOpen = !!emergencyShown && emergency === emergencyShown.id;
   useEffect(() => {
     if (emergency && !emergencyOpen) setEmergency('');
   }, [emergency, emergencyOpen]);
@@ -1301,6 +1404,35 @@ function App() {
         </header>
         <main className="auth-main">
           <div className="notice">{copy.authNotice}</div>
+          {!restoring && deviceCards.cards.length > 0 && (
+            <section className="card saved-emergency" aria-labelledby="saved-emergency-title">
+              <h2 id="saved-emergency-title">Emergency details saved on this device</h2>
+              <p>
+                {startedOffline
+                  ? 'Ovi cannot reach the server, so you are not signed in. '
+                  : 'Your session could not be checked, so you are not signed in. '}
+                The emergency details last saved here still open without a connection.
+              </p>
+              <ul className="saved-emergency-list">
+                {deviceCards.cards.map((card) => (
+                  <li key={card.groupId}>
+                    <button
+                      type="button"
+                      className="sos-button"
+                      aria-label={'SOS: emergency details for ' + card.group.recipient.name}
+                      onClick={() => setEmergency(card.groupId)}
+                    >
+                      SOS
+                    </button>
+                    <span>
+                      <strong>{card.group.recipient.name}</strong>
+                      <small>Last synced {formatSynced(card.syncedAt, card.group.timezone)}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {restoring ? (
             <Loader label="Checking your session…" />
           ) : (
@@ -1341,6 +1473,15 @@ function App() {
           <footer>{copy.footer}</footer>
         </main>
         <Toasts items={toasts} dismiss={dismiss} />
+        {emergencyOpen && emergencyShown && (
+          <EmergencyView
+            details={emergencyShown.details}
+            source={emergencyShown.source}
+            canEdit={false}
+            onClose={() => setEmergency('')}
+            onAddDetails={() => setEmergency('')}
+          />
+        )}
         {token && stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
       </div>
     );
@@ -1449,13 +1590,13 @@ function App() {
         account={account}
         disabled={disabled}
         blocked={headerBlocked({ online, busy, pending: !!pending })}
-        sosAvailable={!!view}
+        sosAvailable={!!emergencyShown}
         onSwitch={switchGroup}
         onCreate={() => openPanel('create')}
         onJoin={() => openPanel('join')}
         onSettings={() => openPanel('settings')}
         onSignOut={safeHandler<void>(setError, () => signOut())}
-        onEmergency={() => setEmergency(view ? view.group.id : '')}
+        onEmergency={() => setEmergency(emergencyShown ? emergencyShown.id : '')}
         bell={
           <NotificationBell
             unread={unread}
@@ -1509,6 +1650,11 @@ function App() {
               groups={groups}
               privacyRevision={privacyRevision}
               onSignOutEverywhere={() => signOut(true)}
+              deviceCards={{
+                enabled: deviceCards.enabled,
+                saved: deviceCards.cards.filter((c) => c.userId === account.id).length,
+                onChange: deviceCards.setEnabled,
+              }}
               request={request}
               account={account}
               busy={disabled}
@@ -1548,6 +1694,9 @@ function App() {
                   ? 'Select an authorized group or refresh.'
                   : 'Reconnect to retrieve authoritative records.'}
               </p>
+              {!online && savedCard && (
+                <p>The emergency details saved on this device still open from the SOS button.</p>
+              )}
               <button
                 disabled={!online || busy}
                 onClick={safeHandler(setError, () => (gid ? refresh() : reloadGroups()))}
@@ -1857,14 +2006,11 @@ function App() {
         </section>
       </main>
       <Toasts items={toasts} dismiss={dismiss} />
-      {emergencyOpen && view && (
+      {emergencyOpen && emergencyShown && (
         <EmergencyView
-          group={view.group}
-          medications={view.medications}
-          syncedAt={view.serverTime}
-          online={online}
-          canEdit={online && ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(role)}
-          fmt={fmt}
+          details={emergencyShown.details}
+          source={emergencyShown.source}
+          canEdit={!!view && online && ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(role)}
           onClose={() => setEmergency('')}
           onAddDetails={addEmergencyDetails}
         />
@@ -1900,3 +2046,4 @@ function Root() {
   return <App />;
 }
 createRoot(document.getElementById('root')!).render(<Root />);
+registerOfflineShell();

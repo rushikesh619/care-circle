@@ -13,7 +13,8 @@ export const sectionSummary: Record<SettingsSection, string> = {
   Profile: 'The name your care circles see.',
   'Account security': 'Password, two-step sign-in and the devices you are signed in on.',
   'Notification settings': 'Which updates reach you, and whether they are also emailed.',
-  'Privacy and data': 'Export or correct your data, or delete your account.',
+  'Privacy and data':
+    'Export or correct your data, choose what this device keeps, or delete your account.',
 };
 
 /** Stable element id for a section, e.g. "settings-account-security". */

@@ -8,6 +8,7 @@ import {
   type AccountProps,
 } from './AccountSecurity';
 import type { Group } from './api-types';
+import { DeviceCardSetting } from './DeviceCardSetting';
 import { NotificationSettings } from './NotificationSettings';
 import { Privacy } from './Privacy';
 import { safeHandler } from './safe-handler';
@@ -29,6 +30,8 @@ type Props = AccountProps & {
   privacyRevision: number;
   /** Asks first, then ends every session of this account. */
   onSignOutEverywhere: () => Promise<void>;
+  /** "Keep emergency details on this device": the setting, how many are kept, and its switch. */
+  deviceCards: { enabled: boolean; saved: number; onChange: (on: boolean) => Promise<boolean> };
 };
 
 export function Settings(p: Props) {
@@ -115,6 +118,7 @@ export function Settings(p: Props) {
           disabled={busy}
           onError={p.onError}
         />
+        <DeviceCardSetting {...p.deviceCards} disabled={busy} onError={p.onError} />
         <DeleteAccountCard {...account} />
       </>
     ),

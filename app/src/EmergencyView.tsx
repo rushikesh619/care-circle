@@ -1,13 +1,13 @@
 // Emergency view: everything someone needs at the bedside or at a hospital desk, on one
-// full-screen page opened by the SOS button. It only reads the records already on screen, so it
-// opens instantly, works offline and leaves whatever page was open untouched behind it.
+// full-screen page opened by the SOS button. It only reads details it is handed (the records
+// already on screen, or the copy kept on this device), so it opens instantly, works offline and
+// leaves whatever page was open untouched behind it.
 import { useState } from 'react';
-import type { Group, Medication } from './api-types';
 import { dialLinksEnabled } from './app-mode.mts';
 import { useDataMode, useWording } from './app-mode-store';
+import { formatSynced, type EmergencyDetails } from './emergency-card-rules.mts';
 import {
   EMERGENCY_NUMBER,
-  activeMedicines,
   callList,
   emergencyRows,
   missingDetails,
@@ -22,18 +22,21 @@ import { todayIn, type SosRow } from './sos-rules.mts';
 import { Dialog, useConfirm } from './ui/Dialog';
 import { Icon } from './ui/Icon';
 
+/** Where the details come from: the server just now, the last copy in this tab, or the device. */
+export type EmergencySource = 'live' | 'offline' | 'device';
 type Props = {
-  group: Group;
-  medications: Medication[];
-  /** When these records were last confirmed by the server. */
-  syncedAt: string;
-  online: boolean;
+  details: EmergencyDetails;
+  source: EmergencySource;
   /** Whether this person may edit the profile now (an admin or family member, online). */
   canEdit: boolean;
-  fmt: (value: unknown) => string;
   onClose: () => void;
   /** Closes the view and opens the profile editor. */
   onAddDetails: () => void;
+};
+const sourceLabel: Record<EmergencySource, string> = {
+  live: 'Last updated ',
+  offline: 'Offline · last synced ',
+  device: 'Saved on this device · last synced ',
 };
 
 /** A value tile; a list row shows one entry per line. */
@@ -71,11 +74,12 @@ export function EmergencyView(p: Props) {
     dial = dialLinksEnabled(useDataMode() ?? 'synthetic');
   const [status, setStatus] = useState('');
   const { confirm, dialog } = useConfirm();
-  const g = p.group,
+  const g = p.details.group,
+    synced = formatSynced(p.details.syncedAt, g.timezone),
     today = todayIn(g.timezone),
     rows = emergencyRows(g, today),
     calls = callList(g.emergencyContacts),
-    medicines = activeMedicines(p.medications),
+    medicines = p.details.medicines,
     missing = missingDetails(g, today),
     hospital = (g.preferredHospital ?? '').trim(),
     directions = directionsUrl(hospital, isAppleDevice(navigator.userAgent)),
@@ -106,9 +110,9 @@ export function EmergencyView(p: Props) {
     const text = shareText({
       name: g.recipient.name,
       group: g,
-      medicines: p.medications,
+      medicines,
       today,
-      updated: p.fmt(p.syncedAt),
+      updated: synced,
     });
     if (typeof navigator.share !== 'function')
       return copyText(text, 'Copied. Paste the details into a message.');
@@ -131,9 +135,14 @@ export function EmergencyView(p: Props) {
           {rows['Date of birth'].known && <span>{rows['Date of birth'].value}</span>}
         </p>
         <p className="muted">
-          {p.online ? 'Last updated ' : 'Offline · last synced '}
-          {p.fmt(p.syncedAt)}
+          {sourceLabel[p.source]}
+          {synced}
         </p>
+        {p.source === 'device' && (
+          <p className="emergency-saved-note" role="note">
+            This is the copy kept on this device. Anything changed since then is not shown.
+          </p>
+        )}
 
         <section aria-labelledby="emergency-call">
           <h3 id="emergency-call">Call for help</h3>
