@@ -5,7 +5,8 @@ import { createRoot } from 'react-dom/client';
 import { parseAuthSession, type AuthSession, type User } from './auth-types';
 import './styles.css';
 import { Vault } from './Vault';
-import { Medications, OfflineDoses, History, Inbox } from './CareModules';
+import { History, Inbox } from './CareModules';
+import { Medications, OfflineDoses } from './Medications';
 import type { CareCommand } from './care-common';
 import { Handovers } from './Handovers';
 import { Privacy } from './Privacy';
@@ -1111,12 +1112,13 @@ function App() {
     }
   }
   /** Offline Taken/Skipped: shown as pending only after the encrypted record is committed. */
-  async function recordOffline(d: Dose, ack: DoseAck) {
+  /** Saves a dose action on this device for later sending; false when it could not be stored. */
+  async function recordOffline(d: Dose, ack: DoseAck): Promise<boolean> {
     const owner = queueOwner(),
       g = current.current.gid;
     if (!owner || !g || d.groupId !== g || (d.status !== 'SCHEDULED' && d.status !== 'MISSED')) {
       setError('This action cannot be saved for offline use. Nothing was recorded.');
-      return;
+      return false;
     }
     try {
       await enqueueDose(owner, {
@@ -1136,10 +1138,11 @@ function App() {
           ' Nothing was recorded.',
       );
       await loadQueue();
-      return;
+      return false;
     }
     await loadQueue();
     toast('success', 'Saved on this device. It will be sent when you reconnect.');
+    return true;
   }
   /**
    * Sends waiting dose actions oldest first, each with its original key, version and payload.
@@ -1832,6 +1835,7 @@ function App() {
                 <OfflineDoses
                   doses={snap.doseLogs}
                   members={snap.members}
+                  zone={snap.group.timezone}
                   fmt={fmt}
                   syncedAt={fmt(snap.serverTime)}
                   me={me}

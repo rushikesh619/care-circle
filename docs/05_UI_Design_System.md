@@ -17,7 +17,7 @@ Responsive web application, not a native mobile design. The consolidated PRD/FSD
 |---|---|
 | Overview | Patient switcher, access context, three summary metrics, SOS card with freshness and unknown data, shortcuts, notification panel. |
 | Handovers | Assignment and execution badges, checklist and notes, permitted actions and existing completion modal. |
-| Medications | Dose tracker is first in reading order; regimen cards adjacent on desktop, below on narrow screens. Taken/Skipped pending overlay and review links remain intact. |
+| Medications | Two views: Doses (the day, first) and Medicines (what is prescribed). Taken/Skipped pending overlay and review links remain intact. See "Medications (UI/UX step 6)". |
 | Vault | Search authorized titles, archive filter, document cards, privacy status and allowed actions; offline and no-results states. |
 | Team | Member initials, role, relationship and self label; cached team available offline with timestamp; management online only. |
 | Timeline | Chronological entries and role-authorized audit panel; existing offline empty state. |
@@ -42,7 +42,7 @@ At desktop widths use a sticky sidebar and patient selector, two-column overview
 ## Core connected user flows
 1. Onboard → choose patient → Overview → SOS or care module. Each page preserves the selected patient and independent role.
 2. Handovers → task card/detail → accept/decline → checklist and notes → optional document → completion gate → authorized timeline.
-3. Medications → dose card → Taken/Skipped form → online confirmed result or offline pending overlay → Sync review if necessary. Regimen changes are separate online actions.
+3. Medications → dose card → Taken/Skipped dialog → online confirmed result or offline pending overlay → Sync review if necessary. Changes to a medicine are separate online actions.
 4. Vault → search/filter → authorized record / upload workflow → visibility or archive action → timeline invalidation. Never expose restricted record metadata in placeholders.
 5. Team → authorized roster → online invitation/management where permitted. Offline same cached roster with freshness, no management actions. Revocation clears the roster and patient context.
 
@@ -138,4 +138,25 @@ The Handovers screen moved out of `CareModules.tsx` into its own files: `Handove
 - **Filters** are inline on wide screens and behind a "Filters" button on phones (740px and below); the button shows how many are on.
 - Status names read "Not started", "Pending acceptance" instead of the raw upper-case codes.
 - New shared pieces in `src/ui/`: `EmptyState`, `SkeletonCards`, `useDiscardGuard`, `restoreFocus`, the error sink, and seven icons.
+
+### Medications (UI/UX step 6, no API change)
+The Medications screen moved out of `CareModules.tsx` into its own files: `Medications.tsx` (the page with its two views, the one open dialog or panel, and the offline tracker), `DoseCard.tsx`, `DoseDialogs.tsx`, `MedicineCard.tsx`, `MedicineForm.tsx` and `MedicineDialogs.tsx`, with the rules in `medication-rules.mts`. Every form sends the request the old inline form or browser pop-up sent.
+
+- **Two views**, chosen with "Doses" and "Medicines" at the top of the page (a navigation region named "Medication views"). Doses opens first.
+- **The day.** A header names the day ("Today", "Yesterday", "Tomorrow" or the date) with the full date and the circle's time zone, and has Previous day, Today, Next day and a date field. Under it a progress bar and a line such as "2 of 5 taken · 1 skipped · 1 missed · 1 as needed". The count covers scheduled doses that were not cancelled; as-needed doses are named separately. No progress line is shown for a filtered list or one with more to load, because it would not be the whole day.
+- **Parts of the day.** Doses are listed in time order under Early hours (midnight to 5 AM), Morning (to noon), Afternoon (to 5 PM), Evening (to 9 PM) and Night; a part with no dose is not shown. An as-needed dose sits where it was taken and is labelled "As needed". Every time on the screen is on the circle's clock, not the device's.
+- **Dose card.** Time, medicine, dose, instructions and one status: Upcoming, Due now, Taken, Skipped, Missed or Cancelled, each in its own colour and always as a word. The earliest dose nobody has recorded is marked "Next dose to give" (today only). A recorded dose says "Taken at 8:05 AM · name"; a skip shows its reason; a late entry shows why it was late.
+- **Missed** keeps its meaning in words on the card: "Not marked as taken or skipped in time. This is not proof that the dose was not given."
+- **Recording a dose.** Taken or Skipped opens one dialog in place of the chain of browser pop-ups. It names the dose and shows, set apart, "Record only an action that already happened. This does not confirm whether another person administered a dose." It asks for a reason only for a skip, a reason for the late entry only for a dose already marked missed, and a tick box only when another member said they would give the dose. Nothing is recorded until "Confirm taken" or "Confirm skipped" is pressed, so the reminder still stands between the person and the record. The owner agreed to the reminder being inside the dialog on 26 Dec 2026. The same dialog is used offline, where it saves the action on the device.
+- **Who will give it.** "I'll give this" tells the others for five minutes (the server's claim, unchanged); the card then reads "You said you will give this · until 9:05 AM" with "I can't after all", or for others "name will give this · until …". It is coordination only and does not record a dose.
+- **Corrections** (admins and family members): "Correct record" opens a dialog with what happened, when, the skip reason if skipped and the reason for the correction.
+- **Medicines.** Cards with the name, dose, the schedule (set times as chips, "Every 8 hours", or "As needed · recorded gap between doses: 6 hours"), instructions, who prescribed it and the revision. A stopped medicine is labelled Stopped and shaded, and has no actions. The list shows active medicines unless the Status filter is changed.
+- **Add and edit panel** (drawer): "The medicine" (name, dose, instructions, prescribed by, linked prescription) then "When it is taken". The schedule is one of At set times, Every few hours or As needed. Set times are chosen, not typed: Morning 8:00 AM, Afternoon 2:00 PM and Night 9:00 PM are one press each and can be taken off again; "Another time" adds any time from hour, minutes and AM or PM. A new medicine starts now unless another start is chosen. Problems are named under their fields.
+- **Stopping and as-needed doses.** Stopping asks for the reason in a dialog. "Record a dose taken" on an as-needed medicine opens a dialog with "Record only a dose that has already been taken. This is not permission to give another dose." and a tick box about the recorded gap; without the tick nothing is sent.
+- **Rules for every panel and dialog** are those of the Handovers step: closes only when the server confirmed, a refusal is shown inside it with the input kept, closing with input asks first, and a refresh of the lists does not discard a half-filled form. After a confirmed action that card waits for its refreshed copy before offering another action.
+- **List states.** Grey placeholders on first load; the cards stay, dimmed, while another day or filter loads; an empty day, an empty filtered list and a failed load each say which it is. From an empty day an admin or family member can add a medicine.
+- **Filters** for doses (status and medicine) sit behind a "Filters" button on every screen size, which shows how many are on. The day is always in time order, so there is no sort choice (`sort={false}` on `ListControls`).
+- **Wording.** "Medicine" replaces "regimen" on this screen and in the timeline ("Medicine added", "Medicine updated", "Medicine stopped"); "As needed" replaces "PRN"; "Dose", "Instructions" and "Prescribed by" replace the "Recorded …" labels.
+- **Offline.** The offline tracker uses the same cards and parts of the day, shows "Last confirmed: …" in place of a live status, and offers Taken and Skipped only.
+- New shared pieces: `ui/FormDialog.tsx` (the frame of every small form dialog; the handover dialogs now use it too) and `useSettling` in `care-common.tsx` (moved from `Handovers.tsx`).
 

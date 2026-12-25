@@ -38,3 +38,15 @@ export async function replaceRecoveryCodes(page, scope = page) {
     .getByRole('button', { name: 'Replace my codes' })
     .click();
 }
+
+/**
+ * Records the dose on screen as 'Taken' or 'Skipped': the button on its card, then the
+ * confirmation in the dialog that opens. A skipped dose needs `reason`.
+ */
+export async function recordDose(page, choice, { reason } = {}) {
+  await page.getByRole('button', { name: choice, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Record dose as ' + choice.toLowerCase() });
+  if (reason) await dialog.getByLabel('Reason for skipping').fill(reason);
+  await dialog.getByRole('button', { name: 'Confirm ' + choice.toLowerCase() }).click();
+  return dialog;
+}
