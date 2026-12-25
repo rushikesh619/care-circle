@@ -2076,3 +2076,38 @@ Owner feedback from pilot testing, all in one change.
   24 MP JPEG accepted and 81 MP refused (`preview-rules`). Local run: all unit tests (306 pass),
   typecheck, ESLint and Prettier on the changed files. Not run: the MongoDB-backed QA suites and
   the browser specs.
+
+## Intermittent live journey repaired (tests only) — 25 December 2026 IST
+
+- Symptom: the live journey "real login, handover mutation, persisted state, reload and logout"
+  failed now and then because "No confirmation received. Retry the same action from Sync; do not
+  record it again." was not on screen within five seconds of a checklist save whose answer the
+  test drops (offline full regressions 51768493462 on the phone size and 51789247117 on the
+  desktop size; the same commits passed in other runs).
+- Cause: the test, not the app. The journey used a single-use Playwright route (`{ times: 1 }`)
+  to let the save reach the server and then drop the answer. Playwright takes a used-up route
+  away and switches request interception off at the very moment the app reacts to the lost
+  answer by asking `/health/live`. In the failing journey that health check was sent and never
+  answered; the app's own five-second limit ended it 5001 ms later (`net::ERR_ABORTED`), the app
+  treated the server as unreachable, and the message came about 30 ms after the journey had
+  stopped waiting. The server answered every other request of the same journey within 20 ms.
+  Outside a test nothing intercepts requests, so people using the app are not affected.
+- Evidence: diagnostic branch `qa/diag-lost-confirmation` (not for merge). Run 51812335444
+  repeated the journey nine times per screen size with passive recording only and caught one
+  failure with the request timeline above. Counting every journey that ran without extra
+  queries to the page between its steps, 3 of 32 failed. Two earlier diagnostic runs
+  (51804212250, 51808303083), which asked the page for its state between the tick and the save,
+  did not fail in 72 attempts: those few milliseconds were enough to hide the race.
+- Repair (`tooling/live-e2e/workflow.spec.mjs`): the route stays in place for the rest of the
+  journey; it drops the answer of the first save only and lets every later request through
+  (`route.fallback()`). Runs 51815445410 and 51815470856 with this change: 36 journeys, none
+  failed.
+- Second change in the same journey: it now reloads only after the save bar has gone, which is
+  when the page has handled the answer and removed its saved copy of the request. A reload
+  before that correctly shows the request on Sync as "Unconfirmed request", which is not what
+  the journey is about. Against a small local server this happened in 12 of 200 runs before and
+  in none of 120 after; it was not seen in CI (none of 10 rounds that reloaded at once in run
+  51808303083).
+- Not changed: QA-ORDER-01 uses the same single-use route. It still fails earlier for its own,
+  older reason (one of the six stale cases); whoever repairs it should keep its route in place
+  the same way.
