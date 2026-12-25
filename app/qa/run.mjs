@@ -96,10 +96,10 @@ const qaEnv = {
  * The mocked browser suite runs in four browser engines here. It took 3 to 5 minutes at 172 tests
  * and once hit the default 5-minute stage limit with every test so far passing; at 240 tests it
  * took 9 minutes and at 312 almost 12. At 384 it passed the 15-minute limit with every test so far
- * passing (321 done, WebKit being the slowest), so it gets 25. Playwright's own per-test timeout
- * still stops a test that hangs.
+ * passing (321 done, WebKit being the slowest). At 452 it took between 13 and 22 minutes depending
+ * on the runner, so it gets 40. Playwright's own per-test timeout still stops a test that hangs.
  */
-const MOCKED_BROWSER_LIMIT_MS = 1500000;
+const MOCKED_BROWSER_LIMIT_MS = 2400000;
 function stage(name, command, args, env = childEnv, timeout = 300000, review) {
   const started = Date.now();
   const log = name + '.log';
