@@ -1,5 +1,5 @@
 // One document in the vault list: what it is, when, how big, who can open it, and its actions.
-// One main button (Preview image, Download or Restore) and a menu for the rest.
+// One main button (Preview image, Preview PDF, Download or Restore) and a menu for the rest.
 import { useId } from 'react';
 import type { Document, Member } from './api-types';
 import {
@@ -11,7 +11,7 @@ import {
   typeLabel,
 } from './document-rules.mts';
 import { enumLabel } from './list-query.mts';
-import { previewMime } from './preview-rules.mts';
+import { previewKind, previewLabel } from './pdf-rules.mts';
 import { Icon } from './ui/Icon';
 import { Menu, type MenuItem } from './ui/Menu';
 
@@ -21,20 +21,21 @@ export type DocumentAction = 'preview' | 'download' | 'share' | 'unshare' | 'arc
 export function documentActions(d: Document, manage: boolean): DocumentAction[] {
   if (d.isArchived) return manage ? ['restore'] : [];
   return [
-    ...(previewMime(d.mimeType) ? (['preview'] as const) : []),
+    ...(previewKind(d.mimeType) ? (['preview'] as const) : []),
     'download',
     ...(manage ? ([d.sharedWithCaregivers ? 'unshare' : 'share', 'archive'] as const) : []),
   ];
 }
 
-const labels: Record<DocumentAction, string> = {
-  preview: 'Preview image',
+const labels: Record<Exclude<DocumentAction, 'preview'>, string> = {
   download: 'Download',
   share: 'Share with caregivers',
   unshare: 'Stop sharing with caregivers',
   archive: 'Archive',
   restore: 'Restore',
 };
+const label = (action: DocumentAction, d: Document) =>
+  action === 'preview' ? previewLabel(previewKind(d.mimeType) ?? 'image') : labels[action];
 
 export function DocumentCard({
   d,
@@ -61,7 +62,7 @@ export function DocumentCard({
   const items: MenuItem[] = others.map((action) => {
     const item: MenuItem = {
       id: action,
-      label: labels[action],
+      label: label(action, d),
       onSelect: () => onAction(action),
     };
     if (action === 'archive') item.tone = 'danger';
@@ -116,7 +117,7 @@ export function DocumentCard({
             disabled={disabled}
             onClick={() => onAction(primary)}
           >
-            {labels[primary]}
+            {label(primary, d)}
           </button>
           {items.length > 0 && (
             <Menu
