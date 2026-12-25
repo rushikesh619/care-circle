@@ -20,11 +20,48 @@ async function accessibleRecovery(page, label) {
   });
   expect.soft(violations, label + ' accessibility violations').toEqual([]);
 }
+// DIAGNOSTIC ONLY: runs inside the page from its first moment. Keeps a short log of clicks and
+// of handover cards, save bars and messages appearing or leaving, with times since page start.
+const pageLog = () => {
+  const log = (globalThis.__diagLog = []);
+  const at = () => Math.round(globalThis.performance.now());
+  const describe = (el) =>
+    el instanceof globalThis.Element
+      ? el.tagName.toLowerCase() +
+        '.' +
+        String(el.getAttribute('class') ?? '').split(' ')[0] +
+        ':' +
+        String(el.textContent ?? '')
+          .trim()
+          .slice(0, 28) +
+        (el.disabled ? '[disabled]' : '') +
+        (el.isConnected ? '' : '[detached]')
+      : String(el);
+  for (const type of ['pointerdown', 'click', 'change'])
+    globalThis.addEventListener(type, (e) => log.push([at(), type, describe(e.target)]), true);
+  const watched = '.checklist-savebar, .handover-card, .toast';
+  new globalThis.MutationObserver((records) => {
+    for (const record of records)
+      for (const [kind, nodes] of [
+        ['added', record.addedNodes],
+        ['removed', record.removedNodes],
+      ])
+        for (const node of nodes) {
+          if (!(node instanceof globalThis.Element)) continue;
+          const hit = node.matches(watched) ? node : node.querySelector(watched);
+          if (hit) log.push([at(), kind, describe(hit)]);
+        }
+  }).observe(globalThis.document, { childList: true, subtree: true });
+};
 const journey = async ({ page, context }, testInfo) => {
   test.setTimeout(90000);
   const db = await qaDatabase();
   try {
     const f = await fixture(db);
+    // DIAGNOSTIC ONLY, passive: listeners in the test and in the page; nothing is asked of the
+    // page between the steps of the journey.
+    const rec = recorder(page);
+    await page.addInitScript(pageLog);
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
     await page.getByLabel('Email address').fill(f.actors.caregiver.email);
@@ -61,10 +98,9 @@ const journey = async ({ page, context }, testInfo) => {
       })
       .toBe(true);
     await expect(item).toBeChecked();
-    const start = recorder(page);
+    rec.mark('reload');
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-    start.stop();
     await page.getByRole('button', { name: 'Handovers', exact: true }).click();
     const reloaded = page.getByRole('checkbox', { name: 'Review fictional checklist' });
     await expect(reloaded).toBeChecked();
@@ -86,24 +122,11 @@ const journey = async ({ page, context }, testInfo) => {
       },
       { times: 1 },
     );
-    // DIAGNOSTIC ONLY: explain a failure of the next assertion in the CI log.
-    const started = start.events.filter((e) => e[1] === 'req').map((e) => e[2] + ' ' + e[3]);
-    const heldJournal = await journalHeld(page);
-    console.log(
-      'DIAGLINE ' +
-        JSON.stringify({
-          journey: testInfo.title.slice(0, 24),
-          project: testInfo.project.name,
-          journal: heldJournal,
-          groupLoads: started.filter((x) => x === 'GET /groups').length,
-        }),
-    );
-    const rec = recorder(page);
     await reloaded.click();
     rec.mark('ticked');
-    const beforeSave = await screenState(page);
     await page.getByRole('button', { name: 'Save checklist' }).click();
     rec.mark('save-clicked');
+    const clicked = rec.at();
     try {
       await expect(
         page.getByText(
@@ -111,18 +134,34 @@ const journey = async ({ page, context }, testInfo) => {
           { exact: true },
         ),
       ).toBeVisible();
+      console.log(
+        'DIAGLINE ' +
+          JSON.stringify({
+            journey: testInfo.title.slice(-6),
+            project: testInfo.project.name,
+            ok: true,
+            ms: rec.at() - clicked,
+          }),
+      );
     } catch (e) {
+      // What the screen and the page's own log show at the moment of the failure, and again
+      // fifteen seconds later.
+      const atFailure = await screenState(page);
+      const pageEvents = await page.evaluate(() => globalThis.__diagLog.slice(-70));
       await page.waitForTimeout(15000);
       rec.stop();
+      const from = rec.events.findIndex((x) => x[1] === 'mark' && x[2] === 'reload');
       throw new Error(
         'DIAG-JOURNEY ' +
           JSON.stringify({
+            project: testInfo.project.name,
+            title: testInfo.title.slice(-6),
             lost: lost ?? null,
-            journal: heldJournal,
-            started,
-            beforeSave,
-            screen: await screenState(page),
-            events: rec.events.slice(0, 80),
+            atFailure,
+            later: await screenState(page),
+            journal: await journalHeld(page),
+            pageEvents,
+            events: rec.events.slice(from).slice(0, 90),
           }) +
           ' :: ' +
           String(e).slice(0, 200),
@@ -267,7 +306,7 @@ const journey = async ({ page, context }, testInfo) => {
 };
 test('real login, handover mutation, persisted state, reload and logout', journey);
 // DIAGNOSTIC ONLY: the same journey five more times, spaced out so the sign-in limit holds.
-for (const copy of [1, 2, 3, 4, 5])
+for (const copy of [1, 2, 3, 4, 5, 6, 7, 8])
   test('journey diagnostic copy ' + copy, async ({ page, context }, testInfo) => {
     test.setTimeout(90000);
     await new Promise((resolve) => setTimeout(resolve, 12000));
