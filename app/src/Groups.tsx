@@ -779,9 +779,27 @@ function MemberActions({
     </form>
   );
 }
-export function GroupProfile(p: Props & { group: Group }) {
+export function GroupProfile(
+  p: Props & {
+    group: Group;
+    /** True when the editor should open and come into view (asked for from the Emergency view). */
+    openRequest?: boolean;
+    /** Called once the request has been carried out, so it is not repeated. */
+    onOpened?: () => void;
+  },
+) {
   const copy = useWording(),
     dataMode = useDataMode() ?? 'synthetic';
+  const editor = useRef<HTMLDetailsElement>(null),
+    editorTitle = useRef<HTMLElement>(null);
+  const opened = useLatestCallback(() => p.onOpened?.());
+  useEffect(() => {
+    if (!p.openRequest || !editor.current) return;
+    editor.current.open = true;
+    editor.current.scrollIntoView?.({ block: 'start' });
+    editorTitle.current?.focus({ preventScroll: true });
+    opened();
+  }, [p.openRequest, opened]);
   const g = p.group,
     base = '/groups/' + g.id;
   const [allergyMode, setAllergyMode] = useState(
@@ -850,8 +868,10 @@ export function GroupProfile(p: Props & { group: Group }) {
   if (tpaGiven) insurance.tpaPhone = tpaPhone.trim();
   const contactsDirty = JSON.stringify(contacts) !== JSON.stringify(g.emergencyContacts || []);
   return (
-    <details className="card">
-      <summary className="group-summary">Edit recipient and emergency contacts</summary>
+    <details className="card profile-editor" ref={editor}>
+      <summary className="group-summary" ref={editorTitle}>
+        Edit recipient and emergency contacts
+      </summary>
       <p className="muted">{copy.profileHint}</p>
       <form
         className="group-form"

@@ -103,6 +103,22 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
         fullPage: true,
       });
     }
+    // The Emergency view behind the SOS button.
+    await page.getByRole('button', { name: 'SOS: emergency details' }).click();
+    const emergency = page.getByRole('dialog', { name: 'Emergency' });
+    await expect(emergency.getByRole('heading', { name: 'Call for help' })).toBeVisible();
+    await accessible(page, 'Emergency view');
+    expect
+      .soft(
+        await emergency
+          .locator('.ui-dialog-body')
+          .evaluate((body) => body.scrollWidth > body.clientWidth + 1),
+        'Emergency view horizontal overflow',
+      )
+      .toBe(false);
+    await page.screenshot({ path: testInfo.outputPath('Emergency.png'), animations: 'disabled' });
+    await page.keyboard.press('Escape');
+    await expect(emergency).toHaveCount(0);
     // The Notifications page opens from the header bell, not from the sidebar.
     await page.getByRole('button', { name: 'Recent notifications' }).click();
     const recent = page.getByRole('dialog', { name: 'Recent notifications' });

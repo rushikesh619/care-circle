@@ -26,6 +26,12 @@ export const consentTerms = (mode: DataMode) =>
  */
 export const fictionalPhonePattern = '\\+120255501[0-9]{2}';
 
+/**
+ * Whether saved numbers are offered as call links in the Emergency view. Never in the synthetic
+ * flow: its numbers are fictional, and a tester must not be able to ring 112 from a test screen.
+ */
+export const dialLinksEnabled = (mode: DataMode): boolean => mode === 'real';
+
 const synthetic = {
   documentTitle: 'Ovi — Staging',
   authNotice: 'Synthetic staging • No real patient data',
@@ -35,6 +41,9 @@ const synthetic = {
   sidebarNote: 'Synthetic staging only',
   signedOutTitle: 'Connect a synthetic session',
   emergencyDisclaimer: 'Do not rely on this staging app for emergencies.',
+  emergencyCallNote:
+    'Calling is switched off in this staging app: the numbers here are fictional. Use your ' +
+    'phone to call for real help.',
   contactConfirmed: 'Test confirmed ',
   registerHint:
     'Pilot with synthetic test data only. Use your invited email address or a fictional ' +
@@ -104,6 +113,8 @@ const real: Wording = {
   signedOutTitle: 'Sign in to continue',
   emergencyDisclaimer:
     'Ovi does not contact emergency services or these numbers. In an emergency call 112.',
+  emergencyCallNote:
+    'Call buttons open the dialler on this device. Ovi does not place calls for you.',
   contactConfirmed: 'Confirmed ',
   registerHint:
     'Use an email address you can open now: we send a code to confirm it. Choose a password ' +
@@ -135,7 +146,8 @@ const real: Wording = {
     'public 112/108/102 choose Public emergency, label the contact “Public…” and set it to ' +
     'Ambulance. Save each contact, then use ' +
     'Confirm contact once someone has checked the saved details. This is not telephone ' +
-    'ownership verification and these are not dial links.',
+    'ownership verification. In the Emergency view every saved number becomes a call button, ' +
+    'so check each digit.',
   contactPhone: 'Phone',
   confirmContact: 'Confirm contact',
   reconfirmContact: 'Reconfirm contact',

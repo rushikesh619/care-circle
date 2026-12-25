@@ -19,6 +19,7 @@ import { Identity, Onboarding } from './Identity';
 import { Settings } from './Settings';
 import { AppHeader } from './AppHeader';
 import { NotificationBell } from './NotificationBell';
+import { EmergencyView } from './EmergencyView';
 import { useConfirm } from './ui/Dialog';
 import { Icon } from './ui/Icon';
 import { headerBlocked, type SettingsSection } from './shell-rules.mts';
@@ -132,8 +133,10 @@ function App() {
     [section, setSection] = useState<SettingsSection>('Profile'),
     // After a recovery-code sign-in, Account security opens with the replacement started.
     [replaceFirst, setReplaceFirst] = useState(false),
-    // Counts presses of the SOS button; each one brings the emergency card into view.
-    [sosPress, setSosPress] = useState(0),
+    // Id of the care circle whose Emergency view is open ('' when closed), and a request from
+    // that view to open the profile editor.
+    [emergency, setEmergency] = useState(''),
+    [profileRequest, setProfileRequest] = useState(false),
     [privacyRevision, setPrivacyRevision] = useState(0),
     [firstChoice, setFirstChoice] = useState<'create' | 'join' | null>(null),
     [groups, setGroups] = useState<Group[]>([]),
@@ -212,6 +215,7 @@ function App() {
     setJoining(false);
     setSettings(false);
     setReplaceFirst(false);
+    setProfileRequest(false);
     setFirstChoice(null);
   }
   function authRefresh(): Promise<AuthSession> {
@@ -698,14 +702,15 @@ function App() {
     if (kind === 'settings') setSection('Profile');
   }
   /**
-   * SOS: shows the emergency card of the open care circle. It works while a save is running, a
-   * request is unconfirmed or the device is offline, because it only changes what is on screen.
+   * "Add now" in the Emergency view: closes it and opens the profile editor on Overview. Like
+   * SOS itself it only changes what is on screen, so it is not held back by a running save.
    */
-  function openEmergency() {
+  function addEmergencyDetails() {
+    setEmergency('');
     closePanels();
     setFocusTask('');
     setTab('Overview');
-    setSosPress((n) => n + 1);
+    setProfileRequest(true);
   }
   /**
    * Goes to the record a notification is about, in another care circle if need be. The inbox
@@ -1205,6 +1210,12 @@ function App() {
   }
   // Offline, the last snapshot is shown read-only for at most 24 hours (the session lock is sooner).
   const view = snap && (online || offlineSnapshotUsable(snap.serverTime)) ? snap : null;
+  // The Emergency view belongs to the circle it was opened for. If those records leave the
+  // screen (another circle, sign-out, the offline time limit) it closes and stays closed.
+  const emergencyOpen = !!view && emergency === view.group.id;
+  useEffect(() => {
+    if (emergency && !emergencyOpen) setEmergency('');
+  }, [emergency, emergencyOpen]);
   const consentShown = snap ? consentLine(snap.consent, snap.members, snap.group.timezone) : '';
   const role = snap?.group.role ?? '',
     me = (() => {
@@ -1266,14 +1277,6 @@ function App() {
     setToken(a.accessToken);
     setAccount(a.user);
   };
-  // After an SOS press the emergency card is scrolled into view and announced.
-  useEffect(() => {
-    if (!sosPress) return;
-    const card = document.getElementById('sos-card');
-    card?.scrollIntoView?.({ block: 'start' });
-    // The card is already where it should be; focus must not move the page a second time.
-    card?.focus({ preventScroll: true });
-  }, [sosPress]);
   const groupCreated = async (g: { id: string }) => {
     const identity = sessionIdentity(current.current.token);
     await reloadGroups();
@@ -1452,7 +1455,7 @@ function App() {
         onJoin={() => openPanel('join')}
         onSettings={() => openPanel('settings')}
         onSignOut={safeHandler<void>(setError, () => signOut())}
-        onEmergency={openEmergency}
+        onEmergency={() => setEmergency(view ? view.group.id : '')}
         bell={
           <NotificationBell
             unread={unread}
@@ -1598,7 +1601,7 @@ function App() {
                       </article>
                     ))}
                   </div>
-                  <article className="card sos" id="sos-card" tabIndex={-1}>
+                  <article className="card sos">
                     <small>EMERGENCY / SOS</small>
                     <h2>{snap.group.recipient.name}</h2>
                     <div className="details">
@@ -1644,7 +1647,13 @@ function App() {
               {online &&
                 tab === 'Overview' &&
                 ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(role) && (
-                  <GroupProfile key={snap.group.id} {...groupProps} group={snap.group} />
+                  <GroupProfile
+                    key={snap.group.id}
+                    {...groupProps}
+                    group={snap.group}
+                    openRequest={profileRequest}
+                    onOpened={() => setProfileRequest(false)}
+                  />
                 )}
               {online && tab === 'Handovers' && (
                 <Handovers
@@ -1848,6 +1857,18 @@ function App() {
         </section>
       </main>
       <Toasts items={toasts} dismiss={dismiss} />
+      {emergencyOpen && view && (
+        <EmergencyView
+          group={view.group}
+          medications={view.medications}
+          syncedAt={view.serverTime}
+          online={online}
+          canEdit={online && ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(role)}
+          fmt={fmt}
+          onClose={() => setEmergency('')}
+          onAddDetails={addEmergencyDetails}
+        />
+      )}
       {confirmDialog}
       {stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
     </div>

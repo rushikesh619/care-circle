@@ -1761,13 +1761,9 @@ fieldset:disabled .phone-box {
 .shell > .toast-stack {
   top: 84px;
 }
-/* The emergency card sits below the sticky header when SOS scrolls to it. */
-#sos-card {
+/* The profile editor comes to rest below the sticky header when the Emergency view opens it. */
+.profile-editor {
   scroll-margin-top: 88px;
-}
-#sos-card:focus-visible {
-  outline: 3px solid #b3261e;
-  outline-offset: 3px;
 }
 .back-link {
   display: inline-flex;
@@ -2079,7 +2075,7 @@ fieldset:disabled .phone-box {
   .shell > .toast-stack {
     top: 68px;
   }
-  #sos-card {
+  .profile-editor {
     scroll-margin-top: 72px;
   }
   /* The mark in the header stands in for the sidebar brand on phones. */
@@ -2105,5 +2101,255 @@ fieldset:disabled .phone-box {
 @media (max-width: 740px) and (prefers-reduced-motion: no-preference) {
   .ui-dialog-drawer[open] {
     animation-name: ui-sheet;
+  }
+}
+
+/* ---- Full-screen dialog and the Emergency view ---- */
+.ui-dialog-fullscreen {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--color-canvas);
+}
+.ui-dialog-fullscreen .ui-dialog-head {
+  padding: 12px 16px 12px 24px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.ui-dialog-fullscreen .ui-dialog-body {
+  flex: 1 1 auto;
+  padding: 0;
+}
+/* The emergency title is the one place the red accent is used as a heading. */
+.emergency .ui-dialog-head h2 {
+  color: #a22525;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.emergency-content {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-6) var(--space-8);
+}
+.emergency-content > section {
+  margin-top: var(--space-6);
+}
+.emergency-content h3 {
+  margin-bottom: var(--space-2);
+}
+.emergency-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+}
+.emergency-who strong {
+  font-size: var(--text-2xl);
+  line-height: 1.25;
+}
+.emergency-who + .muted {
+  margin-top: 2px;
+}
+.call-emergency,
+.call-button,
+.link-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 9px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+.call-emergency {
+  width: 100%;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 64px;
+  padding: 10px 20px;
+  border-color: #b3261e;
+  border-radius: var(--radius-md);
+  background: #b3261e;
+  color: white;
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+.call-emergency small {
+  display: block;
+  color: white;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.call-button {
+  padding: 8px 14px;
+  border-color: var(--color-primary);
+  color: var(--color-primary-strong);
+}
+.link-action {
+  padding: 8px 12px;
+  color: var(--color-primary-strong);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .call-emergency:hover {
+    background: #8f1d17;
+    border-color: #8f1d17;
+  }
+  .call-button:hover,
+  .link-action:hover {
+    background: var(--color-primary-soft);
+  }
+}
+.call-emergency:focus-visible,
+.call-button:focus-visible,
+.link-action:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 3px;
+}
+.emergency-calls,
+.emergency-medicines {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.emergency-calls li,
+.emergency-medicines li,
+.emergency-tile {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  padding: 12px 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.emergency-calls li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+.emergency-call-who strong,
+.emergency-call-who small,
+.emergency-medicines strong,
+.emergency-medicines span,
+.emergency-tile > small,
+.emergency-tile > strong,
+.emergency-tile > span {
+  display: block;
+}
+.emergency-call-who small {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.emergency-call-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.call-text {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+.emergency-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.emergency-tile-large {
+  grid-column: 1 / -1;
+}
+.emergency-tile-large > strong {
+  font-size: var(--text-2xl);
+  line-height: 1.2;
+}
+.emergency-tile.unknown > strong {
+  color: #5d6b70;
+  font-style: italic;
+  font-weight: 500;
+}
+.emergency-tile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.emergency-tile > .link-action {
+  margin-top: var(--space-2);
+}
+.emergency-missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-6);
+  padding: 12px 16px;
+  border: 1px solid #e3c77a;
+  border-radius: var(--radius-md);
+  background: var(--color-warning-soft);
+  color: #5c4a12;
+}
+.emergency-missing p {
+  flex: 1 1 260px;
+  margin: 0;
+}
+.emergency-actions {
+  margin-top: var(--space-6);
+}
+.emergency-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.emergency-status {
+  min-height: 1.5em;
+  margin: var(--space-2) 0;
+  color: var(--color-success);
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-dialog-fullscreen[open] {
+    animation: ui-fade 140ms ease-out;
+  }
+}
+@media (max-width: 740px) {
+  .ui-dialog-fullscreen .ui-dialog-head {
+    padding: 8px 8px 8px 16px;
+  }
+  .emergency-content {
+    padding: var(--space-3) var(--space-4) var(--space-6);
+  }
+  .emergency-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .emergency-calls li {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  /* On a phone each number is a full-width button: easier to hit in a hurry. */
+  .emergency-call-numbers {
+    flex-direction: column;
+  }
+  .call-button {
+    justify-content: center;
+    min-height: 48px;
+  }
+  .emergency-who strong {
+    font-size: 1.5rem;
   }
 }

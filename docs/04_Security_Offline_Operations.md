@@ -217,3 +217,28 @@ and operations consequences:
 - **Operations:** the things to watch are the scheduled reconcile run (GitHub pauses schedules on
   inactive repositories and may delay runs), outbox age and email budget. A queue dashboard and
   Redis alerts are not needed.
+
+## Emergency view: what leaves the app (UI/UX step 3, 25 December 2026)
+
+The Emergency view reads only the snapshot already on the device; it makes no request of its own
+and adds no API. Three of its controls hand data to something outside Ovi, each only when the
+person presses it:
+
+- **Call links** (`tel:`) exist in the real flow only (`dialLinksEnabled` in `src/app-mode.mts`).
+  The synthetic flow shows numbers as text, because its numbers are fictional and a tester must
+  not be able to ring 112 from a test screen. A number becomes a link only if it is a complete
+  Indian mobile or landline number in stored form, or 112, 108 or 102 (`telHref` in
+  `src/emergency-rules.mts`); anything else stays text. The link opens the device's dialler; Ovi
+  places no call and contacts nobody.
+- **Directions** opens Apple Maps on Apple devices and Google Maps elsewhere, in a new tab or the
+  maps app, with `rel="noopener noreferrer"`. Only the preferred hospital's text is sent, as the
+  destination; no coordinates, no account or recipient identifier, and no referrer (the page sets
+  `referrer` to `no-referrer`). No map is embedded and no key is used, so the content security
+  policy is unchanged.
+- **Share emergency details** asks for confirmation, then gives the device's share sheet a plain
+  text of the recorded details (or copies it where the device cannot share). After that the text
+  is outside Ovi's control; the confirmation says so. Nothing is logged about where it went.
+
+The policy number can be copied to the clipboard. None of these actions writes an audit row,
+because none changes or newly reads a record on the server.
+
