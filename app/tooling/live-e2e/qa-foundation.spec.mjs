@@ -81,7 +81,6 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
       'Vault',
       'Timeline',
       'Team',
-      'Notifications',
       'Sync',
     ]) {
       const button = nav.getByRole('button', { name: tab, exact: true });
@@ -104,6 +103,28 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
         fullPage: true,
       });
     }
+    // The Notifications page opens from the header bell, not from the sidebar.
+    await page.getByRole('button', { name: 'Recent notifications' }).click();
+    const recent = page.getByRole('dialog', { name: 'Recent notifications' });
+    await expect(recent.getByRole('button', { name: 'See all notifications' })).toBeVisible();
+    await accessible(page, 'recent notifications panel');
+    await recent.getByRole('button', { name: 'See all notifications' }).click();
+    await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
+    await expect(nav.getByRole('button', { name: 'Notifications', exact: true })).toHaveCount(0);
+    await accessible(page, 'Notifications');
+    expect
+      .soft(
+        await page.evaluate(
+          () => globalThis.document.documentElement.scrollWidth > globalThis.innerWidth + 1,
+        ),
+        'Notifications horizontal overflow',
+      )
+      .toBe(false);
+    await page.screenshot({
+      path: testInfo.outputPath('Notifications.png'),
+      animations: 'disabled',
+      fullPage: true,
+    });
     // The header's lists and the Settings page are checked the same way as the tabs.
     await page.getByRole('button', { name: /^Select care recipient/ }).click();
     await expect(page.getByRole('menu', { name: 'Care circles' })).toBeVisible();

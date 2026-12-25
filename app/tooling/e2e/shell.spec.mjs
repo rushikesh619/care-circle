@@ -285,9 +285,26 @@ test('bell shows the unread count and recent updates, and opens the handover', a
   await expect(panel.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0);
   await expect(page.locator('.bell-badge')).toHaveCount(0);
   expect(state.calls).toContain('POST /api/v2/notifications/read-all');
+  await expect(bell).not.toHaveClass(/bell-active/);
   await panel.getByRole('button', { name: 'See all notifications' }).click();
   await expect(panel).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Notification inbox' })).toBeVisible();
+  // The page has no sidebar item: no item is marked current and the bell shows it is open.
+  const sidebar = page.getByRole('navigation', { name: 'Care workspace' });
+  await expect(sidebar.getByRole('button')).toHaveText([
+    'Overview',
+    'Handovers',
+    'Medications',
+    'Vault',
+    'Timeline',
+    'Team',
+    'Sync',
+  ]);
+  await expect(sidebar.locator('[aria-current]')).toHaveCount(0);
+  await expect(bell).toHaveClass(/bell-active/);
+  await sidebar.getByRole('button', { name: 'Overview', exact: true }).click();
+  await expect(bell).not.toHaveClass(/bell-active/);
 });
 
 test('bell panel explains a failed load and can try again', async ({ page }) => {

@@ -1556,7 +1556,7 @@ fieldset:disabled .phone-box {
   color: #b42318;
 }
 
-/* Notifications: unread count in the navigation and sentence-style inbox entries. */
+/* Notifications: sentence-style inbox entries. The unread count is on the header bell. */
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -1567,23 +1567,6 @@ fieldset:disabled .phone-box {
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
-}
-nav button.nav-with-badge {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.nav-badge {
-  min-width: 22px;
-  padding: 0 7px;
-  border-radius: 11px;
-  background: #a22525;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 22px;
-  text-align: center;
 }
 .notification-main {
   display: flex;
@@ -1751,6 +1734,12 @@ nav button.nav-with-badge {
 }
 .bell {
   position: relative;
+}
+/* The Notifications page has no sidebar item; the bell shows that it is the open page. */
+.bell-active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-strong);
 }
 .bell-badge {
   position: absolute;

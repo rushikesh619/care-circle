@@ -15,6 +15,15 @@ export async function openSection(page, section) {
     .click();
 }
 
+/** Opens the Notifications page: the header bell, then "See all notifications". */
+export async function openNotifications(page) {
+  await page.getByRole('button', { name: 'Recent notifications' }).click();
+  await page
+    .getByRole('dialog', { name: 'Recent notifications' })
+    .getByRole('button', { name: 'See all notifications' })
+    .click();
+}
+
 /** Chooses "Sign out" in the account menu. */
 export async function signOut(page) {
   await page.getByRole('button', { name: 'Account menu' }).click();

@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { openSection, openSettings, replaceRecoveryCodes } from './shell-actions.mjs';
+import {
+  openNotifications,
+  openSection,
+  openSettings,
+  replaceRecoveryCodes,
+} from './shell-actions.mjs';
 
 function error(route, status, code) {
   return route.fulfill({
@@ -210,7 +215,7 @@ test('handover inbox presents reminder and escalation labels with priority', asy
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+  await openNotifications(page);
   for (const name of [
     'Handover awaiting acceptance',
     'Handover reminder: 24-hour window',
@@ -221,9 +226,10 @@ test('handover inbox presents reminder and escalation labels with priority', asy
   }
   await expect(page.getByText('High priority · UNREAD', { exact: true })).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Mark as read' })).toHaveCount(4);
-  // The default inbox request carries no sort or filter; toolbar choices go to the API.
-  expect(inboxQueries[0].get('sort')).toBe(null);
-  expect(inboxQueries[0].get('state')).toBe(null);
+  // The page's first request (the bell's panel asks for ten) carries no sort or filter;
+  // toolbar choices go to the API.
+  const first = inboxQueries.find((q) => q.get('limit') === '30');
+  expect(first.toString()).toBe('limit=30');
   await page.getByLabel('State').selectOption('UNREAD');
   await expect.poll(() => inboxQueries.at(-1)?.get('state')).toBe('UNREAD');
   await page.getByLabel('Sort by').selectOption('oldest');
@@ -345,11 +351,11 @@ test('inbox says who did what, counts unread and opens the handover', async ({ p
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  // The unread count sits on the navigation item without changing its name.
-  const inbox = page.getByRole('button', { name: 'Notifications', exact: true });
-  await expect(page.locator('.nav-badge')).toHaveText('3');
-  await expect(page.locator('#nav-unread')).toHaveText('3 unread notifications');
-  await inbox.click();
+  // The unread count sits on the header bell, as its description; the sidebar has no item.
+  await expect(page.locator('.bell-badge')).toHaveText('3');
+  await expect(page.locator('#bell-unread')).toHaveText('3 unread notifications');
+  await expect(page.getByRole('button', { name: 'Notifications', exact: true })).toHaveCount(0);
+  await openNotifications(page);
   // Both updates on the handover share one entry; the dose reminder keeps its own.
   await expect(
     page.getByRole('heading', { name: 'Sunita accepted “Fictional clinic visit”', exact: true }),
@@ -363,15 +369,15 @@ test('inbox says who did what, counts unread and opens the handover', async ({ p
   await expect(page.getByRole('heading', { name: 'From your notification' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Fictional clinic visit' })).toBeVisible();
   expect(readAll).toEqual([taskId]);
-  await expect(page.locator('.nav-badge')).toHaveText('1');
+  await expect(page.locator('.bell-badge')).toHaveText('1');
   await page.getByRole('button', { name: 'Show all handovers' }).click();
   await expect(page.getByRole('heading', { name: 'From your notification' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Fictional clinic visit' })).toBeVisible();
   // "Mark all as read" clears what is left, and the badge disappears.
-  await inbox.click();
+  await openNotifications(page);
   await page.getByRole('button', { name: 'Mark all as read' }).click();
   await expect.poll(() => readAll).toEqual([taskId, null]);
-  await expect(page.locator('.nav-badge')).toHaveCount(0);
+  await expect(page.locator('.bell-badge')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0);
 });
 

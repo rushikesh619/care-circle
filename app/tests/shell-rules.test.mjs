@@ -26,8 +26,8 @@ test('settings sections: four, each with a summary and a distinct element id', (
   assert.equal(new Set(ids).size, ids.length);
 });
 
-test('settings sections: no section shares a name with a workspace tab', () => {
-  // Two buttons called "Notifications" on one page would be ambiguous to read out and to test.
+test('settings sections: no section shares a name with a workspace page', () => {
+  // A section called "Notifications" would be mistaken for the page the header bell opens.
   const tabs = [
     'Overview',
     'Handovers',

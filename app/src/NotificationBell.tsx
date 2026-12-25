@@ -23,6 +23,8 @@ export const RECENT_NOTIFICATIONS = 10;
 
 type Props = {
   unread: number;
+  /** True while the Notifications page is the one on screen. */
+  active: boolean;
   disabled: boolean;
   /** Why the bell cannot be used right now; shown as its tooltip. */
   blocked?: string;
@@ -101,7 +103,7 @@ export function NotificationBell(p: Props) {
     <>
       <button
         type="button"
-        className="icon-button bell"
+        className={'icon-button bell' + (p.active ? ' bell-active' : '')}
         aria-label="Recent notifications"
         aria-describedby={badge ? 'bell-unread' : undefined}
         title={p.blocked || undefined}

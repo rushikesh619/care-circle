@@ -62,7 +62,7 @@ import {
   type QueuedDose,
 } from './dose-queue-rules.mts';
 import { human, isRecord, parseResponse, tokenClaims } from './api-response';
-import { unreadBadge, unreadLabel, type NotificationTarget } from './notification-text.mts';
+import type { NotificationTarget } from './notification-text.mts';
 import { RECOVERY_WARNING_AT } from './account-rules.mts';
 import { useLatestCallback } from './use-latest-callback';
 import { syncRevision } from './sync-status.mts';
@@ -71,16 +71,8 @@ import { consentLine } from './onboarding-rules.mts';
 import { checklistCommand, journalIdentity } from './retry-journal-rules.mts';
 import { recoverRetry, saveRetry, removeRetry, markRetryReview } from './retry-journal.mts';
 import { formatContactPhones } from './phone-rules.mts';
-const tabs = [
-  'Overview',
-  'Handovers',
-  'Medications',
-  'Vault',
-  'Timeline',
-  'Team',
-  'Notifications',
-  'Sync',
-];
+// Sidebar destinations. The Notifications page is not one of them: it opens from the header bell.
+const tabs = ['Overview', 'Handovers', 'Medications', 'Vault', 'Timeline', 'Team', 'Sync'];
 class ApiError extends Error {
   constructor(
     public status: number,
@@ -148,7 +140,7 @@ function App() {
     [gid, setGid] = useState(''),
     [snap, setSnap] = useState<Snapshot | null>(null),
     [tab, setTab] = useState('Overview'),
-    // Unread notifications for the navigation badge, and a handover opened from the inbox.
+    // Unread notifications for the header bell, and a handover opened from a notification.
     [unread, setUnread] = useState(0),
     [focusTask, setFocusTask] = useState(''),
     [toasts, setToasts] = useState<Toast[]>([]),
@@ -735,7 +727,7 @@ function App() {
     setFocusTask(target.taskId ?? '');
     setTab(target.tab);
   }
-  // Unread notifications for the navigation badge. Best effort: on failure the last count stays.
+  // Unread notifications for the header bell. Best effort: on failure the last count stays.
   const loadUnread = useLatestCallback(async () => {
     const identity = sessionIdentity(current.current.token);
     if (!identity || offlineRef.current || !navigator.onLine) return;
@@ -1463,6 +1455,7 @@ function App() {
         bell={
           <NotificationBell
             unread={unread}
+            active={tab === 'Notifications' && !settings && !joining && !onboard}
             disabled={disabled}
             blocked={headerBlocked({ online, busy, pending: !!pending })}
             reader={{ request, submit: send, group: gid }}
@@ -1479,32 +1472,16 @@ function App() {
       <aside>
         <Brand />
         <nav aria-label="Care workspace">
-          {tabs.map((t) => {
-            // The count is a description, so the button keeps the plain name "Notifications".
-            const badge = t === 'Notifications' ? unreadBadge(unread) : '';
-            return (
-              <button
-                key={t}
-                className={badge ? 'nav-with-badge' : undefined}
-                aria-current={tab === t ? 'page' : undefined}
-                aria-describedby={badge ? 'nav-unread' : undefined}
-                disabled={busy || (!!pending && t !== 'Sync') || !token}
-                onClick={() => navigate(t)}
-              >
-                {t}
-                {badge && (
-                  <span className="nav-badge" aria-hidden="true">
-                    {badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-          {unreadBadge(unread) && (
-            <span id="nav-unread" className="visually-hidden">
-              {unreadLabel(unread)}
-            </span>
-          )}
+          {tabs.map((t) => (
+            <button
+              key={t}
+              aria-current={tab === t ? 'page' : undefined}
+              disabled={busy || (!!pending && t !== 'Sync') || !token}
+              onClick={() => navigate(t)}
+            >
+              {t}
+            </button>
+          ))}
         </nav>
         <p className="muted">
           Private care workspace
