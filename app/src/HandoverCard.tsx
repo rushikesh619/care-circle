@@ -255,14 +255,16 @@ export function HandoverCard({ p, t, settling, onAction }: Props) {
             disabled={disabled}
             groups={[
               {
-                items: others.map((action): MenuItem => ({
-                  id: action,
-                  label: actionLabel(action, t),
-                  hint: blocked(action) ? 'Save or discard checklist changes first' : undefined,
-                  disabled: blocked(action),
-                  tone: action === 'cancel' ? 'danger' : undefined,
-                  onSelect: () => onAction(action),
-                })),
+                items: others.map(
+                  (action): MenuItem => ({
+                    id: action,
+                    label: actionLabel(action, t),
+                    hint: blocked(action) ? 'Save or discard checklist changes first' : undefined,
+                    disabled: blocked(action),
+                    tone: action === 'cancel' ? 'danger' : undefined,
+                    onSelect: () => onAction(action),
+                  }),
+                ),
               },
             ]}
           />

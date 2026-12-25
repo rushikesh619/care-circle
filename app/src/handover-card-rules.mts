@@ -10,7 +10,14 @@ type TaskLike = {
   checklist: readonly { isDone: boolean }[];
 };
 export type HandoverAction =
-  'accept' | 'complete' | 'assign' | 'edit' | 'decline' | 'note' | 'cancel' | 'correct';
+  | 'accept'
+  | 'complete'
+  | 'assign'
+  | 'edit'
+  | 'decline'
+  | 'note'
+  | 'cancel'
+  | 'correct';
 
 /** A handover that can still change: not completed, not cancelled. */
 export const isOpen = (t: Pick<TaskLike, 'executionStatus'>): boolean =>
