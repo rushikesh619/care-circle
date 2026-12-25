@@ -2111,3 +2111,7 @@ Owner feedback from pilot testing, all in one change.
 - Not changed: QA-ORDER-01 uses the same single-use route. It still fails earlier for its own,
   older reason (one of the six stale cases); whoever repairs it should keep its route in place
   the same way.
+- Checks on `29b5ba5` (25 Dec 2026): Candidate preflight 51821280453 and the pull-request
+  quality workflow 51821284812 passed. The journey with both changes ran in the offline full
+  regression 51821361749 (on `2363d54`, which contains this commit) and passed on both screen
+  sizes.
