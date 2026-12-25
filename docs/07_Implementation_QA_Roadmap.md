@@ -2111,3 +2111,24 @@ Owner feedback from pilot testing, all in one change.
 - Not changed: QA-ORDER-01 uses the same single-use route. It still fails earlier for its own,
   older reason (one of the six stale cases); whoever repairs it should keep its route in place
   the same way.
+
+## Saved checklist request always shown at session start — 25 December 2026 IST
+
+- Found while looking for the intermittent live journey (previous section); not its cause.
+- Defect: a checklist save is written to the device before it is sent and removed once its
+  answer is handled. If the page closes in between, the next start of the same session looks
+  the request up and shows it on Sync as "Unconfirmed request". Only the first load of the care
+  circles did that look-up. When a newer load overtook it (the window gains focus while the
+  page starts, another tab signals a change, the connection returns), or when the first load
+  failed, the look-up was skipped: the page opened on Care overview, the request stayed on the
+  device, and the next checklist save was refused with "Saved retry could not be prepared.
+  Reload and review Sync before recording again." A reload could repeat the same thing.
+- Fix (`src/main.tsx`): the look-up stays due (`retryLookupDue`) from the session start until a
+  circle load has applied its result; signing out clears it. No API, contract or storage change.
+- Tests: new `tooling/e2e/unconfirmed-request.spec.mjs` (mocked, four cases on each screen
+  size): a confirmed save leaves nothing to review after a reload; a save with a lost answer is
+  shown after a reload and "Retry same request" sends the same key and data once; it is still
+  shown when the window gains focus while the page starts; it is still shown when the first
+  load of the circles fails and Refresh succeeds. The last two fail on the code before the fix
+  (checked locally, both sizes). No unit test: the change is in the page's session start, which
+  has no separate rule module.

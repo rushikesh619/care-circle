@@ -65,7 +65,7 @@ test('real login, handover mutation, persisted state, reload and logout', async 
     await expect(item).toBeChecked();
     // The save bar goes once the page has handled the answer and removed its saved copy of the
     // request. A reload before that shows the request on Sync as unconfirmed, which is right but
-    // is not this journey.
+    // is not this journey (tooling/e2e/unconfirmed-request.spec.mjs covers it).
     await expect(page.getByRole('button', { name: 'Save checklist' })).toBeHidden();
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();

@@ -172,7 +172,12 @@ function App() {
       resolve: () => void;
       reject: (e: Error) => void;
     } | null>(null),
-    fixtureMode = useRef(false);
+    fixtureMode = useRef(false),
+    // A checklist request saved before the page closed is looked up when a session starts. The
+    // look-up stays due until a circle load has applied its result: a load that overtakes the
+    // first one (the window gains focus, another tab signals a change) must not skip it, or the
+    // unconfirmed request would stay on the device with nothing on screen about it.
+    retryLookupDue = useRef(false);
   // Emergency details kept on this device (docs/04, "Emergency details kept on this device").
   // If another tab erased them all, this tab asks the server whether its own session still
   // stands: a refusal ends it here too, and a session that stands stores its copy again.
@@ -222,6 +227,7 @@ function App() {
     cancelStepUp();
     current.current = { token: '', gid: '' };
     fixtureMode.current = false;
+    retryLookupDue.current = false;
     setToken('');
     setGroups([]);
     setGid('');
@@ -489,7 +495,7 @@ function App() {
   async function refresh(_t = token, g = gid) {
     return loadSnapshot(g, true, true);
   }
-  async function reloadGroups(excluded = '', interactive = true, restore = false) {
+  async function reloadGroups(excluded = '', interactive = true) {
     const identity = sessionIdentity(current.current.token);
     if (!identity || !navigator.onLine) return;
     const seq = ++generation.current;
@@ -505,7 +511,7 @@ function App() {
       const old = current.current.gid;
       let restored: CareCommand | null = null,
         expired = false;
-      if (restore && journalIdentity(identity) && !fixtureMode.current) {
+      if (retryLookupDue.current && journalIdentity(identity) && !fixtureMode.current) {
         try {
           const result = await recoverRetry(identity);
           if (
@@ -540,6 +546,8 @@ function App() {
         !navigator.onLine
       )
         return;
+      // This load shows the saved request, if there is one: later loads have nothing to look up.
+      retryLookupDue.current = false;
       const g = selectGroup(items, restored?.group ?? old);
       setGroups(items);
       // Emergency details of circles this account no longer belongs to leave the device. Only
@@ -597,7 +605,8 @@ function App() {
     // Emergency details another account left on this device are erased before anything loads.
     void (user ? deviceCards.keepOnly(user.id) : deviceCards.eraseAll());
     if (!(await settleOtherAccounts())) return;
-    await reloadGroups('', true, true);
+    retryLookupDue.current = true;
+    await reloadGroups('', true);
     await loadQueue();
     void replayQueue();
   }

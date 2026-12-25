@@ -110,6 +110,15 @@ response test now reloads before retry, inspects encrypted envelope and confirms
 Expected 414 tests if full isolated QA passes. Base bcc4cd2 / c125033; existing regression
 workflows not interrupted. No new dependency, cloud provider, release or real patient data.
 
+Look-up at session start (25 December 2026): the saved request is looked up when a session
+starts, as part of loading the care circles. The look-up stays due until a circle load has
+shown its result. Before, only the first load of a session looked, and a newer load that
+overtook it (the window gains focus while the page starts, another tab signals a change, the
+connection returns) skipped the look-up: the request stayed on the device with nothing on Sync
+about it, and the next checklist save was refused with "Saved retry could not be prepared". A
+first load that fails outright no longer loses the look-up either. Nothing else changes: no
+automatic replay, the same expiry, the same review and discard.
+
 ## Pilot email verification increment (candidate)
 
 Registration and password reset can deliver their six-digit codes by email when
