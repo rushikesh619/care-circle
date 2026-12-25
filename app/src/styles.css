@@ -3177,3 +3177,216 @@ button.quiet {
     width: 100%;
   }
 }
+
+/* Vault (UI/UX step 7): documents by month, a preview dialog and the upload panel. */
+.category-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.document-list {
+  display: grid;
+  gap: var(--space-6);
+}
+.document-list.refreshing {
+  opacity: 0.55;
+}
+.document-group {
+  display: grid;
+  gap: var(--space-3);
+}
+.document-group > h3 {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.document-card {
+  margin: 0;
+  padding: 16px 20px;
+}
+.document-card.document-archived {
+  background: var(--color-surface-muted);
+}
+.document-card.document-new {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-primary-soft);
+}
+.document-card > p {
+  margin: var(--space-2) 0 0;
+}
+.document-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.document-type {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--color-info-soft);
+  color: var(--color-info);
+}
+.document-type-image {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+.document-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.document-title h4 {
+  margin: 0;
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+.document-meta {
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+}
+.document-head > .status {
+  flex: none;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+.document-actions {
+  align-items: center;
+  margin-top: var(--space-3);
+}
+.document-menu {
+  margin-left: auto;
+}
+.document-menu .menu-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.upload-receipt {
+  border: 1px solid #b9dcd6;
+  background: var(--color-success-soft);
+}
+.upload-receipt p {
+  margin: 4px 0 var(--space-2);
+}
+.ui-dialog.preview-dialog {
+  width: min(920px, calc(100vw - 32px));
+}
+.document-preview-frame canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 68vh;
+  height: auto;
+  margin: 0 auto var(--space-3);
+  border-radius: var(--radius-sm);
+}
+.document-preview-frame canvas[hidden] {
+  display: none;
+}
+.group-form .upload-fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: var(--space-4);
+}
+.drop-zone {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 2px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+.drop-zone.dragging {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+.drop-zone.drop-zone-invalid {
+  border-color: var(--color-danger);
+}
+.drop-zone p {
+  margin: 0;
+}
+.drop-zone-icon {
+  color: var(--color-primary);
+}
+.drop-zone label {
+  width: 100%;
+}
+.chosen-file {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+/* Offered where the main pointer is a finger: a phone or tablet with a camera. */
+.drop-zone .take-photo {
+  display: none;
+}
+@media (pointer: coarse) {
+  .drop-zone .take-photo {
+    display: block;
+  }
+}
+.upload-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: upload-step;
+}
+.upload-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  counter-increment: upload-step;
+}
+.upload-steps li::before {
+  content: counter(upload-step);
+}
+.upload-steps li.current {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-strong);
+}
+.upload-steps li.done {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #fff;
+}
+.upload-steps li.done::before {
+  content: '\2713';
+}
+@media (prefers-reduced-motion: no-preference) {
+  .document-list {
+    transition: opacity var(--ease);
+  }
+}
+@media (max-width: 740px) {
+  .document-head {
+    flex-wrap: wrap;
+  }
+  /* The title keeps its place beside the icon; who can open it goes on a line of its own. */
+  .document-title {
+    flex: 1 1 calc(100% - 60px);
+  }
+  .document-head > .status {
+    order: 3;
+    margin-left: 56px;
+  }
+}

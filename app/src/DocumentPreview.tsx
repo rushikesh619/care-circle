@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ApiRequest } from './api-response';
 import type { Document } from './api-types';
 import {
@@ -7,17 +7,14 @@ import {
   previewDimensions,
   previewMime,
 } from './preview-rules.mts';
+import { Dialog } from './ui/Dialog';
 import { useLatestCallback } from './use-latest-callback';
 
-export function DocumentPreview({
-  document: d,
-  request,
-  close,
-}: {
-  document: Document;
-  request: ApiRequest;
-  close: () => void;
-}) {
+/**
+ * The reduced-size image of one document, drawn to a canvas from the authorized content. It is
+ * fetched again for another document or version, and cleared when it leaves the screen.
+ */
+function DocumentImage({ document: d, request }: { document: Document; request: ApiRequest }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const fetchContent = useLatestCallback((signal: AbortSignal) =>
@@ -74,13 +71,7 @@ export function DocumentPreview({
     };
   }, [d.id, d.mimeType, d.sizeBytes, d.version, fetchContent]);
   return (
-    <section className="document-preview" aria-label="Document image preview">
-      <div className="section-head">
-        <h4>Image preview</h4>
-        <button type="button" onClick={close}>
-          Close preview
-        </button>
-      </div>
+    <>
       {status === 'loading' && <p role="status">Loading authorized image…</p>}
       {status === 'error' && (
         <p role="alert">
@@ -94,6 +85,48 @@ export function DocumentPreview({
         aria-label="Preview of the selected document"
       />
       <p className="muted">Reduced-size preview only. Not for diagnostic interpretation.</p>
+    </>
+  );
+}
+
+type PreviewProps = { document: Document; request: ApiRequest; close: () => void };
+
+/** The preview inside a list or panel, with its own Close button. */
+export function DocumentPreview({ document: d, request, close }: PreviewProps) {
+  return (
+    <section className="document-preview" aria-label="Document image preview">
+      <div className="section-head">
+        <h4>Image preview</h4>
+        <button type="button" onClick={close}>
+          Close preview
+        </button>
+      </div>
+      <DocumentImage document={d} request={request} />
     </section>
+  );
+}
+
+/** The preview in a dialog over the page, so it does not stretch the list it was opened from. */
+export function DocumentPreviewDialog({
+  document: d,
+  request,
+  close,
+  children,
+}: PreviewProps & {
+  /** More buttons next to Close preview. */
+  children?: ReactNode;
+}) {
+  return (
+    <Dialog title={d.title} size="wide" className="preview-dialog" onClose={close}>
+      <div className="document-preview-frame">
+        <DocumentImage document={d} request={request} />
+      </div>
+      <div className="actions ui-dialog-actions">
+        {children}
+        <button type="button" className="primary" onClick={close}>
+          Close preview
+        </button>
+      </div>
+    </Dialog>
   );
 }

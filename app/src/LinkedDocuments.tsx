@@ -4,9 +4,10 @@ import type { Document } from './api-types';
 import { readResponse } from './api-response';
 import { title, type CareProps } from './care-common';
 import { DocumentPreview } from './DocumentPreview';
+import { categoryLabel, displayDate, sizeText } from './document-rules.mts';
 import { previewMime } from './preview-rules.mts';
 import { safeHandler } from './safe-handler';
-import { downloadDocument } from './Vault';
+import { downloadDocument } from './document-download';
 
 type LinkedDoc = { id: string; role: string; doc: Document | null };
 /**
@@ -82,7 +83,8 @@ export function LinkedDocuments({
               </div>
               {d ? (
                 <p className="muted">
-                  {title(d.category)} · {d.documentDate} · {(d.sizeBytes / 1024).toFixed(1)} KB
+                  {categoryLabel(d.category)} · {displayDate(d.documentDate)} ·{' '}
+                  {sizeText(d.sizeBytes)}
                   {d.isArchived ? ' · Archived' : ''}
                 </p>
               ) : (

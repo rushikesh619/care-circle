@@ -7,7 +7,7 @@ import { manager, title, type CareProps } from './care-common';
 import { scheduleText } from './medication-rules.mts';
 import { safeHandler } from './safe-handler';
 import { formatClock } from './time-12h.mts';
-import { downloadDocument } from './Vault';
+import { downloadDocument } from './document-download';
 
 export type MedicineAction = 'edit' | 'stop' | 'asNeeded';
 

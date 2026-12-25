@@ -23,7 +23,7 @@ export type FilterField =
   | { kind: 'date'; key: string; label: string };
 
 /** Search text is applied after a short pause so typing does not send a request per key. */
-function SearchField({
+export function SearchField({
   label,
   placeholder,
   value,

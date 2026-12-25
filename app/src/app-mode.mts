@@ -90,7 +90,7 @@ const synthetic = {
     'Copy only fictional clinician-provided details. This app does not prescribe or calculate ' +
     'treatment.',
   historyNote: 'Fictional coordination records only. Does not dispatch emergency services.',
-  vaultFormats: 'Fictional documents only · PDF, JPEG, PNG, WebP · 15 MiB maximum.',
+  vaultFormats: 'Fictional documents only · PDF, JPEG, PNG or WebP · up to 15 MB.',
   vaultUnscanned:
     'Pilot vault: files are checked for type, size and integrity but are not virus-scanned. ' +
     "Upload only fictional files you created, and download others' files with care.",
@@ -165,7 +165,7 @@ const real: Wording = {
     'Copy details exactly as the doctor or prescription gives them. This app does not ' +
     'prescribe or calculate treatment.',
   historyNote: 'Care coordination records. Does not dispatch emergency services.',
-  vaultFormats: 'PDF, JPEG, PNG, WebP · 15 MiB maximum.',
+  vaultFormats: 'PDF, JPEG, PNG or WebP · up to 15 MB.',
   vaultUnscanned:
     'Files are checked for type, size and integrity but are not virus-scanned. Upload only ' +
     'files you trust, and open files from other members with care.',
