@@ -27,3 +27,32 @@ export function directionsUrl(place: string, apple: boolean): string | null {
     ? 'https://maps.apple.com/?daddr=' + destination
     : 'https://www.google.com/maps/dir/?api=1&destination=' + destination;
 }
+
+type Place = { facilityName: string; address?: string; mapUrl?: string };
+export type PlaceLink = {
+  href: string;
+  /** `pasted`: the link saved with the place; `directions`: built from its name and address. */
+  kind: 'pasted' | 'directions';
+};
+
+/**
+ * The maps link for a saved place (owner decision, 25 Dec 2026): a link someone pasted opens
+ * exactly as pasted; otherwise directions to the place's name and address. A pasted link is
+ * used only if it is a well-formed https link; anything else falls back to directions.
+ */
+export function placeLink(place: Place, apple: boolean): PlaceLink | null {
+  const pasted = (place.mapUrl ?? '').trim();
+  if (pasted) {
+    try {
+      const url = new URL(pasted);
+      if (url.protocol === 'https:') return { href: url.href, kind: 'pasted' };
+    } catch {
+      // Not a link: fall through to directions.
+    }
+  }
+  const href = directionsUrl(
+    [place.facilityName, place.address ?? ''].filter(Boolean).join(', '),
+    apple,
+  );
+  return href ? { href, kind: 'directions' } : null;
+}

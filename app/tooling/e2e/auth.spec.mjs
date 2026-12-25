@@ -580,6 +580,9 @@ test('checklist ticks stay local across tabs until one Save request', async ({ p
   await expect.poll(() => listQueries.length).toBeGreaterThan(0);
   expect(listQueries[0].get('sort')).toBe('newest');
   await expect(page.getByLabel('Sort by')).toHaveValue('newest');
+  // On a phone the filters sit behind a "Filters" button.
+  const filters = page.getByRole('button', { name: /^Filters/ });
+  if (await filters.isVisible()) await filters.click();
   await page.getByLabel('Type').selectOption('ERRAND');
   await expect.poll(() => listQueries.at(-1)?.get('type')).toBe('ERRAND');
   await expect(page.getByLabel('Assignee')).toHaveCount(0);

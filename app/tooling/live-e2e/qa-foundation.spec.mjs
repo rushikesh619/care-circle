@@ -28,6 +28,8 @@ test('QA-VIS-01 signed-out reference screenshots require baseline review', async
 test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive layout', async ({
   page,
 }, testInfo) => {
+  // Many screens, each with its own accessibility run.
+  test.setTimeout(60000);
   const db = await qaDatabase();
   try {
     const f = await fixture(db);
@@ -93,6 +95,33 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
     await page.screenshot({ path: testInfo.outputPath('Emergency.png'), animations: 'disabled' });
     await page.keyboard.press('Escape');
     await expect(emergency).toHaveCount(0);
+    // Handovers: the card's menu, the details panel and the completion dialog.
+    await nav.getByRole('button', { name: 'Handovers', exact: true }).click();
+    await page.getByRole('button', { name: 'More actions for Synthetic QA handover' }).click();
+    await expect(
+      page.getByRole('menu', { name: 'Handover actions' }).getByRole('menuitem'),
+    ).toHaveText(['Add note', 'Decline']);
+    await page.keyboard.press('Escape');
+    for (const [open, name, shows] of [
+      ['View details of Synthetic QA handover', 'Handover details', 'Review fictional checklist'],
+      ['Complete', 'Complete handover', 'Outcome summary'],
+    ]) {
+      await page.getByRole('button', { name: open, exact: true }).click();
+      const panel = page.getByRole('dialog', { name, exact: true });
+      await expect(panel.getByText(shows).first()).toBeVisible();
+      await accessible(page, name);
+      expect
+        .soft(
+          await panel
+            .locator('.ui-dialog-body')
+            .evaluate((body) => body.scrollWidth > body.clientWidth + 1),
+          name + ' horizontal overflow',
+        )
+        .toBe(false);
+      await page.screenshot({ path: testInfo.outputPath(name + '.png'), animations: 'disabled' });
+      await page.keyboard.press('Escape');
+      await expect(panel).toHaveCount(0);
+    }
     // The Notifications page opens from the header bell, not from the sidebar.
     await page.getByRole('button', { name: 'Recent notifications' }).click();
     const recent = page.getByRole('dialog', { name: 'Recent notifications' });

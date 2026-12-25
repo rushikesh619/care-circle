@@ -1,7 +1,7 @@
 // Synthetic-only, one encrypted unconfirmed checklist request per browser profile.
 // The nonextractable key is stored in IndexedDB with the ciphertext. This protects against
 // casual plaintext inspection, not same-origin script compromise or a stolen browser profile.
-import type { CareCommand } from './CareModules';
+import type { CareCommand } from './care-common';
 import { checklistCommand, expiredRetry, journalIdentity } from './retry-journal-rules.mts';
 type Envelope = {
   owner: string;

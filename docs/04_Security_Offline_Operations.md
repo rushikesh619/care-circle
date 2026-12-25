@@ -317,3 +317,16 @@ Before this step it blanked the workspace.
 **Privacy notice.** The versioned consent notice was not changed in this step. It does not yet
 say that emergency details are kept on the devices of circle members; adding that sentence is an
 owner and legal decision and needs a new notice version.
+
+## Handover places: what the maps link sends (UI/UX step 5, 25 December 2026)
+
+A handover's place has the same maps link as the preferred hospital in the Emergency view, with
+one addition decided by the owner: a link that someone pasted into the handover opens exactly as
+pasted. It is used only if it parses as an `https` link (`placeLink` in `src/map-links.mts`);
+anything else, including `http`, `javascript:` or free text, is ignored and the link falls back to
+directions built from the place's name and address. The form refuses a non-https link before it is
+saved. The link opens in a new tab or the maps app with `rel="noopener noreferrer"`; only the
+place's text is sent, never coordinates, an account or recipient identifier, or a referrer. A
+pasted link is content written by a circle member (an admin or family member), shown to the other
+members of that circle only.
+

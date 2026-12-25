@@ -1,7 +1,7 @@
 // The two ways a notification is marked read, shared by the inbox page and the header panel.
 import { readResponse, type ApiRequest } from './api-response';
 import type { Notification } from './api-types';
-import type { CareCommand } from './CareModules';
+import type { CareCommand } from './care-common';
 
 export type NotificationReader = {
   request: ApiRequest;
