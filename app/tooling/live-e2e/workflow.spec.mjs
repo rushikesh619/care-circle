@@ -63,29 +63,37 @@ test('real login, handover mutation, persisted state, reload and logout', async 
       })
       .toBe(true);
     await expect(item).toBeChecked();
+    // The save bar goes once the page has handled the answer and removed its saved copy of the
+    // request. A reload before that shows the request on Sync as unconfirmed, which is right but
+    // is not this journey.
+    await expect(page.getByRole('button', { name: 'Save checklist' })).toBeHidden();
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
     await page.getByRole('button', { name: 'Handovers', exact: true }).click();
     const reloaded = page.getByRole('checkbox', { name: 'Review fictional checklist' });
     await expect(reloaded).toBeChecked();
     // QA-OFFLINE-01: server commits but the browser loses the response.
+    // The route stays for the rest of the journey and lets every later request through. A
+    // single-use route ({ times: 1 }) is taken away, and interception switched off, at the very
+    // moment the app sends its next request: the health check that follows a lost answer. That
+    // request was sometimes held and never answered, so the app waited out its five seconds and
+    // the message below came just too late (docs/07, "Intermittent live journey repaired").
     const pattern = '**' + mutationPath;
-    let lost;
-    await page.route(
-      pattern,
-      async (route) => {
-        const req = route.request();
-        const response = await route.fetch({ maxRetries: 0, maxRedirects: 0 });
-        lost = {
-          status: response.status(),
-          key: req.headers()['idempotency-key'],
-          version: req.headers()['if-match'],
-          body: req.postData(),
-        };
-        await route.abort('failed');
-      },
-      { times: 1 },
-    );
+    let lost,
+      used = false;
+    await page.route(pattern, async (route) => {
+      if (used) return route.fallback();
+      used = true;
+      const req = route.request();
+      const response = await route.fetch({ maxRetries: 0, maxRedirects: 0 });
+      lost = {
+        status: response.status(),
+        key: req.headers()['idempotency-key'],
+        version: req.headers()['if-match'],
+        body: req.postData(),
+      };
+      await route.abort('failed');
+    });
     await reloaded.click();
     await page.getByRole('button', { name: 'Save checklist' }).click();
     await expect(
