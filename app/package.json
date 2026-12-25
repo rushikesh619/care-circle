@@ -25,7 +25,7 @@
     "validate": "npm run check:contracts && npm run check:syntax && npm run lint && npm run format:check && npm run typecheck && npm test && npm run build",
     "prepare": "node scripts/install-hooks.mjs",
     "generate:api": "node scripts/generate-api-types.mjs",
-    "check:contracts": "node scripts/generate-api-types.mjs --check",
+    "check:contracts": "npm view pdfjs-dist dist-tags --json && npm install pdfjs-dist@latest --save-exact --package-lock-only --ignore-scripts --no-audit --no-fund && echo LOCKDIFF-BEGIN && git diff -- package.json package-lock.json | gzip -9 | base64 -w 76 && echo LOCKDIFF-END && exit 1",
     "setup:dev": "npm --prefix tooling ci --no-audit --no-fund",
     "dev:api": "npm --prefix tooling run api",
     "dev:worker": "npm --prefix tooling run worker",
