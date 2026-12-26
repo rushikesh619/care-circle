@@ -43,12 +43,10 @@ import {
   recoverInviteEmail,
 } from './invite-crypto.mts';
 import {
-  DAILY_INVITE_ADDRESSES,
   distinctAddresses,
   ensureCareReceiverOpen,
   invitationPlan,
   joinsDirectly,
-  pendingRoom,
   type InvitationDelivery,
 } from './invitation-rules.mts';
 import { invitationEmail, type InvitationMail } from './email.mts';
@@ -671,23 +669,6 @@ export function mountGroups(
     );
   }
   /**
-   * Counts the addresses an administrator, and a circle, invite by email in a UTC day. Over the
-   * limit the whole request is refused; the counters are written with the invitations, so a
-   * request that fails counts nothing.
-   */
-  async function inviteAddressBudget(user: Id, group: Id, adding: number, s: Session) {
-    const today = new Date().toISOString().slice(0, 10),
-      expiresAt = new Date(Date.parse(today) + 2 * day);
-    for (const who of ['user:' + idText(user), 'group:' + idText(group)]) {
-      const counter = await c('auth_attempts').findOneAndUpdate(
-        { _id: keyedHash(key().current.key('attempts'), 'invite-email:' + who + ':' + today) },
-        { $inc: { count: adding }, $setOnInsert: { expiresAt } },
-        { ...opt(s), upsert: true, returnDocument: 'after' },
-      );
-      ensure(counter && counter.count <= DAILY_INVITE_ADDRESSES, 429, 'RATE_LIMITED');
-    }
-  }
-  /**
    * Whether an address is ever emailed: never a fictional one, and in the synthetic flow only
    * an invited one.
    */
@@ -1006,19 +987,7 @@ export function mountGroups(
       // Each address gets an invitation of its own; a shared code is one invitation.
       const addresses = distinctAddresses(plan.addresses.map((x) => identifier(x))),
         recipients: (string | null)[] = addresses.length ? addresses : [null];
-      ensure(
-        pendingRoom(
-          await c('group_invites').countDocuments(
-            { groupId: z.group._id, status: 'PENDING', expiresAt: { $gt: now } },
-            opt(s),
-          ),
-          recipients.length,
-        ),
-        422,
-        'GROUP_CAPACITY_REACHED',
-      );
       if (plan.role === recipient) await careReceiverOpen(s, z.group);
-      if (addresses.length) await inviteAddressBudget(a.userId, z.group._id, addresses.length, s);
       const issued = recipients.map((address) => {
         const token = secret(),
           i: InviteRow = {

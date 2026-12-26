@@ -155,16 +155,23 @@ request's sort and filters and returns 400 `INVALID_CURSOR` if reused with diffe
 schemas are unchanged. Members and the circle list are bounded and unpaginated; the UI filters and
 sorts them in the browser.
 
+REST 2.23.1 (27 December 2026), invitation limits removed. Owner decision: the app sets no
+limit yet on how many people a circle invites. `POST /groups/{groupId}/invites` no longer answers
+`422 GROUP_CAPACITY_REACHED` for pending invitations or `429 RATE_LIMITED` for invited addresses
+a day; both checks of 2.23.0 are gone. `emails` and `InviteCreated.invites` take up to 50 entries
+(before: 10); 50 is the size of one request, and more people take more requests. Nothing else
+changes.
+
 REST 2.23.0 (26 December 2026), invitation rules. No new operation.
 `POST /groups/{groupId}/invites`: `intendedIdentifier` is no longer required when `maxUses` is 1.
-New optional `emails` (1 to 10 addresses, not together with `intendedIdentifier`): each address
+New optional `emails` (1 to 10 addresses; 50 since 2.23.1, not together with `intendedIdentifier`): each address
 gets an invitation of its own, bound to it, with `maxUses` 1; the request creates all of them or
 none. An invitation with an address joins on `POST /invites/accept` at once (`APPROVED`); one
 without always becomes a join request (`PENDING_APPROVAL`), whatever its `maxUses`. Before, the
 number of uses decided this. `422 VALIDATION_FAILED` for an address with `maxUses` above 1, the
 same address twice, both address fields, or a `CARE_RECIPIENT` invitation with several uses or
-addresses; `422 GROUP_CAPACITY_REACHED` when the request would pass 20 pending invitations;
-`429 RATE_LIMITED` past 40 invited addresses a day for the administrator or the circle;
+addresses (2.23.0 also refused a 21st pending invitation and a 41st invited address a day;
+both limits were removed in 2.23.1);
 `409 CARE_RECIPIENT_EXISTS` from this operation, from `PATCH /groups/{groupId}/members/{userId}`
 and from an approval when the circle already has its care receiver.
 `InviteCreated` keeps `invite` and `token` (the first invitation) and adds `invites`: one

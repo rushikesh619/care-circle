@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  DAILY_INVITE_ADDRESSES,
   MAX_INVITE_ADDRESSES,
-  MAX_PENDING_INVITES,
   careReceiverTaken,
   distinctAddresses,
   ensureCareReceiverOpen,
@@ -12,7 +10,6 @@ import {
   invitedAs,
   joinsDirectly,
   mailName,
-  pendingRoom,
 } from '../server/invitation-rules.mts';
 
 const refused = (fn, code = 'VALIDATION_FAILED', status = 422) =>
@@ -108,14 +105,14 @@ test('the same address twice in one request is refused', () => {
   refused(() => distinctAddresses(['a@example.test', 'b@example.test', 'a@example.test']));
 });
 
-test('a circle holds twenty pending invitations, counting every address of a request', () => {
-  assert.equal(MAX_PENDING_INVITES, 20);
-  assert.equal(pendingRoom(0, 1), true);
-  assert.equal(pendingRoom(19, 1), true);
-  assert.equal(pendingRoom(20, 1), false);
-  assert.equal(pendingRoom(11, 10), false);
-  assert.equal(pendingRoom(10, 10), true);
-  assert.equal(DAILY_INVITE_ADDRESSES, 40);
+test('the only number on invitations by email is the size of one request', async () => {
+  // Owner decision of 27 December 2026: no daily limit and no limit on pending invitations yet.
+  assert.equal(MAX_INVITE_ADDRESSES, 50);
+  const rules = await import('../server/invitation-rules.mts');
+  assert.deepEqual(
+    Object.keys(rules).filter((name) => /^(MAX|DAILY)_|Room$|Budget$/.test(name)),
+    ['MAX_INVITE_ADDRESSES'],
+  );
 });
 
 test('an invitation by email joins at once; a shared code always asks an administrator', () => {

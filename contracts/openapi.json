@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.23.0",
+    "version": "2.23.1",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -3134,7 +3134,7 @@
                   "emails": {
                     "type": "array",
                     "minItems": 1,
-                    "maxItems": 10,
+                    "maxItems": 50,
                     "items": {
                       "type": "string",
                       "minLength": 3,
@@ -15732,7 +15732,7 @@
           "invites": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 10,
+            "maxItems": 50,
             "items": {
               "$ref": "#/components/schemas/InviteIssued"
             },
