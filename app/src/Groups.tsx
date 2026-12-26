@@ -20,6 +20,8 @@ import { ListControls } from './ListControls';
 import { emptyFilters, filterLocal, withListQuery, type ListFilters } from './list-query.mts';
 import { dobProblem, earliestDob, todayIn } from './sos-rules.mts';
 import { healthList, healthListProblem, healthRows, type HealthRow } from './onboarding-rules.mts';
+import { cleanInviteCode, inviteCodeState } from './join-rules.mts';
+import { Field } from './ui/Field';
 type ContactDraft = Omit<Contact, 'category'> & { category: string };
 type Props = {
   request: ApiRequest;
@@ -102,30 +104,49 @@ function useCommand(p: Props) {
   }
   return { run, uncertain };
 }
-export function RedeemInvite(p: Props) {
-  const [token, setToken] = useState(''),
-    [notice, setNotice] = useState('');
+/**
+ * Joining a circle with an invitation code. An invitation made for one email address lets that
+ * person in at once; any other sends a join request that an administrator answers.
+ * `onWaiting` is given where a full screen should take over while that answer is awaited.
+ */
+export function RedeemInvite(p: Props & { onWaiting?: (() => void) | undefined }) {
+  const [code, setCode] = useState(''),
+    [notice, setNotice] = useState(''),
+    [pasteNote, setPasteNote] = useState('');
   const { run, uncertain } = useCommand(p);
+  const state = inviteCodeState(code),
+    locked = p.busy || !!uncertain;
   async function redeem() {
-    const r = await run('/invites/accept', 'POST', { token: token.trim() });
+    const r = await run('/invites/accept', 'POST', { token: cleanInviteCode(code) });
     if (!r) return;
     const redemption = parseResponse('Redemption', r.result);
-    setToken('');
-    setNotice(
-      redemption.status === 'APPROVED'
-        ? 'Invitation accepted. Your care circle is available.'
-        : redemption.status === 'PENDING_APPROVAL'
-          ? 'Request sent. Wait for an administrator to approve, then refresh your care circles.'
-          : 'This request was rejected.',
-    );
+    setCode('');
+    setPasteNote('');
+    if (redemption.status === 'PENDING_APPROVAL' && p.onWaiting) p.onWaiting();
+    else
+      setNotice(
+        redemption.status === 'APPROVED'
+          ? 'Invitation accepted. Your care circle is available.'
+          : redemption.status === 'PENDING_APPROVAL'
+            ? 'Request sent. An administrator of that circle has to approve it; the circle appears in your list as soon as they do.'
+            : 'This request was rejected.',
+      );
     await p.onChanged();
   }
+  async function paste() {
+    try {
+      setCode(cleanInviteCode(await navigator.clipboard.readText()));
+      setPasteNote('');
+    } catch {
+      setPasteNote('Pasting is not available here. Press and hold the field, then choose Paste.');
+    }
+  }
   return (
-    <article className="card">
+    <article className="card login join-card">
       <h2>Join a care circle</h2>
       <p className="muted">
-        Enter an invitation token from your care circle administrator. Multi-use invitations require
-        approval.
+        Enter the invitation code you were sent. Unless the invitation was made for your email
+        address, an administrator of the circle approves your request before you join.
       </p>
       <form
         onSubmit={(e) => {
@@ -133,28 +154,49 @@ export function RedeemInvite(p: Props) {
           void redeem();
         }}
       >
-        <label>
-          Invitation token
-          <PasswordInput
-            value={token}
-            minLength={43}
-            maxLength={43}
-            required
-            autoComplete="off"
-            disabled={p.busy || !!uncertain}
-            onChange={(e) => setToken(e.target.value)}
-          />
-        </label>
-        <button className="primary" disabled={p.busy || (!uncertain && token.trim().length !== 43)}>
-          {uncertain ? 'Retry same request' : 'Join circle'}
-        </button>
+        <Field
+          label="Invitation code"
+          hint={state.wrong ? undefined : state.note}
+          problem={state.wrong ? state.note : undefined}
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="text"
+              className="invite-code"
+              value={code}
+              required
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              disabled={locked}
+              onChange={(e) => setCode(cleanInviteCode(e.target.value))}
+            />
+          )}
+        </Field>
+        <div className="join-actions">
+          <button type="button" disabled={locked} onClick={safeHandler(p.onError, paste)}>
+            Paste code
+          </button>
+          <button className="primary" disabled={p.busy || (!uncertain && !state.ready)}>
+            {uncertain ? 'Retry same request' : 'Join circle'}
+          </button>
+        </div>
+        {pasteNote && (
+          <p className="muted" role="status">
+            {pasteNote}
+          </p>
+        )}
       </form>
       {notice && <p role="status">{notice}</p>}
       <button
-        disabled={p.busy || !!uncertain}
+        type="button"
+        className="link-button"
+        disabled={locked}
         onClick={safeHandler(p.onError, () => p.onChanged())}
       >
-        Refresh my care circles
+        Check again for my care circles
       </button>
     </article>
   );

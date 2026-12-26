@@ -112,6 +112,13 @@ const paths = {
     </>
   ),
   upload: <path d="M12 16V5M7 10l5-5 5 5M5 19h14" />,
+  mail: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M4 7l8 6 8-6" />
+    </>
+  ),
+  forward: <path d="M9 6l6 6-6 6" />,
 } as const;
 
 export type IconName = keyof typeof paths;

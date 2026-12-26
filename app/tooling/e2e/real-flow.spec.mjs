@@ -115,7 +115,7 @@ test('the real flow shows no synthetic wording and records the care-coordination
   await page.getByLabel('Email address').fill('priya@gmail.com');
   await page.getByLabel('Password').fill('a-long-unique-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.getByRole('button', { name: 'Create a care circle', exact: true }).click();
+  await page.getByRole('button', { name: 'Start a new care circle', exact: true }).click();
 
   await page.getByLabel('Circle name').fill('Sharma family');
   await page.getByLabel('Name of the person receiving care').fill('Asha Sharma');

@@ -46,6 +46,8 @@ import {
 import { Toasts, StepUp, type Toast } from './Feedback';
 import { AuthLayout } from './AuthLayout';
 import { Brand, Loader } from './Brand';
+import { GetStarted, WaitingForApproval } from './GetStarted';
+import { loadJoinWaiting, saveJoinWaiting } from './join-rules.mts';
 import {
   sessionIdentity,
   selectGroup,
@@ -176,6 +178,8 @@ function App() {
     [restoreAttempt, setRestoreAttempt] = useState(0),
     [privacyRevision, setPrivacyRevision] = useState(0),
     [firstChoice, setFirstChoice] = useState<'create' | 'join' | null>(null),
+    // A join request sent from this tab is waiting for an administrator's answer.
+    [joinWaiting, setJoinWaiting] = useState(false),
     [groups, setGroups] = useState<Group[]>([]),
     [gid, setGid] = useState(''),
     [snap, setSnap] = useState<Snapshot | null>(null),
@@ -1384,6 +1388,21 @@ function App() {
       }
     })();
   const disabled = busy || !!pending || !online;
+  // The waiting screen comes back after a reload, for the account that sent the request.
+  useEffect(() => {
+    setJoinWaiting(loadJoinWaiting(me));
+  }, [me]);
+  // A circle arrived: whatever was waiting has been answered.
+  useEffect(() => {
+    if (!gid || !joinWaiting) return;
+    setJoinWaiting(false);
+    saveJoinWaiting('');
+  }, [gid, joinWaiting]);
+  /** Shows the waiting screen, or leaves it; remembered for this account in this tab. */
+  function waitForApproval(waiting: boolean) {
+    setJoinWaiting(waiting);
+    saveJoinWaiting(waiting ? me : '');
+  }
   const groupProps = {
     request,
     busy: disabled,
@@ -1551,41 +1570,35 @@ function App() {
                 Refresh
               </button>
             </article>
+          ) : joinWaiting ? (
+            <WaitingForApproval
+              disabled={disabled}
+              onCheck={safeHandler(setError, () => reloadGroups())}
+              onAnotherCode={() => {
+                waitForApproval(false);
+                setFirstChoice('join');
+              }}
+            />
           ) : !firstChoice ? (
-            <article className="card login">
-              <small>WELCOME</small>
-              <h1>How would you like to get started?</h1>
-              <p>
-                Join an existing circle using an invitation, or create a new circle as its
-                administrator.
-              </p>
-              <div className="onboarding-choices">
-                <button
-                  className="primary"
-                  disabled={disabled}
-                  onClick={() => setFirstChoice('join')}
-                >
-                  Join a care circle
-                </button>
-                <button disabled={disabled} onClick={() => setFirstChoice('create')}>
-                  Create a care circle
-                </button>
-                <button disabled={disabled} onClick={safeHandler(setError, () => reloadGroups())}>
-                  Refresh my care circles
-                </button>
-              </div>
-            </article>
+            <GetStarted
+              disabled={disabled}
+              onJoin={() => setFirstChoice('join')}
+              onCreate={() => setFirstChoice('create')}
+              onCheck={safeHandler(setError, () => reloadGroups())}
+            />
           ) : (
             <>
               <button
-                className="back-choice"
+                type="button"
+                className="back-link"
                 disabled={disabled}
                 onClick={() => setFirstChoice(null)}
               >
-                ← Back to options
+                <Icon name="back" size={18} />
+                Back to options
               </button>
               {firstChoice === 'join' ? (
-                <RedeemInvite {...groupProps} />
+                <RedeemInvite {...groupProps} onWaiting={() => waitForApproval(true)} />
               ) : (
                 <Onboarding
                   request={request}
@@ -1599,7 +1612,7 @@ function App() {
               )}
             </>
           )}
-          {account && onboard && !firstChoice && (
+          {account && onboard && !firstChoice && !joinWaiting && (
             // Not part of getting started, so kept out of the way; still reachable before a
             // first circle exists, so an account can be exported or deleted without one.
             <details className="onboarding-privacy">
