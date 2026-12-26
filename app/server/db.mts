@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import { ensure } from './rules.mts';
 import { databaseConfig } from './config.mts';
 import { auditedDatabase } from './data-store.mts';
+import { log } from './log.mts';
 export const oid = (x: unknown) => {
   ensure(typeof x === 'string' && /^[a-f0-9]{24}$/i.test(x), 400, 'INVALID_ID');
   return new mongoose.Types.ObjectId(x);
@@ -185,7 +186,7 @@ export async function ensureDatabaseIndexes(db: Database, createMissing = true) 
 export async function connect(): Promise<Database> {
   const config = databaseConfig();
   let db: Database;
-  console.log('Startup: connecting to Atlas.');
+  log.info('startup', { step: 'database_connecting' });
   try {
     await mongoose.connect(config.uri, config.options);
     const connected = mongoose.connection.db;
@@ -205,10 +206,10 @@ export async function connect(): Promise<Database> {
       'Atlas connection failed. Check the cluster, database user, IP access list, TLS and replica-set availability. Credentials are not logged.',
     );
   }
-  console.log('Startup: Atlas connected; ensuring indexes.');
+  log.info('startup', { step: 'database_connected' });
   try {
     await ensureDatabaseIndexes(db);
-    console.log('Startup: indexes ready.');
+    log.info('startup', { step: 'indexes_ready' });
   } catch {
     await mongoose.disconnect().catch(() => {});
     throw new Error(

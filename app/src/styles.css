@@ -3431,3 +3431,27 @@ button.quiet {
     padding-inline: var(--space-3);
   }
 }
+
+/* Logging (step 9): the reference on an error message, and the screen shown after a crash. */
+.toast-reference {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.crash-screen {
+  max-width: 34rem;
+  margin: 12vh auto 0;
+  padding: var(--space-6);
+  text-align: center;
+}
+.crash-screen h1 {
+  margin: 0 0 var(--space-3);
+}
+.crash-screen p {
+  margin: 0 0 var(--space-4);
+}
+.crash-screen button {
+  margin-bottom: var(--space-4);
+}

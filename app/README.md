@@ -138,7 +138,7 @@ invited pilot users verify themselves by email on the hosted pilot:
    `EMAIL_FROM` (the verified sender) and `CARE_CIRCLE_PILOT_EMAILS` (comma-separated invited
    addresses or `@domain` entries). Optionally set `EMAIL_FROM_NAME` and `EMAIL_DAILY_LIMIT`
    (default 80, kept below the provider's free daily quota).
-3. Redeploy. The startup log shows `Startup: identity challenges via resend email` (or brevo).
+3. Redeploy. The startup log shows a line with `"event":"startup","step":"identity_challenges","channel":"resend"` (or `brevo`).
    Delivery failures are logged as `Email delivery: ...` without addresses or codes.
 
 Verification needs the emailed code and the password from the latest registration. Registering
@@ -166,7 +166,8 @@ Setup, once, in GitHub → Settings → Environments → `pilot`:
 3. Atlas → Network Access must allow GitHub-hosted runners (they have no fixed IP; the pilot
    already needs `0.0.0.0/0` for Render's free tier).
 4. Actions → Pilot reconcile → Run workflow once to check the log: it ends with
-   `Notification email: sent N, skipped N, ...` and `Reconciliation pass complete.`
+   a `"job":"notification_email"` line with its counts (`sent`, `skipped`, ...) and a
+   `"job":"reconcile","outcome":"complete"` line.
 
 GitHub runs schedules only from the default branch, may delay or skip them under load, and
 disables them after 60 days without repository activity. `npm run worker` locally performs the
@@ -177,12 +178,13 @@ same pass every minute.
 A dose reminder is created only within 45 minutes of the dose time, so passes must run often. Set
 this up once; without it most dose reminders are never created.
 
-1. Deploy on Render. The log shows `Startup: reconcile trigger open at GET /internal/reconcile`.
+1. Deploy on Render. The log shows `"event":"startup","step":"reconcile_trigger","outcome":"open"`
+   (the trigger is `GET /internal/reconcile`).
    No environment variable is needed; the link exists whenever `CARE_CIRCLE_PUBLIC_ORIGIN` is set.
 2. In a scheduler such as cron-job.org, create a job every 5 minutes for
    `https://care-circle-pilot.onrender.com/internal/reconcile` (method GET, no header or token).
 3. Run it once: it answers 200 with `{"status":"started","lastPass":null}`, and the Render log
-   ends with `Reconciliation pass complete.` Later calls report the previous result in `lastPass`.
+   ends with `"job":"reconcile","outcome":"complete"`. Later calls report the previous result in `lastPass`.
    `recent` means a pass started less than 4 minutes ago; `running` means one is in progress.
 
 The link is open on purpose, so no credential can expire. It reads no input, returns no care data
@@ -216,6 +218,28 @@ appoint another admin first. `--dry-run` runs every step inside a transaction an
 The CLI prints ids, names and masked e-mail addresses only. The account row is soft-deleted like
 every other deleted record (hidden from reads, outside unique indexes), so the same e-mail can
 register again; the stored records remain for a retention decision.
+
+## Logs
+
+The server writes one JSON object per line to standard output; on Render they are under the
+service's **Logs** tab. `docs/04` ("Logging") has the rules and the full field list.
+
+- **Every request** has one line when its answer has been sent:
+  `{"time":"…","level":"info","event":"request","requestId":"…","userId":"…","groupId":"…","method":"POST","route":"/api/v2/groups/:id/tasks","durationMs":42,"status":201}`.
+  A refusal (4xx) is `"level":"warn"` with the error `code`; a failure (5xx) is `"level":"error"`
+  with `errorName`, `errorCode` and `frames` (where it was thrown). Slow answers (one second or
+  more) are warnings with `"slow":true`.
+- **Finding a problem someone reports.** An error message on the screen shows `Reference 6F9619FF`
+  after a server failure: search the log for `"requestId":"6f9619ff` (the first eight characters
+  of the request's id, lower case). The crash screen shows the reference of its own report: the
+  same search finds the `"event":"client"` line.
+- **How much is written.** `LOG_LEVEL` is `debug`, `info` (default), `warn` or `error`. Health
+  checks, the screen's five-second poll and files of the app are written only at `debug`.
+- **What is never written:** anything a person typed, any secret, any error message, any request
+  or response body. Only ids, codes, counts and stack locations.
+- **How long they are kept** is the host's setting, not the app's. Render's documentation lists
+  7 days for a Hobby workspace; longer needs a paid workspace or a log stream to another
+  provider (Render → Settings → Log Streams).
 
 ## Secret rotation (JWT_SECRET)
 

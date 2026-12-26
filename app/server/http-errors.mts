@@ -1,11 +1,14 @@
 // One exit for every API error: unmatched routes, deliberate Faults, body-parser rejections and
-// unexpected failures all leave through the same JSON envelope. Anything the server did not plan
-// for (a 5xx other than 501) is logged with the request id, the error class, a safe code and the
-// top stack frames. The error message is left out on purpose: driver and parser messages can
-// quote document values such as e-mail addresses, and telemetry must never carry them.
+// unexpected failures all leave through the same JSON envelope. What went wrong is kept with the
+// response so that the request's own log line (request-log.mts) can carry it: the error code
+// always, and for anything the server did not plan for (a 5xx other than 501) the error class,
+// a safe code and the top stack frames. The error message is left out on purpose: driver and
+// parser messages can quote document values such as e-mail addresses, and logs must never
+// carry them.
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { Fault } from './rules.mts';
 import { isRecord } from './domain-types.mts';
+import { errorFields, type LogFields } from './log.mts';
 
 const MAX_FRAMES = 8;
 const SAFE_CODE = /^[A-Z0-9_]{1,40}$/;
@@ -45,11 +48,21 @@ export function resolveError(err: unknown): { status: number; code: string } {
 
 export const shouldLog = (status: number) => status >= 500 && status !== 501;
 
-export function errorHandler(log: (line: string) => void = (line) => console.error(line)) {
+/** What a response's request line should say about the error that ended it. */
+export type Failure = { code: string; error?: LogFields };
+const failures = new WeakMap<Response, Failure>();
+export const failureOf = (res: Response): Failure | undefined => failures.get(res);
+
+/**
+ * `log`, when given, also receives a one-line text description of each unplanned failure. The
+ * running server passes none: its request log writes the structured line.
+ */
+export function errorHandler(log?: (line: string) => void) {
   return (err: unknown, req: Request, res: Response, next: NextFunction): void => {
     if (res.headersSent) return next(err);
     const { status, code } = resolveError(err);
-    if (shouldLog(status))
+    failures.set(res, shouldLog(status) ? { code, error: errorFields(err) } : { code });
+    if (log && shouldLog(status))
       log(
         'Request ' +
           req.requestId +

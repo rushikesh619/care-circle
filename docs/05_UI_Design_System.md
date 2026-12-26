@@ -178,3 +178,13 @@ The Vault screen is `Vault.tsx` (the page: list, filters and the one open dialog
 - Sizes and limits read "MB" and "KB" instead of "MiB"; the linked documents of a handover use the same wording.
 - New shared pieces: `SearchField` exported from `ListControls.tsx`; icons `file`, `image`, `lock`, `people`, `upload`.
 
+### Error references and the crash screen (UI/UX step 9)
+
+- **Reference on an error message.** When an error message follows a server failure (a 5xx
+  answer), a small line under it reads "Reference 6F9619FF": the first eight characters of the
+  failed request's id. It is a separate line, so the message text itself is unchanged. Refusals
+  (4xx) show no reference; their message already says what to do.
+- **Crash screen** (`app/src/ui/ErrorBoundary.tsx`). If drawing the app fails, the page shows
+  "Something went wrong", "Nothing you saved is lost. Reload to carry on." and a "Reload Ovi"
+  button, and, once the problem has been reported, "If this keeps happening, quote reference …".
+  It uses no other part of the app, so it works when the rest does not.

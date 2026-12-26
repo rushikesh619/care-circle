@@ -53,6 +53,8 @@ export default tseslint.config(
   {
     files: ['src/**/*.{js,mjs,ts,tsx,mts}'],
     languageOptions: { globals: globals.browser },
+    // The screen prints through src/logger.ts only, which also decides what leaves the device.
+    rules: { 'no-console': 'error' },
   },
   {
     // The offline app shell is a classic service-worker script, not a module.

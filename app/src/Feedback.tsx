@@ -1,7 +1,9 @@
 import { safeHandler } from './safe-handler';
 import { useEffect, useRef, useState } from 'react';
 import { RECOVERY_CODE_HELP } from './account-rules.mts';
-export type Toast = { id: string; kind: 'success' | 'error' | 'info'; message: string };
+type ToastKind = 'success' | 'error' | 'info';
+/** `reference`: the short code of the failed request an error is about, to quote to support. */
+export type Toast = { id: string; kind: ToastKind; message: string; reference?: string };
 function ToastItem({ item, dismiss }: { item: Toast; dismiss: (id: string) => void }) {
   useEffect(() => {
     const timer = window.setTimeout(() => dismiss(item.id), item.kind === 'error' ? 12000 : 6500);
@@ -21,6 +23,7 @@ function ToastItem({ item, dismiss }: { item: Toast; dismiss: (id: string) => vo
               : 'Information'}
         </strong>
         <p>{item.message}</p>
+        {item.reference && <small className="toast-reference">Reference {item.reference}</small>}
       </div>
       <button type="button" aria-label="Dismiss notification" onClick={() => dismiss(item.id)}>
         ×

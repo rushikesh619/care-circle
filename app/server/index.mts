@@ -42,7 +42,7 @@ import { noteCountsFromGroups, noteSummary } from './note-rules.mts';
 import { sessionState } from './session-state.mts';
 import { consentTerms, consentInput, consentSummary, type ConsentRow } from './consent-rules.mts';
 import { acceptedScanFilter, activeScanner } from './vault-scanner.mts';
-import { runInRequest, setActor } from './request-context.mts';
+import { runInRequest, setActor, setRequestId } from './request-context.mts';
 import { issueChallenge, reserveEmailBudget } from './challenges.mts';
 import { redisConfig, createRedisThrottle } from './redis.mts';
 import { mountGroups } from './groups.mts';
@@ -54,6 +54,9 @@ import { mountPrivacy } from './privacy.mts';
 import { mountVault } from './vault.mts';
 import { mountSwagger } from './swagger.mts';
 import { apiNotFound, notImplemented, errorHandler } from './http-errors.mts';
+import { log } from './log.mts';
+import { requestLog } from './request-log.mts';
+import { mountClientLog } from './client-log.mts';
 import { loadKeyring, accessTokenKey } from './keys.mts';
 import type { SyncSignal } from './outbox.mts';
 import mongoose from 'mongoose';
@@ -166,7 +169,7 @@ const emailSettings = emailConfig();
 const vaultScanner = activeScanner();
 const reconcileLink = triggerEnabled(hosting.hosted);
 const startupWatchdog = setInterval(
-  () => console.warn('Startup: still initializing after 60 seconds. Check Atlas status.'),
+  () => log.warn('startup', { step: 'still_initializing' }),
   60000,
 );
 startupWatchdog.unref();
@@ -189,10 +192,13 @@ app.use((_req, res, next) => {
 app.use((_req, _res, next) => runInRequest(next));
 app.use((req, res, next) => {
   req.requestId = randomUUID();
+  setRequestId(req.requestId);
   res.set('X-Request-Id', req.requestId);
   res.set('Cache-Control', 'no-store');
   next();
 });
+// One line per request once its answer has been sent (request-log.mts).
+app.use(requestLog(log));
 mountSwagger(app);
 app.use(express.json({ limit: '32kb', strict: true }));
 app.get('/health/live', (_req, res) => {
@@ -210,9 +216,7 @@ app.get('/health/redis', async (_req, res) => {
   res.status(ok ? 200 : 503).json({ status: ok ? 'ok' : 'unavailable' });
 });
 if (reconcileLink) app.get(TRIGGER_PATH, triggerHandler());
-console.log(
-  'Startup: reconcile trigger ' + (reconcileLink ? 'open at GET ' + TRIGGER_PATH : 'off'),
-);
+log.info('startup', { step: 'reconcile_trigger', outcome: reconcileLink ? 'open' : 'off' });
 async function auth(req: Request): Promise<Authenticated> {
   let p;
   try {
@@ -266,21 +270,18 @@ const challengeDelivery = emailSettings.enabled
       reserveBudget: () => reserveEmailBudget(db, emailSettings.dailyLimit),
     })
   : null;
-console.log(
-  'Startup: identity challenges via ' +
-    (emailSettings.enabled ? emailSettings.provider + ' email' : 'operator CLI'),
-);
+log.info('startup', {
+  step: 'identity_challenges',
+  channel: emailSettings.enabled ? emailSettings.provider : 'operator_cli',
+});
+// Without a scanner, files are stored as NOT_SCANNED: a warning, so it stands out.
 if (process.env.VAULT_ENABLED === 'true')
-  console.log(
-    vaultScanner === 'none'
-      ? 'Startup: vault enabled WITHOUT virus scanning (files are stored as NOT_SCANNED)'
-      : 'Startup: vault enabled with ClamAV scanning',
-  );
-if (testCodeActive())
-  console.warn(
-    'Startup: the fixed test code 111111 verifies email, resets passwords and passes MFA ' +
-      '(APP_ENV=dev).',
-  );
+  log[vaultScanner === 'none' ? 'warn' : 'info']('startup', {
+    step: 'vault',
+    outcome: vaultScanner === 'none' ? 'no_virus_scan' : 'clamav_scan',
+  });
+// The fixed test code verifies e-mail, resets passwords and passes MFA (APP_ENV=dev only).
+if (testCodeActive()) log.warn('startup', { step: 'fixed_test_code_active' });
 mountAuth(api, db, auth, sessionCheck, redis?.throttle, challengeDelivery);
 async function scope(a: Authenticated, g: Id, s: Session, write = false) {
   const session = await sessionCheck(a, s),
@@ -959,6 +960,7 @@ api.patch(
   }),
 );
 // Device push is in the contract but out of pilot scope; say so instead of faking an outage.
+mountClientLog(api, log);
 api.post('/devices', notImplemented);
 api.delete('/devices/:deviceId', notImplemented);
 api.use(apiNotFound);
@@ -975,12 +977,10 @@ app.use((_req, res) => {
 app.use(errorHandler());
 app.listen(hosting.port, hosting.host, () => {
   clearInterval(startupWatchdog);
-  console.log(
-    'Ovi server (APP_ENV=' +
-      appEnv() +
-      ', ' +
-      dataMode() +
-      ' flow) connected to Atlas; listening on ' +
-      (hosting.hosted ? 'the hosted interface behind HTTPS' : 'loopback'),
-  );
+  log.info('startup', {
+    step: 'listening',
+    env: appEnv(),
+    flow: dataMode(),
+    outcome: hosting.hosted ? 'hosted' : 'loopback',
+  });
 });

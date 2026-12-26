@@ -27,9 +27,10 @@ import {
 import { hostingConfig } from './hosting.mts';
 import { RECOVERY_CODE_COUNT, recoveryCodes, recoveryHash } from './recovery-codes.mts';
 import { setActor } from './request-context.mts';
-import { type ChallengeDelivery, inBackground } from './email.mts';
+import { type ChallengeDelivery, emailEvent, inBackground } from './email.mts';
 import { emailReachable } from './notification-email.mts';
 import { environmentPolicy } from './pilot-identifiers.mts';
+import { originAllowed } from './origin.mts';
 import {
   renewalCookieMaxAge,
   renewalTokenPurgeAfter,
@@ -48,7 +49,6 @@ const cookieOptions: CookieOptions = {
   secure: hosting.secureCookies, // false only for HTTP loopback staging.
   path: '/api/v2/auth',
 };
-const allowedOrigins = new Set(hosting.allowedOrigins);
 type RefreshToken = {
   _id: Id;
   sessionId: Id;
@@ -106,15 +106,8 @@ export function mountAuth(
     ring = () => loadKeyring(),
     challengeKey = () => ring().current.key('challenge');
 
-  const origin = (req: Request) => {
-    const value = req.get('Origin') ?? '';
-    const qaOrigin =
-      process.env.NODE_ENV === 'test' &&
-      process.env.CARE_CIRCLE_STAGE === 'synthetic-qa' &&
-      /^[1-9][0-9]{0,4}$/.test(process.env.PORT ?? '') &&
-      value === 'http://127.0.0.1:' + process.env.PORT;
-    ensure(allowedOrigins.has(value) || qaOrigin, 403, 'INVALID_ORIGIN');
-  };
+  const origin = (req: Request) =>
+    ensure(originAllowed(req.get('Origin') ?? ''), 403, 'INVALID_ORIGIN');
   const readCookie = (req: Request) => {
     const values = (req.get('Cookie') || '')
       .split(';')
@@ -128,7 +121,7 @@ export function mountAuth(
     if (delivery)
       inBackground(
         () => delivery.deliver(kind, email),
-        (event) => console.warn('Email delivery: ' + event),
+        (event) => emailEvent('account_code', event),
       );
   };
   const limited = new Map<string | undefined, { count: number; until: number }>(); // local single process limiter; persistent counters below for identifier attempts.

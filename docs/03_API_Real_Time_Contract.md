@@ -155,6 +155,16 @@ request's sort and filters and returns 400 `INVALID_CURSOR` if reused with diffe
 schemas are unchanged. Members and the circle list are bounded and unpaginated; the UI filters and
 sorts them in the browser.
 
+REST 2.22.0 (26 December 2026), logging. New `POST /client-logs`: the screen reports a problem
+of its own (an uncaught error, an unhandled promise, a failed render) for the server's log. No
+token; same origin only (403 `INVALID_ORIGIN`); 20 a minute per address (429 `RATE_LIMITED`);
+204 on success; nothing is stored. Body: `level` (`warn` or `error`), `kind` (`error`,
+`unhandledrejection`, `render`), `errorName` (a plain word), and optionally `frames` (up to eight
+`at …` stack lines), `view`, `appVersion` and `requestId` (the id of a failed request). There is
+no field for an error message. Every response already carried `X-Request-Id` and every error
+body `requestId`; the screen now shows its first eight characters as a reference after a server
+failure. No other request or response changes.
+
 REST 2.21.0 (26 December 2026), session endings. A session that reached the end of its 30 days
 and was never withdrawn now answers 401 `SESSION_EXPIRED`, from `POST /auth/refresh` and from any
 authenticated request; before, it answered `SESSION_REVOKED` like a withdrawn one.

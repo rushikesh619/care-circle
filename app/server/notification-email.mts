@@ -12,7 +12,13 @@ import { syntheticOnly, realFlow } from './app-env.mts';
 import type { Database } from './db.mts';
 import type { Id } from './http-types.mts';
 import { idText, isRecord } from './domain-types.mts';
-import { EmailDeliveryError, budgetDay, type EmailMessage, type Mailer } from './email.mts';
+import {
+  EmailDeliveryError,
+  budgetDay,
+  emailEvent,
+  type EmailMessage,
+  type Mailer,
+} from './email.mts';
 import {
   SYNTHETIC_IDENTIFIER,
   isMailbox,
@@ -238,7 +244,7 @@ export async function deliverNotificationEmails(deps: {
 }): Promise<DeliveryResult> {
   const { db, mailer } = deps,
     now = deps.now ?? new Date(),
-    log = deps.log ?? ((event: string) => console.warn('Notification email: ' + event)),
+    log = deps.log ?? ((event: string) => emailEvent('notification', event)),
     scope = deps.groupId ? { groupId: deps.groupId } : {},
     notifications = db.collection<DeliveryRow>('notifications'),
     result: DeliveryResult = { sent: 0, skipped: 0, deferred: 0, failed: 0, expired: 0 };

@@ -12,6 +12,7 @@ import { reminderDue, reminderRoles, reminderWindowMs } from './dose-reminders.m
 import { createMailer, emailConfig } from './email.mts';
 import { environmentPolicy } from './pilot-identifiers.mts';
 import { deliverNotificationEmails } from './notification-email.mts';
+import { errorFields, log } from './log.mts';
 type Id = mongoose.Types.ObjectId;
 type GroupRow = {
   _id: Id;
@@ -482,21 +483,20 @@ function publishTick() {
   if (stopping || publisher) return;
   publisher = publishOutbox(db, 50, scope.groupId)
     .then(({ failed }) => {
-      if (failed)
-        console.warn('Outbox publication deferred or failed. Inspect synthetic worker status.');
+      if (failed) log.warn('job', { job: 'outbox', outcome: 'deferred_or_failed', failed });
     })
-    .catch(() => console.error('Outbox publication unavailable. No record content logged.'))
+    .catch(() => log.error('job', { job: 'outbox', outcome: 'unavailable' }))
     .finally(() => {
       publisher = undefined;
     });
 }
 const publishing = process.argv.includes('--watch') ? setInterval(publishTick, 2000) : undefined;
 try {
-  console.log(
-    notificationMailer
-      ? 'Ovi synthetic reconciliation process started. Opted-in users receive digest emails.'
-      : 'Ovi synthetic reconciliation process started. No external notifications are sent.',
-  );
+  log.info('job', {
+    job: 'reconcile',
+    outcome: 'started',
+    channel: notificationMailer ? 'digest_email' : 'no_email',
+  });
   if (publishing) publishTick();
   do {
     try {
@@ -511,30 +511,25 @@ try {
           policy: environmentPolicy(),
           groupId: scope.groupId,
         });
-        console.log(
-          'Notification email: sent ' +
-            sent.sent +
-            ', skipped ' +
-            sent.skipped +
-            ', deferred ' +
-            sent.deferred +
-            ', failed ' +
-            sent.failed +
-            ', expired ' +
-            sent.expired +
-            '.',
-        );
+        log.info('job', {
+          job: 'notification_email',
+          outcome: 'complete',
+          sent: sent.sent,
+          skipped: sent.skipped,
+          deferred: sent.deferred,
+          failed: sent.failed,
+          expired: sent.expired,
+        });
       }
       await cleanupVault(db);
       if (!publishing) {
         const result = await publishOutbox(db, 50, scope.groupId);
         if (result.failed) process.exitCode = 1;
       }
-      console.log('Reconciliation pass complete.');
-    } catch {
-      console.error(
-        'Reconciliation pass failed; inspect Atlas connectivity and configuration. No record content logged.',
-      );
+      log.info('job', { job: 'reconcile', outcome: 'complete' });
+    } catch (error) {
+      // Class and place of the failure only: no record content is logged.
+      log.error('job', { job: 'reconcile', outcome: 'failed', ...errorFields(error) });
       if (!process.argv.includes('--watch')) process.exitCode = 1;
     }
     if (!process.argv.includes('--watch') || stopping) break;
