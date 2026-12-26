@@ -439,3 +439,22 @@ line. The reference identifies a request, not a person.
 Render's documentation lists 7 days for a Hobby workspace, 14 for Professional and 30 for
 Organization, drops lines beyond 6,000 a minute per instance, and offers log streams to another
 provider for longer retention (checked 26 December 2026).
+
+## Getting started list: what the device keeps (UI/UX step 15, 26 December 2026)
+
+The "Getting started" card on Overview makes no request of its own: it counts emergency contacts,
+medicines, members and open handovers in the records the page already holds.
+
+It keeps one small record per person and circle in `localStorage`, under
+`ovi.getting-started.v1:<user id>:<circle id>`: whether the list is folded, and which of its four
+items were seen done (`contacts`, `medicine`, `invite`, `handover`). Nothing else: no name, no
+contact, no medicine, nothing a person typed. The record is read strictly (`parseStartMemory` in
+`app/src/first-run-rules.mts`); anything unexpected in it is dropped, and a key is built only from
+two 24-character record ids.
+
+**Not cleared on sign-out** (for the owner to confirm). Clearing it would unfold the list and
+forget its ticks at every sign-in. It tells someone who inspects the device's storage that an
+account id belongs to a circle id, and which of four set-up steps were done; the emergency-card
+setting and the remembered flow are kept on the same terms. It grants nothing: the list is drawn
+only for a signed-in administrator from records the server returned.
+

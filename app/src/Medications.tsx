@@ -2,7 +2,8 @@
 // it is. "Medicines" is what has been prescribed. The one dialog or panel that is open lives
 // here, so a refresh of the lists never throws away what someone is typing. `OfflineDoses` is
 // the same day from the last synced records, for when there is no connection.
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { useLatestCallback } from './use-latest-callback';
 import type { Dose, Medication, Member } from './api-types';
 import { pageReader, type RequestBody } from './api-response';
 import { PageMore, manager, run, usePage, useSettling, type CareProps } from './care-common';
@@ -42,12 +43,20 @@ const doseDefaults: ListFilters = { sort: 'oldest', values: {} },
 const canRecord = (d: Dose) =>
   d.doseType === 'SCHEDULED' && (d.status === 'SCHEDULED' || d.status === 'MISSED');
 
-export function Medications(p: CareProps) {
+export function Medications(
+  p: CareProps & {
+    /** Open on the "Add medicine" form (asked for from Overview's getting-started list). */
+    startCreate?: boolean;
+    /** Called once that has been done, so it is not repeated on a later visit. */
+    onStarted?: () => void;
+  },
+) {
   const ids = useId();
   const zone = p.group.timezone,
     today = todayIn(zone);
-  const [view, setView] = useState<View>('doses'),
-    [open, setOpen] = useState<Open | null>(null),
+  // A screen opened to add a medicine starts on the list the new one will join.
+  const [view, setView] = useState<View>(p.startCreate ? 'medicines' : 'doses'),
+    [open, setOpen] = useState<Open | null>(p.startCreate ? { kind: 'create' } : null),
     [date, setDate] = useState(today),
     [doseFilters, setDoseFilters] = useState<ListFilters>(doseDefaults),
     [medicineFilters, setMedicineFilters] = useState<ListFilters>(medicineDefaults),
@@ -73,6 +82,10 @@ export function Medications(p: CareProps) {
       true,
     );
   const { isSettling, mark } = useSettling();
+  const started = useLatestCallback(() => p.onStarted?.());
+  useEffect(() => {
+    if (p.startCreate) started();
+  }, [p.startCreate, started]);
   const close = () => setOpen(null);
   // The newest copy of a record: a dialog opened on it keeps working on the latest version.
   const latestDose = (d: Dose) => logs.items.find((x) => x.id === d.id) ?? d,

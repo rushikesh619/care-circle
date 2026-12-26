@@ -3401,6 +3401,83 @@ fieldset:disabled .phone-box {
   border-radius: var(--radius-full);
   background: var(--color-primary);
 }
+/* "Getting started" on Overview (StartChecklist.tsx). */
+.start-list {
+  margin-bottom: var(--space-4);
+}
+.start-list h2 {
+  margin: 0;
+}
+.start-list > p.muted {
+  margin: var(--space-2) 0 var(--space-3);
+}
+.start-progress-text {
+  margin: 0 0 var(--space-2);
+  font-weight: 600;
+}
+.start-list-folded {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.start-list-folded h2 {
+  font-size: var(--text-md);
+}
+.start-items {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.start-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.start-item-mark {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+}
+.start-item-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.start-item-text span {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.start-item-done {
+  background: var(--color-surface-muted);
+}
+.start-item-done .start-item-mark {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #fff;
+}
+.start-item-done .start-item-text strong {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+@media (max-width: 560px) {
+  .start-item {
+    flex-wrap: wrap;
+  }
+  .start-item > button {
+    width: 100%;
+  }
+}
 .day-filters-toggle {
   margin-top: var(--space-4);
 }

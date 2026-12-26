@@ -16,6 +16,8 @@ import { Privacy } from './Privacy';
 import { clearAllDrafts } from './checklist-drafts.mts';
 import { Identity } from './Identity';
 import { CreateCircle } from './CreateCircle';
+import { StartChecklist } from './StartChecklist';
+import { startFacts, type StartItemId } from './first-run-rules.mts';
 import { Settings } from './Settings';
 import { AppHeader } from './AppHeader';
 import { NotificationBell } from './NotificationBell';
@@ -172,6 +174,8 @@ function App() {
     // that view to open the profile editor.
     [emergency, setEmergency] = useState(''),
     [profileRequest, setProfileRequest] = useState(false),
+    // "Getting started" asked for a new medicine or handover: its screen opens on the form.
+    [startCreate, setStartCreate] = useState<'' | 'medicine' | 'handover'>(''),
     // The page started without a session because the server could not be reached.
     [startedOffline, setStartedOffline] = useState(false),
     // The server said the last session ran out (and was not withdrawn): saved details stay.
@@ -841,6 +845,14 @@ function App() {
     setFocusTask('');
     setTab('Overview');
     setProfileRequest(true);
+  }
+  /** Goes to where an item of the "Getting started" list is done. */
+  function startAct(item: StartItemId) {
+    if (item === 'contacts') return setProfileRequest(true);
+    setFocusTask('');
+    if (item === 'invite') return setTab('Team');
+    setStartCreate(item);
+    setTab(item === 'medicine' ? 'Medications' : 'Handovers');
   }
   /**
    * Goes to the record a notification is about, in another care circle if need be. The inbox
@@ -1795,6 +1807,16 @@ function App() {
               )}
               {tab === 'Overview' && (
                 <>
+                  <StartChecklist
+                    key={me + ':' + gid}
+                    user={me}
+                    group={gid}
+                    role={role}
+                    online={online}
+                    facts={startFacts(snap)}
+                    disabled={disabled}
+                    onAct={startAct}
+                  />
                   <div className="metrics">
                     {[
                       ['Open handovers', snap.tasks.length],
@@ -1880,6 +1902,8 @@ function App() {
                   setTransferBusy={setBusy}
                   focusTaskId={focusTask || undefined}
                   onFocusClosed={() => setFocusTask('')}
+                  startCreate={startCreate === 'handover'}
+                  onStarted={() => setStartCreate('')}
                 />
               )}
               {!online && tab === 'Medications' && (
@@ -1912,6 +1936,8 @@ function App() {
                   onError={setError}
                   fmt={fmt}
                   setTransferBusy={setBusy}
+                  startCreate={startCreate === 'medicine'}
+                  onStarted={() => setStartCreate('')}
                 />
               )}
               {!online && tab === 'Team' && (

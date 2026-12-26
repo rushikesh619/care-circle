@@ -62,9 +62,13 @@ export function Handovers(
     /** A handover to show first, opened from a notification. */
     focusTaskId?: string;
     onFocusClosed?: () => void;
+    /** Open on the "New handover" form (asked for from Overview's getting-started list). */
+    startCreate?: boolean;
+    /** Called once that has been done, so it is not repeated on a later visit. */
+    onStarted?: () => void;
   },
 ) {
-  const [open, setOpen] = useState<Open | null>(null),
+  const [open, setOpen] = useState<Open | null>(p.startCreate ? { kind: 'create' } : null),
     [filters, setFilters] = useState<TaskListFilters>(defaultTaskFilters),
     [filtersShown, setFiltersShown] = useState(false);
   const list = usePage(
@@ -76,6 +80,10 @@ export function Handovers(
     true,
   );
   const { isSettling, mark } = useSettling();
+  const started = useLatestCallback(() => p.onStarted?.());
+  useEffect(() => {
+    if (p.startCreate) started();
+  }, [p.startCreate, started]);
   const focused = useFocusedTask(p, p.focusTaskId, () => p.onFocusClosed?.());
   const set = <K extends keyof TaskListFilters>(k: K, v: TaskListFilters[K]) =>
     setFilters((f) => ({ ...f, [k]: v }));
