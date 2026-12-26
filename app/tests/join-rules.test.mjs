@@ -5,8 +5,12 @@ import {
   INVITE_CODE_LENGTH,
   cleanInviteCode,
   inviteCodeState,
+  inviteFromHash,
   loadJoinWaiting,
+  loadLinkInvite,
   saveJoinWaiting,
+  saveLinkInvite,
+  takeLinkInvite,
 } from '../src/join-rules.mts';
 
 const code = 'A'.repeat(INVITE_CODE_LENGTH);
@@ -119,4 +123,90 @@ test('a browser that blocks storage only loses the reminder after a reload', () 
   assert.doesNotThrow(() => saveJoinWaiting(userId, null));
   assert.doesNotThrow(() => saveJoinWaiting(userId, blocked));
   assert.doesNotThrow(() => saveJoinWaiting('', blocked));
+});
+
+// Invitation links (UI/UX step 16): the code arrives in the address after `#invite=`.
+const linkCode = 'L'.repeat(INVITE_CODE_LENGTH);
+function memoryStore() {
+  const kept = new Map();
+  return {
+    getItem: (key) => (kept.has(key) ? kept.get(key) : null),
+    setItem: (key, value) => void kept.set(key, value),
+    removeItem: (key) => void kept.delete(key),
+    kept,
+  };
+}
+
+test('an address carries an invitation only as a complete code after #invite=', () => {
+  assert.equal(inviteFromHash('#invite=' + linkCode), linkCode);
+  assert.equal(inviteFromHash('#invite=' + 'aZ0_-'.repeat(8) + 'abc'), 'aZ0_-'.repeat(8) + 'abc');
+  for (const hash of [
+    '',
+    '#',
+    '#invite=',
+    '#invite=' + linkCode.slice(1),
+    '#invite=' + linkCode + 'x',
+    '#invite=' + linkCode.slice(1) + '!',
+    '#invite=' + linkCode + '&next=1',
+    '#Invite=' + linkCode,
+    '#/team?invite=' + linkCode,
+    'invite=' + linkCode,
+  ])
+    assert.equal(inviteFromHash(hash), '', hash);
+});
+
+test('a link’s code is taken out of the address and kept for the tab until it is dropped', () => {
+  const store = memoryStore();
+  let cleared = 0;
+  const place = (hash) => ({ hash, clearHash: () => void cleared++ });
+  // Nothing in the address and nothing kept.
+  assert.equal(takeLinkInvite(place(''), store), '');
+  assert.equal(cleared, 0);
+  // Opened from a link: kept, and the address is cleaned.
+  assert.equal(takeLinkInvite(place('#invite=' + linkCode), store), linkCode);
+  assert.equal(cleared, 1);
+  assert.deepEqual([...store.kept.values()], [linkCode]);
+  // After a reload the address is clean and the code is still waiting.
+  assert.equal(takeLinkInvite(place(''), store), linkCode);
+  assert.equal(loadLinkInvite(store), linkCode);
+  // An address with something else in its fragment is left alone.
+  assert.equal(takeLinkInvite(place('#settings'), store), linkCode);
+  assert.equal(cleared, 1);
+  // A second link replaces the first.
+  const other = 'M'.repeat(INVITE_CODE_LENGTH);
+  assert.equal(takeLinkInvite(place('#invite=' + other), store), other);
+  assert.equal(cleared, 2);
+  saveLinkInvite('', store);
+  assert.equal(loadLinkInvite(store), '');
+  assert.equal(store.kept.size, 0);
+});
+
+test('a kept value that is not a code is ignored, and blocked storage is not an error', () => {
+  const store = memoryStore();
+  store.setItem('ovi.invite-link', '<script>');
+  assert.equal(loadLinkInvite(store), '');
+  store.setItem('ovi.invite-link', linkCode.slice(2));
+  assert.equal(loadLinkInvite(store), '');
+  const blocked = {
+    getItem: () => {
+      throw new Error('blocked');
+    },
+    setItem: () => {
+      throw new Error('blocked');
+    },
+    removeItem: () => {
+      throw new Error('blocked');
+    },
+  };
+  assert.equal(loadLinkInvite(blocked), '');
+  assert.doesNotThrow(() => saveLinkInvite(linkCode, blocked));
+  // The code still reaches the app for this page view; only the reload is lost.
+  let cleared = false;
+  assert.equal(
+    takeLinkInvite({ hash: '#invite=' + linkCode, clearHash: () => (cleared = true) }, blocked),
+    linkCode,
+  );
+  assert.equal(cleared, true);
+  assert.equal(loadLinkInvite(null), '');
+  assert.doesNotThrow(() => saveLinkInvite(linkCode, null));
 });

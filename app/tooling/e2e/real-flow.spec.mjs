@@ -245,14 +245,14 @@ test('the real flow shows no synthetic wording and records the care-coordination
   await expect(saved).toBeVisible();
   expect(contactSaves).toHaveLength(2);
 
-  // The invitation form asks for the person's own email address, not a "test" one.
+  // The invite dialog asks for people's own email addresses, not "test" ones.
   await page.getByRole('button', { name: 'Team', exact: true }).click();
-  const invite = page.locator('article', {
-    has: page.getByRole('heading', { name: 'Invite a member' }),
-  });
-  await expect(invite.getByLabel('Their email address')).toBeVisible();
-  await expect(invite.getByText(/works only for the email address you enter here/)).toBeVisible();
-  await expect(page.getByText(/test email|synthetic|fictional/i)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Invite someone' }).click();
+  const invite = page.getByRole('dialog', { name: 'Invite a member' });
+  await invite.getByRole('radio', { name: /^Invite by email/ }).check();
+  await expect(invite.getByLabel('Email addresses')).toBeVisible();
+  await expect(invite.getByText('An invitation lasts 72 hours.', { exact: true })).toBeVisible();
+  await expect(page.getByText(/test email|test version|synthetic|fictional/i)).toHaveCount(0);
 });
 
 test('registering and asking for a password reset in the real flow use everyday wording', async ({

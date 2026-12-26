@@ -514,3 +514,33 @@ for it, or the creator who recorded consent as `SELF` while they are still a mem
 a further care receiver invitation, a role change to care receiver and an approval into that role
 answer 409 `CARE_RECIPIENT_EXISTS`. Confirmed by the owner on 27 December 2026: once a `SELF`
 creator has left the circle, the place counts as open again.
+
+## Invitation links on the device (UI/UX step 16 part 2, 27 December 2026)
+
+An invitation link is `<origin>/#invite=<code>`. The fragment is sent to no server, so the code
+reaches no access log; this section says what the screen does with it.
+
+- **Out of the address at once.** When the app starts, or the address changes while it is open,
+  a fragment that is exactly `#invite=` plus a complete code (43 characters of the code alphabet)
+  is taken out of the address bar with `history.replaceState`, so it is not left on screen,
+  bookmarked or copied with the address. Any other fragment is left alone.
+- **Kept for the tab.** The code is kept in `sessionStorage` under `ovi.invite-link`, so that it
+  is still there after signing in or registering, which may reload the page. This is the one
+  place the screen stores an invitation code; the waiting-for-approval marker beside it still
+  holds an account id only. Tab storage ends with the tab. The value is read strictly: anything
+  that is not a complete code is ignored.
+- **Removed** as soon as the code is used, when the person chooses "Enter a different code", or
+  when they go back from the join screen. It is not removed on sign-out, so that a person who
+  signed in to the wrong account can sign in to the right one and still join.
+- **One press, not none.** Opening a link never joins by itself: the person presses "Join
+  circle". A link is something another person sent, and following it must not change anything
+  before the person has seen what it is.
+- **What the person sees.** The join screen shows no circle name, no member and no other invited
+  person: the server has no request that describes an invitation before it is used. The
+  invitation email names the inviter and the circle.
+- **Who it works for.** Unchanged and decided by the server: a link sent by email works only for
+  the account verified with that address (404 `INVITE_NOT_FOUND` otherwise, said in words on the
+  screen); a shared code makes a join request for an administrator.
+- **What a holder of the unlocked device can do.** With the tab still open and the code not yet
+  used, they could join as whoever signs in. For an emailed invitation that is only the invited
+  account; for a shared code it is a request an administrator still has to approve.

@@ -416,7 +416,7 @@ test('inbox says who did what, counts unread and opens the handover', async ({ p
   await expect(page.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0);
 });
 
-test('caregivers have no relationship field in the roster, member editor or invite form', async ({
+test('caregivers have no relationship field in the roster, role dialog or invite dialog', async ({
   page,
 }) => {
   const userId = '000000000000000000000001',
@@ -492,25 +492,42 @@ test('caregivers have no relationship field in the roster, member editor or invi
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
   await page.getByRole('button', { name: 'Team', exact: true }).click();
-  const roster = page.locator('.team-entry .member p');
-  await expect(roster.filter({ hasText: /^Caregiver$/ })).toHaveCount(1);
-  await expect(roster.filter({ hasText: /^Family member · Daughter$/ })).toHaveCount(1);
-  await expect(page.getByLabel('Relationship to recipient')).toHaveCount(1);
-  await expect(page.getByLabel('Relationship to recipient')).toHaveValue('Daughter');
-  const invite = page.locator('article', {
-    has: page.getByRole('heading', { name: 'Invite a member' }),
-  });
-  await expect(invite.getByLabel('Role')).toHaveValue('CAREGIVER');
+  const row = (name) => page.locator('.team-row', { hasText: name }).locator('.team-row-meta');
+  await expect(row('QA helper')).toHaveText('Caregiver');
+  await expect(row('QA sibling')).toContainText('Family member');
+  await expect(row('QA sibling')).toContainText('Daughter');
+  // Nothing is edited in the list itself.
+  await expect(page.getByLabel('Relationship to recipient')).toHaveCount(0);
+
+  // The role dialog asks for a relationship only for roles that have one.
+  await page.getByRole('button', { name: 'Actions for QA sibling' }).click();
+  await page.getByRole('menuitem', { name: 'Change role' }).click();
+  const roleDialog = page.getByRole('dialog', { name: 'Change role: QA sibling' });
+  await expect(roleDialog.getByLabel('Relationship to recipient')).toHaveValue('Daughter');
+  await roleDialog.getByRole('radio', { name: /^Caregiver/ }).check();
+  await expect(roleDialog.getByLabel('Relationship to recipient')).toHaveCount(0);
+  await roleDialog.getByRole('radio', { name: /^Family member/ }).check();
+  await roleDialog.getByRole('button', { name: 'Back' }).click();
+  await expect(roleDialog).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Invite', exact: true }).click();
+  const invite = page.getByRole('dialog', { name: 'Invite a member' });
+  await expect(invite.getByLabel('Relationship to recipient')).toBeVisible();
+  await invite.getByRole('radio', { name: /^Caregiver/ }).check();
   await expect(invite.getByLabel('Relationship to recipient')).toHaveCount(0);
-  await invite.getByLabel('Intended test email').fill('helper@example.test');
-  await invite.getByRole('button', { name: 'Create invitation' }).click();
+  await invite.getByRole('radio', { name: /^Invite by email/ }).check();
+  await invite.getByLabel('Test email addresses').fill('helper@example.test');
+  await invite.getByRole('button', { name: 'Send invitation' }).click();
   await expect.poll(() => invitePosts.length).toBe(1);
   expect(invitePosts[0]).toEqual({
     role: 'CAREGIVER',
     maxUses: 1,
-    intendedIdentifier: 'helper@example.test',
+    emails: ['helper@example.test'],
   });
-  await invite.getByLabel('Role').selectOption('FAMILY_MEMBER');
+  // The refusal is shown inside the dialog, which stays open with what was typed.
+  await expect(invite.getByRole('alert')).toContainText('Some details were not accepted');
+  await expect(invite.getByLabel('Test email addresses')).toHaveValue('helper@example.test');
+  await invite.getByRole('radio', { name: /^Family member/ }).check();
   await expect(invite.getByLabel('Relationship to recipient')).toBeVisible();
 });
 
@@ -1296,7 +1313,9 @@ test('offline: last snapshot stays read-only with freshness; reconnect replaces 
 
   await page.getByRole('button', { name: 'Team', exact: true }).click();
   await expect(page.getByText('Offline copy from')).toBeVisible();
-  await expect(page.getByText('QA admin (you)')).toBeVisible();
+  await expect(
+    page.locator('.team-row', { hasText: 'QA admin' }).getByText('You', { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText('Fictional carer')).toBeVisible();
   await expect(page.getByRole('button', { name: /invite|remove|role|leave/i })).toHaveCount(0);
 
@@ -1389,7 +1408,9 @@ test('offline: a dropped connection the browser still calls online is detected a
   expect(await page.evaluate(() => navigator.onLine)).toBe(true);
   await expect(page.getByRole('heading', { name: 'Workspace unavailable' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Team', exact: true }).click();
-  await expect(page.getByText('QA carer (you)')).toBeVisible();
+  await expect(
+    page.locator('.team-row', { hasText: 'QA carer' }).getByText('You', { exact: true }),
+  ).toBeVisible();
 
   const before = snapshots;
   down = false;

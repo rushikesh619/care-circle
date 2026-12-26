@@ -145,7 +145,11 @@ test('the administrator of a new circle is shown four things to do, each leading
   // Inviting is on the Team page.
   await overview(page).click();
   await list(page).getByRole('button', { name: 'Invite someone' }).click();
-  await expect(page.getByRole('heading', { name: 'Invite a member' })).toBeVisible();
+  const invite = page.getByRole('dialog', { name: 'Invite a member' });
+  await expect(invite).toBeVisible();
+  await invite.getByRole('button', { name: 'Close' }).click();
+  await expect(invite).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Care team' })).toBeVisible();
 
   // The form was asked for once: going to Medications by the menu opens no form.
   await page
