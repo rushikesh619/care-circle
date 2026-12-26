@@ -4,6 +4,7 @@ import { fictionalPhonePattern } from './app-mode.mts';
 import { PhoneField } from './PhoneField';
 import { PasswordInput } from './PasswordInput';
 import { phoneBlank, phoneProblem } from './phone-rules.mts';
+import { contactsProblem } from './contact-rules.mts';
 import { needsRelationship, relationshipFields, roleSummary } from './relationship.mts';
 import { useEffect, useRef, useState } from 'react';
 import type { Group, Member, Invite, AdminRedemption, Contact } from './api-types';
@@ -44,7 +45,9 @@ const description = (e: unknown) =>
         ? 'The code was already replaced or created. Refresh invitations and generate a new code if needed.'
         : e.message === 'MFA_REQUIRED'
           ? 'Authenticator confirmation is required.'
-          : e.message.replaceAll('_', ' ')
+          : e.message === 'VALIDATION_FAILED'
+            ? 'Not saved. Some details were not accepted. Check what you entered and try again.'
+            : e.message.replaceAll('_', ' ')
     : 'Request failed';
 type Command = { path: string; method: string; body?: RequestBody; version?: number; key: string };
 function useCommand(p: Props) {
@@ -836,6 +839,7 @@ export function GroupProfile(
     body: RequestBody | undefined,
     version: number,
   ) {
+    setNotice('');
     const r = await run(path, method, body, version);
     if (r) {
       setContacts(parseResponse('Group', r.result).emergencyContacts);
@@ -868,7 +872,12 @@ export function GroupProfile(
   if (tpaGiven) insurance.tpaPhone = tpaPhone.trim();
   const contactsDirty = JSON.stringify(contacts) !== JSON.stringify(g.emergencyContacts || []);
   return (
-    <details className="card profile-editor" ref={editor}>
+    <details
+      className="card profile-editor"
+      ref={editor}
+      // "Saved successfully." is about the last save: any later edit takes it away.
+      onChange={() => setNotice('')}
+    >
       <summary className="group-summary" ref={editorTitle}>
         Edit recipient and emergency contacts
       </summary>
@@ -1030,17 +1039,12 @@ export function GroupProfile(
         className="group-form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (real)
-            for (const [i, c] of contacts.entries()) {
-              const numbers = [c.phone, ...(c.otherPhones ?? []).filter((n) => !phoneBlank(n))];
-              const problem =
-                numbers.map((n) => phoneProblem(n, true)).find(Boolean) ??
-                (new Set(numbers).size < numbers.length ? 'The same number is added twice.' : null);
-              if (problem) {
-                p.onError('Contact ' + (i + 1) + ': ' + problem);
-                return;
-              }
-            }
+          setNotice('');
+          const problem = contactsProblem(contacts, real);
+          if (problem) {
+            p.onError(problem);
+            return;
+          }
           void save(
             base + '/emergency-contacts',
             'PUT',
@@ -1150,7 +1154,10 @@ export function GroupProfile(
             <button
               type="button"
               disabled={disabled}
-              onClick={() => setContacts((x) => x.filter((_, j) => j !== i))}
+              onClick={() => {
+                setNotice('');
+                setContacts((x) => x.filter((_, j) => j !== i));
+              }}
             >
               Remove contact
             </button>
@@ -1160,12 +1167,13 @@ export function GroupProfile(
           <button
             type="button"
             disabled={disabled || contacts.length >= 50}
-            onClick={() =>
+            onClick={() => {
+              setNotice('');
               setContacts((x) => [
                 ...x,
                 { name: '', category: 'DOCTOR', phone: real ? '+91' : '', priority: x.length + 1 },
-              ])
-            }
+              ]);
+            }}
           >
             Add contact
           </button>

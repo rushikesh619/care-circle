@@ -212,6 +212,25 @@ test('the real flow shows no synthetic wording and records the care-coordination
   ]);
   await expect(saveContacts).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Confirm contact' }).first()).toBeVisible();
+
+  // The success note goes away with the next change, and a refused contact says what to fix.
+  const saved = page.getByText('Saved successfully.', { exact: true });
+  await expect(saved).toBeVisible();
+  await page.getByRole('button', { name: 'Add contact' }).click();
+  await expect(saved).toHaveCount(0);
+  await page.getByLabel('Name', { exact: true }).nth(2).fill('Ambi');
+  await page.getByLabel('Category').nth(2).selectOption('AMBULANCE');
+  await page.getByLabel('Phone type').nth(2).selectOption('PUBLIC');
+  await saveContacts.click();
+  await expect(
+    page.getByText(/Contact 3 \(Ambi\): 112 is a public emergency number/),
+  ).toBeVisible();
+  await expect(saved).toHaveCount(0);
+  expect(contactSaves).toHaveLength(1);
+  await page.getByLabel('Name', { exact: true }).nth(2).fill('Public ambulance');
+  await saveContacts.click();
+  await expect(saved).toBeVisible();
+  expect(contactSaves).toHaveLength(2);
 });
 
 test('a server that reports the synthetic flow keeps the synthetic wording', async ({ page }) => {
