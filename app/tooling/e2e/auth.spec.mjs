@@ -35,14 +35,36 @@ test('signed-out layout does not mount the care workspace', async ({ page }) => 
   expect(overflow).toBe(false);
 });
 
-test('registration and verification tabs expose their expected fields', async ({ page }) => {
-  await page.getByRole('button', { name: 'Register', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
-  await expect(page.getByLabel('Display name')).toBeVisible();
-  await page.getByRole('button', { name: 'Verify', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible();
-  await expect(page.getByLabel('Verification code')).toBeVisible();
+test('each signed-out screen is reached by a link and shows only its own fields', async ({
+  page,
+}) => {
+  // Sign in: two fields, and no rule under a password that already exists.
+  await expect(page.getByLabel('Email address')).toBeVisible();
   await expect(page.getByLabel('Password')).toBeVisible();
+  await expect(page.getByLabel('Your name')).toHaveCount(0);
+  await expect(page.getByText('12 characters or more', { exact: true })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  const title = page.getByRole('heading', { name: 'Create your account' });
+  await expect(title).toBeVisible();
+  // A new screen is read from its title.
+  await expect(title).toBeFocused();
+  await expect(page.getByLabel('Your name')).toBeVisible();
+  await expect(page.getByLabel('Password')).toHaveAccessibleDescription('12 characters or more');
+  await expect(page.getByText(/Never enter real patient information/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await expect(page.getByText(/Never enter real patient information/)).toHaveCount(0);
+
+  // Someone who registered elsewhere, or reloaded long ago, can still enter a code.
+  await page.getByRole('button', { name: 'Enter a verification code' }).click();
+  await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible();
+  await expect(page.getByLabel('Email address')).toBeVisible();
+  await expect(page.getByLabel('Password')).toBeVisible();
+  await expect(page.getByLabel('Verification code')).toBeVisible();
+  await page.getByRole('button', { name: 'Back to sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 });
 
 test('verification carries the registered password and keeps the code on mismatch', async ({
@@ -54,8 +76,8 @@ test('verification carries the registered password and keeps the code on mismatc
     bodies.push(route.request().postDataJSON());
     return error(route, 401, 'INVALID_CREDENTIALS');
   });
-  await page.getByRole('button', { name: 'Register', exact: true }).click();
-  await page.getByLabel('Display name').fill('Fictional Pilot');
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await page.getByLabel('Your name').fill('Fictional Pilot');
   await page.getByLabel('Email address').fill('pilot@example.test');
   await page.getByLabel('Password').fill('fictional-pilot-password');
   await page.getByRole('button', { name: 'Create account' }).click();
@@ -63,11 +85,17 @@ test('verification carries the registered password and keeps the code on mismatc
   await expect(page.getByText(/verification code is on its way/)).toBeVisible();
   // Only the synthetic flow has an operator who can issue a code by hand.
   await expect(page.getByText(/ask the local development operator\.$/)).toBeVisible();
-  await expect(page.getByText('Registration submitted. Verify your test account.')).toBeVisible();
-  await expect(page.getByLabel('Password')).toHaveValue('fictional-pilot-password');
-  await page.getByLabel('Verification code').fill('123 456');
+  // The address and the password typed a moment ago are kept, not asked for again.
+  await expect(page.getByText('pilot@example.test', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Email address')).toHaveCount(0);
+  await expect(page.getByLabel('Password')).toHaveCount(0);
+  const code = page.getByLabel('Verification code');
+  await code.fill('123 456');
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
-  await expect(page.getByText(/That code or password is not correct/)).toBeVisible();
+  // With the password carried over only the code can be wrong: the problem is at its field.
+  await expect(code).toHaveAccessibleDescription(/^That code is not correct or has expired\./);
+  await expect(code).toHaveAttribute('aria-invalid', 'true');
+  await expect(code).toHaveValue('123456');
   expect(bodies).toEqual([
     { identifier: 'pilot@example.test', code: '123456', password: 'fictional-pilot-password' },
   ]);
@@ -81,8 +109,8 @@ test('a reload while a code is awaited returns to the verify step', async ({ pag
     bodies.push(route.request().postDataJSON());
     return error(route, 401, 'INVALID_CREDENTIALS');
   });
-  await page.getByRole('button', { name: 'Register', exact: true }).click();
-  await page.getByLabel('Display name').fill('Fictional Pilot');
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await page.getByLabel('Your name').fill('Fictional Pilot');
   await page.getByLabel('Email address').fill('pilot@example.test');
   await page.getByLabel('Password').fill('fictional-pilot-password');
   await page.getByRole('button', { name: 'Create account' }).click();
@@ -97,7 +125,10 @@ test('a reload while a code is awaited returns to the verify step', async ({ pag
   await page.getByRole('button', { name: 'Verify and sign in' }).click();
   await expect.poll(() => bodies.length).toBe(1);
   expect(bodies[0].code).toBe('111111');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  // After a reload the password is not held, so a refusal may be about either: it is shown
+  // above the fields.
+  await expect(page.getByRole('alert')).toHaveText(/^That code or password is not correct/);
+  await page.getByRole('button', { name: 'Back to sign in' }).click();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 });
@@ -110,8 +141,8 @@ test('resend code unlocks after 60 seconds and restarts the countdown', async ({
     resends.push(route.request().postDataJSON());
     return route.fulfill({ status: 202 });
   });
-  await page.getByRole('button', { name: 'Register', exact: true }).click();
-  await page.getByLabel('Display name').fill('Fictional Pilot');
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await page.getByLabel('Your name').fill('Fictional Pilot');
   await page.getByLabel('Email address').fill('pilot@example.test');
   await page.getByLabel('Password').fill('fictional-pilot-password');
   await page.getByRole('button', { name: 'Create account' }).click();

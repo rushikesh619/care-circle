@@ -502,17 +502,6 @@ footer {
     grid-template-columns: 1fr;
   }
 }
-.identity-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 20px 0;
-}
-.identity-tabs button[aria-pressed='true'] {
-  background: #e1f2ef;
-  border-color: #087b70;
-  color: #075b51;
-}
 .setup-key {
   display: block;
   background: #f1f5f6;
@@ -839,6 +828,208 @@ footer {
 }
 .auth-header:has(> button) {
   justify-content: space-between;
+}
+/*
+ * Signed-out screens (sign in, register, codes, password reset). On a phone the brand block is
+ * the logo and the tagline above the form. From 900px it becomes a panel beside the form that
+ * says what Ovi is for.
+ */
+.auth-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 20px 16px 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+}
+.auth-brand .brand {
+  margin: 0;
+}
+.auth-brand-body {
+  display: grid;
+  gap: var(--space-6);
+}
+.auth-tagline {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-weight: 600;
+  text-align: center;
+}
+.auth-art,
+.auth-benefits {
+  display: none;
+}
+.auth-art circle {
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-linecap: round;
+}
+.auth-art .auth-art-outer {
+  opacity: 0.2;
+}
+.auth-art .auth-art-middle {
+  opacity: 0.45;
+}
+.auth-art .auth-art-person {
+  fill: var(--color-ink);
+  stroke: none;
+}
+.auth-disclaimer {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+@media (min-width: 900px) {
+  .auth-split {
+    display: grid;
+    grid-template-columns: minmax(340px, 5fr) 7fr;
+  }
+  .auth-brand {
+    align-items: flex-start;
+    gap: var(--space-8);
+    padding: 40px 48px;
+    background: var(--color-primary-soft);
+  }
+  .auth-brand-body {
+    max-width: 26rem;
+    margin: auto 0;
+  }
+  .auth-art {
+    display: block;
+    width: 180px;
+    height: 180px;
+  }
+  .auth-tagline {
+    color: var(--color-ink);
+    font-size: 2.25rem;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    line-height: 1.15;
+    text-align: left;
+  }
+  .auth-benefits {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-lg);
+  }
+  .auth-benefits li {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+  .auth-benefits svg {
+    flex: 0 0 auto;
+    margin-top: 5px;
+    color: var(--color-primary);
+  }
+  .auth-split .auth-main {
+    align-self: center;
+    padding-bottom: var(--space-6);
+  }
+}
+/* The card itself: one screen at a time, read from its title. */
+.identity-card h1 {
+  margin: 0 0 var(--space-4);
+}
+.identity-card > p {
+  margin: 0 0 var(--space-4);
+}
+.identity-card h1 + .muted {
+  margin-top: calc(-1 * var(--space-2));
+}
+.identity-card h1:focus {
+  outline: none;
+}
+.identity-card h1:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+.identity-card > .identity-account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  margin: 0 0 var(--space-2);
+}
+.identity-submit {
+  width: 100%;
+}
+.identity-links {
+  display: grid;
+  justify-items: start;
+  margin-top: var(--space-3);
+}
+.identity-links p {
+  margin: 0;
+}
+/* A refusal that belongs to the whole form, shown above its first field. */
+.form-problem {
+  margin: 0 0 var(--space-4);
+  padding: 10px 12px;
+  border: 1px solid #e7b8b8;
+  border-radius: 9px;
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+.login .field .field-problem {
+  margin: -10px 0 16px;
+  font-size: var(--text-sm);
+}
+/*
+ * A one-time code: one input drawn as six boxes. The letter spacing puts each digit in its own
+ * box; the two background layers draw each box's border and its white inside, six times and no
+ * further. The input is wider than the boxes by the first digit's inset, so the caret after
+ * the sixth digit still fits and the digits never scroll sideways.
+ */
+.login input.code-field {
+  --code-box: 2.75rem;
+  --code-gap: 0.5rem;
+  --code-inset: calc((var(--code-box) - 1ch) / 2);
+  --code-boxes: calc(6 * (var(--code-box) + var(--code-gap)));
+  width: calc(var(--code-boxes) + var(--code-inset) + 2px);
+  max-width: 100%;
+  height: 3.25rem;
+  padding: 0 0 0 var(--code-inset);
+  border: 0;
+  border-radius: 0;
+  background:
+    repeating-linear-gradient(
+        to right,
+        transparent 0 1px,
+        var(--color-surface) 1px calc(var(--code-box) - 1px),
+        transparent calc(var(--code-box) - 1px) calc(var(--code-box) + var(--code-gap))
+      )
+      0 1px / var(--code-boxes) calc(100% - 2px) no-repeat,
+    repeating-linear-gradient(
+        to right,
+        var(--code-line, var(--color-border-strong)) 0 var(--code-box),
+        transparent var(--code-box) calc(var(--code-box) + var(--code-gap))
+      )
+      0 0 / var(--code-boxes) 100% no-repeat;
+  font:
+    600 1.5rem/1 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    'Liberation Mono',
+    monospace;
+  letter-spacing: calc(var(--code-box) + var(--code-gap) - 1ch);
+}
+.login input.code-field[aria-invalid='true'] {
+  --code-line: var(--color-danger);
+}
+@media (max-width: 380px) {
+  .login input.code-field {
+    --code-box: 2.25rem;
+    --code-gap: 0.375rem;
+  }
 }
 .onboarding-choices {
   display: grid;

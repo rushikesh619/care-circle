@@ -268,13 +268,10 @@ test('registering and asking for a password reset in the real flow use everyday 
   // Signing in repeats a password that already exists, so no rule is shown under it.
   await expect(rule).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await page.getByRole('button', { name: 'Create an account' }).click();
   await expect(rule).toBeVisible();
-  await expect(page.getByLabel('Password')).toHaveAttribute(
-    'aria-describedby',
-    'identity-password-rule',
-  );
-  await page.getByLabel('Display name').fill('Priya');
+  await expect(page.getByLabel('Password')).toHaveAccessibleDescription('12 characters or more');
+  await page.getByLabel('Your name').fill('Priya');
   await page.getByLabel('Email address').fill('priya@gmail.com');
   await page.getByLabel('Password').fill('a-long-unique-password');
   await page.getByRole('button', { name: 'Create account' }).click();
@@ -282,12 +279,14 @@ test('registering and asking for a password reset in the real flow use everyday 
   await expect(
     page.getByText(/^If this address can register, a verification code is on its way\./),
   ).toBeVisible();
-  await expect(page.getByText('Check your email for the verification code.')).toBeVisible();
   await expect(leftovers).toHaveCount(0);
-  // Verifying repeats the registered password: the rule is not shown again.
+  // The password typed a moment ago is kept: neither the field nor its rule is shown again.
+  await expect(page.getByLabel('Password')).toHaveCount(0);
   await expect(rule).toHaveCount(0);
+  // What Ovi is not stays on screen, as a quiet line under the form.
+  await expect(page.getByText('It is not an emergency or medical service.')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Back to sign in' }).click();
   await page.getByRole('button', { name: 'Forgot password?' }).click();
   await page.getByLabel('Email address').fill('priya@gmail.com');
   await page.getByRole('button', { name: 'Request reset code' }).click();
@@ -297,10 +296,11 @@ test('registering and asking for a password reset in the real flow use everyday 
   ).toBeVisible();
   await expect(leftovers).toHaveCount(0);
   await expect(rule).toBeVisible();
-  await expect(page.getByLabel('New password')).toHaveAttribute(
-    'aria-describedby',
-    'identity-password-rule',
+  await expect(page.getByLabel('New password')).toHaveAccessibleDescription(
+    '12 characters or more',
   );
+  await expect(page.getByText('priya@gmail.com', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Email address')).toHaveCount(0);
 });
 
 test('a server that reports the synthetic flow keeps the synthetic wording', async ({ page }) => {
