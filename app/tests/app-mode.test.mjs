@@ -114,7 +114,7 @@ test('the real flow never tells a user their data is fictional or a test', () =>
   for (const [key, value] of Object.entries(wording('real')))
     assert.doesNotMatch(
       value,
-      /synthetic|fictional|staging|pilot|\btest\b|example\.test|1202555/i,
+      /synthetic|fictional|staging|pilot|\btest\b|example\.test|1202555|operator|development/i,
       key,
     );
   // It still says what the app is not, and where consent can be withdrawn.
@@ -122,6 +122,32 @@ test('the real flow never tells a user their data is fictional or a test', () =>
   assert.match(wording('real').consentNotice, /v1-draft/);
   assert.match(wording('real').consentNotice, /withdraw/);
   assert.match(wording('real').vaultUnscanned, /not virus-scanned/);
+});
+
+test('what follows registering, a reset request and an invitation is worded for each flow', () => {
+  const real = wording('real'),
+    synthetic = wording('synthetic');
+  // Both say where the code went and how long it lasts, without saying whether the address
+  // has an account.
+  for (const copy of [real, synthetic]) {
+    assert.match(copy.registerSent, /^(Registration submitted\. )?If this address can register,/);
+    assert.match(copy.registerSent, /verification code is on its way/);
+    assert.match(copy.resetSent, /^If an account exists for this address,/);
+    for (const text of [copy.registerSent, copy.resetSent])
+      assert.match(text, /spam folder; the code expires in 10 minutes\./);
+  }
+  // Only a development setup has an operator who can issue a code by hand.
+  assert.match(synthetic.registerSent, /ask the local development operator\.$/);
+  assert.match(synthetic.resetSent, /ask the local development operator\.$/);
+  assert.match(real.registerSent, /10 minutes\.$/);
+  assert.match(real.resetSent, /10 minutes\.$/);
+  assert.equal(synthetic.registeredToast, 'Registration submitted. Verify your test account.');
+  assert.equal(real.registeredToast, 'Check your email for the verification code.');
+  // The invitation form keeps its test labels in the synthetic flow only.
+  assert.equal(synthetic.inviteEmail, 'Intended test email');
+  assert.equal(real.inviteEmail, 'Their email address');
+  for (const copy of [real, synthetic]) assert.match(copy.inviteHelp, /expire after 72 hours/);
+  assert.match(real.inviteHelp, /needs your approval/);
 });
 
 test('the synthetic flow keeps its warnings', () => {

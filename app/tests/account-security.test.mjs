@@ -9,11 +9,15 @@ import {
 } from '../server/recovery-codes.mts';
 import {
   DELETE_CONFIRMATION,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_RULE,
   nameToSave,
   openDeletion,
   passwordProblem,
   recoveryCodesText,
 } from '../src/account-rules.mts';
+import { passwordHash } from '../server/identity.mts';
 import { input, output } from '../server/contracts.mts';
 
 test('recovery codes are ten distinct XXXX-XXXX-XXXX base32 codes', () => {
@@ -143,4 +147,26 @@ test('display name, recovery file and open deletion request rules', () => {
   assert.equal(openDeletion(rows).id, '3');
   assert.equal(openDeletion(rows.slice(0, 2)), undefined);
   assert.equal(openDeletion([{ id: '4', type: 'DELETE', status: 'PENDING' }]).id, '4');
+});
+
+test('the password rule shown on screen is the one the server applies', async () => {
+  assert.equal(PASSWORD_RULE, '12 characters or more');
+  await assert.rejects(passwordHash('x'.repeat(PASSWORD_MIN_LENGTH - 1)), {
+    code: 'VALIDATION_FAILED',
+  });
+  await assert.rejects(passwordHash('x'.repeat(PASSWORD_MAX_LENGTH + 1)), {
+    code: 'VALIDATION_FAILED',
+  });
+  for (const length of [PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH])
+    assert.equal(typeof (await passwordHash('x'.repeat(length))), 'string');
+  // The change-password form names the same limits.
+  const current = 'a-current-password';
+  assert.match(
+    passwordProblem(current, 'x'.repeat(PASSWORD_MIN_LENGTH - 1), 'x'),
+    new RegExp('at least ' + PASSWORD_MIN_LENGTH + ' characters'),
+  );
+  assert.match(
+    passwordProblem(current, 'x'.repeat(PASSWORD_MAX_LENGTH + 1), 'x'),
+    new RegExp('at most ' + PASSWORD_MAX_LENGTH + ' characters'),
+  );
 });

@@ -61,6 +61,9 @@ test('verification carries the registered password and keeps the code on mismatc
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible();
   await expect(page.getByText(/verification code is on its way/)).toBeVisible();
+  // Only the synthetic flow has an operator who can issue a code by hand.
+  await expect(page.getByText(/ask the local development operator\.$/)).toBeVisible();
+  await expect(page.getByText('Registration submitted. Verify your test account.')).toBeVisible();
   await expect(page.getByLabel('Password')).toHaveValue('fictional-pilot-password');
   await page.getByLabel('Verification code').fill('123 456');
   await page.getByRole('button', { name: 'Verify and sign in' }).click();

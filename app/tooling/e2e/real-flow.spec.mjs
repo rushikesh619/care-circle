@@ -81,6 +81,11 @@ test('the real flow shows no synthetic wording and records the care-coordination
     }
     if (path === '/groups')
       return route.fulfill({ json: { items: group ? [group] : [], nextCursor: null } });
+    if (
+      path === '/groups/' + groupId + '/invites' ||
+      path === '/groups/' + groupId + '/redemptions'
+    )
+      return route.fulfill({ json: { items: [], nextCursor: null } });
     if (path === '/groups/' + groupId + '/snapshot' && group)
       return route.fulfill({
         json: {
@@ -231,6 +236,71 @@ test('the real flow shows no synthetic wording and records the care-coordination
   await saveContacts.click();
   await expect(saved).toBeVisible();
   expect(contactSaves).toHaveLength(2);
+
+  // The invitation form asks for the person's own email address, not a "test" one.
+  await page.getByRole('button', { name: 'Team', exact: true }).click();
+  const invite = page.locator('article', {
+    has: page.getByRole('heading', { name: 'Invite a member' }),
+  });
+  await expect(invite.getByLabel('Their email address')).toBeVisible();
+  await expect(invite.getByText(/works only for the email address you enter here/)).toBeVisible();
+  await expect(page.getByText(/test email|synthetic|fictional/i)).toHaveCount(0);
+});
+
+test('registering and asking for a password reset in the real flow use everyday wording', async ({
+  page,
+}) => {
+  await page.route('**/health/live', (route) =>
+    route.fulfill({ json: { status: 'ok', stage: 'synthetic-atlas', dataMode: 'real' } }),
+  );
+  await page.route('**/api/v2/**', (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v2', '');
+    if (path === '/auth/refresh') return error(route, 401, 'SESSION_REVOKED');
+    if (path === '/auth/register') return route.fulfill({ status: 202 });
+    if (path === '/auth/password-reset/request') return route.fulfill({ status: 204 });
+    return error(route, 503, 'DEPENDENCY_UNAVAILABLE');
+  });
+  await page.goto('/');
+  await expect(page).toHaveTitle('Ovi');
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  const rule = page.getByText('12 characters or more', { exact: true }),
+    leftovers = page.getByText(/development operator|test account|synthetic|fictional/i);
+  // Signing in repeats a password that already exists, so no rule is shown under it.
+  await expect(rule).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect(rule).toBeVisible();
+  await expect(page.getByLabel('Password')).toHaveAttribute(
+    'aria-describedby',
+    'identity-password-rule',
+  );
+  await page.getByLabel('Display name').fill('Priya');
+  await page.getByLabel('Email address').fill('priya@gmail.com');
+  await page.getByLabel('Password').fill('a-long-unique-password');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible();
+  await expect(
+    page.getByText(/^If this address can register, a verification code is on its way\./),
+  ).toBeVisible();
+  await expect(page.getByText('Check your email for the verification code.')).toBeVisible();
+  await expect(leftovers).toHaveCount(0);
+  // Verifying repeats the registered password: the rule is not shown again.
+  await expect(rule).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Forgot password?' }).click();
+  await page.getByLabel('Email address').fill('priya@gmail.com');
+  await page.getByRole('button', { name: 'Request reset code' }).click();
+  await expect(page.getByRole('heading', { name: 'Confirm password reset' })).toBeVisible();
+  await expect(
+    page.getByText(/^If an account exists for this address, a reset code is on its way\./),
+  ).toBeVisible();
+  await expect(leftovers).toHaveCount(0);
+  await expect(rule).toBeVisible();
+  await expect(page.getByLabel('New password')).toHaveAttribute(
+    'aria-describedby',
+    'identity-password-rule',
+  );
 });
 
 test('a server that reports the synthetic flow keeps the synthetic wording', async ({ page }) => {

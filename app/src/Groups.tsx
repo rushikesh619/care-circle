@@ -387,10 +387,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
         <>
           <article className="card">
             <h2>Invite a member</h2>
-            <p className="muted">
-              Invitations expire after 72 hours. Single-use invitations are bound to a verified test
-              email; multi-use invitations require administrator approval.
-            </p>
+            <p className="muted">{copy.inviteHelp}</p>
             <form
               className="group-form"
               onSubmit={(e) => {
@@ -440,7 +437,7 @@ export function TeamManagement(p: Props & { group: Group; members: Member[]; me:
               </label>
               {uses === 1 && (
                 <label>
-                  Intended test email
+                  {copy.inviteEmail}
                   <input
                     type="email"
                     required

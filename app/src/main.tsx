@@ -1392,8 +1392,7 @@ function App() {
   };
   async function publicRequest(path: string, o: RequestInit = {}) {
     const r = await api('', path, o);
-    if (path === '/auth/register')
-      toast('success', 'Registration submitted. Verify your test account.');
+    if (path === '/auth/register') toast('success', copy.registeredToast);
     else if (path === '/auth/verify') toast('success', 'Account verified.');
     else if (path === '/auth/login') toast('success', 'Signed in successfully.');
     return r;

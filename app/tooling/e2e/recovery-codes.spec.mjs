@@ -145,6 +145,74 @@ test('setting up the first authenticator hands out recovery codes', async ({ pag
   ]);
 });
 
+const enrollment = {
+  enrollmentId: '000000000000000000000007',
+  secret: 'JBSWY3DPEHPK3PXPJBSWY3DP',
+  otpauthUri: 'otpauth://totp/Ovi:qa?secret=JBSWY3DPEHPK3PXPJBSWY3DP&issuer=Ovi',
+};
+
+/** Signs in without an authenticator and starts setting one up; returns its Settings card. */
+async function startAuthenticatorSetup(page) {
+  const user = { id: userId, name: 'QA user', timezone: 'Asia/Kolkata', mfaEnabled: false };
+  await signIn(page, user, (route, path) => {
+    if (path === '/auth/mfa/enroll') return route.fulfill({ status: 201, json: enrollment });
+    if (path === '/auth/mfa/recovery-codes')
+      return route.fulfill({ json: { remaining: 0, createdAt: timestamp } });
+    return null;
+  });
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await openSettings(page, 'Account security');
+  const mfa = page.locator('article', {
+    has: page.getByRole('heading', { name: 'Authenticator' }),
+  });
+  await mfa.getByRole('button', { name: 'Set up authenticator' }).click();
+  await expect(mfa.getByLabel('6-digit authenticator code')).toBeVisible();
+  return mfa;
+}
+
+test('the setup key can be copied, and a phone opens its authenticator app', async ({
+  page,
+  isMobile,
+}) => {
+  await page.addInitScript(() => {
+    globalThis.copied = [];
+    Object.defineProperty(globalThis.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text) => void globalThis.copied.push(text) },
+    });
+  });
+  const mfa = await startAuthenticatorSetup(page);
+  // A phone cannot scan its own screen, so it gets a link that opens the app; a computer
+  // has no authenticator app to open and keeps the code to scan.
+  const open = mfa.getByRole('link', { name: 'Open in authenticator app' });
+  if (isMobile) {
+    await expect(open).toHaveAttribute('href', enrollment.otpauthUri);
+    await expect(mfa.getByText(/cannot scan a code shown on this screen/)).toBeVisible();
+  } else await expect(open).toHaveCount(0);
+  // Copying needs no unfolding of the "Can’t scan?" section.
+  await mfa.getByRole('button', { name: 'Copy setup key' }).click();
+  await expect(
+    mfa.getByText('Setup key copied. Paste it into your authenticator app.'),
+  ).toBeVisible();
+  expect(await page.evaluate(() => globalThis.copied)).toEqual([enrollment.secret]);
+});
+
+test('a device that cannot copy says so and still shows the key to type', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(globalThis.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new Error('denied')) },
+    });
+  });
+  const mfa = await startAuthenticatorSetup(page);
+  await mfa.getByRole('button', { name: 'Copy setup key' }).click();
+  await expect(
+    mfa.getByText('Copying is not available on this device. Type the key shown below instead.'),
+  ).toBeVisible();
+  await mfa.getByText('Can’t scan? Enter the setup key manually').click();
+  await expect(mfa.locator('.setup-key')).toHaveText(enrollment.secret);
+});
+
 test('signing in with two-step sign-in but no recovery codes shows a reminder', async ({
   page,
 }) => {

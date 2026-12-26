@@ -7,7 +7,13 @@ import { PasswordInput } from './PasswordInput';
 import { readResponse } from './api-response';
 import type { MfaRecoveryCodes } from './api-types';
 import { RecoveryCodeList } from './RecoveryCodeList';
-import { RECOVERY_CODE_HELP } from './account-rules.mts';
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_RULE,
+  RECOVERY_CODE_HELP,
+} from './account-rules.mts';
+import { authenticatorLink, isHandheld } from './authenticator-setup-rules.mts';
 import { RESEND_COOLDOWN_SECONDS, resendLabel, resendWait } from './resend-timer.mts';
 import {
   CODE_DIGITS,
@@ -69,7 +75,9 @@ export function Identity({
       pending ? pending.sentAt + RESEND_COOLDOWN_SECONDS * 1000 : 0,
     ),
     [clock, setClock] = useState(() => Date.now());
-  const wait = resendWait(resendAllowedAt, clock);
+  const wait = resendWait(resendAllowedAt, clock),
+    // A password is being chosen, not repeated: the rule is shown under the field.
+    choosingPassword = mode === 'register' || mode === 'reset-confirm';
   useEffect(() => {
     if (resendAllowedAt <= Date.now()) return;
     const timer = setInterval(() => {
@@ -138,7 +146,7 @@ export function Identity({
         setNotice(
           confirming
             ? 'Password reset complete. Sign in again; your existing authenticator is still required if enrolled.'
-            : 'If an account exists for this address, a reset code is on its way. Check your inbox and spam folder; the code expires in 10 minutes. Without email delivery, ask the local development operator.',
+            : copy.resetSent,
         );
         return;
       }
@@ -158,9 +166,7 @@ export function Identity({
         change('verify');
         setPassword(registeredPassword);
         codeRequested('verify');
-        setNotice(
-          'Registration submitted. If this address can register, a verification code is on its way. Check your inbox and spam folder; the code expires in 10 minutes. Without email delivery, ask the local development operator.',
-        );
+        setNotice(copy.registerSent);
       } else {
         savePending(null);
         setPassword('');
@@ -262,17 +268,19 @@ export function Identity({
                 {mode === 'reset-confirm' ? 'New password' : 'Password'}
                 <PasswordInput
                   required
-                  minLength={12}
-                  maxLength={128}
-                  autoComplete={
-                    mode === 'register' || mode === 'reset-confirm'
-                      ? 'new-password'
-                      : 'current-password'
-                  }
+                  minLength={PASSWORD_MIN_LENGTH}
+                  maxLength={PASSWORD_MAX_LENGTH}
+                  autoComplete={choosingPassword ? 'new-password' : 'current-password'}
+                  aria-describedby={choosingPassword ? 'identity-password-rule' : undefined}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
               </label>
+            )}
+            {choosingPassword && (
+              <p className="field-hint" id="identity-password-rule">
+                {PASSWORD_RULE}
+              </p>
             )}
             {(mode === 'verify' || mode === 'reset-confirm' || (mode === 'login' && needsMfa)) && (
               <label>
@@ -396,7 +404,19 @@ export function MfaSetup({
 }) {
   const [enrollment, setEnrollment] = useState<MfaEnrollment | null>(null),
     [code, setCode] = useState(''),
-    [codes, setCodes] = useState<MfaRecoveryCodes | null>(null);
+    [codes, setCodes] = useState<MfaRecoveryCodes | null>(null),
+    [keyNote, setKeyNote] = useState('');
+  // On a phone or tablet the authenticator app is on this device, so it is opened, not scanned.
+  const appLink =
+    enrollment && isHandheld(navigator) ? authenticatorLink(enrollment.otpauthUri) : null;
+  async function copyKey(secret: string) {
+    try {
+      await navigator.clipboard.writeText(secret);
+      setKeyNote('Setup key copied. Paste it into your authenticator app.');
+    } catch {
+      setKeyNote('Copying is not available on this device. Type the key shown below instead.');
+    }
+  }
   async function run(fn: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -447,6 +467,7 @@ export function MfaSetup({
                   parseMfaEnrollment(await request('/auth/mfa/enroll', { method: 'POST' })),
                 );
                 setCode('');
+                setKeyNote('');
               }),
             )}
           >
@@ -490,11 +511,36 @@ export function MfaSetup({
             });
           }}
         >
+          {appLink && (
+            <div className="mfa-open">
+              <p className="muted">
+                Your authenticator app is on this device, so it cannot scan a code shown on this
+                screen. Open the app from here, or copy the setup key into it.
+              </p>
+              <a className="link-action" href={appLink}>
+                Open in authenticator app
+              </a>
+            </div>
+          )}
           <AuthenticatorQr
             key={enrollment.enrollmentId}
             uri={enrollment.otpauthUri}
             secret={enrollment.secret}
           />
+          <div className="mfa-key-actions">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={safeHandler(onError, () => copyKey(enrollment.secret))}
+            >
+              Copy setup key
+            </button>
+            {keyNote && (
+              <p className="muted" role="status">
+                {keyNote}
+              </p>
+            )}
+          </div>
           <details className="mfa-manual">
             <summary>Can’t scan? Enter the setup key manually</summary>
             <p>

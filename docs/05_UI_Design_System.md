@@ -61,6 +61,14 @@ Added responsive login, register, test verification, manual authenticator enroll
 ### Authenticator enrollment QR
 Show a high-contrast black/white QR with a four-module quiet zone during pending enrollment, with scanning instructions and an expandable manual-key fallback. Render from the existing otpauth URI locally as SVG; remove it when enrollment completes or the screen unmounts. Already-confirmed MFA remains unchanged. Mobile scanning and accessibility checks are pending.
 
+### Authenticator on the same device, password rule, wording by flow (UI/UX step 10)
+- **Same device.** A phone or tablet cannot scan a code shown on its own screen. There the enrollment screen shows, above the QR code, one sentence saying so and an "Open in authenticator app" link made from the enrollment's `otpauth` address. A computer does not get the link: it has no authenticator app to open. Which is which is decided in `app/src/authenticator-setup-rules.mts` (`isHandheld`): Android, iPhone and iPad by name, and an iPad that asks for desktop sites by its touch screen. The address becomes a link only if it is a time-based one-time-password address (`authenticatorLink`); nothing else an answer might carry is ever followed.
+- **Copy setup key.** A button under the QR code on every device copies the key; a line under it says that it was copied, or that copying is not available and the key can be typed from "Can't scan?". The key is never logged.
+- **Password rule.** Wherever a password is chosen (Register, the new password after a reset, Change password in Settings) the rule "12 characters or more" is on screen, under the field or in its label, and tied to the field for screen readers. It is not shown where an existing password is repeated (Sign in, Verify). The limits live in `app/src/account-rules.mts` and a unit test holds them against the server's check.
+- **Wording by flow.** Text that differs between the synthetic and the real flow lives in `app/src/app-mode.mts`, never in a component. Added in this step: the notices after registering and after asking for a reset, the registration message, and the invitation form's help and email label. A unit test refuses "test", "pilot", "operator" and "development" in any real-flow text.
+
+The guided authenticator setup (two paths, step 13 of the second round) builds on these parts.
+
 ### Group and team UI increment
 Overview includes expandable group profile/emergency contact forms; Team includes member editing, promotion/removal/leave, invite creation, one-time copy/hide, invite history and approval requests. A separate Join care circle form is available before group creation and in the signed-in header. Account ID is the only applicant identifier in the current redemption DTO. Unsupported verified-contact and offline actions are not simulated. Browser/mobile/accessibility regression remains pending.
 
