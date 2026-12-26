@@ -39,6 +39,7 @@ import { relationShown } from './group-rules.mts';
 import { TRIGGER_PATH, triggerEnabled, triggerHandler } from './reconcile-trigger.mts';
 import { recipientAtCreation, groupWithHealthEntries } from './recipient-rules.mts';
 import { noteCountsFromGroups, noteSummary } from './note-rules.mts';
+import { sessionState } from './session-state.mts';
 import { consentTerms, consentInput, consentSummary, type ConsentRow } from './consent-rules.mts';
 import { acceptedScanFilter, activeScanner } from './vault-scanner.mts';
 import { runInRequest, setActor } from './request-context.mts';
@@ -240,11 +241,15 @@ async function sessionCheck(a: Authenticated, s: Session): Promise<SessionRow> {
     { _id: a.userId, sessionEpoch: a.epoch, disabledAt: null, ...syntheticOnly() },
     opt,
   );
-  const session = await c<SessionRow>('sessions').findOne(
-    { _id: a.sid, userId: a.userId, revokedAt: null, expiresAt: { $gt: new Date() } },
-    opt,
+  const session = await c<SessionRow>('sessions').findOne({ _id: a.sid, userId: a.userId }, opt);
+  const state = sessionState(session, new Date());
+  ensure(
+    user && session && state !== 'revoked' && (user.emailVerifiedAt || user.phoneVerifiedAt),
+    401,
+    'SESSION_REVOKED',
   );
-  ensure(user && session && (user.emailVerifiedAt || user.phoneVerifiedAt), 401, 'SESSION_REVOKED');
+  // Ran out, never withdrawn: the device keeps what it saved (session-state.mts).
+  ensure(state === 'live', 401, 'SESSION_EXPIRED');
   return session;
 }
 const challengeDelivery = emailSettings.enabled

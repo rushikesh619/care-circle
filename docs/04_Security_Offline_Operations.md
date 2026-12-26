@@ -301,26 +301,52 @@ card, and Settings says so in those words.
 - A saved copy is read-only: no "Add now", no editing. Call links follow the flow remembered from
   the last visit, so the synthetic flow still offers none.
 
-**When it is erased.** Until the server can tell an expired session from a revoked one (roadmap
-step 8), every refusal erases:
-- sign-out on this device, including "Sign out of all devices";
-- any session refusal by the server (401 `INVALID_TOKEN` or `SESSION_REVOKED`), at page start or
-  later. A lost connection, a timeout or a 5xx is not a refusal and erases nothing;
+**When it is erased, and when it is kept (roadmap step 8, REST 2.21.0).** The copy is erased when
+access is withdrawn or cannot be confirmed, and kept when a session simply ran out.
+
+Erased:
+- sign-out on this device, including "Sign out of all devices", also when the session had already
+  run out;
+- the server answering 401 `SESSION_REVOKED` at page start or later: the session was withdrawn
+  ("Sign out of all devices" or a password change on another device, the account closed, a
+  renewal token used twice), or the server does not know it;
+- the server answering 401 `INVALID_TOKEN` to a renewal, which means the browser presented no
+  usable cookie;
 - another account signing in on the device (that account's own cards are then kept instead);
 - the account no longer belonging to the circle, the next time its circles load (skipped while
   the circle list is only partly loaded);
 - switching off "Keep emergency details on this device" in Settings → Privacy and data. The
   switch is per device (`localStorage` key `ovi.emergencyCard`), on by default, and other open
   tabs follow it.
+
+Kept:
+- the server answering 401 `SESSION_EXPIRED`: the session reached the end of its 30 days and
+  nobody withdrew it. The person is signed out; the sign-in screen lists the saved circles under
+  "Your session has ended, so you are not signed in", each with its SOS button, and signing in
+  again continues with the same copy;
+- a lost connection, a timeout or a 5xx, as before: these are not refusals.
+
+How the server tells the two apart (`app/server/session-state.mts`). A session lasts 30 days from
+sign-in. For 365 days after that the server keeps the hash of the session's newest renewal token,
+and the browser keeps presenting its cookie, which renews nothing once the session has ended. A
+renewal request for such a session answers `SESSION_EXPIRED` and leaves the cookie in place; the
+same request answers `SESSION_REVOKED` and clears the cookie as soon as the session, the token or
+the account has been withdrawn, so a later "Sign out of all devices", password change or account
+closure still reaches a device whose session had already run out. Withdrawal always wins over
+expiry. After the 365 days the server no longer knows the device and refuses it as withdrawn, so
+the copy is erased the next time that device starts the app online. Earlier renewal tokens of a
+session are still deleted when the session ends; only token hashes are kept, never a token.
+
 When one tab erases everything, the other open tabs are told at once and ask the server whether
 their own session still stands: a tab whose session ended with the first one is signed out too,
 and a tab with a session of its own stores its copy again. Two tabs never overwrite a newer copy
 with an older one.
-Known limit, to be closed by step 8: a session that merely expired while the device was offline
-is refused like a revoked one once the device is back online, so the copy is erased at that
-moment and saved again after the next sign-in. A device that stays offline keeps its copy. A
-device that is lost keeps its copy until it next reaches the server: local copies cannot be
-erased remotely (section 4).
+
+Known limits. A member who was removed from a circle, and whose session then ran out before the
+device next loaded its circles, keeps that circle's copy until they next sign in on that device:
+only a signed-in session can check memberships. A device that is lost keeps its copy until it next
+reaches the server: local copies cannot be erased remotely (section 4). Anyone holding the
+unlocked device can open the copy from the sign-in screen.
 
 **Offline app shell.** `app/public/sw.js` is a service worker registered by built apps only
 (`app/src/offline-shell.ts`). It stores the page, the script and style files the page names, and

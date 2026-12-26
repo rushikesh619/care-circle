@@ -371,3 +371,54 @@ test('QA-ID-04 issued email challenges replace open codes, honor the resend cool
     await db.collection('auth_attempts').deleteOne({ _id: budgetId });
   }
 });
+test('QA-ID-05 a session that ran out answers SESSION_EXPIRED and keeps its cookie; a later withdrawal still reaches it', async () => {
+  // Earlier tests in this file use the per-IP auth allowance (30 per minute); start a new window.
+  await delay(61000);
+  const day = 86400000,
+    memory = 365 * day;
+  const f = await fixture(db),
+    a = f.actors.caregiver;
+  const body = { identifier: a.email, password: a.password };
+  const tokens = db.collection('refresh_tokens');
+  const rowFor = (s) => tokens.findOne({ tokenHash: hash(s.cookie.split('=')[1]) });
+
+  // The cookie and the newest renewal token outlive the 30-day session by the memory period.
+  const login = await request('/auth/login', { body });
+  const first = session(login);
+  const maxAge = Number(/Max-Age=(\d+)/i.exec(login.headers.get('set-cookie'))?.[1]);
+  assert.ok(maxAge > 394 * 86400 && maxAge <= 395 * 86400, 'Cookie lifetime: ' + maxAge);
+  const issued = await rowFor(first);
+  const live = await db.collection('sessions').findOne({ _id: issued.sessionId });
+  assert.equal(+issued.purgeAfter - +live.expiresAt, memory);
+  // A replaced token goes when the session ends; its replacement is the one remembered.
+  const rotated = session(await request('/auth/refresh', { cookie: first.cookie }));
+  assert.equal(+(await rowFor(first)).purgeAfter, +live.expiresAt);
+  assert.equal(+(await rowFor(rotated)).purgeAfter - +live.expiresAt, memory);
+
+  // The session reaches the end of its time. Nobody withdrew it.
+  const past = new Date(Date.now() - 60000);
+  await db.collection('sessions').updateOne({ _id: live._id }, { $set: { expiresAt: past } });
+  await tokens.updateMany({ sessionId: live._id }, { $set: { expiresAt: past } });
+  deny(await request('/groups', { method: 'GET', token: rotated.token }), 401, 'SESSION_EXPIRED');
+  const expired = await request('/auth/refresh', { cookie: rotated.cookie });
+  deny(expired, 401, 'SESSION_EXPIRED');
+  assert.equal(expired.headers.has('set-cookie'), false, 'An expired session keeps its cookie');
+  // A token that was already replaced proves nothing about an ended session, and asking with it
+  // does not turn the expiry into a withdrawal.
+  deny(await request('/auth/refresh', { cookie: first.cookie }), 401, 'SESSION_REVOKED');
+  deny(await request('/auth/refresh', { cookie: rotated.cookie }), 401, 'SESSION_EXPIRED');
+  assert.equal((await db.collection('sessions').findOne({ _id: live._id })).revokedAt, null);
+
+  // "Sign out of all devices" on another device reaches the session that had already run out.
+  const other = session(await request('/auth/login', { body }));
+  assert.equal((await request('/auth/logout-all', { token: other.token })).status, 204);
+  const withdrawn = await request('/auth/refresh', { cookie: rotated.cookie });
+  deny(withdrawn, 401, 'SESSION_REVOKED');
+  assert.match(withdrawn.headers.get('set-cookie') ?? '', /^cc_refresh_token=;/);
+  deny(await request('/groups', { method: 'GET', token: rotated.token }), 401, 'SESSION_REVOKED');
+
+  // What the server does not know is refused as withdrawn; no cookie at all is not a session.
+  const unknown = 'cc_refresh_token=' + randomBytes(32).toString('base64url');
+  deny(await request('/auth/refresh', { cookie: unknown }), 401, 'SESSION_REVOKED');
+  deny(await request('/auth/refresh'), 401, 'INVALID_TOKEN');
+});

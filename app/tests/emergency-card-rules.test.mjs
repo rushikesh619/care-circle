@@ -9,6 +9,7 @@ import {
   detailsFromSnapshot,
   formatSynced,
   parseCard,
+  signedOutNotice,
 } from '../src/emergency-card-rules.mts';
 
 const userId = '0000000000000000000000a1',
@@ -283,4 +284,20 @@ test("formatSynced: in the circle's time zone, with a fallback", () => {
   assert.match(formatSynced('2026-12-25T05:37:00Z', 'Asia/Kolkata'), /25 Dec 2026, 11:07\s?am/i);
   assert.match(formatSynced('2026-12-25T05:37:00Z', 'Not/AZone'), /25 Dec 2026, 11:07\s?am/i);
   assert.equal(formatSynced('nonsense', 'Asia/Kolkata'), 'at an unknown time');
+});
+
+test('signedOutNotice: says why the person is not signed in, and that the saved details open', () => {
+  const offline = signedOutNotice(true, false),
+    expired = signedOutNotice(false, true),
+    unchecked = signedOutNotice(false, false);
+  assert.match(offline, /^Ovi cannot reach the server, so you are not signed in\. /);
+  assert.match(expired, /^Your session has ended, so you are not signed in\. /);
+  assert.match(unchecked, /^Your session could not be checked, so you are not signed in\. /);
+  for (const notice of [offline, expired, unchecked])
+    assert.match(notice, /The emergency details last saved here still open/);
+  // Only an ended session is certain that signing in will work now.
+  assert.match(expired, /Sign in to see current records\.$/);
+  assert.doesNotMatch(offline, /Sign in to see/);
+  // No connection is the more useful thing to say when both are true.
+  assert.equal(signedOutNotice(true, true), offline);
 });

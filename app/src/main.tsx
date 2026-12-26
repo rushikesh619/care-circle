@@ -20,6 +20,7 @@ import {
   cardFromSnapshot,
   detailsFromSnapshot,
   formatSynced,
+  signedOutNotice,
   type EmergencyDetails,
 } from './emergency-card-rules.mts';
 import { useEmergencyCards } from './use-emergency-cards';
@@ -41,7 +42,13 @@ import {
 } from './offline-rules.mts';
 import { Toasts, StepUp, type Toast } from './Feedback';
 import { Brand, Loader } from './Brand';
-import { sessionIdentity, selectGroup, isRevokedGroup, isSessionError } from './session-rules.mjs';
+import {
+  sessionIdentity,
+  selectGroup,
+  isRevokedGroup,
+  isSessionError,
+  isSessionExpiry,
+} from './session-rules.mjs';
 import type { Dose, Group, Notification, Snapshot } from './api-types';
 import {
   announceSynced,
@@ -144,6 +151,8 @@ function App() {
     [profileRequest, setProfileRequest] = useState(false),
     // The page started without a session because the server could not be reached.
     [startedOffline, setStartedOffline] = useState(false),
+    // The server said the last session ran out (and was not withdrawn): saved details stay.
+    [sessionRanOut, setSessionRanOut] = useState(false),
     [restoreAttempt, setRestoreAttempt] = useState(0),
     [privacyRevision, setPrivacyRevision] = useState(0),
     [firstChoice, setFirstChoice] = useState<'create' | 'join' | null>(null),
@@ -217,10 +226,15 @@ function App() {
     setStepUpOpen(false);
     pending?.reject(new ApiError(403, 'MFA_CONFIRMATION_CANCELLED'));
   }
-  function clear() {
+  /**
+   * Ends the session on this device. `ranOut`: the server said the session expired and was not
+   * withdrawn, so the saved emergency details stay for the sign-in screen. In every other case
+   * (signed out, withdrawn, unknown to the server) nothing stays on this device.
+   */
+  function clear(ranOut = false) {
     setQueue([]);
-    // The session ended (signed out, or refused by the server): nothing stays on this device.
-    void deviceCards.eraseAll();
+    if (!ranOut) void deviceCards.eraseAll();
+    setSessionRanOut(ranOut);
     const identity = sessionIdentity(current.current.token);
     if (journalIdentity(identity) && !fixtureMode.current)
       void removeRetry(identity).catch(() => {});
@@ -291,7 +305,7 @@ function App() {
       return a.accessToken;
     } catch (e) {
       if (isSessionError(e) && sessionIdentity(current.current.token) === identity) {
-        clear();
+        clear(isSessionExpiry(e));
         toast('error', 'Your session has expired. Please sign in again.');
       }
       throw e;
@@ -311,7 +325,7 @@ function App() {
         return await api(t, path, options);
       } catch (second) {
         if (isSessionError(second) && sessionIdentity(current.current.token) === identity) {
-          clear();
+          clear(isSessionExpiry(second));
           toast('error', 'Your session has expired. Please sign in again.');
         }
         throw second;
@@ -603,6 +617,7 @@ function App() {
     setReplaceFirst(false);
     setFirstChoice(null);
     setStartedOffline(false);
+    setSessionRanOut(false);
     // Emergency details another account left on this device are erased before anything loads.
     void (user ? deviceCards.keepOnly(user.id) : deviceCards.eraseAll());
     if (!(await settleOtherAccounts())) return;
@@ -642,17 +657,19 @@ function App() {
   });
   const openLatestSession = useLatestCallback(openSession);
   /**
-   * The page started and no session could be restored. If the server refused it, whatever an
-   * earlier session kept on this device is erased. If the server could not be asked, the saved
-   * emergency details stay and are offered on the sign-in screen.
+   * The page started and no session could be restored. If the server said the session ran out,
+   * or could not be asked, the saved emergency details stay and are offered on the sign-in
+   * screen. Any other refusal erases whatever an earlier session kept on this device.
    */
   const startWithoutSession = useLatestCallback(async (e: unknown) => {
-    if (isSessionError(e)) {
+    const ranOut = isSessionExpiry(e);
+    setSessionRanOut(ranOut);
+    if (isSessionError(e) && !ranOut) {
       setStartedOffline(false);
       await deviceCards.eraseAll();
       return;
     }
-    setStartedOffline(isConnectionFailure(e));
+    setStartedOffline(!ranOut && isConnectionFailure(e));
     await deviceCards.reload();
   });
   useEffect(() => {
@@ -737,6 +754,12 @@ function App() {
       toast('success', all ? 'All sessions signed out.' : 'Signed out successfully.');
     } catch (e) {
       if (!isSessionError(e)) setError('Server logout was not confirmed. Reconnect and retry.');
+      else {
+        // The session had already ended. Signing out still leaves nothing on this device, even
+        // when the server would have let the saved emergency details stay.
+        setSessionRanOut(false);
+        await deviceCards.eraseAll();
+      }
     } finally {
       lock.current = false;
       setBusy(false);
@@ -1417,12 +1440,7 @@ function App() {
           {!restoring && deviceCards.cards.length > 0 && (
             <section className="card saved-emergency" aria-labelledby="saved-emergency-title">
               <h2 id="saved-emergency-title">Emergency details saved on this device</h2>
-              <p>
-                {startedOffline
-                  ? 'Ovi cannot reach the server, so you are not signed in. '
-                  : 'Your session could not be checked, so you are not signed in. '}
-                The emergency details last saved here still open without a connection.
-              </p>
+              <p>{signedOutNotice(startedOffline, sessionRanOut)}</p>
               <ul className="saved-emergency-list">
                 {deviceCards.cards.map((card) => (
                   <li key={card.groupId}>

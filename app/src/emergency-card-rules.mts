@@ -206,6 +206,23 @@ export const cardStays = (
   groupIds?: readonly string[],
 ): boolean => card.userId === userId && (!groupIds || groupIds.includes(card.groupId));
 
+/** Why the sign-in screen is showing while emergency details are saved on the device. */
+export type SignedOutReason = 'offline' | 'expired' | 'unchecked';
+const signedOutNotices: Record<SignedOutReason, string> = {
+  offline:
+    'Ovi cannot reach the server, so you are not signed in. ' +
+    'The emergency details last saved here still open without a connection.',
+  expired:
+    'Your session has ended, so you are not signed in. ' +
+    'The emergency details last saved here still open. Sign in to see current records.',
+  unchecked:
+    'Your session could not be checked, so you are not signed in. ' +
+    'The emergency details last saved here still open without a connection.',
+};
+/** The sentence above the saved emergency details on the sign-in screen. */
+export const signedOutNotice = (startedOffline: boolean, sessionRanOut: boolean): string =>
+  signedOutNotices[startedOffline ? 'offline' : sessionRanOut ? 'expired' : 'unchecked'];
+
 /** A sync time for reading, in the circle's own time zone ("25 Dec 2026, 11:07 am"). */
 export function formatSynced(iso: string, timezone: string): string {
   const at = new Date(iso);
