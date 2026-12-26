@@ -716,6 +716,45 @@ test('upload: a file that cannot be stored is refused when chosen; a good one su
   expect(state.writes).toHaveLength(0);
 });
 
+test('upload: the file controls are named buttons, and the camera is offered on a phone', async ({
+  page,
+}) => {
+  const state = newState('PRIMARY_ADMIN', library());
+  await workspace(page, state);
+  await page.getByRole('button', { name: 'Upload document' }).click();
+  const panel = page.getByRole('dialog', { name: 'Upload document' });
+  // The browser's own file control always reads "Choose file": it is kept off screen.
+  expect(
+    await panel
+      .locator('input[type=file]')
+      .evaluateAll((inputs) => inputs.map((input) => input.offsetWidth <= 1)),
+  ).toEqual([true, true]);
+
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    panel.getByRole('button', { name: 'Choose a file', exact: true }).click(),
+  ]);
+  expect(await chooser.element().getAttribute('capture')).toBeNull();
+  await chooser.setFiles(file('Blood test report.pdf', 'application/pdf'));
+  await expect(panel.getByText(/^Chosen: Blood test report\.pdf/)).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Choose another file' })).toBeVisible();
+
+  const photo = panel.getByRole('button', { name: 'Take a photo', exact: true });
+  const hint = panel.getByText('Or drop a file here.');
+  if (await page.evaluate(() => globalThis.matchMedia('(pointer: coarse)').matches)) {
+    // A finger: the camera button opens the camera, and nothing can be dropped.
+    const [camera] = await Promise.all([page.waitForEvent('filechooser'), photo.click()]);
+    expect(await camera.element().getAttribute('capture')).toBe('environment');
+    expect(await camera.element().getAttribute('accept')).toBe('image/jpeg,image/png,image/webp');
+    await camera.setFiles(file('photo.jpg', 'image/jpeg'));
+    await expect(panel.getByText(/^Chosen: photo\.jpg/)).toBeVisible();
+    await expect(hint).toBeHidden();
+  } else {
+    await expect(photo).toBeHidden();
+    await expect(hint).toBeVisible();
+  }
+});
+
 test('upload: problems are named at their fields, then the four steps run and the document appears', async ({
   page,
 }) => {

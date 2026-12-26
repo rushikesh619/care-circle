@@ -2,7 +2,15 @@
 // a side panel on the Vault page. The file is checked the moment it is chosen, its name suggests
 // a title, and the four steps of the upload are shown as they pass. The requests are the ones
 // the form always sent: a private upload slot, the file, the check, then the document record.
-import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type FormEvent,
+} from 'react';
 import type { Document, Group, Task, Upload } from './api-types';
 import { human, readResponse, type ApiRequest, type RequestBody } from './api-response';
 import { useWording } from './app-mode-store';
@@ -120,8 +128,10 @@ function UploadForm(p: FormProps) {
   const dirty = !!file || !!title.trim() || !!summary.trim() || ack,
     reportDirty = useLatestCallback((value: boolean) => p.onDirty?.(value)),
     reportBusy = useLatestCallback((value: boolean) => p.onBusy?.(value));
-  useEffect(() => reportDirty(dirty), [dirty, reportDirty]);
-  useEffect(() => reportBusy(busy), [busy, reportBusy]);
+  // Told to the panel before the browser handles the next key or click (a layout effect): told
+  // any later, Escape pressed straight after typing closed the panel without asking first.
+  useLayoutEffect(() => reportDirty(dirty), [dirty, reportDirty]);
+  useLayoutEffect(() => reportBusy(busy), [busy, reportBusy]);
   const tasks = (p.task ? [p.task] : p.tasks || []).filter(
     (t) =>
       t.assigneeId === p.me &&
@@ -359,28 +369,49 @@ function UploadForm(p: FormProps) {
           <span className="drop-zone-icon" aria-hidden="true">
             <Icon name="upload" size={28} />
           </span>
-          <label>
-            File
-            <input
-              ref={picker}
-              type="file"
-              accept={storableTypes.join(',')}
-              aria-invalid={!!fileNote}
+          {/* The browser's own file control always reads "Choose file", whatever it is for, so
+              two named buttons open the two hidden controls instead. */}
+          <div className="file-choices">
+            <button
+              type="button"
+              className="with-icon"
               aria-describedby={fileNote ? ids + 'fileerror' : undefined}
-              onChange={(e) => pick(e.target.files?.[0] || null)}
-            />
-          </label>
-          <p className="muted drop-hint">Choose a file, or drop one here.</p>
-          <label className="take-photo">
-            Take a photo
-            <input
-              ref={camera}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              capture="environment"
-              onChange={(e) => pick(e.target.files?.[0] || null)}
-            />
-          </label>
+              onClick={() => picker.current?.click()}
+            >
+              <Icon name="file" size={18} />
+              {file ? 'Choose another file' : 'Choose a file'}
+            </button>
+            <button
+              type="button"
+              className="with-icon take-photo"
+              onClick={() => camera.current?.click()}
+            >
+              <Icon name="camera" size={18} />
+              Take a photo
+            </button>
+          </div>
+          <p className="muted drop-hint">Or drop a file here.</p>
+          <input
+            ref={picker}
+            className="file-input"
+            type="file"
+            aria-label="File"
+            aria-hidden="true"
+            tabIndex={-1}
+            accept={storableTypes.join(',')}
+            onChange={(e) => pick(e.target.files?.[0] || null)}
+          />
+          <input
+            ref={camera}
+            className="file-input"
+            type="file"
+            aria-label="Camera photo"
+            aria-hidden="true"
+            tabIndex={-1}
+            accept="image/jpeg,image/png,image/webp"
+            capture="environment"
+            onChange={(e) => pick(e.target.files?.[0] || null)}
+          />
           {file && (
             <p className="chosen-file" role="status">
               Chosen: {file.name} · {sizeText(file.size)}

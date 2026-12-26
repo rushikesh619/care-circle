@@ -271,6 +271,26 @@ test.describe('real flow on an Android phone', () => {
     await share.click();
     const question = page.getByRole('dialog', { name: 'Share emergency details?' });
     await expect(question).toContainText('cannot be taken back once sent');
+    // The question is a small dialog of its own, drawn outside the Emergency view: none of the
+    // view's layout (no padding, a red capital heading) applies to it, and nothing is cut off.
+    expect(await question.evaluate((el) => el.parentElement === globalThis.document.body)).toBe(
+      true,
+    );
+    await expect(question.getByRole('heading', { name: 'Share emergency details?' })).toHaveCSS(
+      'text-transform',
+      'none',
+    );
+    const frame = await question.boundingBox();
+    for (const part of [
+      question.getByText('cannot be taken back once sent', { exact: false }),
+      question.getByRole('button', { name: 'Cancel' }),
+      question.getByRole('button', { name: 'Choose where to share' }),
+    ]) {
+      const box = await part.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(frame.x + 12);
+      expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width - 12);
+      expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height - 8);
+    }
     await question.getByRole('button', { name: 'Cancel' }).click();
     await expect(question).toHaveCount(0);
     expect(await page.evaluate(() => globalThis.shared)).toEqual([]);

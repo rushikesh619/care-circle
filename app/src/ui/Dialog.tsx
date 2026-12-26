@@ -11,6 +11,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { addErrorSink } from './error-sink.mts';
 import { Icon } from './Icon';
 import { restoreFocus } from './restore-focus';
@@ -141,7 +142,10 @@ function ConfirmDialog({
   const cancel = useRef<HTMLButtonElement>(null);
   // The safe choice has focus first, so Enter on a freshly opened question changes nothing.
   useEffect(() => cancel.current?.focus(), []);
-  return (
+  // Drawn at the end of the page, not inside the view that asked: a question opened from a
+  // drawer or a full-screen view is an ordinary small dialog and must not pick up that view's
+  // padding, heading or button styles. As a modal it still opens on top of the view.
+  return createPortal(
     <Dialog title={options.title} describedBy={messageId} onClose={() => answer(false)}>
       <p id={messageId}>{options.message}</p>
       <div className="actions ui-dialog-actions">
@@ -156,7 +160,8 @@ function ConfirmDialog({
           {options.confirmLabel}
         </button>
       </div>
-    </Dialog>
+    </Dialog>,
+    document.body,
   );
 }
 
