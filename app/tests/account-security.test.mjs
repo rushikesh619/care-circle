@@ -12,6 +12,7 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   PASSWORD_RULE,
+  RECOVERY_CODE_HELP,
   nameToSave,
   openDeletion,
   passwordProblem,
@@ -169,4 +170,10 @@ test('the password rule shown on screen is the one the server applies', async ()
     passwordProblem(current, 'x'.repeat(PASSWORD_MAX_LENGTH + 1), 'x'),
     new RegExp('at most ' + PASSWORD_MAX_LENGTH + ' characters'),
   );
+});
+
+test('the recovery-code help names no pilot and says whom to ask', () => {
+  assert.match(RECOVERY_CODE_HELP, /Contact the team for help\.$/);
+  assert.match(RECOVERY_CODE_HELP, /No codes saved\? You need your authenticator app to sign in\./);
+  assert.doesNotMatch(RECOVERY_CODE_HELP, /pilot|synthetic|fictional|\btest\b/i);
 });

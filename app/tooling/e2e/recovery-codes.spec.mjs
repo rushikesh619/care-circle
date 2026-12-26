@@ -88,6 +88,7 @@ test('sign-in explains where recovery codes come from, below the code field', as
   await expect(page.getByText(/one-time codes \(like ABCD-EFGH-JKLM\)/)).toBeVisible();
   await expect(page.getByText(/ovi-recovery-codes\.txt/)).toBeVisible();
   await expect(page.getByText(/No codes saved\?/)).toBeVisible();
+  await expect(page.getByText(/Contact the team for help\.$/)).toBeVisible();
   // The toggle sits on its own line above the submit button, not beside it.
   const link = await page
     .getByRole('button', { name: 'Use my authenticator app instead' })

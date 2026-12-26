@@ -10,7 +10,7 @@ export const RECOVERY_CODE_HELP =
   'sign-in: the file ' +
   RECOVERY_FILE_NAME +
   ', a copy, or a printout. Each code works once. ' +
-  'No codes saved? You need your authenticator app to sign in; contact the pilot team for help.';
+  'No codes saved? You need your authenticator app to sign in. Contact the team for help.';
 
 /** Shortest and longest password the server accepts (server/identity.mts, passwordHash). */
 export const PASSWORD_MIN_LENGTH = 12;
