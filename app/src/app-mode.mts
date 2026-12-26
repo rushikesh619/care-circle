@@ -34,6 +34,7 @@ export const dialLinksEnabled = (mode: DataMode): boolean => mode === 'real';
 
 const synthetic = {
   documentTitle: 'Ovi — Staging',
+  productName: 'Ovi',
   authNotice: 'Synthetic staging • No real patient data',
   workspaceNotice:
     'Synthetic staging • No real patient data • No emergency dispatch or clinical advice',
@@ -118,6 +119,7 @@ export type Wording = typeof synthetic;
 
 const real: Wording = {
   documentTitle: 'Ovi',
+  productName: 'Ovi',
   authNotice: 'Ovi helps families coordinate care. It is not an emergency or medical service.',
   workspaceNotice: 'Not an emergency or medical service • In an emergency call 112',
   footer: 'Ovi · Care coordination · Not an emergency or medical service',

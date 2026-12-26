@@ -2,18 +2,14 @@ import { safeHandler } from './safe-handler';
 import { loadDataMode, useDataMode, useWording } from './app-mode-store';
 import { consentTerms } from './app-mode.mts';
 import React, { useEffect, useRef, useState } from 'react';
-import { AuthenticatorQr } from './AuthenticatorQr';
+import { AuthenticatorSetup } from './AuthenticatorSetup';
 import { PasswordInput } from './PasswordInput';
-import { readResponse } from './api-response';
-import type { MfaRecoveryCodes } from './api-types';
-import { RecoveryCodeList } from './RecoveryCodeList';
 import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   PASSWORD_RULE,
   RECOVERY_CODE_HELP,
 } from './account-rules.mts';
-import { authenticatorLink, isHandheld } from './authenticator-setup-rules.mts';
 import { RESEND_COOLDOWN_SECONDS, resendLabel, resendWait } from './resend-timer.mts';
 import {
   CODE_DIGITS,
@@ -46,13 +42,7 @@ import {
   type Authority,
   type HealthDraft,
 } from './onboarding-rules.mts';
-import {
-  parseAuthSession,
-  parseMfaEnrollment,
-  parseCreatedGroup,
-  type AuthSession,
-  type MfaEnrollment,
-} from './auth-types';
+import { parseAuthSession, parseCreatedGroup, type AuthSession } from './auth-types';
 type Request = (path: string, options?: RequestInit) => Promise<unknown>;
 export function Identity({
   request,
@@ -476,204 +466,6 @@ export function Identity({
     </article>
   );
 }
-export function MfaSetup({
-  request,
-  busy,
-  setBusy,
-  onError,
-  onConfirmed,
-  replacing = false,
-  onCancel,
-}: {
-  request: Request;
-  busy: boolean;
-  setBusy: (b: boolean) => void;
-  onError: (s: string) => void;
-  /** `recoveryCodesSaved`: a first set of recovery codes was shown and acknowledged. */
-  onConfirmed: (recoveryCodesSaved?: boolean) => void;
-  /** Replace an enrolled authenticator instead of adding the first one. */
-  replacing?: boolean;
-  onCancel?: () => void;
-}) {
-  const [enrollment, setEnrollment] = useState<MfaEnrollment | null>(null),
-    [code, setCode] = useState(''),
-    [codes, setCodes] = useState<MfaRecoveryCodes | null>(null),
-    [keyNote, setKeyNote] = useState('');
-  // On a phone or tablet the authenticator app is on this device, so it is opened, not scanned.
-  const appLink =
-    enrollment && isHandheld(navigator) ? authenticatorLink(enrollment.otpauthUri) : null;
-  async function copyKey(secret: string) {
-    try {
-      await navigator.clipboard.writeText(secret);
-      setKeyNote('Setup key copied. Paste it into your authenticator app.');
-    } catch {
-      setKeyNote('Copying is not available on this device. Type the key shown below instead.');
-    }
-  }
-  async function run(fn: () => Promise<void>) {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await fn();
-    } catch (e) {
-      onError(e instanceof Error ? e.message.replaceAll('_', ' ') : 'Request failed.');
-    } finally {
-      setBusy(false);
-    }
-  }
-  // A first authenticator comes with recovery codes, so a lost phone never locks the account.
-  if (codes)
-    return (
-      <div className="mfa-setup">
-        <h3>Save your recovery codes</h3>
-        <p className="muted">
-          Your authenticator is set up. These codes are your way back in if you lose or replace your
-          phone.
-        </p>
-        <RecoveryCodeList
-          codes={codes}
-          request={request}
-          onError={onError}
-          onDone={() => {
-            setCodes(null);
-            onConfirmed(true);
-          }}
-        />
-      </div>
-    );
-  return (
-    <div className="mfa-setup">
-      <h3>{replacing ? 'Replace your authenticator' : 'Set up your authenticator'}</h3>
-      <p className="muted">
-        {replacing
-          ? 'Scan the new code with the app on your new device. The old authenticator stops working once you confirm; your recovery codes stay valid.'
-          : 'Required for primary administrators. Family members, caregivers and recipients can sign in without enrolling MFA. After you confirm, you get 10 recovery codes to keep in case you lose your phone.'}
-      </p>
-      {!enrollment ? (
-        <div className="actions">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={safeHandler(onError, () =>
-              run(async () => {
-                setEnrollment(
-                  parseMfaEnrollment(await request('/auth/mfa/enroll', { method: 'POST' })),
-                );
-                setCode('');
-                setKeyNote('');
-              }),
-            )}
-          >
-            {replacing ? 'Start replacement' : 'Set up authenticator'}
-          </button>
-          {onCancel && (
-            <button type="button" disabled={busy} onClick={onCancel}>
-              Keep current authenticator
-            </button>
-          )}
-        </div>
-      ) : (
-        <form
-          className="group-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void run(async () => {
-              await request('/auth/mfa/confirm', {
-                method: 'POST',
-                body: JSON.stringify({ enrollmentId: enrollment.enrollmentId, code }),
-              });
-              setEnrollment(null);
-              setCode('');
-              if (replacing) return onConfirmed();
-              // The confirmation counts as a fresh second factor, so codes can be issued now.
-              let issued: MfaRecoveryCodes | null = null;
-              try {
-                issued = await readResponse(
-                  request,
-                  'MfaRecoveryCodes',
-                  '/auth/mfa/recovery-codes',
-                  {
-                    method: 'POST',
-                  },
-                );
-              } catch {
-                // Still enabled; Account security offers the codes later.
-              }
-              if (issued) setCodes(issued);
-              else onConfirmed(false);
-            });
-          }}
-        >
-          {appLink && (
-            <div className="mfa-open">
-              <p className="muted">
-                Your authenticator app is on this device, so it cannot scan a code shown on this
-                screen. Open the app from here, or copy the setup key into it.
-              </p>
-              <a className="link-action" href={appLink}>
-                Open in authenticator app
-              </a>
-            </div>
-          )}
-          <AuthenticatorQr
-            key={enrollment.enrollmentId}
-            uri={enrollment.otpauthUri}
-            secret={enrollment.secret}
-          />
-          <div className="mfa-key-actions">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={safeHandler(onError, () => copyKey(enrollment.secret))}
-            >
-              Copy setup key
-            </button>
-            {keyNote && (
-              <p className="muted" role="status">
-                {keyNote}
-              </p>
-            )}
-          </div>
-          <details className="mfa-manual">
-            <summary>Can’t scan? Enter the setup key manually</summary>
-            <p>
-              <code className="setup-key">{enrollment.secret}</code>
-            </p>
-            <p className="muted">Time-based key · 6 digits · 30 seconds</p>
-          </details>
-          <label>
-            6-digit authenticator code
-            <input
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              autoComplete="one-time-code"
-              required
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-          </label>
-          <div className="actions">
-            <button className="primary" disabled={busy}>
-              Confirm authenticator
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setEnrollment(null);
-                setCode('');
-                onCancel?.();
-              }}
-            >
-              Cancel setup
-            </button>
-          </div>
-        </form>
-      )}
-    </div>
-  );
-}
 export function Onboarding({
   request,
   onGroup,
@@ -762,10 +554,10 @@ export function Onboarding({
       {!mfaEnabled ? (
         <>
           <p>
-            As the creator, you will be the primary administrator. Complete authenticator setup to
-            continue.
+            You will be this circle’s administrator. An administrator’s account is protected by a
+            second sign-in step, so that comes first. It takes a few minutes, once.
           </p>
-          <MfaSetup
+          <AuthenticatorSetup
             request={request}
             busy={busy}
             setBusy={setBusy}

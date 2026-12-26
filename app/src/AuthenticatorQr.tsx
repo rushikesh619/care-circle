@@ -1,7 +1,16 @@
 import { useMemo } from 'react';
 import { enrollmentQr } from './mfa-qr.mjs';
 
-export function AuthenticatorQr({ uri, secret }: { uri: string; secret: string }) {
+export function AuthenticatorQr({
+  uri,
+  secret,
+  caption = true,
+}: {
+  uri: string;
+  secret: string;
+  /** False where the screen already says, in its own steps, what to do with the code. */
+  caption?: boolean;
+}) {
   const qr = useMemo(() => {
     try {
       return enrollmentQr(uri, secret);
@@ -26,10 +35,12 @@ export function AuthenticatorQr({ uri, secret }: { uri: string; secret: string }
         <rect width={qr.size} height={qr.size} fill="#fff" />
         <path d={qr.path} fill="#000" />
       </svg>
-      <figcaption>
-        Open your authenticator app, select Add account → Scan a QR code, then scan this code. Enter
-        the generated six-digit code below.
-      </figcaption>
+      {caption && (
+        <figcaption>
+          Open your authenticator app, select Add account → Scan a QR code, then scan this code.
+          Enter the generated six-digit code below.
+        </figcaption>
+      )}
     </figure>
   );
 }

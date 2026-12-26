@@ -6,7 +6,7 @@ import { PasswordInput } from './PasswordInput';
 import { human, readResponse, type ApiRequest } from './api-response';
 import type { MfaRecoveryCodes, MfaRecoveryStatus, PrivacyRequest } from './api-types';
 import { parseAuthSession, type AuthSession, type User } from './auth-types';
-import { MfaSetup } from './Identity';
+import { AuthenticatorSetup } from './AuthenticatorSetup';
 import { safeHandler } from './safe-handler';
 import { useLatestCallback } from './use-latest-callback';
 import {
@@ -181,7 +181,7 @@ export function AuthenticatorCard(props: AccountProps) {
     return (
       <article className="card">
         <h2>Authenticator</h2>
-        <MfaSetup
+        <AuthenticatorSetup
           request={request}
           busy={busy}
           setBusy={setBusy}
@@ -197,7 +197,7 @@ export function AuthenticatorCard(props: AccountProps) {
       </h2>
       <p className="mfa-ready">✓ Authenticator configured</p>
       {replacing ? (
-        <MfaSetup
+        <AuthenticatorSetup
           replacing
           request={request}
           busy={busy}
