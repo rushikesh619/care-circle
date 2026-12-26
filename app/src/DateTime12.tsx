@@ -11,12 +11,17 @@ export function DateTime12({
   onChange,
   required,
   disabled,
+  min,
+  max = '9999-12-31',
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   required?: boolean;
   disabled?: boolean;
+  /** The first and last day the picker offers ("YYYY-MM-DD"); see date-limits.mts. */
+  min?: string;
+  max?: string;
 }) {
   // The parts live here so a time chosen before the date is kept; a new value from outside
   // (a different record) replaces them.
@@ -40,7 +45,8 @@ export function DateTime12({
         Date
         <input
           type="date"
-          max="9999-12-31"
+          min={min}
+          max={max}
           required={required}
           value={parts.date}
           onChange={(e) => set({ date: e.target.value })}

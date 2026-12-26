@@ -194,3 +194,37 @@ test('formErrors: each problem is named at its own field', () => {
     undefined,
   );
 });
+
+test('formErrors: a new or changed time must not have passed; an unchanged one is left alone', () => {
+  const form = (when, keptWhen) => ({
+    title: 'Fictional visit',
+    when,
+    facility: '',
+    doctor: '',
+    address: '',
+    map: '',
+    checklist: '',
+    now: new Date(2026, 11, 26, 10, 30),
+    keptWhen,
+  });
+  assert.deepEqual(formErrors(form('2026-12-26T10:30')), {});
+  assert.deepEqual(formErrors(form('2027-01-02T09:00')), {});
+  assert.equal(formErrors(form('2026-12-25T18:00')).when, 'Choose today or a later date.');
+  assert.equal(
+    formErrors(form('2026-12-26T09:00')).when,
+    'That time has already passed today. Choose a later time.',
+  );
+  assert.equal(
+    formErrors(form('2037-01-01T09:00')).when,
+    'Check the year: that date is too far away.',
+  );
+  // Editing a handover whose time has passed: its other details can still be corrected.
+  assert.deepEqual(formErrors(form('2026-12-09T17:30', '2026-12-09T17:30')), {});
+  assert.equal(
+    formErrors(form('2026-12-09T18:00', '2026-12-09T17:30')).when,
+    'Choose today or a later date.',
+  );
+  // Without a clock the check is not made (the rule needs "now" to mean anything).
+  const { now: _now, ...unclocked } = form('2020-01-01T09:00');
+  assert.deepEqual(formErrors(unclocked), {});
+});

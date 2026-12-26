@@ -1013,21 +1013,22 @@ footer {
 .task-note p {
   margin: 4px 0;
 }
+/* The date has a row of its own, with the hour, minutes and AM/PM under it: in one row of four
+   the date box was too narrow for "dd-mm-yyyy" and the year was cut off. */
 .datetime-12 {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 .datetime-12 legend {
   padding: 0 4px;
 }
-@media (max-width: 640px) {
-  .datetime-12 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .datetime-12 > label:first-of-type {
-    grid-column: 1 / -1;
-  }
+.datetime-12 > label:first-of-type {
+  grid-column: 1 / -1;
+}
+/* Wide enough everywhere for the whole date and the calendar button. */
+input[type='date'] {
+  min-width: 10.5rem;
 }
 .handover-card .actions {
   margin-top: 14px;

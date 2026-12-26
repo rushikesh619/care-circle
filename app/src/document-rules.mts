@@ -1,6 +1,7 @@
 // Rules of the Vault screen, kept apart from the page so they can be tested on their own: how a
 // document's category, type, size and dates read, what a downloaded file is called, which files
 // can be stored, and how the list is grouped.
+import { EARLIEST_DAY } from './date-limits.mts';
 
 export const categories = [
   'PRESCRIPTION',
@@ -212,6 +213,7 @@ export function uploadErrors(f: UploadFields): UploadErrors {
   if (length < 1 || length > 200) errors.title = 'Enter a title (up to 200 characters).';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) errors.date = 'Choose the date on the document.';
   else if (f.date > f.today) errors.date = 'The document date cannot be in the future.';
+  else if (f.date < EARLIEST_DAY) errors.date = 'Check the year on the document date.';
   if (f.needsTask && !f.taskChosen) errors.task = 'Choose the handover this document belongs to.';
   if (!f.acknowledged) errors.acknowledged = 'Tick the confirmation before uploading.';
   return errors;

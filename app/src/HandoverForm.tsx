@@ -5,6 +5,7 @@ import type { Task } from './api-types';
 import { pageReader, type RequestBody } from './api-response';
 import { useWording } from './app-mode-store';
 import { PageMore, dateInput, instant, title, usePage, type CareProps } from './care-common';
+import { dayBounds, localDay } from './date-limits.mts';
 import { DateTime12 } from './DateTime12';
 import { checklistLines, formErrors, typeLabels, type FormErrors } from './handover-card-rules.mts';
 import { safeHandler } from './safe-handler';
@@ -85,6 +86,8 @@ export function HandoverForm({ p, task, save, close }: Props) {
       address,
       map,
       checklist: check,
+      now: new Date(),
+      keptWhen: dateInput(task?.scheduledAt),
     });
     setErrors(found);
     if (found.facility || found.map) setPlaceOpen(true);
@@ -183,6 +186,7 @@ export function HandoverForm({ p, task, save, close }: Props) {
           <DateTime12
             label="Scheduled time (your device timezone)"
             required
+            {...dayBounds('todayOrFuture', localDay(new Date()))}
             value={when}
             onChange={edit(setWhen)}
           />

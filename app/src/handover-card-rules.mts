@@ -1,6 +1,7 @@
 // What a handover card shows and offers: who may do what (the server enforces the same rules;
 // these decide which controls appear), the one main action, the rest of the menu, checklist
 // progress and how far away the scheduled time is.
+import { whenProblem } from './date-limits.mts';
 
 type TaskLike = {
   createdBy: string;
@@ -130,6 +131,9 @@ type FormInput = {
   address: string;
   map: string;
   checklist: string;
+  /** The clock to check the time against, and the time the handover already had (if any). */
+  now?: Date;
+  keptWhen?: string;
 };
 export type FormErrors = Partial<
   Record<'title' | 'when' | 'facility' | 'map' | 'checklist', string>
@@ -147,6 +151,12 @@ export function formErrors(input: FormInput): FormErrors {
   const errors: FormErrors = {};
   if (!input.title.trim()) errors.title = 'Give the handover a title.';
   if (!input.when) errors.when = 'Choose the date and time.';
+  // A handover is planned: a new or changed time must not have passed. A time that was not
+  // changed is left alone, so a handover that is already under way can still be corrected.
+  else if (input.now) {
+    const late = whenProblem('todayOrFuture', input.when, input.now, input.keptWhen);
+    if (late) errors.when = late;
+  }
   const extras = [input.doctor, input.address, input.map].some((v) => v.trim());
   // The API stores a location only with the place's name; without it the rest would be dropped.
   if (extras && !input.facility.trim())

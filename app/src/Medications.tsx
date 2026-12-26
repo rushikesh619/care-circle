@@ -6,6 +6,7 @@ import { useId, useState } from 'react';
 import type { Dose, Medication, Member } from './api-types';
 import { pageReader, type RequestBody } from './api-response';
 import { PageMore, manager, run, usePage, useSettling, type CareProps } from './care-common';
+import { dayBounds } from './date-limits.mts';
 import { DoseCard } from './DoseCard';
 import { CorrectDoseDialog, RecordDoseDialog } from './DoseDialogs';
 import { entryForDose, type DoseAck, type QueuedDose } from './dose-queue-rules.mts';
@@ -288,7 +289,7 @@ export function Medications(p: CareProps) {
                   Date
                   <input
                     type="date"
-                    max="9999-12-31"
+                    {...dayBounds('any', today)}
                     required
                     value={date}
                     onChange={(e) => {

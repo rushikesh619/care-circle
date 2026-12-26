@@ -379,3 +379,34 @@ test('medicineErrors: the end must be a full date and time after the start', () 
   assert.ok(medicineErrors(fields({ end: 'T08:00' })).end);
   assert.equal(medicineErrors(fields({ end: '2026-12-25T08:01' })).end, undefined);
 });
+
+test('medicineErrors: the start may be any day; a new or changed end must not have passed', () => {
+  const now = new Date(2026, 11, 26, 10, 30);
+  const form = (patch) => medicineErrors(fields({ now, ...patch }));
+  // Started years ago or starting next month: both are real cases.
+  assert.deepEqual(form({ start: '2019-03-01T08:00' }), {});
+  assert.deepEqual(form({ start: '2027-01-15T08:00' }), {});
+  assert.equal(
+    form({ start: '0026-12-01T08:00' }).start,
+    'Check the year: that date is too far away.',
+  );
+  assert.deepEqual(form({ start: '2026-12-01T08:00', end: '2026-12-26T21:00' }), {});
+  assert.equal(
+    form({ start: '2026-12-01T08:00', end: '2026-12-20T08:00' }).end,
+    'Choose today or a later date.',
+  );
+  assert.equal(
+    form({ start: '2026-12-01T08:00', end: '2026-12-26T09:00' }).end,
+    'That time has already passed today. Choose a later time.',
+  );
+  // "After the start" is said first when both are wrong.
+  assert.equal(
+    form({ start: '2026-12-21T08:00', end: '2026-12-20T08:00' }).end,
+    'The end must be after the start.',
+  );
+  // A medicine that already ended keeps its end while other details are corrected.
+  assert.deepEqual(
+    form({ start: '2026-12-01T08:00', end: '2026-12-20T08:00', keptEnd: '2026-12-20T08:00' }),
+    {},
+  );
+});

@@ -221,6 +221,12 @@ test('uploadErrors: each problem is named at its own field', () => {
     uploadErrors(fields({ date: '10/12/2026' })).date,
     'Choose the date on the document.',
   );
+  // A slipped year (0026 for 2026) is caught rather than stored.
+  assert.equal(
+    uploadErrors(fields({ date: '0026-12-01' })).date,
+    'Check the year on the document date.',
+  );
+  assert.equal(uploadErrors(fields({ date: '1900-01-01' })).date, undefined);
 });
 
 test('caregiverNames says who gains access', () => {

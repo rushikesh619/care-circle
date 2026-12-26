@@ -28,6 +28,7 @@ import {
   type UploadErrors,
   type UploadStage,
 } from './document-rules.mts';
+import { dayBounds } from './date-limits.mts';
 import { todayIn } from './medication-rules.mts';
 import { safeHandler } from './safe-handler';
 import { Dialog, useConfirm } from './ui/Dialog';
@@ -457,7 +458,7 @@ function UploadForm(p: FormProps) {
             Document date
             <input
               type="date"
-              max={todayIn(zone)}
+              {...dayBounds('todayOrPast', todayIn(zone))}
               required
               value={date}
               aria-invalid={!!errors.date}

@@ -6,6 +6,7 @@ import type { Medication } from './api-types';
 import { pageReader, type RequestBody } from './api-response';
 import { useWording } from './app-mode-store';
 import { PageMore, dateInput, instant, usePage, type CareProps } from './care-common';
+import { dayBounds, localDay } from './date-limits.mts';
 import { DateTime12 } from './DateTime12';
 import {
   addTime,
@@ -56,6 +57,7 @@ export function MedicineForm({ p, medicine: m, save, close }: Props) {
     // A new medicine starts now unless another start is chosen.
     [start, setStart] = useState(() => dateInput(m ? m.startAt : new Date())),
     [end, setEnd] = useState(dateInput(m?.endAt)),
+    today = localDay(new Date()),
     // The time being put together under "Another time".
     [hour, setHour] = useState(8),
     [minute, setMinute] = useState(0),
@@ -107,6 +109,8 @@ export function MedicineForm({ p, medicine: m, save, close }: Props) {
       hours,
       start,
       end,
+      now: new Date(),
+      keptEnd: dateInput(m?.endAt),
     });
     setErrors(found);
     if (Object.keys(found).length) {
@@ -368,6 +372,7 @@ export function MedicineForm({ p, medicine: m, save, close }: Props) {
           <DateTime12
             label="Start (your device timezone)"
             required
+            {...dayBounds('any', today)}
             value={start}
             onChange={edit(setStart)}
           />
@@ -380,6 +385,7 @@ export function MedicineForm({ p, medicine: m, save, close }: Props) {
         <div className={errors.end ? 'field-invalid' : undefined}>
           <DateTime12
             label="End (optional; leave the date empty for no end)"
+            {...dayBounds('todayOrFuture', today)}
             value={end}
             onChange={edit(setEnd)}
           />
