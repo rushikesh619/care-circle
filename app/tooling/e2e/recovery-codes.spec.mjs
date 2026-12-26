@@ -128,11 +128,14 @@ test('setting up the first authenticator hands out recovery codes', async ({ pag
     has: page.getByRole('heading', { name: 'Authenticator' }),
   });
   await expect(mfa.getByText(/you get 10 recovery codes/)).toBeVisible();
-  await mfa.getByRole('button', { name: 'Set up authenticator' }).click();
+  await mfa.getByRole('button', { name: 'I already use an authenticator app' }).click();
   await mfa.getByLabel('6-digit authenticator code').fill('123456');
   await mfa.getByRole('button', { name: 'Confirm authenticator' }).click();
   await expect(mfa.getByRole('heading', { name: 'Save your recovery codes' })).toBeVisible();
   await expect(mfa.locator('.recovery-codes li')).toHaveCount(10);
+  // Keeping the codes leads: Download is the main button, and the way on is set apart below.
+  await expect(mfa.getByRole('button', { name: 'Download as text file' })).toHaveClass(/primary/);
+  await expect(mfa.getByRole('button', { name: 'I have saved them' })).not.toHaveClass(/primary/);
   await mfa.getByRole('button', { name: 'I have saved them' }).click();
   await expect(mfa.getByText('10 unused codes left.')).toBeVisible();
   await expect(
@@ -166,7 +169,7 @@ async function startAuthenticatorSetup(page) {
   const mfa = page.locator('article', {
     has: page.getByRole('heading', { name: 'Authenticator' }),
   });
-  await mfa.getByRole('button', { name: 'Set up authenticator' }).click();
+  await mfa.getByRole('button', { name: 'I already use an authenticator app' }).click();
   await expect(mfa.getByLabel('6-digit authenticator code')).toBeVisible();
   return mfa;
 }
@@ -198,7 +201,10 @@ test('the setup key can be copied, and a phone opens its authenticator app', asy
   expect(await page.evaluate(() => globalThis.copied)).toEqual([enrollment.secret]);
 });
 
-test('a device that cannot copy says so and still shows the key to type', async ({ page }) => {
+test('a device that cannot copy says so and still shows the key to type', async ({
+  page,
+  isMobile,
+}) => {
   await page.addInitScript(() => {
     Object.defineProperty(globalThis.navigator, 'clipboard', {
       configurable: true,
@@ -210,7 +216,12 @@ test('a device that cannot copy says so and still shows the key to type', async 
   await expect(
     mfa.getByText('Copying is not available on this device. Type the key shown below instead.'),
   ).toBeVisible();
-  await mfa.getByText('Can’t scan? Enter the setup key manually').click();
+  // A phone has nothing to scan with, so its section is named for typing the key.
+  await mfa
+    .getByText(
+      isMobile ? 'Show the setup key to type it' : 'Can’t scan? Enter the setup key manually',
+    )
+    .click();
   await expect(mfa.locator('.setup-key')).toHaveText(enrollment.secret);
 });
 
