@@ -69,6 +69,16 @@ Show a high-contrast black/white QR with a four-module quiet zone during pending
 
 The guided authenticator setup (two paths, step 13 of the second round) builds on these parts.
 
+### Getting started list on Overview (UI/UX step 15)
+- **Where and for whom** (`app/src/StartChecklist.tsx`, rules in `app/src/first-run-rules.mts`). The first card on Overview, above the counts, for the circle's administrator while online, until its four items are done. People who join a circle someone else is setting up are not given its to-do list.
+- **An item** is a row: a round mark (a tick on teal when done), an imperative title, one line on what it gives the circle, and one button named for the action. A done item is muted, has no button and starts with a hidden "Done: ". Under 560px the button takes the row's full width.
+- **Button names must not be a prefix of another button on the same page.** The contacts item says "Set up contacts" because the editor it opens has its own "Add contact".
+- **Buttons lead to the place and open the form**: a screen that can be asked to open on its add form takes `startCreate` and reports back with `onStarted`, so a later visit opens nothing.
+- **Progress** is said in words ("2 of 4 done") above the shared `.progress-bar`, which carries the same words as its name.
+- **Folding, not dismissing.** "Hide the list" leaves one line with the title, the progress and "Show the list"; nothing a person hides is lost.
+- **Ticks come from records already loaded**; no request is made for the list. Because the page loads open handovers and current medicines only, an item seen done is remembered on the device so it does not come back as "to do".
+- **What the device keeps**: per person and circle, `{hidden, done[]}` with known item ids only, in local storage under `ovi.getting-started.v1:<user id>:<circle id>`. It is read strictly and is not cleared on sign-out, since it holds no care content and clearing it would unfold the list at every sign-in.
+
 ### Create a care circle: steps, three-way answers, consent (UI/UX step 14)
 - **Progress and titles** (`app/src/CreateCircle.tsx`). The stepper shows Circle · Health · Consent. Under it each step has an `h2` title ("Circle and recipient", "Health details (optional)", "Consent") that starts with a hidden "Step 2 of 3 · " and takes focus when the step changes. No capital-letter label above the card's title.
 - **One row of buttons** at the foot of every step: Back, then "Skip for now" on the optional step, then the primary button on the right ("Next", "Create care circle").
