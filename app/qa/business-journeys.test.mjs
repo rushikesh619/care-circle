@@ -1608,3 +1608,373 @@ for (const collection of [
     },
   );
 }
+
+// ---- Invitation rules of REST 2.23.0 (UI/UX step 16) ----
+
+const inviteBody = (body) => ({
+  method: 'POST',
+  body: { relationLabel: 'Synthetic invitation', maxUses: 1, ...body },
+});
+const acceptBody = (token) => ({ method: 'POST', body: { token } });
+
+test('QA-BIZ-14 a code without an address asks for approval even for one use', async () => {
+  const f = await fixture(db),
+    other = await fixture(db);
+  const { admin, outsider } = f.actors;
+  const path = '/groups/' + f.group;
+  const created = ok(
+    await call(path + '/invites', admin, inviteBody({ role: 'FAMILY_MEMBER' })),
+    201,
+    'InviteCreated',
+  );
+  assert.equal(created.invite.needsApproval, true);
+  assert.equal(created.invite.maxUses, 1);
+  assert.equal(Object.hasOwn(created.invite, 'email'), false);
+  assert.equal(created.invites.length, 1);
+  assert.equal(created.invites[0].token, created.token);
+  assert.equal(created.invites[0].invite.id, created.invite.id);
+  // No address, so no email and no delivery outcome.
+  assert.equal(Object.hasOwn(created.invites[0], 'delivery'), false);
+  const stored = await db.collection('group_invites').findOne({ _id: oid(created.invite.id) });
+  assert.equal(Object.hasOwn(stored, 'intendedIdentifierHash'), false);
+  assert.equal(Object.hasOwn(stored, 'intendedEmailEncrypted'), false);
+
+  // Anyone holding the code can ask; nobody is in until an administrator says so.
+  const first = ok(
+    await call('/invites/accept', outsider, acceptBody(created.token)),
+    202,
+    'Redemption',
+  );
+  assert.equal(first.status, 'PENDING_APPROVAL');
+  denied(await call(path + '/snapshot', outsider), 403);
+  const second = ok(
+    await call('/invites/accept', other.actors.outsider, acceptBody(created.token)),
+    202,
+    'Redemption',
+  );
+  assert.equal(second.status, 'PENDING_APPROVAL');
+  assert.equal(
+    (await db.collection('group_invites').findOne({ _id: oid(created.invite.id) })).usedCount,
+    0,
+  );
+
+  // One use: the first approval takes it; the second request can only be rejected.
+  const decide = (r, approve) =>
+    call(path + '/redemptions/' + r.id + '/decision', admin, {
+      method: 'POST',
+      version: r.version,
+      body: { approve },
+    });
+  assert.equal(ok(await decide(first, true), 200, 'Redemption').status, 'APPROVED');
+  assert.equal((await call(path + '/snapshot', outsider)).status, 200);
+  denied(await decide(second, true), 409, 'INVITE_USED');
+  assert.equal(
+    await db
+      .collection('group_memberships')
+      .countDocuments({ groupId: f.group, userId: other.actors.outsider.userId }),
+    0,
+  );
+  assert.equal(ok(await decide(second, false), 200, 'Redemption').status, 'REJECTED');
+  denied(await call(path + '/snapshot', other.actors.outsider), 403);
+  const used = await db.collection('group_invites').findOne({ _id: oid(created.invite.id) });
+  assert.equal(used.usedCount, 1);
+  assert.equal(used.status, 'ACCEPTED');
+});
+
+test('QA-BIZ-15 inviting several addresses issues one bound invitation each, joined without approval', async () => {
+  const f = await fixture(db),
+    a = await fixture(db),
+    b = await fixture(db);
+  const { admin } = f.actors;
+  const path = '/groups/' + f.group;
+  const forA = a.actors.outsider,
+    forB = b.actors.outsider;
+  const created = ok(
+    await call(
+      path + '/invites',
+      admin,
+      // Addresses are normalized: case does not make two people.
+      inviteBody({ role: 'CAREGIVER', emails: [forA.email, forB.email.toUpperCase()] }),
+    ),
+    201,
+    'InviteCreated',
+  );
+  assert.equal(created.invites.length, 2);
+  assert.deepEqual(
+    created.invites.map((x) => x.invite.email),
+    [forA.email, forB.email],
+  );
+  assert.equal(new Set(created.invites.map((x) => x.token)).size, 2);
+  assert.equal(new Set(created.invites.map((x) => x.invite.id)).size, 2);
+  assert.equal(created.invite.id, created.invites[0].invite.id);
+  assert.equal(created.token, created.invites[0].token);
+  for (const x of created.invites) {
+    assert.equal(x.invite.needsApproval, false);
+    assert.equal(x.invite.maxUses, 1);
+    // QA runs have no email provider: the answer says so for each address.
+    assert.equal(x.delivery, 'EMAIL_UNAVAILABLE');
+  }
+
+  // At rest the address is encrypted; the keyed hash decides who may use the invitation.
+  const rows = await db
+    .collection('group_invites')
+    .find({ groupId: f.group })
+    .sort({ _id: 1 })
+    .toArray();
+  assert.equal(rows.length, 2);
+  for (const row of rows) {
+    assert.equal(typeof row.intendedEmailEncrypted, 'string');
+    assert.equal(typeof row.intendedIdentifierHash, 'string');
+    const raw = JSON.stringify(row);
+    assert.equal(raw.includes(forA.email) || raw.includes(forB.email), false);
+  }
+  // The administrators' list shows each address in full; it still carries no code.
+  const list = ok(await call(path + '/invites', admin), 200, 'InvitePage');
+  assert.deepEqual(list.items.map((i) => i.email).sort(), [forA.email, forB.email].sort());
+  for (const x of created.invites) assert.equal(JSON.stringify(list).includes(x.token), false);
+  await rejectActors(path + '/invites', [f.actors.family, f.actors.caregiver, forA]);
+
+  // Each invitation works for its own address only, and joins at once.
+  const [inviteA, inviteB] = created.invites;
+  denied(await call('/invites/accept', forB, acceptBody(inviteA.token)), 404, 'INVITE_NOT_FOUND');
+  denied(
+    await call('/invites/accept', f.actors.outsider, acceptBody(inviteA.token)),
+    404,
+    'INVITE_NOT_FOUND',
+  );
+  const joined = ok(
+    await call('/invites/accept', forA, acceptBody(inviteA.token)),
+    202,
+    'Redemption',
+  );
+  assert.equal(joined.status, 'APPROVED');
+  assert.equal((await call(path + '/snapshot', forA)).status, 200);
+  const other = await db.collection('group_invites').findOne({ _id: oid(inviteB.invite.id) });
+  assert.equal(other.status, 'PENDING');
+  assert.equal(other.usedCount, 0);
+  // The address stays with a used invitation, so the list keeps saying who it was for.
+  const after = ok(await call(path + '/invites', admin), 200, 'InvitePage');
+  assert.equal(after.items.find((i) => i.id === inviteA.invite.id).email, forA.email);
+  assert.equal(after.items.find((i) => i.id === inviteA.invite.id).status, 'ACCEPTED');
+
+  // All or none: a request with one unusable part creates nothing.
+  const count = () => db.collection('group_invites').countDocuments({ groupId: f.group });
+  const before = await count();
+  const spare = f.actors.outsider.email;
+  denied(
+    await call(
+      path + '/invites',
+      admin,
+      inviteBody({ role: 'CAREGIVER', emails: [spare, 'someone@not-invited.example'] }),
+    ),
+    422,
+    'SYNTHETIC_IDENTIFIER_REQUIRED',
+  );
+  denied(
+    await call(path + '/invites', admin, inviteBody({ role: 'CAREGIVER', emails: [spare, spare] })),
+    422,
+    'VALIDATION_FAILED',
+  );
+  denied(
+    await call(
+      path + '/invites',
+      admin,
+      inviteBody({ role: 'CAREGIVER', maxUses: 2, emails: [spare] }),
+    ),
+    422,
+    'VALIDATION_FAILED',
+  );
+  denied(
+    await call(
+      path + '/invites',
+      admin,
+      inviteBody({ role: 'CAREGIVER', emails: [spare], intendedIdentifier: spare }),
+    ),
+    422,
+    'VALIDATION_FAILED',
+  );
+  assert.equal(await count(), before);
+});
+
+test('QA-BIZ-16 a circle takes one care receiver: a member, a pending invitation, or a creator who is the receiver', async () => {
+  const f = await fixture(db),
+    other = await fixture(db);
+  const { admin, family, outsider } = f.actors;
+  const path = '/groups/' + f.group;
+  const invite = (body) => call(path + '/invites', admin, inviteBody(body));
+  const toReceiver = (group, actor, member, version = 1) =>
+    call('/groups/' + group + '/members/' + member.userId, actor, {
+      method: 'PATCH',
+      version,
+      body: { role: 'CARE_RECIPIENT', relationLabel: 'Synthetic receiver' },
+    });
+
+  // A care receiver invitation is for one person.
+  denied(await invite({ role: 'CARE_RECIPIENT', maxUses: 2 }), 422, 'VALIDATION_FAILED');
+  denied(
+    await invite({ role: 'CARE_RECIPIENT', emails: [outsider.email, other.actors.outsider.email] }),
+    422,
+    'VALIDATION_FAILED',
+  );
+
+  // A pending invitation takes the place: no second one, and no role change into it.
+  const first = ok(await invite({ role: 'CARE_RECIPIENT' }), 201, 'InviteCreated');
+  denied(await invite({ role: 'CARE_RECIPIENT' }), 409, 'CARE_RECIPIENT_EXISTS');
+  denied(
+    await invite({ role: 'CARE_RECIPIENT', emails: [other.actors.outsider.email] }),
+    409,
+    'CARE_RECIPIENT_EXISTS',
+  );
+  denied(await toReceiver(f.group, admin, family), 409, 'CARE_RECIPIENT_EXISTS');
+  // Other roles are not affected.
+  ok(await invite({ role: 'FAMILY_MEMBER' }), 201, 'InviteCreated');
+
+  // Revoking it, or letting it expire, opens the place again.
+  assert.equal(
+    (
+      await call(path + '/invites/' + first.invite.id, admin, {
+        method: 'DELETE',
+        version: first.invite.version,
+      })
+    ).status,
+    204,
+  );
+  const second = ok(await invite({ role: 'CARE_RECIPIENT' }), 201, 'InviteCreated');
+  await db
+    .collection('group_invites')
+    .updateOne(
+      { _id: oid(second.invite.id) },
+      { $set: { expiresAt: new Date(Date.now() - 1000) } },
+    );
+  const third = ok(await invite({ role: 'CARE_RECIPIENT' }), 201, 'InviteCreated');
+
+  // Using the invitation is not blocked by the invitation itself.
+  const request = ok(
+    await call('/invites/accept', outsider, acceptBody(third.token)),
+    202,
+    'Redemption',
+  );
+  assert.equal(request.status, 'PENDING_APPROVAL');
+  const approved = ok(
+    await call(path + '/redemptions/' + request.id + '/decision', admin, {
+      method: 'POST',
+      version: request.version,
+      body: { approve: true },
+    }),
+    200,
+    'Redemption',
+  );
+  assert.equal(approved.status, 'APPROVED');
+  const receivers = () =>
+    db
+      .collection('group_memberships')
+      .countDocuments({ groupId: f.group, role: 'CARE_RECIPIENT', removedAt: null });
+  assert.equal(await receivers(), 1);
+
+  // Now a member holds the place.
+  denied(await invite({ role: 'CARE_RECIPIENT' }), 409, 'CARE_RECIPIENT_EXISTS');
+  denied(await toReceiver(f.group, admin, family), 409, 'CARE_RECIPIENT_EXISTS');
+  assert.equal(await receivers(), 1);
+
+  // When the care receiver is removed, someone else can take the place.
+  const receiver = await db
+    .collection('group_memberships')
+    .findOne({ groupId: f.group, userId: outsider.userId });
+  assert.equal(
+    (
+      await call(path + '/members/' + outsider.userId, admin, {
+        method: 'DELETE',
+        version: receiver.version,
+      })
+    ).status,
+    204,
+  );
+  assert.equal(ok(await toReceiver(f.group, admin, family), 200, 'Member').role, 'CARE_RECIPIENT');
+  assert.equal(await receivers(), 1);
+
+  // A creator who said "I am the person receiving care" is the circle's care receiver.
+  const mine = '/groups/' + other.group;
+  await db
+    .collection('consent_records')
+    .updateOne({ groupId: other.group }, { $set: { authorityType: 'SELF' } });
+  denied(
+    await call(mine + '/invites', other.actors.admin, inviteBody({ role: 'CARE_RECIPIENT' })),
+    409,
+    'CARE_RECIPIENT_EXISTS',
+  );
+  denied(
+    await toReceiver(other.group, other.actors.admin, other.actors.family),
+    409,
+    'CARE_RECIPIENT_EXISTS',
+  );
+  ok(
+    await call(mine + '/invites', other.actors.admin, inviteBody({ role: 'CAREGIVER' })),
+    201,
+    'InviteCreated',
+  );
+  assert.equal(
+    await db
+      .collection('group_invites')
+      .countDocuments({ groupId: other.group, role: 'CARE_RECIPIENT' }),
+    0,
+  );
+});
+
+test('QA-BIZ-17 two simultaneous approvals on a care receiver code admit one person', async () => {
+  const f = await fixture(db),
+    other = await fixture(db);
+  const { admin } = f.actors;
+  const path = '/groups/' + f.group;
+  const created = ok(
+    await call(path + '/invites', admin, inviteBody({ role: 'CARE_RECIPIENT' })),
+    201,
+    'InviteCreated',
+  );
+  const people = [f.actors.outsider, other.actors.outsider];
+  const requests = [];
+  for (const person of people)
+    requests.push(
+      ok(await call('/invites/accept', person, acceptBody(created.token)), 202, 'Redemption'),
+    );
+  const results = await Promise.all(
+    requests.map((r) =>
+      call(path + '/redemptions/' + r.id + '/decision', admin, {
+        method: 'POST',
+        version: r.version,
+        body: { approve: true },
+      }),
+    ),
+  );
+  assert.deepEqual(results.map((x) => x.status).sort(), [200, 409]);
+  const winner = results.findIndex((x) => x.status === 200),
+    loser = 1 - winner;
+  assert.equal(output('Redemption', results[winner].data).status, 'APPROVED');
+  // The second approval finds the place taken, whichever of the two checks sees it first.
+  assert.ok(
+    ['CARE_RECIPIENT_EXISTS', 'INVITE_USED'].includes(results[loser].data.error.code),
+    results[loser].data.error.code,
+  );
+  const members = db.collection('group_memberships');
+  assert.equal(
+    await members.countDocuments({ groupId: f.group, role: 'CARE_RECIPIENT', removedAt: null }),
+    1,
+  );
+  assert.equal(
+    await members.countDocuments({
+      groupId: f.group,
+      userId: people[winner].userId,
+      removedAt: null,
+    }),
+    1,
+  );
+  assert.equal(await members.countDocuments({ groupId: f.group, userId: people[loser].userId }), 0);
+  assert.equal(
+    (await db.collection('invite_redemptions').findOne({ _id: oid(requests[loser].id) })).status,
+    'PENDING_APPROVAL',
+  );
+  assert.equal(
+    (await db.collection('group_invites').findOne({ _id: oid(created.invite.id) })).usedCount,
+    1,
+  );
+  denied(await call(path + '/snapshot', people[loser]), 403);
+});

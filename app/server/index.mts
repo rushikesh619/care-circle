@@ -33,7 +33,13 @@ import { dto, input, output } from './contracts.mts';
 import { mountAuth } from './auth.mts';
 import { mountAccount } from './account.mts';
 import { hostingConfig } from './hosting.mts';
-import { emailConfig, createMailer, createChallengeDelivery } from './email.mts';
+import {
+  emailConfig,
+  createMailer,
+  createChallengeDelivery,
+  createInvitationMail,
+} from './email.mts';
+import { notificationBudgetCap, reserveNotificationBudget } from './notification-email.mts';
 import { applyChecklistBatch, checklistChanges } from './checklist-rules.mts';
 import { relationShown } from './group-rules.mts';
 import { TRIGGER_PATH, triggerEnabled, triggerHandler } from './reconcile-trigger.mts';
@@ -313,7 +319,18 @@ async function scope(a: Authenticated, g: Id, s: Session, write = false) {
   }
   return { member, group, consent };
 }
-mountGroups(api, db, auth, sessionCheck, scope);
+// Invitation emails draw on the notification share of the day's sending budget, so they can
+// never use up the sends kept for verification and password reset codes.
+mountGroups(api, db, auth, sessionCheck, scope, {
+  mail: emailSettings.enabled
+    ? createInvitationMail({
+        mailer: createMailer(emailSettings),
+        reserveBudget: () =>
+          reserveNotificationBudget(db, notificationBudgetCap(emailSettings.dailyLimit)),
+      })
+    : null,
+  appOrigin: emailSettings.enabled ? emailSettings.appOrigin : null,
+});
 const groupDto = (g: GroupRow, m: { role: string }) =>
   dto('Group', { ...groupWithHealthEntries(g), role: m.role });
 api.post('/groups', async (req, res) => {

@@ -64,6 +64,45 @@ export function recoverInvite(i: StoredInvite, ring: Keyring) {
   return null;
 }
 
+// The address an invitation by email was sent to, kept so the circle's administrators can see
+// who each invitation is for. It is encrypted like the code, under the same key, with the same
+// ids plus a fixed word as associated data, so a stored code can never be read as an address or
+// the other way round. The keyed hash below stays what decides who may use the invitation.
+const emailAad = (i: InviteBinding) => Buffer.concat([aad(i), Buffer.from(':intended-email')]);
+
+export function protectInviteEmail(email: string, i: InviteBinding, ring: Keyring) {
+  const iv = randomBytes(12),
+    cipher = createCipheriv('aes-256-gcm', ring.current.key('invite'), iv);
+  cipher.setAAD(emailAad(i));
+  const data = Buffer.concat([cipher.update(email, 'utf8'), cipher.final()]);
+  return [
+    ring.current.id,
+    ...[iv, cipher.getAuthTag(), data].map((x) => x.toString('base64url')),
+  ].join('.');
+}
+
+/** The stored address, or null when there is none or it cannot be read with a known key. */
+export function recoverInviteEmail(
+  i: InviteBinding & { intendedEmailEncrypted?: string | null },
+  ring: Keyring,
+): string | null {
+  if (!i.intendedEmailEncrypted) return null;
+  const parts = i.intendedEmailEncrypted.split('.');
+  if (parts.length !== 4) return null;
+  const key = ring.byId(parts[0])?.key('invite');
+  if (!key) return null;
+  const [iv, tag, data] = parts.slice(1).map((x) => Buffer.from(x, 'base64url'));
+  try {
+    const dec = createDecipheriv('aes-256-gcm', key, iv);
+    dec.setAAD(emailAad(i));
+    dec.setAuthTag(tag);
+    const email = Buffer.concat([dec.update(data), dec.final()]).toString('utf8');
+    return email.length >= 3 && email.length <= 254 && email.includes('@') ? email : null;
+  } catch {
+    return null;
+  }
+}
+
 type Bound = { intendedIdentifierHash?: unknown; bindingKeyId?: unknown };
 
 /** Fields that bind a single-use invite to a normalized e-mail address. */

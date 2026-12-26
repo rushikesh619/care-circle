@@ -458,3 +458,50 @@ account id belongs to a circle id, and which of four set-up steps were done; the
 setting and the remembered flow are kept on the same terms. It grants nothing: the list is drawn
 only for a signed-in administrator from records the server returned.
 
+## Invitations by email: what is stored, sent and shown (UI/UX step 16, 26 December 2026, REST 2.23.0)
+
+Owner decisions of 26 December 2026: an administrator may invite by email, several addresses at a
+time; Ovi sends the email itself; the invited address is shown in full to the circle's
+administrators; the invited person sees only the name of whoever invited them.
+
+**What decides who may join.** Unchanged: the keyed hash of the address (`intendedIdentifierHash`)
+is compared with the verified address of the account that presents the code. A code that leaks
+is useless to anyone else, which is why an invitation by email joins without approval. A code
+with no address can be used by whoever holds it, so each use is only a request that an
+administrator approves or rejects, also when the code has one use.
+
+**What is stored.** The invited address is kept with its invitation, encrypted
+(`intendedEmailEncrypted`, AES-256-GCM under the invite key, bound to the invitation, circle and
+creator ids and to a fixed word, so a stored code cannot be read as an address or the other way
+round). Before this step only the keyed hash was kept. The address is returned as `email` in the
+administrators' invitation list and nowhere else; it is not in the snapshot, the timeline, the
+audit log, the request log or a privacy export. It goes when the invitation is purged (33 days
+after creation) and at once when the inviting account is deleted. The re-encryption script
+(`npm run reseal`) covers it.
+
+**What is sent.** One email per invited address, never one email to several addresses and never
+with CC or BCC. It carries: the inviter's display name (not their address), the circle's name,
+the role in plain words, the link, the code, the address it works for and the expiry date. It
+carries no health detail, no other invited person and no member of the circle. Names typed by
+people are reduced to one line and escaped. The link is `<public origin>/#invite=<code>`: the
+code is in the fragment, which a browser sends to no server, so it reaches no access log. A link
+is made only for an https origin (or localhost).
+
+**Limits.** Ten addresses per request; twenty pending invitations per circle; forty invited
+addresses a day per administrator and per circle (429 `RATE_LIMITED`). Invitation emails draw on
+the notification share of the daily sending budget (three quarters of `EMAIL_DAILY_LIMIT`), so
+they cannot use up the sends kept for verification and password reset codes. The answer to the
+create request says what became of each email; an email that could not be sent never undoes its
+invitation. Fictional `@example.test` addresses are never emailed, and in the synthetic flow only
+addresses on the pilot list are. Automated QA runs have no email provider, so every invitation
+there answers `EMAIL_UNAVAILABLE`.
+
+**Log.** One line per send with the channel `invitation` and a fixed outcome word
+(`INVITATION_SENT`, `DAILY_BUDGET_EXHAUSTED`, a provider failure code); never an address, a name
+or a code.
+
+**One care receiver.** A circle's care receiver is a member with that role, a pending invitation
+for it, or the creator who recorded consent as `SELF` while they are still a member. In each case
+a further care receiver invitation, a role change to care receiver and an approval into that role
+answer 409 `CARE_RECIPIENT_EXISTS`. For the owner to confirm: once a `SELF` creator has left the
+circle, the place counts as open again.

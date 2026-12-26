@@ -5,6 +5,7 @@ import { isChallengeCode } from './challenge-policy.mts';
 import { isMailbox } from './pilot-identifiers.mts';
 import { realFlow } from './app-env.mts';
 import { log } from './log.mts';
+import { invitationLink, invitedAs, mailName } from './invitation-rules.mts';
 
 export type EmailProvider = 'resend' | 'brevo';
 export type EmailConfig =
@@ -251,6 +252,132 @@ export function recoveryCodesEmail(
   return { to, subject: 'Your Ovi recovery codes', text, html };
 }
 
+/**
+ * The email that carries one invitation to one person. It names who invited them (display name
+ * only) and the circle, gives the link and the code, and says which address it works for. It
+ * holds no health details, no other invited person and no member of the circle.
+ */
+export function invitationEmail(invitation: {
+  to: string;
+  inviterName: string;
+  circleName: string;
+  role: string;
+  token: string;
+  expiresAt: Date;
+  appOrigin: string | null;
+}): EmailMessage {
+  const { to, token, appOrigin } = invitation;
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error('Invitation codes have 43 characters.');
+  const inviter = mailName(invitation.inviterName) || 'Someone',
+    circle = mailName(invitation.circleName),
+    as = invitedAs(invitation.role),
+    link = invitationLink(appOrigin, token);
+  const intro =
+    inviter +
+    ' invited you to join ' +
+    (circle ? 'the care circle “' + circle + '”' : 'a care circle') +
+    ' on Ovi' +
+    (as ? ' as ' + as : '') +
+    '.';
+  const how = link
+    ? 'Open this link to join:'
+    : 'To join, sign in to Ovi, choose “I have an invitation” and enter this code:';
+  const fallback = link
+    ? 'If the link does not open, choose “I have an invitation” in Ovi and enter this code:'
+    : '';
+  const bound =
+    'This invitation works only for an Ovi account with this email address (' +
+    to +
+    '). Create your account with it, or sign in with it. The invitation expires on ' +
+    invitation.expiresAt.toISOString().slice(0, 10) +
+    '.';
+  const ignore = 'If you were not expecting this, you can ignore this email.';
+  const notice = realFlow()
+    ? 'Ovi is a care coordination tool. It is not an emergency or medical service.'
+    : 'Ovi is a pilot using synthetic test data only. Never enter real patient information.';
+  const text = [
+    intro,
+    '',
+    how,
+    link ?? token,
+    ...(link ? ['', fallback, token] : []),
+    '',
+    bound,
+    ignore,
+    '',
+    notice,
+  ].join('\n');
+  const code =
+    '<p style="font-family:ui-monospace,monospace;font-size:15px;word-break:break-all">' +
+    token +
+    '</p>';
+  const html =
+    '<!doctype html><html><body style="font-family:system-ui,sans-serif;color:#1f2933">' +
+    '<p>' +
+    escapeHtml(intro) +
+    '</p><p>' +
+    escapeHtml(how) +
+    '</p>' +
+    (link
+      ? '<p><a href="' +
+        escapeHtml(link) +
+        '" style="font-weight:700">Join the care circle</a></p><p>' +
+        escapeHtml(fallback) +
+        '</p>'
+      : '') +
+    code +
+    '<p>' +
+    escapeHtml(bound) +
+    '</p><p>' +
+    escapeHtml(ignore) +
+    '</p><p style="color:#52606d;font-size:13px">' +
+    escapeHtml(notice) +
+    '</p></body></html>';
+  return {
+    to,
+    subject: mailName(inviter + ' invited you to a care circle on Ovi', 120),
+    text,
+    html,
+  };
+}
+
+/** What became of one invitation email once the provider was asked to send it. */
+export type InvitationSendOutcome = 'SENT' | 'DAILY_LIMIT' | 'SEND_FAILED';
+export type InvitationMail = {
+  /**
+   * Sends each message as an email of its own (never one email to several addresses) and
+   * resolves with one outcome per message, in the same order. It never rejects.
+   */
+  send(messages: readonly EmailMessage[]): Promise<InvitationSendOutcome[]>;
+};
+
+export function createInvitationMail(deps: {
+  mailer: Mailer;
+  reserveBudget: () => Promise<boolean>;
+  log?: DeliveryLog;
+}): InvitationMail {
+  const log = deps.log ?? ((event: string) => emailEvent('invitation', event));
+  return {
+    send: (messages) =>
+      Promise.all(
+        messages.map(async (message): Promise<InvitationSendOutcome> => {
+          try {
+            if (!(await deps.reserveBudget())) {
+              log('DAILY_BUDGET_EXHAUSTED');
+              return 'DAILY_LIMIT';
+            }
+            await deps.mailer.send(message);
+            log('INVITATION_SENT');
+            return 'SENT';
+          } catch (error) {
+            log(error instanceof EmailDeliveryError ? error.message : 'UNEXPECTED_FAILURE');
+            return 'SEND_FAILED';
+          }
+        }),
+      ),
+  };
+}
+
 export type DeliveryLog = (event: string) => void;
 export type ChallengeDelivery = {
   /** Issues and emails a challenge; resolves without revealing whether the account exists. */
@@ -302,7 +429,10 @@ export function createChallengeDelivery(deps: {
  * PROVIDER_REJECTED, never an address or any content. A hand-over that worked is information;
  * anything else is a warning.
  */
-export function emailEvent(channel: 'account_code' | 'notification', outcome: string): void {
+export function emailEvent(
+  channel: 'account_code' | 'notification' | 'invitation',
+  outcome: string,
+): void {
   // A provider failure arrives as EmailDeliveryError's message: its code and the HTTP status.
   const failure = /^Email delivery failed: ([A-Z_]+)(?: \((\d{3})\))?$/.exec(outcome);
   if (failure)

@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.22.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.23.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
@@ -74,8 +74,15 @@ export type Invite = {
   expiresAt: string;
   canRevealCode?: boolean;
   canRotateCode?: boolean;
+  email?: string;
+  needsApproval?: boolean;
 };
-export type InviteCreated = { invite: Invite; token: string };
+export type InviteIssued = {
+  invite: Invite;
+  token: string;
+  delivery?: 'SENT' | 'EMAIL_UNAVAILABLE' | 'ADDRESS_NOT_EMAILED' | 'DAILY_LIMIT' | 'SEND_FAILED';
+};
+export type InviteCreated = { invite: Invite; token: string; invites?: Array<InviteIssued> };
 export type Redemption = {
   id: string;
   groupId: string;
@@ -471,6 +478,7 @@ export interface ApiSchemas {
   GroupInput: GroupInput;
   Group: Group;
   Invite: Invite;
+  InviteIssued: InviteIssued;
   InviteCreated: InviteCreated;
   Redemption: Redemption;
   Checklist: Checklist;

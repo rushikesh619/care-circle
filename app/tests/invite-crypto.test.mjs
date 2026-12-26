@@ -6,6 +6,8 @@ import {
   recoverInvite,
   bindIdentifier,
   boundIdentifierMatches,
+  protectInviteEmail,
+  recoverInviteEmail,
 } from '../server/invite-crypto.mjs';
 import { secret, hash, keyedHash } from '../server/identity.mjs';
 import { loadKeyring, ciphertextKeyId } from '../server/keys.mts';
@@ -64,4 +66,36 @@ test('bound invites match only the intended address, across rotation and for leg
   assert.equal(boundIdentifierMatches(legacy, email, ringB()), true);
   assert.equal(boundIdentifierMatches(legacy, email, ringC()), false);
   assert.equal(boundIdentifierMatches({}, email, ringA()), false);
+});
+
+test('the invited address is encrypted with its invitation and read only with its ids and key', () => {
+  const email = 'meera@example.org';
+  const i = { ...row, intendedEmailEncrypted: protectInviteEmail(email, row, ringA()) };
+  assert.ok(!i.intendedEmailEncrypted.includes('meera'));
+  assert.equal(ciphertextKeyId(i.intendedEmailEncrypted), ringA().current.id);
+  assert.equal(recoverInviteEmail(i, ringA()), email);
+  // Two encryptions of the same address differ, so equal addresses cannot be spotted at rest.
+  assert.notEqual(protectInviteEmail(email, row, ringA()), i.intendedEmailEncrypted);
+  // It belongs to this invitation, circle and creator.
+  assert.equal(recoverInviteEmail({ ...i, _id: 'other' }, ringA()), null);
+  assert.equal(recoverInviteEmail({ ...i, groupId: 'other' }, ringA()), null);
+  assert.equal(recoverInviteEmail({ ...i, invitedBy: 'other' }, ringA()), null);
+  // After a rotation the previous key still reads it; an unknown key does not.
+  assert.equal(recoverInviteEmail(i, ringB()), email);
+  assert.equal(recoverInviteEmail(i, ringC()), null);
+  // Nothing stored, or something that is not a ciphertext, reads as no address.
+  assert.equal(recoverInviteEmail(row, ringA()), null);
+  assert.equal(recoverInviteEmail({ ...row, intendedEmailEncrypted: null }, ringA()), null);
+  assert.equal(
+    recoverInviteEmail({ ...row, intendedEmailEncrypted: 'not.a.cipher' }, ringA()),
+    null,
+  );
+  assert.equal(recoverInviteEmail({ ...row, intendedEmailEncrypted: 'a.b.c.d' }, ringA()), null);
+});
+
+test('a stored code cannot be read as an address, nor an address as a code', () => {
+  const code = protectInvite(token, row, ringA()),
+    address = protectInviteEmail('meera@example.org', row, ringA());
+  assert.equal(recoverInviteEmail({ ...row, intendedEmailEncrypted: code }, ringA()), null);
+  assert.equal(recoverInvite({ ...row, tokenEncrypted: address }, ringA()), null);
 });
