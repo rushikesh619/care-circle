@@ -119,8 +119,11 @@ test('the real flow never tells a user their data is fictional or a test', () =>
     );
   // It still says what the app is not, and where consent can be withdrawn.
   assert.match(wording('real').emergencyDisclaimer, /emergency call 112/);
-  assert.match(wording('real').consentNotice, /v1-draft/);
-  assert.match(wording('real').consentNotice, /withdraw/);
+  assert.match(wording('real').consentNotice, /withdraw this consent from Privacy\.$/);
+  // The notice's version is shown on a line of its own, from the terms the circle records.
+  assert.equal(wording('real').consentVersionLabel, 'Notice version');
+  assert.equal(consentTerms('real').noticeVersion, 'v1-draft');
+  assert.doesNotMatch(wording('real').consentNotice, /v1-draft/);
   assert.match(wording('real').vaultUnscanned, /not virus-scanned/);
 });
 

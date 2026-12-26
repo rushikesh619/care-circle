@@ -3118,7 +3118,8 @@ fieldset:disabled .phone-box {
 .field-invalid .datetime-12 {
   border-color: var(--color-danger);
 }
-.group-form .segmented {
+.group-form .segmented,
+.login .segmented {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -3126,12 +3127,14 @@ fieldset:disabled .phone-box {
   padding: 0;
   border: 0;
 }
-.group-form .segmented legend {
+.group-form .segmented legend,
+.login .segmented legend {
   margin-bottom: 6px;
   padding: 0;
   font-weight: 600;
 }
-.group-form .segmented .segment {
+.group-form .segmented .segment,
+.login .segmented .segment {
   display: inline-flex;
   flex: 1 1 120px;
   align-items: center;
@@ -3146,21 +3149,86 @@ fieldset:disabled .phone-box {
   font-weight: 600;
   cursor: pointer;
 }
-.group-form .segmented .segment.selected {
+.group-form .segmented .segment.selected,
+.login .segmented .segment.selected {
   border-color: var(--color-primary);
   background: var(--color-primary-soft);
   color: var(--color-success);
 }
-.group-form .segmented input {
+.group-form .segmented input,
+.login .segmented input {
   width: 18px;
   min-height: 0;
   height: 18px;
   margin: 0;
   accent-color: var(--color-primary);
 }
-.group-form .segmented .segment:focus-within {
+.group-form .segmented .segment:focus-within,
+.login .segmented .segment:focus-within {
   outline: 3px solid #7cc9c0;
   outline-offset: 2px;
+}
+/* Short choices that should share one row where they fit, each on one line. */
+.group-form .segmented-fit .segment,
+.login .segmented-fit .segment {
+  flex: 1 1 auto;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+/* What the chosen segment means, under the control. */
+.segmented-hint {
+  margin: var(--space-2) 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+/* A segmented control whose choices are sentences: one under the other, text from the left. */
+.group-form .segmented-stack,
+.login .segmented-stack {
+  flex-direction: column;
+  margin: 0 0 var(--space-4);
+}
+.group-form .segmented-stack .segment,
+.login .segmented-stack .segment {
+  flex: 0 0 auto;
+  justify-content: flex-start;
+  padding: 10px 14px;
+  font-weight: 500;
+  text-align: left;
+}
+/* Circle wizard (CreateCircle.tsx): the step's title and the consent notice. */
+.onboarding-card .stepper {
+  margin-top: var(--space-4);
+}
+.onboarding-card h2.onboarding-step {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text);
+  font-size: var(--text-xl);
+}
+.onboarding-card h2.onboarding-step:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+.consent-panel {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+.consent-panel h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+}
+.consent-panel ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.consent-version {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
 }
 .form-section {
   border: 1px solid var(--color-border);

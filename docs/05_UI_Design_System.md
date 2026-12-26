@@ -69,6 +69,14 @@ Show a high-contrast black/white QR with a four-module quiet zone during pending
 
 The guided authenticator setup (two paths, step 13 of the second round) builds on these parts.
 
+### Create a care circle: steps, three-way answers, consent (UI/UX step 14)
+- **Progress and titles** (`app/src/CreateCircle.tsx`). The stepper shows Circle · Health · Consent. Under it each step has an `h2` title ("Circle and recipient", "Health details (optional)", "Consent") that starts with a hidden "Step 2 of 3 · " and takes focus when the step changes. No capital-letter label above the card's title.
+- **One row of buttons** at the foot of every step: Back, then "Skip for now" on the optional step, then the primary button on the right ("Next", "Create care circle").
+- **A step that cannot continue** says why in a `.form-problem` alert above the buttons and stays where it is. A message at the top of the screen is kept for what the server refuses.
+- **Three-way answer** (`HealthList` in `app/src/Groups.tsx`, rules `listModes` and `listModeHint`). Where "not recorded", "none" and "these" are three different facts, they are three radio choices side by side (`.segmented.segmented-fit`), never a drop-down: "Not sure" · "None known" · "List them". The field's legend names the group; a line under the choices says what the chosen one will mean and is tied to each radio as its description. Used for allergies and conditions, in the wizard and in the profile editor.
+- **Segmented controls** work in `.group-form` and in the sign-in style cards (`.login`). `.segmented-stack` puts sentence-long choices one under the other with the text from the left ("Who is giving consent?").
+- **Consent notice.** A panel titled "What you are agreeing to": the notice one sentence a line (`noticeSentences`, which changes no word), then the version as a small line ("Notice version v1-draft") built from the terms the circle records. The notice text itself no longer starts with its version. Below the panel: who is giving consent, then the agreement tick. Final wording, a new version name and legal review remain a gate before real users.
+
 ### Authenticator setup: two paths (UI/UX step 13)
 - **Words.** "Two-step sign-in", "a second step", "authenticator app", "setup key", "recovery codes". Never "MFA", "2FA", "TOTP" or "enrol" on screen; a unit test and a browser test check the setup for them.
 - **Opening screen** (`app/src/AuthenticatorSetup.tsx`). Title "Add a second step to your sign-in", two sentences on what the app does and why it is asked for, then two option cards: "I already use an authenticator app" and "I’m new to this, show me how". Nothing is asked from the server here.

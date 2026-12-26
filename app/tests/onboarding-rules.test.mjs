@@ -2,16 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CONSENT_SCOPE,
+  CREATION_STEPS,
   NOTICE_VERSION,
   authorityChoices,
+  circleProblem,
   consentLine,
   creationBody,
   healthList,
   healthListProblem,
   healthRows,
   healthProblem,
+  listModeHint,
+  listModes,
+  noticeSentences,
   unknownHealth,
 } from '../src/onboarding-rules.mts';
+import { wording } from '../src/app-mode.mts';
 import {
   CONSENT_SCOPE as SERVER_SCOPE,
   NOTICE_VERSION as SERVER_NOTICE,
@@ -172,4 +178,88 @@ test('the consent line leaves out what is not known and never invents it', () =>
   assert.equal(consentLine(null, [], 'Asia/Kolkata'), '');
   assert.equal(consentLine(undefined, [], 'Asia/Kolkata'), '');
   assert.equal(consentLine({ authorityType: 'SELF', recordedAt: 'never' }, [], 'Asia/Kolkata'), '');
+});
+
+test('the wizard has three named steps, each with a short name for the progress line', () => {
+  assert.deepEqual(
+    CREATION_STEPS.map((step) => step.title),
+    ['Circle and recipient', 'Health details (optional)', 'Consent'],
+  );
+  assert.deepEqual(
+    CREATION_STEPS.map((step) => step.name),
+    ['Circle', 'Health', 'Consent'],
+  );
+});
+
+test('step 1 needs both names, and spaces alone are not a name', () => {
+  assert.equal(circleProblem('Shinde family', 'Aai'), '');
+  for (const [group, recipient] of [
+    ['', ''],
+    ['Shinde family', ''],
+    ['', 'Aai'],
+    ['   ', 'Aai'],
+    ['Shinde family', ' \t '],
+  ])
+    assert.equal(
+      circleProblem(group, recipient),
+      'Enter a circle name and a recipient name.',
+      JSON.stringify([group, recipient]),
+    );
+});
+
+test('a health list has three answers, and each is the value the request rules read', () => {
+  const modes = listModes('List them');
+  assert.deepEqual(modes, [
+    { value: 'unknown', label: 'Not sure' },
+    { value: 'none', label: 'None known' },
+    { value: 'list', label: 'List them' },
+  ]);
+  // The third label is the flow's own wording.
+  assert.equal(listModes('Specify fictional details')[2].label, 'Specify fictional details');
+  // The control starts on "Not sure", which sends nothing.
+  assert.equal(unknownHealth.allergyMode, modes[0].value);
+  assert.equal(healthList(modes[0].value, healthRows(null)), null);
+  assert.deepEqual(healthList(modes[1].value, healthRows(null)), []);
+  assert.deepEqual(healthList(modes[2].value, [{ name: ' Penicillin ', details: '' }]), [
+    { name: 'Penicillin' },
+  ]);
+});
+
+test('the line under the control says what the answer will mean', () => {
+  assert.match(listModeHint('unknown', 'allergy'), /^Shown as “Unknown”/);
+  assert.match(listModeHint('unknown', 'allergy'), /Nothing is guessed\.$/);
+  assert.match(listModeHint('none', 'condition'), /^Shown as “None known”/);
+  assert.match(listModeHint('none', 'condition'), /only if you are sure\.$/);
+  assert.match(listModeHint('list', 'allergy'), /^List the allergies you know of\./);
+  assert.match(listModeHint('list', 'condition'), /^List the conditions you know of\./);
+  // An answer the control does not have reads as the safe one.
+  assert.equal(listModeHint('', 'allergy'), listModeHint('unknown', 'allergy'));
+});
+
+test('a notice is shown sentence by sentence with none of its words changed', () => {
+  for (const flow of ['real', 'synthetic']) {
+    const notice = wording(flow).consentNotice,
+      sentences = noticeSentences(notice);
+    assert.equal(sentences.join(' '), notice, flow);
+    assert.ok(sentences.length >= 3, flow);
+    for (const sentence of sentences) assert.match(sentence, /^[A-Z].*\.$/, sentence);
+    // Each is shown once: a repeated sentence would also clash as a list key.
+    assert.equal(new Set(sentences).size, sentences.length, flow);
+  }
+  assert.deepEqual(noticeSentences('One.  Two is longer.\nThree.'), [
+    'One.',
+    'Two is longer.',
+    'Three.',
+  ]);
+  assert.deepEqual(noticeSentences(''), []);
+  assert.deepEqual(noticeSentences('No full stop'), ['No full stop']);
+});
+
+test('the real notice keeps its four statements', () => {
+  const sentences = noticeSentences(wording('real').consentNotice);
+  assert.equal(sentences.length, 4);
+  assert.match(sentences[0], /^Ovi stores the name of the person receiving care/);
+  assert.match(sentences[1], /according to their role\.$/);
+  assert.match(sentences[2], /^Create a circle only if you are that person/);
+  assert.match(sentences[3], /withdraw this consent from Privacy\.$/);
 });

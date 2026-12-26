@@ -14,6 +14,53 @@ export type Authority = (typeof authorityChoices)[number]['value'];
 /** How a health list is recorded: not recorded, explicitly none, or the listed entries. */
 export type ListMode = 'unknown' | 'none' | 'list';
 
+/**
+ * The three answers to "any allergies?" (or conditions), in the order the control shows them.
+ * "Not sure" and "None known" are different facts: the first is shown as Unknown, the second
+ * tells whoever reads the emergency details that someone checked. `listLabel` is the flow's
+ * wording for the third.
+ */
+export const listModes = (listLabel: string): { value: ListMode; label: string }[] => [
+  { value: 'unknown', label: 'Not sure' },
+  { value: 'none', label: 'None known' },
+  { value: 'list', label: listLabel },
+];
+
+/** What the chosen answer will mean on the profile and in the emergency details. */
+export function listModeHint(mode: string, kind: 'allergy' | 'condition'): string {
+  const what = kind === 'allergy' ? 'allergies' : 'conditions';
+  if (mode === 'none')
+    return (
+      'Shown as “None known”, so a reader knows someone checked. Choose it only if you are ' +
+      'sure.'
+    );
+  if (mode === 'list') return 'List the ' + what + ' you know of. More can be added later.';
+  return 'Shown as “Unknown” until someone adds them. Nothing is guessed.';
+}
+
+/** The wizard's steps: the short name on the progress line and the title of the screen. */
+export const CREATION_STEPS = [
+  { name: 'Circle', title: 'Circle and recipient' },
+  { name: 'Health', title: 'Health details (optional)' },
+  { name: 'Consent', title: 'Consent' },
+] as const;
+
+/** Why step 1 cannot continue, or '' when it can: both names are needed, not just spaces. */
+export function circleProblem(group: string, recipient: string): string {
+  return group.trim() && recipient.trim() ? '' : 'Enter a circle name and a recipient name.';
+}
+
+/**
+ * A notice as the sentences it is made of, so each can be shown on a line of its own. The
+ * words are not changed: joining the result with spaces gives the notice back.
+ */
+export function noticeSentences(notice: string): string[] {
+  return notice
+    .split(/(?<=\.)\s+/)
+    .map((sentence) => sentence.trim())
+    .filter(Boolean);
+}
+
 /** One allergy or condition as typed: what it is, and optional details (reaction or notes). */
 export type HealthRow = { name: string; details: string };
 /** One allergy or condition as sent: details left out when blank. */

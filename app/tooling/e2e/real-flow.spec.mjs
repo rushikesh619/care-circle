@@ -124,7 +124,15 @@ test('the real flow shows no synthetic wording and records the care-coordination
   await expect(page.getByText(/synthetic|fictional/i)).toHaveCount(0);
   await page.getByRole('button', { name: 'Skip for now' }).click();
 
-  await expect(page.getByText(/^Notice v1-draft\./)).toBeVisible();
+  // The notice as it stands, one sentence a line, and its version under it.
+  const notice = page.getByRole('region', { name: 'What you are agreeing to' });
+  await expect(notice.getByRole('listitem')).toHaveText([
+    /^Ovi stores the name of the person receiving care/,
+    'Members you invite see them according to their role.',
+    /^Create a circle only if you are that person/,
+    /withdraw this consent from Privacy\.$/,
+  ]);
+  await expect(notice.getByText('Notice version v1-draft', { exact: true })).toBeVisible();
   await expect(page.getByText(/synthetic|fictional/i)).toHaveCount(0);
   const create = page.getByRole('button', { name: 'Create care circle', exact: true });
   await page.getByLabel('I am acting for them with their agreement').check();

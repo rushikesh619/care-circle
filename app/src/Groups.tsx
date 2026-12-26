@@ -6,7 +6,7 @@ import { PasswordInput } from './PasswordInput';
 import { phoneBlank, phoneProblem } from './phone-rules.mts';
 import { contactsProblem } from './contact-rules.mts';
 import { needsRelationship, relationshipFields, roleSummary } from './relationship.mts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { Group, Member, Invite, AdminRedemption, Contact } from './api-types';
 import {
   parseResponse,
@@ -19,7 +19,14 @@ import { useLatestCallback } from './use-latest-callback';
 import { ListControls } from './ListControls';
 import { emptyFilters, filterLocal, withListQuery, type ListFilters } from './list-query.mts';
 import { dobProblem, earliestDob, todayIn } from './sos-rules.mts';
-import { healthList, healthListProblem, healthRows, type HealthRow } from './onboarding-rules.mts';
+import {
+  healthList,
+  healthListProblem,
+  healthRows,
+  listModeHint,
+  listModes,
+  type HealthRow,
+} from './onboarding-rules.mts';
 import { cleanInviteCode, inviteCodeState } from './join-rules.mts';
 import { Field } from './ui/Field';
 type ContactDraft = Omit<Contact, 'category'> & { category: string };
@@ -1261,7 +1268,8 @@ export function HealthList({
   setValue: (v: HealthRow[]) => void;
   disabled: boolean;
 }) {
-  const copy = useWording();
+  const copy = useWording(),
+    name = useId();
   const allergy = kind === 'allergy',
     nameLabel = allergy ? 'Allergic to' : 'Condition',
     detailsLabel = allergy ? 'Reaction' : 'Details',
@@ -1271,14 +1279,29 @@ export function HealthList({
   return (
     <fieldset disabled={disabled}>
       <legend>{title}</legend>
-      <label>
-        Record status
-        <select value={mode} onChange={(e) => setMode(e.target.value)}>
-          <option value="unknown">Unknown / not recorded</option>
-          <option value="none">None known</option>
-          <option value="list">{copy.healthListSpecify}</option>
-        </select>
-      </label>
+      {/* Three answers side by side: "not sure" and "none" are different facts, and a list
+          hid that difference behind a tap. The legend names the group for a screen reader. */}
+      <div className="segmented segmented-fit">
+        {listModes(copy.healthListSpecify).map((choice) => (
+          <label
+            key={choice.value}
+            className={mode === choice.value ? 'segment selected' : 'segment'}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={choice.value}
+              checked={mode === choice.value}
+              aria-describedby={name + '-hint'}
+              onChange={() => setMode(choice.value)}
+            />
+            {choice.label}
+          </label>
+        ))}
+      </div>
+      <p className="segmented-hint muted" id={name + '-hint'}>
+        {listModeHint(mode, kind)}
+      </p>
       {mode === 'list' && (
         <>
           {rows.map((r, i) => (

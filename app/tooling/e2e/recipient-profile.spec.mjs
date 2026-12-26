@@ -99,6 +99,14 @@ test('SOS shows every unrecorded field as Unknown and the profile saves only wha
   await page.getByText('Edit recipient and emergency contacts').click();
   await expect(page.getByLabel('Date of birth (fictional)')).toHaveValue('');
   await expect(page.getByLabel('Gender')).toHaveValue('UNKNOWN');
+  // Allergies and conditions are answered with the same three-way control as in the wizard;
+  // an unrecorded list opens on "Not sure".
+  for (const title of ['Allergies', 'Conditions']) {
+    const list = page.getByRole('group', { name: title, exact: true });
+    await expect(list.getByRole('radio')).toHaveCount(3);
+    await expect(list.getByLabel('Not sure')).toBeChecked();
+    await expect(list.getByRole('combobox')).toHaveCount(0);
+  }
   await page.getByLabel('Date of birth (fictional)').fill('1950-03-12');
   await page.getByLabel('Gender').selectOption('FEMALE');
   await page.getByLabel('Insurer').fill('  Fictional insurer ');
