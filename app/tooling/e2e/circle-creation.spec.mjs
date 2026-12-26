@@ -88,7 +88,7 @@ test('a circle is created in three steps with optional details and a consent cho
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.getByRole('button', { name: 'Create a care circle', exact: true }).click();
+  await page.getByRole('button', { name: 'Start a new care circle', exact: true }).click();
 
   // Step 1: circle and recipient.
   await expect(page.getByText('Step 1 of 3 · Circle and recipient')).toBeVisible();
@@ -173,7 +173,7 @@ test('skipping the health step sends the recipient name only', async ({ page }) 
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.getByRole('button', { name: 'Create a care circle', exact: true }).click();
+  await page.getByRole('button', { name: 'Start a new care circle', exact: true }).click();
   await page.getByLabel('Fictional circle name').fill('Synthetic QA circle');
   await page.getByLabel('Fictional recipient name').fill('Fictional recipient');
   await page.getByRole('button', { name: 'Next', exact: true }).click();

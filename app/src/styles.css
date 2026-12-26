@@ -1031,16 +1031,96 @@ footer {
     --code-gap: 0.375rem;
   }
 }
-.onboarding-choices {
+/* Option cards (ui/OptionCard.tsx): a few ways forward, each a large button. */
+.option-cards {
   display: grid;
-  gap: 10px;
-  margin-top: 20px;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 var(--space-2);
+}
+.option-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: left;
+}
+.option-card:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+.option-card:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.option-card-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-strong);
+}
+.option-card:hover:not(:disabled) .option-card-icon {
+  background: var(--color-surface);
+}
+.option-card-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.option-card-text strong {
+  font-size: var(--text-lg);
+}
+.option-card-text span {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+.option-card-go {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+}
+/* Getting started without a circle: the first choice, joining, and waiting for approval. */
+.get-started h1,
+.waiting-card h1 {
+  margin: 0 0 var(--space-3);
+}
+.get-started-check {
+  margin: 0;
+}
+.waiting-card {
+  text-align: center;
+}
+.waiting-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 var(--space-6);
+}
+.join-card h2 {
+  margin-top: 0;
+}
+.login input.invite-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: var(--text-sm);
+}
+.join-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+.join-actions .primary {
+  flex: 1;
 }
 .onboarding-main .card {
   margin-top: 16px;
-}
-.back-choice {
-  margin-bottom: 8px;
 }
 .onboarding-privacy {
   margin-top: 16px;
