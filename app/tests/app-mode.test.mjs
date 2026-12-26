@@ -141,8 +141,6 @@ test('what follows registering, a reset request and an invitation is worded for 
   assert.match(synthetic.resetSent, /ask the local development operator\.$/);
   assert.match(real.registerSent, /10 minutes\.$/);
   assert.match(real.resetSent, /10 minutes\.$/);
-  assert.equal(synthetic.registeredToast, 'Registration submitted. Verify your test account.');
-  assert.equal(real.registeredToast, 'Check your email for the verification code.');
   // The invitation form keeps its test labels in the synthetic flow only.
   assert.equal(synthetic.inviteEmail, 'Intended test email');
   assert.equal(real.inviteEmail, 'Their email address');

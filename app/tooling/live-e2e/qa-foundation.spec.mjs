@@ -11,7 +11,7 @@ test('QA-UI-01 signed-out keyboard navigation and accessibility', async ({ page 
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Password')).toBeFocused();
   await accessible(page, 'sign in');
-  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await page.getByRole('button', { name: 'Create an account' }).click();
   await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
   await accessible(page, 'registration');
 });
@@ -20,7 +20,7 @@ test('QA-VIS-01 signed-out reference screenshots require baseline review', async
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   await expect.soft(page).toHaveScreenshot('sign-in.png', { animations: 'disabled' });
-  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await page.getByRole('button', { name: 'Create an account' }).click();
   await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
   await expect.soft(page).toHaveScreenshot('registration.png', { animations: 'disabled' });
 });

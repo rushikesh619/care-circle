@@ -69,6 +69,18 @@ Show a high-contrast black/white QR with a four-module quiet zone during pending
 
 The guided authenticator setup (two paths, step 13 of the second round) builds on these parts.
 
+### Account entry: signed-out layout, screens and fields (UI/UX step 11)
+- **Layout** (`app/src/AuthLayout.tsx`, owner's choice 26 Dec 2026). From 900px wide: two panels. The left one is the brand panel on the brand's mist colour: logo, the Care ring drawn three times round the person in the middle, "Care, coordinated." and three short benefits. The right one holds the form. Below 900px: the logo and the tagline above the form; the drawing and the benefits are not shown. The synthetic flow keeps its warning banner above the form. The real flow says what Ovi is not in one quiet line under the form.
+- **One screen at a time** (`app/src/identity-view-rules.mts`). Sign in, Two-step sign-in, Create your account, Verify your email, Reset your password, Confirm password reset. There is no tab row: Sign in links to "Create an account", "Forgot password?" and "Enter a verification code", and every other screen has a link back. When the screen changes, focus moves to its title.
+- **Ask once.** A screen does not ask again for what the screen before it collected in the same visit. Verifying after registering shows the code field alone, with "Verifying name@example.com" and "Change email". The second step of sign-in shows "Signing in as …" and "Use a different account". After a reload nothing is held (a password is never stored), so the screen asks for it.
+- **Fields** (`app/src/ui/Field.tsx`). Label, control, then a hint and a problem under it, both tied to the control for screen readers; a problem is announced when it appears and marks the control invalid.
+- **Codes** (`app/src/ui/CodeField.tsx`). One input drawn as six boxes, so the phone's code suggestion, a paste ("123 456" and "123-456" are cleaned) and a screen reader treat it as one value. A recovery code keeps a plain field.
+- **Where a refusal is shown.** One the person can act on goes on the card: under the code field when only the code can be wrong, above the form otherwise (wrong email or password, too many attempts, no connection, a refused registration). Anything else is a message with its reference, as on every other screen. The sign-in refusal never says which of email and password was wrong.
+- **Links, not buttons, for secondary actions**, so each screen has one main button, as wide as the form.
+- **Words.** "Your name" on Register (Settings keeps "Display name"). One notice after registering, on the screen where the code is typed.
+
+`Stepper` and `OptionCard` from the plan are built in the steps that first use them (12 and 14).
+
 ### Group and team UI increment
 Overview includes expandable group profile/emergency contact forms; Team includes member editing, promotion/removal/leave, invite creation, one-time copy/hide, invite history and approval requests. A separate Join care circle form is available before group creation and in the signed-in header. Account ID is the only applicant identifier in the current redemption DTO. Unsupported verified-contact and offline actions are not simulated. Browser/mobile/accessibility regression remains pending.
 

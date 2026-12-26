@@ -44,6 +44,7 @@ import {
   syncAge,
 } from './offline-rules.mts';
 import { Toasts, StepUp, type Toast } from './Feedback';
+import { AuthLayout } from './AuthLayout';
 import { Brand, Loader } from './Brand';
 import {
   sessionIdentity,
@@ -1392,8 +1393,8 @@ function App() {
   };
   async function publicRequest(path: string, o: RequestInit = {}) {
     const r = await api('', path, o);
-    if (path === '/auth/register') toast('success', copy.registeredToast);
-    else if (path === '/auth/verify') toast('success', 'Account verified.');
+    // Registering shows its own notice on the next screen, where the code is typed.
+    if (path === '/auth/verify') toast('success', 'Account verified.');
     else if (path === '/auth/login') toast('success', 'Signed in successfully.');
     return r;
   }
@@ -1451,87 +1452,85 @@ function App() {
   // Public authentication screens are a separate render branch: no workspace navigation or recipient data is mounted.
   if (restoring || !token)
     return (
-      <div className="auth-shell">
-        <header className="auth-header">
-          <Brand />
-        </header>
-        <main className="auth-main">
-          <div className="notice">{copy.authNotice}</div>
-          {!restoring && deviceCards.cards.length > 0 && (
-            <section className="card saved-emergency" aria-labelledby="saved-emergency-title">
-              <h2 id="saved-emergency-title">Emergency details saved on this device</h2>
-              <p>{signedOutNotice(startedOffline, sessionRanOut)}</p>
-              <ul className="saved-emergency-list">
-                {deviceCards.cards.map((card) => (
-                  <li key={card.groupId}>
-                    <button
-                      type="button"
-                      className="sos-button"
-                      aria-label={'SOS: emergency details for ' + card.group.recipient.name}
-                      onClick={() => setEmergency(card.groupId)}
-                    >
-                      SOS
-                    </button>
-                    <span>
-                      <strong>{card.group.recipient.name}</strong>
-                      <small>Last synced {formatSynced(card.syncedAt, card.group.timezone)}</small>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {restoring ? (
-            <Loader label="Checking your session…" />
-          ) : (
-            <Identity
-              request={publicRequest}
-              onAuthenticated={async (a, usedRecoveryCode) => {
-                const identity = sessionIdentity(a.accessToken);
-                await openSession(a.accessToken, a.user);
-                if (!usedRecoveryCode) {
-                  if (a.user.mfaEnabled) void recoveryCodeReminder();
-                  return;
-                }
-                // Account security lives in the workspace shell, which needs a circle.
-                if (
-                  current.current.gid &&
-                  sessionIdentity(current.current.token) === identity &&
-                  navigator.onLine
-                ) {
-                  setSection('Account security');
-                  setReplaceFirst(true);
-                  setSettings(true);
-                  toast(
-                    'info',
-                    'You signed in with a recovery code; it cannot be used again. Replace your authenticator now, while this sign-in counts as confirmed (10 minutes).',
-                  );
-                } else
-                  toast(
-                    'info',
-                    'You signed in with a recovery code; it cannot be used again. In Settings under Account security, replace your authenticator and check how many codes are left.',
-                  );
-              }}
-              busy={busy}
-              setBusy={setBusy}
-              onError={setError}
-              onFixture={(t) => openSession(t, null)}
-            />
-          )}
-          <footer>{copy.footer}</footer>
-        </main>
-        <Toasts items={toasts} dismiss={dismiss} />
-        {emergencyOpen && emergencyShown && (
-          <EmergencyView
-            details={emergencyShown.details}
-            source={emergencyShown.source}
-            canEdit={false}
-            onClose={() => setEmergency('')}
-            onAddDetails={() => setEmergency('')}
+      <AuthLayout
+        overlays={
+          <>
+            <Toasts items={toasts} dismiss={dismiss} />
+            {emergencyOpen && emergencyShown && (
+              <EmergencyView
+                details={emergencyShown.details}
+                source={emergencyShown.source}
+                canEdit={false}
+                onClose={() => setEmergency('')}
+                onAddDetails={() => setEmergency('')}
+              />
+            )}
+            {token && stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
+          </>
+        }
+      >
+        {!restoring && deviceCards.cards.length > 0 && (
+          <section className="card saved-emergency" aria-labelledby="saved-emergency-title">
+            <h2 id="saved-emergency-title">Emergency details saved on this device</h2>
+            <p>{signedOutNotice(startedOffline, sessionRanOut)}</p>
+            <ul className="saved-emergency-list">
+              {deviceCards.cards.map((card) => (
+                <li key={card.groupId}>
+                  <button
+                    type="button"
+                    className="sos-button"
+                    aria-label={'SOS: emergency details for ' + card.group.recipient.name}
+                    onClick={() => setEmergency(card.groupId)}
+                  >
+                    SOS
+                  </button>
+                  <span>
+                    <strong>{card.group.recipient.name}</strong>
+                    <small>Last synced {formatSynced(card.syncedAt, card.group.timezone)}</small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {restoring ? (
+          <Loader label="Checking your session…" />
+        ) : (
+          <Identity
+            request={publicRequest}
+            onAuthenticated={async (a, usedRecoveryCode) => {
+              const identity = sessionIdentity(a.accessToken);
+              await openSession(a.accessToken, a.user);
+              if (!usedRecoveryCode) {
+                if (a.user.mfaEnabled) void recoveryCodeReminder();
+                return;
+              }
+              // Account security lives in the workspace shell, which needs a circle.
+              if (
+                current.current.gid &&
+                sessionIdentity(current.current.token) === identity &&
+                navigator.onLine
+              ) {
+                setSection('Account security');
+                setReplaceFirst(true);
+                setSettings(true);
+                toast(
+                  'info',
+                  'You signed in with a recovery code; it cannot be used again. Replace your authenticator now, while this sign-in counts as confirmed (10 minutes).',
+                );
+              } else
+                toast(
+                  'info',
+                  'You signed in with a recovery code; it cannot be used again. In Settings under Account security, replace your authenticator and check how many codes are left.',
+                );
+            }}
+            busy={busy}
+            setBusy={setBusy}
+            onError={setError}
+            onFixture={(t) => openSession(t, null)}
           />
         )}
-        {token && stepUpOpen && <StepUp verify={verifyStepUp} cancel={cancelStepUp} />}
-      </div>
+      </AuthLayout>
     );
   // A verified account with no authorized circle stays in guided onboarding, not the workspace shell.
   if (!gid)

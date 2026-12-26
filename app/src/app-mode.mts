@@ -75,7 +75,6 @@ const synthetic = {
     'If an account exists for this address, a reset code is on its way. Check your inbox and ' +
     'spam folder; the code expires in 10 minutes. Without email delivery, ask the local ' +
     'development operator.',
-  registeredToast: 'Registration submitted. Verify your test account.',
   profileHint: 'Synthetic records only. Do not enter real patient details or telephone numbers.',
   hospital: 'Fictional hospital',
   insurance: 'Insurance (fictional)',
@@ -158,7 +157,6 @@ const real: Wording = {
   resetSent:
     'If an account exists for this address, a reset code is on its way. Check your inbox and ' +
     'spam folder; the code expires in 10 minutes.',
-  registeredToast: 'Check your email for the verification code.',
   profileHint:
     'Enter only details you know to be correct. Everyone in this circle with access to the ' +
     'profile can see them.',
