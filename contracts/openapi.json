@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.22.0",
+    "version": "2.23.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -3128,25 +3128,22 @@
                   "intendedIdentifier": {
                     "type": "string",
                     "minLength": 3,
-                    "maxLength": 254
+                    "maxLength": 254,
+                    "description": "One invited email address; the same as emails with one entry. Not together with emails."
+                  },
+                  "emails": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "items": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 254
+                    },
+                    "description": "Invited email addresses. Each gets an invitation of its own, usable only by the account verified with that address, which joins without approval; maxUses must be 1. Without an address the invitation is a code to share and every use is a join request for an administrator. CARE_RECIPIENT takes one use and at most one address, and is refused with 409 CARE_RECIPIENT_EXISTS while the circle has a care receiver."
                   }
                 },
-                "required": ["role", "maxUses"],
-                "allOf": [
-                  {
-                    "if": {
-                      "properties": {
-                        "maxUses": {
-                          "const": 1
-                        }
-                      },
-                      "required": ["maxUses"]
-                    },
-                    "then": {
-                      "required": ["intendedIdentifier"]
-                    }
-                  }
-                ]
+                "required": ["role", "maxUses"]
               }
             }
           }
@@ -15669,6 +15666,16 @@
           },
           "canRotateCode": {
             "type": "boolean"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "description": "The address an invitation by email is for. Present only on such an invitation, for the circle's administrators."
+          },
+          "needsApproval": {
+            "type": "boolean",
+            "description": "True for a code to share: each use is a join request an administrator approves or rejects. False for an invitation by email, which joins at once."
           }
         },
         "required": [
@@ -15682,6 +15689,33 @@
           "expiresAt"
         ]
       },
+      "InviteIssued": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "invite": {
+            "$ref": "#/components/schemas/Invite"
+          },
+          "token": {
+            "type": "string",
+            "minLength": 43,
+            "maxLength": 43,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "SENT",
+              "EMAIL_UNAVAILABLE",
+              "ADDRESS_NOT_EMAILED",
+              "DAILY_LIMIT",
+              "SEND_FAILED"
+            ],
+            "description": "What became of the invitation's email. Absent from a create answer for a code to share, and from reveal, remember and rotate."
+          }
+        },
+        "required": ["invite", "token"]
+      },
       "InviteCreated": {
         "type": "object",
         "additionalProperties": false,
@@ -15694,6 +15728,15 @@
             "minLength": 43,
             "maxLength": 43,
             "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "invites": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/InviteIssued"
+            },
+            "description": "Every invitation a create request issued, in the order of its addresses. invite and token repeat the first."
           }
         },
         "required": ["invite", "token"]

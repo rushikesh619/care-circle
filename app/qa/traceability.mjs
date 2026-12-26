@@ -101,7 +101,11 @@ const scopedAuditCases = {
   'CC-033': ['QA-BIZ-06: regimen revision and historical dose', 'QA-BIZ-07: correction'],
   'CC-037': ['QA-BIZ-05: removed assignee'],
   'CC-046': ['QA-BIZ-05', 'QA-TX-MEMBER'],
-  'CC-047': ['QA-BIZ-04: concurrent bound redemption only'],
+  'CC-047': [
+    'QA-BIZ-04: concurrent bound redemption only',
+    'QA-BIZ-14: one-use shared code, second approval refused',
+    'QA-BIZ-17: two simultaneous approvals on a care receiver code',
+  ],
   'CC-049': ['QA-BIZ-05: last admin leave only'],
   'CC-052': ['QA-BIZ-07: dose history only'],
   'CC-069': ['QA-BIZ-04: token format and no plaintext token field; encrypted recovery supported'],

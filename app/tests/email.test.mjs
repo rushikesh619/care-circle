@@ -5,9 +5,11 @@ import {
   budgetDay,
   challengeEmail,
   createChallengeDelivery,
+  createInvitationMail,
   createMailer,
   emailConfig,
   inBackground,
+  invitationEmail,
   recoveryCodesEmail,
 } from '../server/email.mts';
 
@@ -332,4 +334,153 @@ test('recovery code delivery spends budget and sends in the background', async (
   assert.equal(await delivery.recoveryCodes('a@example.org', sampleCodes, new Date()), false);
   assert.equal(sent.length, 1);
   assert.deepEqual(events, ['RECOVERY_CODES_SENT', 'DAILY_BUDGET_EXHAUSTED']);
+});
+
+const inviteToken = 'Qa0-_'.repeat(8) + 'xyz';
+const invitation = (over = {}) => ({
+  to: 'meera@example.org',
+  inviterName: 'Asha Sharma',
+  circleName: 'Sharma family',
+  role: 'FAMILY_MEMBER',
+  token: inviteToken,
+  expiresAt: new Date('2026-12-29T10:15:00Z'),
+  appOrigin: 'https://ovi.example',
+  ...over,
+});
+
+test('an invitation email names the inviter and the circle, and carries the link and the code', () => {
+  const message = invitationEmail(invitation());
+  assert.equal(message.to, 'meera@example.org');
+  assert.equal(message.subject, 'Asha Sharma invited you to a care circle on Ovi');
+  assert.match(
+    message.text,
+    /^Asha Sharma invited you to join the care circle “Sharma family” on Ovi as a family member\./,
+  );
+  // The link keeps the code in the fragment; the code is also given to type.
+  const link = 'https://ovi.example/#invite=' + inviteToken;
+  assert.ok(message.text.includes('Open this link to join:\n' + link + '\n'));
+  assert.ok(message.text.includes('enter this code:\n' + inviteToken + '\n'));
+  assert.ok(message.html.includes('<a href="' + link + '"'));
+  assert.ok(message.html.includes(inviteToken + '</p>'));
+  // It says which address it works for and when it ends.
+  assert.match(
+    message.text,
+    /only for an Ovi account with this email address \(meera@example\.org\)/,
+  );
+  assert.match(message.text, /expires on 2026-12-29\./);
+  assert.match(message.text, /you can ignore this email\./);
+});
+
+test('an invitation email shows the inviter by display name only, and nobody else', () => {
+  const message = invitationEmail(invitation());
+  for (const body of [message.subject, message.text, message.html]) {
+    // One address in the whole message: the person it is for. No inviter address, no other
+    // invited person, no member.
+    assert.deepEqual(
+      [...new Set(body.match(/[\w.+-]+@[\w.-]+\.\w+/g) ?? [])].filter(
+        (x) => x !== 'meera@example.org',
+      ),
+      [],
+    );
+    assert.doesNotMatch(body, /allerg|medic|diagnos|condition|blood/i);
+  }
+});
+
+test('invitation emails say each role in plain words', () => {
+  assert.match(invitationEmail(invitation({ role: 'CAREGIVER' })).text, /on Ovi as a caregiver\./);
+  assert.match(
+    invitationEmail(invitation({ role: 'CARE_RECIPIENT' })).text,
+    /on Ovi as the person receiving care\./,
+  );
+  // An unknown role is left out, not printed raw.
+  const odd = invitationEmail(invitation({ role: 'SOMETHING_NEW' })).text;
+  assert.match(odd, /“Sharma family” on Ovi\.\n/);
+  assert.doesNotMatch(odd, /SOMETHING_NEW/);
+});
+
+test('without a public address the invitation email gives the code alone', () => {
+  const message = invitationEmail(invitation({ appOrigin: null }));
+  assert.doesNotMatch(message.text, /https?:/);
+  assert.doesNotMatch(message.html, /<a /);
+  assert.ok(message.text.includes('enter this code:\n' + inviteToken + '\n'));
+});
+
+test('names typed by people cannot add markup, lines or headers to an invitation email', () => {
+  const message = invitationEmail(
+    invitation({
+      inviterName: 'Asha\r\nBcc: thief@example.org <script>alert(1)</script>',
+      circleName: '<img src=x onerror=alert(1)> & "family"',
+    }),
+  );
+  assert.doesNotMatch(message.subject, /[\r\n]/);
+  assert.ok(message.subject.length <= 120);
+  assert.doesNotMatch(message.html, /<script|<img/);
+  assert.ok(message.html.includes('&lt;script&gt;'));
+  assert.ok(message.html.includes('&lt;img src=x onerror=alert(1)&gt; &amp; &quot;family&quot;'));
+  // The first line of the text is still one line.
+  assert.equal(message.text.split('\n')[0].includes('Bcc: thief@example.org'), true);
+  assert.equal(message.text.split('\n')[1], '');
+  // A missing name does not leave a hole.
+  assert.match(invitationEmail(invitation({ inviterName: ' ' })).text, /^Someone invited you/);
+  assert.match(invitationEmail(invitation({ circleName: '' })).text, /join a care circle on Ovi/);
+});
+
+test('an invitation email is never built around a malformed code', () => {
+  assert.throws(() => invitationEmail(invitation({ token: 'short' })), /43 characters/);
+  assert.throws(() => invitationEmail(invitation({ token: inviteToken + '"' })), /43 characters/);
+});
+
+test('each invitation is sent as its own email, with an outcome per address', async () => {
+  const sent = [],
+    events = [];
+  let budget = 2;
+  const mail = createInvitationMail({
+    mailer: {
+      async send(message) {
+        if (message.to === 'refused@example.org')
+          throw new EmailDeliveryError('PROVIDER_REJECTED', 422);
+        if (message.to === 'broken@example.org') throw new Error('socket closed: secret detail');
+        sent.push(message);
+        return { providerId: 'msg' };
+      },
+    },
+    reserveBudget: async () => budget-- > 0,
+    log: (event) => events.push(event),
+  });
+  const first = await mail.send([
+    invitationEmail(invitation({ to: 'one@example.org' })),
+    invitationEmail(invitation({ to: 'refused@example.org' })),
+    invitationEmail(invitation({ to: 'three@example.org' })),
+  ]);
+  // Outcomes come back in the order of the messages.
+  assert.deepEqual(first, ['SENT', 'SEND_FAILED', 'DAILY_LIMIT']);
+  // One recipient per message: nobody sees who else was invited.
+  assert.deepEqual(
+    sent.map((message) => message.to),
+    ['one@example.org'],
+  );
+  assert.ok(!sent[0].text.includes('three@example.org') && !sent[0].html.includes('refused@'));
+  budget = 5;
+  assert.deepEqual(await mail.send([invitationEmail(invitation({ to: 'broken@example.org' }))]), [
+    'SEND_FAILED',
+  ]);
+  assert.deepEqual(await mail.send([]), []);
+  // The log gets fixed words only: no address and no provider detail.
+  assert.deepEqual(events.sort(), [
+    'DAILY_BUDGET_EXHAUSTED',
+    'Email delivery failed: PROVIDER_REJECTED (422)',
+    'INVITATION_SENT',
+    'UNEXPECTED_FAILURE',
+  ]);
+});
+
+test('sending never rejects, even when the budget itself cannot be read', async () => {
+  const mail = createInvitationMail({
+    mailer: { send: async () => ({ providerId: null }) },
+    reserveBudget: async () => {
+      throw new Error('database unavailable');
+    },
+    log: () => {},
+  });
+  assert.deepEqual(await mail.send([invitationEmail(invitation())]), ['SEND_FAILED']);
 });

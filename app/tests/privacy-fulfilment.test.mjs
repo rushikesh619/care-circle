@@ -105,6 +105,7 @@ test('export projection never carries credential or integrity material', () => {
     tokenHash: 'x',
     tokenEncrypted: 'y',
     intendedIdentifierHash: 'z',
+    intendedEmailEncrypted: 'e',
     mfaSecretEncrypted: 's',
     passwordHash: 'p',
     secretHash: 'q',

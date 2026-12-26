@@ -66,7 +66,7 @@ GROUP_CREATED, GROUP_PROFILE_UPDATED, GROUP_SCOPE_CHANGED, MEMBER_JOINED, MEMBER
 | 401 | TOKEN_EXPIRED, INVALID_TOKEN, SESSION_REVOKED, SESSION_EXPIRED, MFA_REQUIRED: refresh once or sign in. `SESSION_EXPIRED` (the session ran out and was not withdrawn) lets the device keep its saved emergency details; every other session refusal erases them |
 | 403 | NOT_GROUP_MEMBER, INSUFFICIENT_GROUP_ROLE, FORBIDDEN_RESOURCE_OWNER, CAREGIVER_DOC_RESTRICTED, CONSENT_REQUIRED: reject and purge unauthorized local data |
 | 404 | RESOURCE_NOT_FOUND, INVITE_NOT_FOUND: no existence leak; also any unmatched `/api/v2` path |
-| 409 | VERSION_CONFLICT, ASSIGNMENT_CHANGED, DOSE_ALREADY_RESOLVED, DOSE_CLAIMED, INVITE_USED, LAST_ADMIN_REQUIRED, DUPLICATE_MEMBER, IDEMPOTENCY_KEY_REUSED, UPLOAD_STATE_CONFLICT, PRN_WARNING_ACK_REQUIRED, INVALID_TRANSITION (privacy export requested before resolution or for a non-export request): show authorized current state, reconcile |
+| 409 | VERSION_CONFLICT, ASSIGNMENT_CHANGED, DOSE_ALREADY_RESOLVED, DOSE_CLAIMED, INVITE_USED, LAST_ADMIN_REQUIRED, DUPLICATE_MEMBER, CARE_RECIPIENT_EXISTS (the circle already has its care receiver: a member, a pending invitation, or a creator who is the receiver), IDEMPOTENCY_KEY_REUSED, UPLOAD_STATE_CONFLICT, PRN_WARNING_ACK_REQUIRED, INVALID_TRANSITION (privacy export requested before resolution or for a non-export request): show authorized current state, reconcile |
 | 410 | INVITE_EXPIRED, DOCUMENT_PURGED, EXPORT_EXPIRED (privacy export window of 72 hours closed; file a new request): cannot retry |
 | 413/415 | FILE_TOO_LARGE, UNSUPPORTED_MEDIA: choose valid file |
 | 422 | COMPLETION_DOC_REQUIRED, INVALID_DOCUMENT_LINK, SKIP_REASON_REQUIRED, DECLINE_REASON_REQUIRED, LATE_REASON_REQUIRED, INVALID_SCHEDULE, INVALID_TRANSITION, CHECKLIST_CONFIRMATION_REQUIRED, VALIDATION_FAILED: explicit correction |
@@ -154,6 +154,26 @@ stored-pending invites past expiry); redemptions `status`; notifications `state`
 request's sort and filters and returns 400 `INVALID_CURSOR` if reused with different ones. Response
 schemas are unchanged. Members and the circle list are bounded and unpaginated; the UI filters and
 sorts them in the browser.
+
+REST 2.23.0 (26 December 2026), invitation rules. No new operation.
+`POST /groups/{groupId}/invites`: `intendedIdentifier` is no longer required when `maxUses` is 1.
+New optional `emails` (1 to 10 addresses, not together with `intendedIdentifier`): each address
+gets an invitation of its own, bound to it, with `maxUses` 1; the request creates all of them or
+none. An invitation with an address joins on `POST /invites/accept` at once (`APPROVED`); one
+without always becomes a join request (`PENDING_APPROVAL`), whatever its `maxUses`. Before, the
+number of uses decided this. `422 VALIDATION_FAILED` for an address with `maxUses` above 1, the
+same address twice, both address fields, or a `CARE_RECIPIENT` invitation with several uses or
+addresses; `422 GROUP_CAPACITY_REACHED` when the request would pass 20 pending invitations;
+`429 RATE_LIMITED` past 40 invited addresses a day for the administrator or the circle;
+`409 CARE_RECIPIENT_EXISTS` from this operation, from `PATCH /groups/{groupId}/members/{userId}`
+and from an approval when the circle already has its care receiver.
+`InviteCreated` keeps `invite` and `token` (the first invitation) and adds `invites`: one
+`InviteIssued` per invitation (`invite`, `token`, and `delivery` for an invitation by email:
+`SENT`, `EMAIL_UNAVAILABLE`, `ADDRESS_NOT_EMAILED`, `DAILY_LIMIT` or `SEND_FAILED`). The emails
+are sent after the invitations are stored, so a failed email never loses an invitation; the
+code can still be copied and passed on. `Invite` adds `email` (the invited address, for the
+circle's administrators) and `needsApproval`. Replaying a create request still answers
+`409 INVITE_SECRET_NOT_REPLAYABLE` and sends nothing.
 
 REST 2.22.0 (26 December 2026), logging. New `POST /client-logs`: the screen reports a problem
 of its own (an uncaught error, an unhandled promise, a failed render) for the server's log. No

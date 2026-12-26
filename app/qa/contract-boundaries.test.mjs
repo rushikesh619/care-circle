@@ -148,14 +148,24 @@ for (const [path, method] of [
       rejects(path, method, row);
   });
 }
-test('QA-CONDITIONAL invite single-use requires bound identity', () => {
+test('QA-CONDITIONAL an invitation takes no address, one, or a list of up to ten', () => {
   const path = '/groups/{groupId}/invites',
-    body = { role: 'CAREGIVER', relationLabel: 'Synthetic', maxUses: 1 };
-  rejects(path, 'post', body);
-  input(path, 'post', { ...body, intendedIdentifier: 'qa@example.test' });
+    body = { role: 'CAREGIVER', relationLabel: 'Synthetic', maxUses: 1 },
+    addresses = (n) => Array.from({ length: n }, (_, i) => 'qa' + i + '@example.test');
+  // A code to share needs no address, for one use or several (REST 2.23.0).
+  input(path, 'post', body);
   input(path, 'post', { ...body, maxUses: 2 });
   input(path, 'post', { ...body, maxUses: 10 });
   rejects(path, 'post', { ...body, maxUses: 11 });
+  input(path, 'post', { ...body, intendedIdentifier: 'qa@example.test' });
+  input(path, 'post', { ...body, emails: addresses(1) });
+  input(path, 'post', { ...body, emails: addresses(10) });
+  rejects(path, 'post', { ...body, emails: addresses(11) });
+  rejects(path, 'post', { ...body, emails: [] });
+  rejects(path, 'post', { ...body, emails: 'qa@example.test' });
+  rejects(path, 'post', { ...body, emails: ['a'] });
+  rejects(path, 'post', { ...body, emails: [7] });
+  rejects(path, 'post', { ...body, emailAddresses: addresses(1) });
 });
 test('QA-CONDITIONAL decline requires reason', () => {
   const path = '/tasks/{taskId}/respond';

@@ -360,7 +360,16 @@ export async function softDeleteAccount(db: Db, s: ClientSession, user: Id, requ
   for (const m of memberships) circles.push(await endMembership(db, s, m, requestId));
   const invites = await c(db, 'group_invites').updateMany(
     { invitedBy: user, status: 'PENDING' },
-    { $set: { status: 'REVOKED', tokenEncrypted: null, updatedAt: now }, $inc: { version: 1 } },
+    {
+      // The invited addresses go with the codes: nobody is left to ask who they were for.
+      $set: {
+        status: 'REVOKED',
+        tokenEncrypted: null,
+        intendedEmailEncrypted: null,
+        updatedAt: now,
+      },
+      $inc: { version: 1 },
+    },
     o,
   );
   const account = await c<UserRow>(db, 'users').updateOne(

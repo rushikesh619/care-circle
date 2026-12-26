@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { syntheticOnly } from './app-env.mts';
+import { realFlow, syntheticOnly } from './app-env.mts';
 import type { Router, Request } from 'express';
 import type { Filter } from 'mongodb';
 import type {
@@ -25,6 +25,7 @@ import { secret, hash, identifier, keyedHash } from './identity.mts';
 import {
   admin,
   family,
+  recipient,
   eligible,
   inviteStatus,
   membershipChange,
@@ -38,7 +39,25 @@ import {
   recoverInvite,
   bindIdentifier,
   boundIdentifierMatches,
+  protectInviteEmail,
+  recoverInviteEmail,
 } from './invite-crypto.mts';
+import {
+  DAILY_INVITE_ADDRESSES,
+  distinctAddresses,
+  ensureCareReceiverOpen,
+  invitationPlan,
+  joinsDirectly,
+  pendingRoom,
+  type InvitationDelivery,
+} from './invitation-rules.mts';
+import { invitationEmail, type InvitationMail } from './email.mts';
+import {
+  environmentPolicy,
+  isMailbox,
+  policyAllows,
+  SYNTHETIC_IDENTIFIER,
+} from './pilot-identifiers.mts';
 import { loadKeyring, macSign, macValid, type Keyring } from './keys.mts';
 import {
   recipientPatch,
@@ -79,7 +98,14 @@ type InviteRow = {
   intendedIdentifierHash?: string;
   bindingKeyId?: string;
   tokenEncrypted?: string | null;
+  /** The invited address of an invitation by email, encrypted (invite-crypto.mts). */
+  intendedEmailEncrypted?: string | null;
 };
+/** One invitation email waiting for its transaction to commit. */
+type OutgoingInvitation = { id: Id; to: string; token: string; role: string; expiresAt: Date };
+type Outgoing = { inviterName: string; circleName: string; invitations: OutgoingInvitation[] };
+/** How the groups routes send invitation emails; `mail` is null without an email provider. */
+export type InvitationSending = { mail: InvitationMail | null; appOrigin: string | null };
 type RedemptionRow = {
   _id: Id;
   inviteId: Id;
@@ -126,7 +152,13 @@ type Collections = {
   tasks: TaskRow;
   auth_attempts: { _id: string; count: number; expiresAt: Date };
   idempotency_records: IdempotencyRow;
-  consent_records: { _id: Id; groupId: Id; withdrawnAt?: Date | null };
+  consent_records: {
+    _id: Id;
+    groupId: Id;
+    withdrawnAt?: Date | null;
+    authorityType?: unknown;
+    recordedBy?: Id | null;
+  };
   audit_logs: Record<string, unknown>;
   outbox_events: Record<string, unknown>;
   timeline_entries: Record<string, unknown>;
@@ -157,6 +189,8 @@ type GroupMutation = {
     session: Session,
     request: Request,
   ) => Promise<MutationResult>;
+  /** Runs once the change is committed and may complete the answer (never on a replay). */
+  after?: (body: unknown, request: Request) => Promise<unknown>;
 };
 function record(value: unknown): Record<string, unknown> {
   ensure(isRecord(value), 400, 'INVALID_REQUEST');
@@ -202,9 +236,13 @@ export function mountGroups(
   auth: Auth,
   sessionCheck: SessionCheck,
   scope: Scope,
+  sending: InvitationSending = { mail: null, appOrigin: null },
 ) {
   const c = <K extends keyof Collections>(n: K) => db.collection<Collections[K]>(n),
     opt = (s: Session) => ({ session: s });
+  // Invitation emails leave after their transaction commits; a retried transaction replaces
+  // what an earlier attempt of the same request put here.
+  const outgoing = new WeakMap<Request, Outgoing>();
   const groupDto = (g: GroupRow, m: MemberRow) =>
     dto('Group', { ...groupWithHealthEntries(g), role: m.role });
   const inviteDto = (i: InviteRow, a?: Authenticated) =>
@@ -212,6 +250,9 @@ export function mountGroups(
       ...i,
       relationLabel: relationShown(i),
       status: inviteStatus(i),
+      // Who an invitation by email is for, shown in full to the circle's administrators.
+      email: recoverInviteEmail(i, key()) ?? undefined,
+      needsApproval: !joinsDirectly(i),
       canRevealCode: !!(
         a &&
         same(i.invitedBy, a.userId) &&
@@ -538,6 +579,35 @@ export function mountGroups(
       );
     return next;
   }
+  /**
+   * Refuses with 409 CARE_RECIPIENT_EXISTS unless the circle can take a care receiver
+   * (invitation-rules.mts). `usingInvite` is the invitation being used, which does not count
+   * against itself; `changing` is the member whose role is being set.
+   */
+  async function careReceiverOpen(
+    s: Session,
+    g: GroupRow,
+    { usingInvite, changing }: { usingInvite?: Id; changing?: Id } = {},
+  ) {
+    const now = new Date();
+    const pending = await c('group_invites')
+      .find({ groupId: g._id, role: recipient, status: 'PENDING', expiresAt: { $gt: now } }, opt(s))
+      .limit(50)
+      .toArray();
+    ensureCareReceiverOpen(
+      {
+        members: await listMembers(g._id, s),
+        pendingInvites: pending.filter(
+          (i) => i.usedCount < i.maxUses && !(usingInvite && same(i._id, usingInvite)),
+        ).length,
+        consent: await c('consent_records').findOne(
+          { _id: g.consentId, groupId: g._id, withdrawnAt: null },
+          opt(s),
+        ),
+      },
+      changing ?? null,
+    );
+  }
   async function addMember(
     s: Session,
     a: Authenticated,
@@ -555,6 +625,7 @@ export function mountGroups(
     await c('users').updateOne({ _id: u._id }, { $inc: { onboardingFence: 1 } }, opt(s));
     const previous = await c('group_memberships').findOne({ groupId: g._id, userId: user }, opt(s));
     ensure(!previous || previous.removedAt, 409, 'DUPLICATE_MEMBER');
+    if (invite.role === recipient) await careReceiverOpen(s, g, { usingInvite: invite._id });
     membershipChange(await listMembers(g._id, s), previous, invite.role);
     const now = new Date();
     let m: MemberRow;
@@ -599,6 +670,59 @@ export function mountGroups(
       s,
     );
   }
+  /**
+   * Counts the addresses an administrator, and a circle, invite by email in a UTC day. Over the
+   * limit the whole request is refused; the counters are written with the invitations, so a
+   * request that fails counts nothing.
+   */
+  async function inviteAddressBudget(user: Id, group: Id, adding: number, s: Session) {
+    const today = new Date().toISOString().slice(0, 10),
+      expiresAt = new Date(Date.parse(today) + 2 * day);
+    for (const who of ['user:' + idText(user), 'group:' + idText(group)]) {
+      const counter = await c('auth_attempts').findOneAndUpdate(
+        { _id: keyedHash(key().current.key('attempts'), 'invite-email:' + who + ':' + today) },
+        { $inc: { count: adding }, $setOnInsert: { expiresAt } },
+        { ...opt(s), upsert: true, returnDocument: 'after' },
+      );
+      ensure(counter && counter.count <= DAILY_INVITE_ADDRESSES, 429, 'RATE_LIMITED');
+    }
+  }
+  /**
+   * Whether an address is ever emailed: never a fictional one, and in the synthetic flow only
+   * an invited one.
+   */
+  const emailed = (address: string) =>
+    isMailbox(address) &&
+    !SYNTHETIC_IDENTIFIER.test(address) &&
+    (realFlow() || policyAllows(environmentPolicy(), address));
+  /** Sends each invitation its own email; resolves with the outcome by invitation id. */
+  async function deliverInvitations(sent: Outgoing): Promise<Map<string, InvitationDelivery>> {
+    const outcome = new Map<string, InvitationDelivery>(),
+      mail = sending.mail;
+    const due: OutgoingInvitation[] = [];
+    for (const x of sent.invitations) {
+      if (!mail) outcome.set(idText(x.id), 'EMAIL_UNAVAILABLE');
+      else if (!emailed(x.to)) outcome.set(idText(x.id), 'ADDRESS_NOT_EMAILED');
+      else due.push(x);
+    }
+    if (mail && due.length) {
+      const results = await mail.send(
+        due.map((x) =>
+          invitationEmail({
+            to: x.to,
+            inviterName: sent.inviterName,
+            circleName: sent.circleName,
+            role: x.role,
+            token: x.token,
+            expiresAt: x.expiresAt,
+            appOrigin: sending.appOrigin,
+          }),
+        ),
+      );
+      due.forEach((x, n) => outcome.set(idText(x.id), results[n] ?? 'SEND_FAILED'));
+    }
+    return outcome;
+  }
   function mutation({
     route,
     method = 'post',
@@ -609,6 +733,7 @@ export function mountGroups(
     body = true,
     replay,
     apply,
+    after,
   }: GroupMutation) {
     api[method](route, async (req, res) => {
       if (body) {
@@ -619,7 +744,10 @@ export function mountGroups(
         g = oid(req.params.groupId),
         k = idem(req),
         h = requestHash(req);
-      const result = await tx(async (s) => {
+      // Whether this attempt made the change (and not a replay of an earlier request).
+      const made = { fresh: false };
+      const committed = await tx(async (s) => {
+        made.fresh = false;
         const z = adminOnly ? await adminScope(a, g, s, true) : await scope(a, g, s, true);
         const q = { userId: a.userId, groupId: g, operation, key: k },
           prior = await c('idempotency_records').findOne(q, opt(s));
@@ -627,6 +755,7 @@ export function mountGroups(
           ensure(prior.requestHash === h, 409, 'IDEMPOTENCY_KEY_REUSED');
           return replay ? replay(prior, z, a, s, req) : null;
         }
+        made.fresh = true;
         const x = await apply(z, a, s, req);
         await c('idempotency_records').insertOne(
           {
@@ -641,6 +770,7 @@ export function mountGroups(
         );
         return x.body;
       });
+      const result = after && made.fresh ? await after(committed, req) : committed;
       if (status === 204) res.status(204).end();
       else res.status(status).json(result);
     });
@@ -866,42 +996,93 @@ export function mountGroups(
     apply: async (z, a, s, req) => {
       const b = payload(req),
         now = new Date();
-      const relationLabel = relationFor(text(b.role), b.relationLabel);
+      const plan = invitationPlan({
+        role: text(b.role),
+        maxUses: number(b.maxUses),
+        intendedIdentifier: b.intendedIdentifier,
+        emails: b.emails,
+      });
+      const relationLabel = relationFor(plan.role, b.relationLabel);
+      // Each address gets an invitation of its own; a shared code is one invitation.
+      const addresses = distinctAddresses(plan.addresses.map((x) => identifier(x))),
+        recipients: (string | null)[] = addresses.length ? addresses : [null];
       ensure(
-        (await c('group_invites').countDocuments(
-          { groupId: z.group._id, status: 'PENDING', expiresAt: { $gt: now } },
-          opt(s),
-        )) < 20,
+        pendingRoom(
+          await c('group_invites').countDocuments(
+            { groupId: z.group._id, status: 'PENDING', expiresAt: { $gt: now } },
+            opt(s),
+          ),
+          recipients.length,
+        ),
         422,
         'GROUP_CAPACITY_REACHED',
       );
-      ensure(b.maxUses === 1 || !b.intendedIdentifier, 422, 'VALIDATION_FAILED');
-      const token = secret(),
-        i: InviteRow = {
-          _id: id(),
-          groupId: z.group._id,
-          tokenHash: hash(token),
-          role: text(b.role),
-          relationLabel,
-          maxUses: number(b.maxUses),
-          usedCount: 0,
-          status: 'PENDING',
-          expiresAt: new Date(+now + 3 * day),
-          purgeAfter: new Date(+now + 33 * day),
-          invitedBy: a.userId,
-          version: 1,
-          createdAt: now,
-          updatedAt: now,
-          ...(b.maxUses === 1 ? bindIdentifier(identifier(text(b.intendedIdentifier)), key()) : {}),
-        };
-      i.tokenEncrypted = protectInvite(token, i, key());
-      await c('group_invites').insertOne(i, opt(s));
-      await event(s, a, req, i.groupId, 'INVITE_UPDATED', 'INVITE', i._id, i.version);
+      if (plan.role === recipient) await careReceiverOpen(s, z.group);
+      if (addresses.length) await inviteAddressBudget(a.userId, z.group._id, addresses.length, s);
+      const issued = recipients.map((address) => {
+        const token = secret(),
+          i: InviteRow = {
+            _id: id(),
+            groupId: z.group._id,
+            tokenHash: hash(token),
+            role: plan.role,
+            relationLabel,
+            maxUses: plan.maxUses,
+            usedCount: 0,
+            status: 'PENDING',
+            expiresAt: new Date(+now + 3 * day),
+            purgeAfter: new Date(+now + 33 * day),
+            invitedBy: a.userId,
+            version: 1,
+            createdAt: now,
+            updatedAt: now,
+            ...(address === null ? {} : bindIdentifier(address, key())),
+          };
+        i.tokenEncrypted = protectInvite(token, i, key());
+        if (address !== null) i.intendedEmailEncrypted = protectInviteEmail(address, i, key());
+        return { i, token, address };
+      });
+      await c('group_invites').insertMany(
+        issued.map((x) => x.i),
+        opt(s),
+      );
+      for (const { i } of issued)
+        await event(s, a, req, i.groupId, 'INVITE_UPDATED', 'INVITE', i._id, i.version);
+      const inviter = await c('users').findOne(
+        { _id: a.userId },
+        { ...opt(s), projection: { name: 1 } },
+      );
+      outgoing.set(req, {
+        inviterName: inviter?.name ?? '',
+        circleName: z.group.name,
+        invitations: issued.flatMap(({ i, token, address }) =>
+          address === null
+            ? []
+            : [{ id: i._id, to: address, token, role: i.role, expiresAt: i.expiresAt }],
+        ),
+      });
+      const invites = issued.map(({ i, token }) => ({ invite: inviteDto(i, a), token }));
       return {
-        body: output('InviteCreated', { invite: inviteDto(i, a), token }),
-        ref: i._id,
+        // `invite` and `token` are the first invitation, as earlier contract versions answered.
+        body: output('InviteCreated', { ...invites[0], invites }),
+        ref: issued[0].i._id,
         version: 1,
       };
+    },
+    // The invitations exist now; each one with an address is emailed on its own, and the
+    // answer says what became of each email.
+    after: async (body, req) => {
+      const sent = outgoing.get(req);
+      outgoing.delete(req);
+      if (!sent || !isRecord(body) || !Array.isArray(body.invites)) return body;
+      const delivery = await deliverInvitations(sent);
+      const list: unknown[] = body.invites;
+      const invites = list.map((entry) => {
+        const invite = isRecord(entry) && isRecord(entry.invite) ? entry.invite : null,
+          outcome = invite && typeof invite.id === 'string' ? delivery.get(invite.id) : undefined;
+        return outcome && isRecord(entry) ? { ...entry, delivery: outcome } : entry;
+      });
+      return output('InviteCreated', { ...body, invites });
     },
   });
   api.post('/groups/:groupId/invites/:inviteId/reveal', async (req, res) => {
@@ -1075,7 +1256,10 @@ export function mountGroups(
         opt(s),
       );
       ensure(u, 401, 'INVALID_CREDENTIALS');
-      if (i.maxUses === 1)
+      // An invitation by email works only for the account with that address. A shared code
+      // has no address and becomes a request for an administrator, whatever its uses.
+      const direct = joinsDirectly(i);
+      if (direct)
         ensure(
           typeof u.emailNormalized === 'string' &&
             boundIdentifierMatches(i, u.emailNormalized, key()),
@@ -1138,7 +1322,6 @@ export function mountGroups(
         409,
         'DUPLICATE_MEMBER',
       );
-      const direct = i.maxUses === 1;
       const r = {
         _id: id(),
         inviteId: i._id,
@@ -1283,6 +1466,8 @@ export function mountGroups(
       ensure(role !== admin || m.role === admin, 422, 'INVALID_TRANSITION');
       if (same(m.userId, a.userId)) ensure(role === admin, 422, 'INVALID_TRANSITION'); // use another admin to downgrade, or leave.
       const relationLabel = relationFor(role, payload(req).relationLabel ?? m.relationLabel);
+      if (role === recipient && m.role !== recipient)
+        await careReceiverOpen(s, z.group, { changing: m.userId });
       membershipChange(await listMembers(z.group._id, s), m, role);
       await c('users').updateOne({ _id: m.userId }, { $inc: { onboardingFence: 1 } }, opt(s));
       const next = await changed('group_memberships', m, { role, relationLabel }, s);

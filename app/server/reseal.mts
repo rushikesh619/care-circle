@@ -10,7 +10,12 @@ import mongoose from 'mongoose';
 import { connect } from './db.mts';
 import { loadKeyring, needsReseal } from './keys.mts';
 import { seal, unseal } from './identity.mts';
-import { protectInvite, recoverInvite } from './invite-crypto.mts';
+import {
+  protectInvite,
+  protectInviteEmail,
+  recoverInvite,
+  recoverInviteEmail,
+} from './invite-crypto.mts';
 
 const dryRun = process.argv.includes('--dry-run');
 const ring = loadKeyring();
@@ -101,6 +106,14 @@ try {
     };
     const token = recoverInvite(invite, ring);
     return token ? protectInvite(token, invite, ring) : null;
+  });
+  failures += await resealField('group_invites', 'intendedEmailEncrypted', (row, value) => {
+    const groupId = objectId(row.groupId),
+      invitedBy = objectId(row.invitedBy);
+    if (!groupId || !invitedBy) return null;
+    const invite = { _id: row._id, groupId, invitedBy, intendedEmailEncrypted: value };
+    const email = recoverInviteEmail(invite, ring);
+    return email ? protectInviteEmail(email, invite, ring) : null;
   });
   console.log(
     failures
