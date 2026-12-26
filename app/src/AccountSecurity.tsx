@@ -11,6 +11,9 @@ import { safeHandler } from './safe-handler';
 import { useLatestCallback } from './use-latest-callback';
 import {
   DELETE_CONFIRMATION,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_RULE,
   RECOVERY_WARNING_AT,
   nameToSave,
   openDeletion,
@@ -137,11 +140,11 @@ export function PasswordCard({
           />
         </label>
         <label>
-          New password (12 characters or more)
+          New password ({PASSWORD_RULE})
           <PasswordInput
             required
-            minLength={12}
-            maxLength={128}
+            minLength={PASSWORD_MIN_LENGTH}
+            maxLength={PASSWORD_MAX_LENGTH}
             autoComplete="new-password"
             value={next}
             onChange={(e) => setNext(e.target.value)}

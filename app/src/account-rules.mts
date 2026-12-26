@@ -10,13 +10,21 @@ export const RECOVERY_CODE_HELP =
   'sign-in: the file ' +
   RECOVERY_FILE_NAME +
   ', a copy, or a printout. Each code works once. ' +
-  'No codes saved? You need your authenticator app to sign in; contact the pilot team for help.';
+  'No codes saved? You need your authenticator app to sign in. Contact the team for help.';
+
+/** Shortest and longest password the server accepts (server/identity.mts, passwordHash). */
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_LENGTH = 128;
+/** The rule as shown under a field where a new password is chosen. */
+export const PASSWORD_RULE = PASSWORD_MIN_LENGTH + ' characters or more';
 
 /** First problem with a password change form, or null when it can be sent. */
 export function passwordProblem(current: string, next: string, confirm: string): string | null {
   if (!current) return 'Enter your current password.';
-  if (next.length < 12) return 'The new password needs at least 12 characters.';
-  if (next.length > 128) return 'The new password can have at most 128 characters.';
+  if (next.length < PASSWORD_MIN_LENGTH)
+    return 'The new password needs at least ' + PASSWORD_MIN_LENGTH + ' characters.';
+  if (next.length > PASSWORD_MAX_LENGTH)
+    return 'The new password can have at most ' + PASSWORD_MAX_LENGTH + ' characters.';
   if (next === current) return 'Choose a password different from the current one.';
   if (next !== confirm) return 'The two new passwords do not match.';
   return null;

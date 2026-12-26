@@ -584,6 +584,26 @@ footer {
   color: var(--muted);
   max-width: 380px;
 }
+/* Authenticator setup: opening the app on this device, and copying the setup key. */
+.mfa-open {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin: 16px 0 0;
+}
+.mfa-open p {
+  margin: 0;
+}
+.mfa-key-actions {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  margin: 0 0 16px;
+  text-align: center;
+}
+.mfa-key-actions p {
+  margin: 0;
+}
 .mfa-manual {
   margin: 0 0 20px;
 }
@@ -1389,6 +1409,12 @@ input[type='file']:disabled::file-selector-button {
 }
 .login .password-field {
   margin: 8px 0 16px;
+}
+/* A rule shown under the field it belongs to; it sits in the field's bottom margin. */
+.field-hint {
+  margin: -10px 0 16px;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 .password-field input {
   width: 100%;

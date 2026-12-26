@@ -63,6 +63,19 @@ const synthetic = {
   consentFootnote:
     'Pilot consent covers fictional test data only. Real patient consent is not enabled yet.',
   inviteEmailPlaceholder: 'member@example.test',
+  inviteHelp:
+    'Invitations expire after 72 hours. Single-use invitations are bound to a verified test ' +
+    'email; multi-use invitations require administrator approval.',
+  inviteEmail: 'Intended test email',
+  registerSent:
+    'Registration submitted. If this address can register, a verification code is on its way. ' +
+    'Check your inbox and spam folder; the code expires in 10 minutes. Without email delivery, ' +
+    'ask the local development operator.',
+  resetSent:
+    'If an account exists for this address, a reset code is on its way. Check your inbox and ' +
+    'spam folder; the code expires in 10 minutes. Without email delivery, ask the local ' +
+    'development operator.',
+  registeredToast: 'Registration submitted. Verify your test account.',
   profileHint: 'Synthetic records only. Do not enter real patient details or telephone numbers.',
   hospital: 'Fictional hospital',
   insurance: 'Insurance (fictional)',
@@ -134,6 +147,18 @@ const real: Wording = {
   consentConfirm: 'I have read this notice and agree to it.',
   consentFootnote: 'Ovi is not an emergency or medical service and gives no clinical advice.',
   inviteEmailPlaceholder: 'name@example.com',
+  inviteHelp:
+    'Invitations expire after 72 hours. An invitation for one person works only for the email ' +
+    'address you enter here. An invitation for several people needs your approval for each ' +
+    'person who joins.',
+  inviteEmail: 'Their email address',
+  registerSent:
+    'If this address can register, a verification code is on its way. Check your inbox and ' +
+    'spam folder; the code expires in 10 minutes.',
+  resetSent:
+    'If an account exists for this address, a reset code is on its way. Check your inbox and ' +
+    'spam folder; the code expires in 10 minutes.',
+  registeredToast: 'Check your email for the verification code.',
   profileHint:
     'Enter only details you know to be correct. Everyone in this circle with access to the ' +
     'profile can see them.',
