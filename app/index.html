@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#087B70" />
+    <link rel="stylesheet" href="/boot.css" />
+    <title>Ovi — Staging</title>
+  </head>
+  <body>
+    <div id="root">
+      <!-- Shown until the app script replaces it. -->
+      <div class="ovi-loader ovi-loader-boot" role="status" aria-live="polite">
+        <svg class="ovi-loader-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+          <g class="ovi-loader-ring">
+            <circle
+              cx="32"
+              cy="32"
+              r="22"
+              fill="none"
+              stroke="#087B70"
+              stroke-width="7"
+              stroke-linecap="round"
+              stroke-dasharray="10.4 12.64"
+              transform="rotate(-13.5 32 32)"
+            />
+          </g>
+          <circle cx="32" cy="32" r="7.5" fill="#172D35" />
+        </svg>
+        <p class="ovi-loader-label">Loading Ovi…</p>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

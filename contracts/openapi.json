@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.0.0",
+    "version": "2.22.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -163,11 +163,7 @@
                     "maxLength": 128
                   }
                 },
-                "required": [
-                  "name",
-                  "identifier",
-                  "password"
-                ]
+                "required": ["name", "identifier", "password"]
               }
             }
           }
@@ -321,12 +317,158 @@
                     "type": "string",
                     "minLength": 6,
                     "maxLength": 128
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 12,
+                    "maxLength": 128
                   }
                 },
-                "required": [
-                  "identifier",
-                  "code"
-                ]
+                "required": ["identifier", "code", "password"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/verify/resend": {
+      "post": {
+        "operationId": "post_auth_verify_resend",
+        "summary": "verify resend",
+        "description": "verify resend; generic 202 that never reveals account state. Sends a new email verification code to an unverified account when email delivery is configured, at most once per 60 seconds per address.",
+        "x-authorized-roles": "Authenticated",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "identifier": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 254
+                  }
+                },
+                "required": ["identifier"]
               }
             }
           }
@@ -485,12 +627,15 @@
                     "type": "string",
                     "minLength": 6,
                     "maxLength": 128
+                  },
+                  "recoveryCode": {
+                    "type": "string",
+                    "minLength": 12,
+                    "maxLength": 32,
+                    "description": "Single-use recovery code (case, spaces and dashes ignored), instead of mfaCode when the authenticator is unavailable."
                   }
                 },
-                "required": [
-                  "identifier",
-                  "password"
-                ]
+                "required": ["identifier", "password"]
               }
             }
           }
@@ -501,7 +646,7 @@
       "post": {
         "operationId": "post_auth_refresh",
         "summary": "refresh",
-        "description": "refresh; FSD §2 and resource ownership predicates are normative.",
+        "description": "refresh; FSD §2 and resource ownership predicates are normative. 401 SESSION_EXPIRED: the session ran out and was not withdrawn (the cookie is kept). 401 SESSION_REVOKED: withdrawn or unknown (the cookie is cleared). 401 INVALID_TOKEN: no usable cookie.",
         "x-authorized-roles": "Authenticated",
         "parameters": [],
         "responses": {
@@ -770,9 +915,7 @@
                     "maxLength": 254
                   }
                 },
-                "required": [
-                  "identifier"
-                ]
+                "required": ["identifier"]
               }
             }
           }
@@ -926,11 +1069,7 @@
                     "maxLength": 128
                   }
                 },
-                "required": [
-                  "identifier",
-                  "code",
-                  "password"
-                ]
+                "required": ["identifier", "code", "password"]
               }
             }
           }
@@ -1189,7 +1328,7 @@
       "post": {
         "operationId": "post_auth_mfa_enroll",
         "summary": "Start MFA enrollment",
-        "description": "Start MFA enrollment; FSD §2 and resource ownership predicates are normative.",
+        "description": "Start MFA enrollment; FSD §2 and resource ownership predicates are normative. With an authenticator already enrolled, a replacement may be enrolled after an authenticator or recovery-code confirmation within the last 10 minutes (403 MFA_REQUIRED otherwise); confirming it replaces the old authenticator.",
         "x-authorized-roles": "Authenticated",
         "parameters": [],
         "responses": {
@@ -1218,11 +1357,7 @@
                       "maxLength": 1000
                     }
                   },
-                  "required": [
-                    "enrollmentId",
-                    "secret",
-                    "otpauthUri"
-                  ]
+                  "required": ["enrollmentId", "secret", "otpauthUri"]
                 }
               }
             }
@@ -1482,10 +1617,7 @@
                     "maxLength": 6
                   }
                 },
-                "required": [
-                  "enrollmentId",
-                  "code"
-                ]
+                "required": ["enrollmentId", "code"]
               }
             }
           }
@@ -2632,9 +2764,7 @@
                     "maxItems": 50
                   }
                 },
-                "required": [
-                  "contacts"
-                ]
+                "required": ["contacts"]
               }
             }
           }
@@ -2677,6 +2807,26 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by creation time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": ["newest", "oldest"]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Read-model status; PENDING excludes expired invites.",
+            "schema": {
+              "type": "string",
+              "enum": ["PENDING", "ACCEPTED", "EXPIRED", "REVOKED"]
             }
           }
         ],
@@ -2962,16 +3112,13 @@
                 "properties": {
                   "role": {
                     "type": "string",
-                    "enum": [
-                      "FAMILY_MEMBER",
-                      "CARE_RECIPIENT",
-                      "CAREGIVER"
-                    ]
+                    "enum": ["FAMILY_MEMBER", "CARE_RECIPIENT", "CAREGIVER"]
                   },
                   "relationLabel": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 100
+                    "maxLength": 100,
+                    "description": "Required for every role except CAREGIVER; ignored for caregivers."
                   },
                   "maxUses": {
                     "type": "integer",
@@ -2984,11 +3131,7 @@
                     "maxLength": 254
                   }
                 },
-                "required": [
-                  "role",
-                  "relationLabel",
-                  "maxUses"
-                ],
+                "required": ["role", "maxUses"],
                 "allOf": [
                   {
                     "if": {
@@ -2997,14 +3140,10 @@
                           "const": 1
                         }
                       },
-                      "required": [
-                        "maxUses"
-                      ]
+                      "required": ["maxUses"]
                     },
                     "then": {
-                      "required": [
-                        "intendedIdentifier"
-                      ]
+                      "required": ["intendedIdentifier"]
                     }
                   }
                 ]
@@ -3334,9 +3473,7 @@
                     "maxLength": 43
                   }
                 },
-                "required": [
-                  "token"
-                ]
+                "required": ["token"]
               }
             }
           }
@@ -3347,7 +3484,7 @@
       "get": {
         "operationId": "get_groups_groupId_redemptions",
         "summary": "List pending redemptions",
-        "description": "List pending redemptions; FSD §2 and resource ownership predicates are normative.",
+        "description": "List pending redemptions; FSD §2 and resource ownership predicates are normative. Admin-only applicant name and verified synthetic email are disclosed only for pending approval; otherwise null.",
         "x-authorized-roles": "PRIMARY_ADMIN",
         "parameters": [
           {
@@ -3380,6 +3517,26 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by creation time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": ["newest", "oldest"]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Only join requests in this state.",
+            "schema": {
+              "type": "string",
+              "enum": ["PENDING_APPROVAL", "APPROVED", "REJECTED"]
+            }
           }
         ],
         "responses": {
@@ -3388,7 +3545,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RedemptionPage"
+                  "$ref": "#/components/schemas/AdminRedemptionPage"
                 }
               }
             }
@@ -3690,9 +3847,7 @@
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "approve"
-                ]
+                "required": ["approve"]
               }
             }
           }
@@ -4399,9 +4554,7 @@
                     "pattern": "^[a-fA-F0-9]{24}$"
                   }
                 },
-                "required": [
-                  "userId"
-                ]
+                "required": ["userId"]
               }
             }
           }
@@ -4470,11 +4623,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": [
-                "UNASSIGNED",
-                "PENDING_ACCEPTANCE",
-                "ACCEPTED"
-              ]
+              "enum": ["UNASSIGNED", "PENDING_ACCEPTANCE", "ACCEPTED"]
             }
           },
           {
@@ -4483,12 +4632,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": [
-                "NOT_STARTED",
-                "IN_PROGRESS",
-                "COMPLETED",
-                "CANCELLED"
-              ]
+              "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED", "CANCELLED"]
             }
           },
           {
@@ -4508,6 +4652,25 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["APPOINTMENT", "ERRAND", "LAB_TEST"]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest = most recently created first; scheduled-desc (default) or scheduled-asc by scheduled time.",
+            "schema": {
+              "type": "string",
+              "enum": ["newest", "scheduled-desc", "scheduled-asc"]
             }
           }
         ],
@@ -5107,11 +5270,7 @@
                 "properties": {
                   "type": {
                     "type": "string",
-                    "enum": [
-                      "APPOINTMENT",
-                      "ERRAND",
-                      "LAB_TEST"
-                    ]
+                    "enum": ["APPOINTMENT", "ERRAND", "LAB_TEST"]
                   },
                   "title": {
                     "type": "string",
@@ -5156,7 +5315,7 @@
       "patch": {
         "operationId": "patch_tasks_taskId_assign",
         "summary": "Assign/reassign task",
-        "description": "Assign/reassign task; FSD §2 and resource ownership predicates are normative.",
+        "description": "Assign/reassign task. Reassigning to the current assignee is 422 SAME_ASSIGNEE; a reassignment needs a reason. FSD §2 and resource ownership predicates are normative.",
         "x-authorized-roles": "PRIMARY_ADMIN,FAMILY_MEMBER",
         "parameters": [
           {
@@ -5326,11 +5485,15 @@
                     "minLength": 24,
                     "maxLength": 24,
                     "pattern": "^[a-fA-F0-9]{24}$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "description": "Required when the task already has an assignee (a reassignment)."
                   }
                 },
-                "required": [
-                  "assigneeId"
-                ]
+                "required": ["assigneeId"]
               }
             }
           }
@@ -5341,7 +5504,7 @@
       "post": {
         "operationId": "post_tasks_taskId_respond",
         "summary": "Accept or decline",
-        "description": "Accept or decline; FSD §2 and resource ownership predicates are normative.",
+        "description": "Accept a pending assignment, or decline a pending or accepted one; FSD §2 and resource ownership predicates are normative.",
         "x-authorized-roles": "Eligible assigned A/F/C only",
         "parameters": [
           {
@@ -5513,10 +5676,7 @@
                   },
                   "action": {
                     "type": "string",
-                    "enum": [
-                      "ACCEPT",
-                      "DECLINE"
-                    ]
+                    "enum": ["ACCEPT", "DECLINE"]
                   },
                   "declineReason": {
                     "type": "string",
@@ -5524,10 +5684,7 @@
                     "maxLength": 500
                   }
                 },
-                "required": [
-                  "assignmentVersion",
-                  "action"
-                ],
+                "required": ["assignmentVersion", "action"],
                 "allOf": [
                   {
                     "if": {
@@ -5536,17 +5693,220 @@
                           "const": "DECLINE"
                         }
                       },
-                      "required": [
-                        "action"
-                      ]
+                      "required": ["action"]
                     },
                     "then": {
-                      "required": [
-                        "declineReason"
-                      ]
+                      "required": ["declineReason"]
                     }
                   }
                 ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tasks/{taskId}/checklist": {
+      "patch": {
+        "operationId": "patch_tasks_taskId_checklist",
+        "summary": "Save checklist changes",
+        "description": "Save several checklist item states in one revision; FSD §2 and resource ownership predicates are normative. Only changed items are stamped; 409 NO_CHANGES when nothing differs.",
+        "x-authorized-roles": "Eligible assigned A/F/C only",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 16,
+              "pattern": "^\"[1-9][0-9]*\"$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "assignmentVersion": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                  },
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 24,
+                          "maxLength": 24,
+                          "pattern": "^[a-fA-F0-9]{24}$"
+                        },
+                        "isDone": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": ["id", "isDone"]
+                    }
+                  },
+                  "clientOccurredAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": ["assignmentVersion", "items", "clientOccurredAt"]
               }
             }
           }
@@ -5746,11 +6106,7 @@
                     "format": "date-time"
                   }
                 },
-                "required": [
-                  "assignmentVersion",
-                  "isDone",
-                  "clientOccurredAt"
-                ]
+                "required": ["assignmentVersion", "isDone", "clientOccurredAt"]
               }
             }
           }
@@ -5793,6 +6149,16 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by note time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": ["newest", "oldest"]
             }
           }
         ],
@@ -6100,13 +6466,14 @@
                   "clientOccurredAt": {
                     "type": "string",
                     "format": "date-time"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"],
+                    "description": "Defaults to LOW when omitted."
                   }
                 },
-                "required": [
-                  "assignmentVersion",
-                  "text",
-                  "clientOccurredAt"
-                ]
+                "required": ["assignmentVersion", "text", "clientOccurredAt"]
               }
             }
           }
@@ -6513,9 +6880,7 @@
                     "maxLength": 500
                   }
                 },
-                "required": [
-                  "reason"
-                ]
+                "required": ["reason"]
               }
             }
           }
@@ -6797,6 +7162,27 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by creation time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": ["newest", "oldest"]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Case-insensitive medication name search.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
             }
           }
         ],
@@ -7573,9 +7959,7 @@
                     "maxLength": 500
                   }
                 },
-                "required": [
-                  "reason"
-                ]
+                "required": ["reason"]
               }
             }
           }
@@ -7759,10 +8143,7 @@
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "actedAt",
-                  "warningAcknowledged"
-                ]
+                "required": ["actedAt", "warningAcknowledged"]
               }
             }
           }
@@ -7822,13 +8203,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": [
-                "SCHEDULED",
-                "TAKEN",
-                "SKIPPED",
-                "MISSED",
-                "CANCELLED"
-              ]
+              "enum": ["SCHEDULED", "TAKEN", "SKIPPED", "MISSED", "CANCELLED"]
             }
           },
           {
@@ -7840,6 +8215,16 @@
               "minLength": 24,
               "maxLength": 24,
               "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by creation time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": ["newest", "oldest"]
             }
           }
         ],
@@ -8138,10 +8523,7 @@
                 "properties": {
                   "status": {
                     "type": "string",
-                    "enum": [
-                      "TAKEN",
-                      "SKIPPED"
-                    ]
+                    "enum": ["TAKEN", "SKIPPED"]
                   },
                   "actedAt": {
                     "type": "string",
@@ -8161,10 +8543,7 @@
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "status",
-                  "actedAt"
-                ],
+                "required": ["status", "actedAt"],
                 "allOf": [
                   {
                     "if": {
@@ -8173,14 +8552,10 @@
                           "const": "SKIPPED"
                         }
                       },
-                      "required": [
-                        "status"
-                      ]
+                      "required": ["status"]
                     },
                     "then": {
-                      "required": [
-                        "skipReason"
-                      ]
+                      "required": ["skipReason"]
                     }
                   }
                 ]
@@ -8687,10 +9062,7 @@
                 "properties": {
                   "status": {
                     "type": "string",
-                    "enum": [
-                      "TAKEN",
-                      "SKIPPED"
-                    ]
+                    "enum": ["TAKEN", "SKIPPED"]
                   },
                   "actedAt": {
                     "type": "string",
@@ -8715,11 +9087,7 @@
                     "maxLength": 500
                   }
                 },
-                "required": [
-                  "status",
-                  "actedAt",
-                  "reason"
-                ],
+                "required": ["status", "actedAt", "reason"],
                 "allOf": [
                   {
                     "if": {
@@ -8728,14 +9096,10 @@
                           "const": "SKIPPED"
                         }
                       },
-                      "required": [
-                        "status"
-                      ]
+                      "required": ["status"]
                     },
                     "then": {
-                      "required": [
-                        "skipReason"
-                      ]
+                      "required": ["skipReason"]
                     }
                   }
                 ]
@@ -8940,12 +9304,7 @@
                     "maximum": 2147483647
                   }
                 },
-                "required": [
-                  "fileName",
-                  "mimeType",
-                  "sizeBytes",
-                  "checksum"
-                ]
+                "required": ["fileName", "mimeType", "sizeBytes", "checksum"]
               }
             }
           }
@@ -9453,18 +9812,10 @@
                   },
                   "summaryProvenance": {
                     "type": "string",
-                    "enum": [
-                      "USER_ENTERED",
-                      "CLINICIAN_PROVIDED"
-                    ]
+                    "enum": ["USER_ENTERED", "CLINICIAN_PROVIDED"]
                   }
                 },
-                "required": [
-                  "uploadId",
-                  "title",
-                  "category",
-                  "documentDate"
-                ]
+                "required": ["uploadId", "title", "category", "documentDate"]
               }
             }
           }
@@ -9539,6 +9890,16 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by upload time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": ["newest", "oldest"]
             }
           }
         ],
@@ -10305,9 +10666,7 @@
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "sharedWithCaregivers"
-                ]
+                "required": ["sharedWithCaregivers"]
               }
             }
           }
@@ -10552,6 +10911,16 @@
                 "EMERGENCY_NOTE"
               ]
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by occurrence time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": ["newest", "oldest"]
+            }
           }
         ],
         "responses": {
@@ -10732,6 +11101,36 @@
             "schema": {
               "type": "string",
               "format": "date-time"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by occurrence time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": ["newest", "oldest"]
+            }
+          },
+          {
+            "name": "entityType",
+            "in": "query",
+            "required": false,
+            "description": "Only entries about this kind of record.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GROUP",
+                "MEMBERSHIP",
+                "INVITE",
+                "TASK",
+                "MEDICATION",
+                "DOSE",
+                "DOCUMENT",
+                "TIMELINE",
+                "NOTIFICATION"
+              ]
             }
           }
         ],
@@ -11023,9 +11422,7 @@
                     "maxLength": 2000
                   }
                 },
-                "required": [
-                  "text"
-                ]
+                "required": ["text"]
               }
             }
           }
@@ -11036,7 +11433,7 @@
       "get": {
         "operationId": "get_notifications",
         "summary": "Own authorized notifications",
-        "description": "Own authorized notifications; FSD §2 and resource ownership predicates are normative.",
+        "description": "Own authorized notifications; FSD §2 and resource ownership predicates are normative. Each item says what kind of record it is about (sourceType); for a handover it also carries the handover's id and title and the member who made the change, only where the account may read that handover.",
         "x-authorized-roles": "Authenticated",
         "parameters": [
           {
@@ -11057,6 +11454,26 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by creation time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": ["newest", "oldest"]
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "Only notifications in this state.",
+            "schema": {
+              "type": "string",
+              "enum": ["UNREAD", "READ", "RESOLVED"]
             }
           }
         ],
@@ -11347,6 +11764,160 @@
         }
       }
     },
+    "/notifications/unread-count": {
+      "get": {
+        "operationId": "get_notifications_unread_count",
+        "summary": "Count own unread notifications",
+        "description": "Unread notifications the account can still see, for the navigation badge. Applies the same visibility rules as the inbox list to the 50 newest unread notifications.",
+        "x-authorized-roles": "Authenticated",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationUnreadCount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications/read-all": {
+      "post": {
+        "operationId": "post_notifications_read_all",
+        "summary": "Mark all own notifications read",
+        "description": "Marks every unread notification of the account as read, in the circles it is an active member of, including ones no longer shown. Idempotent: repeating the call changes nothing more. No request body and no Idempotency-Key.",
+        "x-authorized-roles": "Authenticated",
+        "parameters": [
+          {
+            "name": "sourceId",
+            "in": "query",
+            "required": false,
+            "description": "Only the notifications about this one record, such as every update on one handover.",
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationReadAll"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/devices": {
       "post": {
         "operationId": "post_devices",
@@ -11501,17 +12072,10 @@
                   },
                   "platform": {
                     "type": "string",
-                    "enum": [
-                      "WEB",
-                      "ANDROID",
-                      "IOS"
-                    ]
+                    "enum": ["WEB", "ANDROID", "IOS"]
                   }
                 },
-                "required": [
-                  "token",
-                  "platform"
-                ]
+                "required": ["token", "platform"]
               }
             }
           }
@@ -11986,9 +12550,7 @@
                     "maxLength": 2000
                   }
                 },
-                "required": [
-                  "type"
-                ]
+                "required": ["type"]
               }
             }
           }
@@ -12018,6 +12580,36 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "newest (default) or oldest first, by request time. Bound into the cursor with every filter.",
+            "schema": {
+              "type": "string",
+              "enum": ["newest", "oldest"]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Only requests in this state.",
+            "schema": {
+              "type": "string",
+              "enum": ["PENDING", "IN_REVIEW", "RESOLVED", "REJECTED"]
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Only requests of this type.",
+            "schema": {
+              "type": "string",
+              "enum": ["ACCESS", "EXPORT", "RECTIFY", "DELETE", "WITHDRAW"]
             }
           }
         ],
@@ -12287,6 +12879,2215 @@
           }
         }
       }
+    },
+    "/privacy-requests/{requestId}/export": {
+      "get": {
+        "operationId": "get_privacy_requests_requestId_export",
+        "summary": "Download own data export",
+        "description": "Download the data export prepared for an own ACCESS or EXPORT request that a reviewer resolved. Available until exportAvailableUntil (72 hours after resolution); 409 INVALID_TRANSITION before resolution or for other request types, 410 EXPORT_EXPIRED afterwards. Each download is audited.",
+        "x-authorized-roles": "Authenticated",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyExport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/mfa/step-up": {
+      "post": {
+        "operationId": "post_auth_mfa_step_up",
+        "summary": "Refresh MFA authorization for current session",
+        "description": "Verify a fresh TOTP code, or use up one recovery code, for the current authenticated session. Does not extend access or refresh token expiry. A wrong, reused or already used code answers 422 MFA_CODE_INVALID_OR_REUSED.",
+        "x-authorized-roles": "Authenticated",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[0-9]{6}$"
+                  },
+                  "recoveryCode": {
+                    "type": "string",
+                    "minLength": 12,
+                    "maxLength": 32,
+                    "description": "Single-use recovery code (case, spaces and dashes ignored), instead of code when the authenticator is unavailable. Each confirmation uses up one code."
+                  }
+                },
+                "oneOf": [
+                  {
+                    "required": ["code"]
+                  },
+                  {
+                    "required": ["recoveryCode"]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/mfa/recovery-codes": {
+      "get": {
+        "operationId": "get_auth_mfa_recovery_codes",
+        "summary": "Recovery code status",
+        "description": "How many unused recovery codes the caller has; never the codes themselves.",
+        "x-authorized-roles": "Authenticated",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaRecoveryStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_auth_mfa_recovery_codes",
+        "summary": "Generate recovery codes",
+        "description": "Generates ten single-use recovery codes and invalidates any earlier set. Requires an enrolled authenticator (403 MFA_NOT_ENROLLED) and an authenticator confirmation within the last 10 minutes (403 MFA_REQUIRED).",
+        "x-authorized-roles": "Authenticated",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaRecoveryCodes"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/mfa/recovery-codes/email": {
+      "post": {
+        "operationId": "post_auth_mfa_recovery_codes_email",
+        "summary": "Email a copy of recovery codes",
+        "description": "Emails a backup copy of recovery codes the caller already holds to the account's verified address. Every code sent must be one of the caller's current unused codes (422 RECOVERY_CODES_MISMATCH). 503 EMAIL_UNAVAILABLE when email delivery is not set up, the address cannot be reached or the daily email budget is spent.",
+        "x-authorized-roles": "Authenticated",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "codes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$"
+                    }
+                  }
+                },
+                "required": ["codes"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/password": {
+      "post": {
+        "operationId": "post_auth_password",
+        "summary": "Change own password",
+        "description": "Changes the password after checking the current one (422 CURRENT_PASSWORD_INCORRECT). Accounts with an authenticator need a confirmation within the last 10 minutes (403 MFA_REQUIRED). Every session, including this one, is ended and a new session is returned.",
+        "x-authorized-roles": "Authenticated",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Auth"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/invites/{inviteId}/rotate": {
+      "post": {
+        "operationId": "post_groups_groupId_invites_inviteId_rotate",
+        "summary": "Replace a pending invitation secret",
+        "description": "Original creator with current admin membership and recent MFA replaces pending invite secret. Old code invalidated; expiry, usage and pending approvals preserved.",
+        "x-authorized-roles": "PRIMARY_ADMIN",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "inviteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 16,
+              "pattern": "^\"[1-9][0-9]*\"$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Replacement secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/invites/{inviteId}/reveal": {
+      "post": {
+        "operationId": "post_groups_groupId_invites_inviteId_reveal",
+        "summary": "Reveal current invite code",
+        "description": "Original creator with current admin membership and recent MFA only, pending unexpired invite, encrypted copy available. No code in list responses. Audit read; no rotation.",
+        "x-authorized-roles": "PRIMARY_ADMIN",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "inviteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Replacement secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/emergency-contacts/{contactId}/confirm": {
+      "post": {
+        "operationId": "post_groups_groupId_emergency_contacts_contactId_confirm",
+        "summary": "Confirm synthetic emergency contact",
+        "description": "Admin or family confirms a saved synthetic contact; not external phone verification. Server records timestamp and actor; editing identity/phone resets confirmation.",
+        "x-authorized-roles": "PRIMARY_ADMIN,FAMILY_MEMBER",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "contactId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 16,
+              "pattern": "^\"[1-9][0-9]*\"$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/invites/{inviteId}/remember": {
+      "post": {
+        "operationId": "post_groups_groupId_invites_inviteId_remember",
+        "summary": "Encrypt a known legacy invitation code",
+        "description": "Creator/admin plus recent MFA. Verify exact original token hash before encrypting; preserve token hash, usage, expiry and approvals. Only active legacy hash-only invites.",
+        "x-authorized-roles": "PRIMARY_ADMIN",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "inviteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 16,
+              "pattern": "^\"[1-9][0-9]*\"$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Replacement secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$"
+                  }
+                },
+                "required": ["token"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/vault-status": {
+      "get": {
+        "operationId": "get_vault_status",
+        "summary": "Check staging vault configuration",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuration flag only; storage and scan health checked per operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["enabled"],
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "virusScanning": {
+                      "type": "boolean",
+                      "description": "False when the synthetic pilot runs the vault without antivirus scanning (VAULT_SCANNER=none)."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/sync-status": {
+      "get": {
+        "operationId": "get_groups_groupId_sync_status",
+        "summary": "Authorized opaque refresh signal (staging)",
+        "description": "Returns only the current user's opaque refresh revision and current membership version. Fetch an authorized snapshot on changes; not event replay or Socket.IO.",
+        "x-authorized-roles": "All active group members",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current refresh revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "revision": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "membershipVersion": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": ["revision", "membershipVersion"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/notification-preferences": {
+      "get": {
+        "operationId": "get_account_notification_preferences",
+        "summary": "Read own notification preferences",
+        "description": "Email notifications are opt-in and off by default. emailDeliverable is true only when this deployment sends email and the account's verified address is invited and not fictional.",
+        "x-authorized-roles": "Authenticated",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "put_account_notification_preferences",
+        "summary": "Replace own notification preferences",
+        "description": "Replaces the account's email notification choice. Idempotent: repeating the same body has the same effect. Emails are digests with no names or health details and are sent only for notifications still visible in the inbox.",
+        "x-authorized-roles": "Authenticated",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationPreferencesUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account/profile": {
+      "patch": {
+        "operationId": "patch_account_profile",
+        "summary": "Change own display name",
+        "description": "Sets the display name shown to the caller's care circles. Returns the account.",
+        "x-authorized-roles": "Authenticated",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/client-logs": {
+      "post": {
+        "operationId": "post_client_logs",
+        "summary": "report a screen problem",
+        "description": "A problem the screen ran into, for the server's log. Public, same-origin only, rate limited. Carries the error's class and stack frames, never a message or anything a person typed. Nothing is stored.",
+        "x-authorized-roles": "Public (same origin)",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "level": {
+                    "type": "string",
+                    "enum": ["warn", "error"]
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": ["error", "unhandledrejection", "render"]
+                  },
+                  "errorName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                  },
+                  "frames": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "string",
+                      "minLength": 4,
+                      "maxLength": 300,
+                      "pattern": "^at "
+                    }
+                  },
+                  "view": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                  },
+                  "appVersion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"
+                  }
+                },
+                "required": ["level", "kind", "errorName"]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -12330,17 +15131,10 @@
                 "maxLength": 100
               }
             },
-            "required": [
-              "code",
-              "message",
-              "details",
-              "requestId"
-            ]
+            "required": ["code", "message", "details", "requestId"]
           }
         },
-        "required": [
-          "error"
-        ]
+        "required": ["error"]
       },
       "User": {
         "type": "object",
@@ -12361,13 +15155,86 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100
+          },
+          "mfaEnabled": {
+            "type": "boolean"
           }
         },
-        "required": [
-          "id",
-          "name",
-          "timezone"
-        ]
+        "required": ["id", "name", "timezone"]
+      },
+      "MfaRecoveryCodes": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Shown once. Generating a new set invalidates every earlier code.",
+        "properties": {
+          "codes": {
+            "type": "array",
+            "minItems": 10,
+            "maxItems": 10,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["codes", "createdAt"]
+      },
+      "MfaRecoveryStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "remaining": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["remaining", "createdAt"]
+      },
+      "PasswordChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 128
+          }
+        },
+        "required": ["currentPassword", "newPassword"]
+      },
+      "ProfileUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": ["name"]
       },
       "Auth": {
         "type": "object",
@@ -12385,11 +15252,7 @@
             "const": 900
           }
         },
-        "required": [
-          "accessToken",
-          "user",
-          "expiresIn"
-        ]
+        "required": ["accessToken", "user", "expiresIn"]
       },
       "Member": {
         "type": "object",
@@ -12418,7 +15281,8 @@
           "relationLabel": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100
+            "maxLength": 100,
+            "description": "Relationship to the care recipient. Omitted for caregivers."
           },
           "version": {
             "type": "integer",
@@ -12426,13 +15290,7 @@
             "maximum": 2147483647
           }
         },
-        "required": [
-          "userId",
-          "name",
-          "role",
-          "relationLabel",
-          "version"
-        ]
+        "required": ["userId", "name", "role", "version"]
       },
       "Recipient": {
         "type": "object",
@@ -12456,12 +15314,7 @@
           },
           "gender": {
             "type": "string",
-            "enum": [
-              "MALE",
-              "FEMALE",
-              "OTHER",
-              "UNKNOWN"
-            ]
+            "enum": ["MALE", "FEMALE", "OTHER", "UNKNOWN"]
           },
           "bloodGroup": {
             "type": "string",
@@ -12482,9 +15335,7 @@
               {
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200
+                  "$ref": "#/components/schemas/HealthEntry"
                 },
                 "maxItems": 50
               },
@@ -12498,9 +15349,7 @@
               {
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200
+                  "$ref": "#/components/schemas/HealthEntry"
                 },
                 "maxItems": 50
               },
@@ -12521,9 +15370,7 @@
             ]
           }
         },
-        "required": [
-          "name"
-        ]
+        "required": ["name"]
       },
       "Contact": {
         "type": "object",
@@ -12542,18 +15389,22 @@
           },
           "category": {
             "type": "string",
-            "enum": [
-              "DOCTOR",
-              "HOSPITAL",
-              "AMBULANCE",
-              "FAMILY",
-              "INSURANCE"
-            ]
+            "enum": ["DOCTOR", "HOSPITAL", "AMBULANCE", "FAMILY", "INSURANCE"]
           },
           "phone": {
             "type": "string",
             "minLength": 2,
             "maxLength": 32
+          },
+          "otherPhones": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 32
+            },
+            "maxItems": 4,
+            "uniqueItems": true
           },
           "notes": {
             "type": "string",
@@ -12577,12 +15428,7 @@
             ]
           }
         },
-        "required": [
-          "name",
-          "category",
-          "phone",
-          "priority"
-        ]
+        "required": ["name", "category", "phone", "priority"]
       },
       "Insurance": {
         "type": "object",
@@ -12658,11 +15504,7 @@
             "properties": {
               "authorityType": {
                 "type": "string",
-                "enum": [
-                  "SELF",
-                  "AUTHORIZED_REPRESENTATIVE",
-                  "OTHER_REVIEWED"
-                ]
+                "enum": ["SELF", "AUTHORIZED_REPRESENTATIVE", "OTHER_REVIEWED"]
               },
               "noticeVersion": {
                 "type": "string",
@@ -12680,19 +15522,10 @@
                 "maxLength": 500
               }
             },
-            "required": [
-              "authorityType",
-              "noticeVersion",
-              "scope"
-            ]
+            "required": ["authorityType", "noticeVersion", "scope"]
           }
         },
-        "required": [
-          "name",
-          "timezone",
-          "recipient",
-          "consent"
-        ]
+        "required": ["name", "timezone", "recipient", "consent"]
       },
       "Group": {
         "type": "object",
@@ -12805,16 +15638,13 @@
           },
           "role": {
             "type": "string",
-            "enum": [
-              "FAMILY_MEMBER",
-              "CARE_RECIPIENT",
-              "CAREGIVER"
-            ]
+            "enum": ["FAMILY_MEMBER", "CARE_RECIPIENT", "CAREGIVER"]
           },
           "relationLabel": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100
+            "maxLength": 100,
+            "description": "Relationship to the care recipient. Omitted for caregivers."
           },
           "maxUses": {
             "type": "integer",
@@ -12828,16 +15658,17 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "PENDING",
-              "ACCEPTED",
-              "EXPIRED",
-              "REVOKED"
-            ]
+            "enum": ["PENDING", "ACCEPTED", "EXPIRED", "REVOKED"]
           },
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "canRevealCode": {
+            "type": "boolean"
+          },
+          "canRotateCode": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -12845,7 +15676,6 @@
           "groupId",
           "version",
           "role",
-          "relationLabel",
           "maxUses",
           "usedCount",
           "status",
@@ -12866,10 +15696,7 @@
             "pattern": "^[A-Za-z0-9_-]+$"
           }
         },
-        "required": [
-          "invite",
-          "token"
-        ]
+        "required": ["invite", "token"]
       },
       "Redemption": {
         "type": "object",
@@ -12900,20 +15727,10 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "PENDING_APPROVAL",
-              "APPROVED",
-              "REJECTED"
-            ]
+            "enum": ["PENDING_APPROVAL", "APPROVED", "REJECTED"]
           }
         },
-        "required": [
-          "id",
-          "groupId",
-          "version",
-          "userId",
-          "status"
-        ]
+        "required": ["id", "groupId", "version", "userId", "status"]
       },
       "Checklist": {
         "type": "object",
@@ -12975,12 +15792,7 @@
             ]
           }
         },
-        "required": [
-          "id",
-          "label",
-          "isDone",
-          "modifiedAt"
-        ]
+        "required": ["id", "label", "isDone", "modifiedAt"]
       },
       "Location": {
         "type": "object",
@@ -13008,9 +15820,7 @@
             "pattern": "^https://"
           }
         },
-        "required": [
-          "facilityName"
-        ]
+        "required": ["facilityName"]
       },
       "TaskInput": {
         "type": "object",
@@ -13018,11 +15828,7 @@
         "properties": {
           "type": {
             "type": "string",
-            "enum": [
-              "APPOINTMENT",
-              "ERRAND",
-              "LAB_TEST"
-            ]
+            "enum": ["APPOINTMENT", "ERRAND", "LAB_TEST"]
           },
           "title": {
             "type": "string",
@@ -13079,19 +15885,12 @@
                   "maxLength": 200
                 }
               },
-              "required": [
-                "label"
-              ]
+              "required": ["label"]
             },
             "maxItems": 100
           }
         },
-        "required": [
-          "type",
-          "title",
-          "scheduledAt",
-          "requiresDocumentUpload"
-        ]
+        "required": ["type", "title", "scheduledAt", "requiresDocumentUpload"]
       },
       "Outcome": {
         "type": "object",
@@ -13199,11 +15998,7 @@
           },
           "type": {
             "type": "string",
-            "enum": [
-              "APPOINTMENT",
-              "ERRAND",
-              "LAB_TEST"
-            ]
+            "enum": ["APPOINTMENT", "ERRAND", "LAB_TEST"]
           },
           "title": {
             "type": "string",
@@ -13237,20 +16032,11 @@
           },
           "assignmentStatus": {
             "type": "string",
-            "enum": [
-              "UNASSIGNED",
-              "PENDING_ACCEPTANCE",
-              "ACCEPTED"
-            ]
+            "enum": ["UNASSIGNED", "PENDING_ACCEPTANCE", "ACCEPTED"]
           },
           "executionStatus": {
             "type": "string",
-            "enum": [
-              "NOT_STARTED",
-              "IN_PROGRESS",
-              "COMPLETED",
-              "CANCELLED"
-            ]
+            "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED", "CANCELLED"]
           },
           "isOverdue": {
             "type": "boolean"
@@ -13281,6 +16067,57 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "noteSummary": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Note count in total and at each severity. UNRATED counts notes recorded before severities existed.",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "LOW": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "MEDIUM": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "HIGH": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "CRITICAL": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "UNRATED": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "total",
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "CRITICAL",
+              "UNRATED"
+            ]
+          },
+          "reassignReason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why the handover was last reassigned; cleared by a decline."
           }
         },
         "required": [
@@ -13333,15 +16170,13 @@
           "occurredAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
           }
         },
-        "required": [
-          "id",
-          "taskId",
-          "authorId",
-          "text",
-          "occurredAt"
-        ]
+        "required": ["id", "taskId", "authorId", "text", "occurredAt"]
       },
       "MedicationInput": {
         "oneOf": [
@@ -13948,10 +16783,7 @@
           },
           "doseType": {
             "type": "string",
-            "enum": [
-              "SCHEDULED",
-              "PRN"
-            ]
+            "enum": ["SCHEDULED", "PRN"]
           },
           "scheduledAt": {
             "anyOf": [
@@ -13966,22 +16798,11 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "SCHEDULED",
-              "TAKEN",
-              "SKIPPED",
-              "MISSED",
-              "CANCELLED"
-            ]
+            "enum": ["SCHEDULED", "TAKEN", "SKIPPED", "MISSED", "CANCELLED"]
           },
           "reminderState": {
             "type": "string",
-            "enum": [
-              "NOT_APPLICABLE",
-              "PENDING",
-              "SENT",
-              "FAILED"
-            ]
+            "enum": ["NOT_APPLICABLE", "PENDING", "SENT", "FAILED"]
           },
           "medicationName": {
             "type": "string",
@@ -14039,10 +16860,7 @@
                     "format": "date-time"
                   }
                 },
-                "required": [
-                  "userId",
-                  "expiresAt"
-                ]
+                "required": ["userId", "expiresAt"]
               },
               {
                 "type": "null"
@@ -14112,19 +16930,11 @@
           },
           "summaryProvenance": {
             "type": "string",
-            "enum": [
-              "USER_ENTERED",
-              "CLINICIAN_PROVIDED"
-            ]
+            "enum": ["USER_ENTERED", "CLINICIAN_PROVIDED"]
           },
           "mimeType": {
             "type": "string",
-            "enum": [
-              "application/pdf",
-              "image/jpeg",
-              "image/png",
-              "image/webp"
-            ]
+            "enum": ["application/pdf", "image/jpeg", "image/png", "image/webp"]
           },
           "sizeBytes": {
             "type": "integer",
@@ -14232,12 +17042,7 @@
             "pattern": "^[a-fA-F0-9]{24}$"
           }
         },
-        "required": [
-          "id",
-          "version",
-          "state",
-          "expiresAt"
-        ]
+        "required": ["id", "version", "state", "expiresAt"]
       },
       "Timeline": {
         "type": "object",
@@ -14312,6 +17117,45 @@
           "occurredAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "actorName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "detailBasis": {
+            "type": "string",
+            "enum": ["EVENT", "PARTIAL"]
+          },
+          "sourceTitle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "details": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["label", "value"],
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["TEXT", "DATETIME"]
+                }
+              }
+            }
           }
         },
         "required": [
@@ -14342,10 +17186,7 @@
           },
           "actorType": {
             "type": "string",
-            "enum": [
-              "USER",
-              "SYSTEM"
-            ]
+            "enum": ["USER", "SYSTEM"]
           },
           "actorId": {
             "anyOf": [
@@ -14440,6 +17281,11 @@
           "occurredAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "actorName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
           }
         },
         "required": [
@@ -14481,22 +17327,52 @@
           },
           "priority": {
             "type": "string",
-            "enum": [
-              "NORMAL",
-              "HIGH"
-            ]
+            "enum": ["NORMAL", "HIGH"]
           },
           "state": {
             "type": "string",
-            "enum": [
-              "UNREAD",
-              "READ",
-              "RESOLVED"
-            ]
+            "enum": ["UNREAD", "READ", "RESOLVED"]
           },
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "sourceType": {
+            "type": "string",
+            "enum": ["TASK", "DOSE", "JOIN_REQUEST"],
+            "description": "What the notification is about: a handover, a dose, or a request to join the care circle."
+          },
+          "sourceId": {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "For a handover: its id, returned by the inbox list only and only for a member who may read it. Never set for doses or join requests."
+          },
+          "sourceTitle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The handover's title, only for a member who may read that handover. Never set for doses."
+          },
+          "actorName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Display name of the member who made the change, while they are still a member of the circle. Absent for system reminders and alerts."
+          },
+          "subjectId": {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "For an assignment: the member who now holds the handover, while they are still a member of the circle."
+          },
+          "subjectName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Display name of that member."
           }
         },
         "required": [
@@ -14526,23 +17402,14 @@
           },
           "platform": {
             "type": "string",
-            "enum": [
-              "WEB",
-              "ANDROID",
-              "IOS"
-            ]
+            "enum": ["WEB", "ANDROID", "IOS"]
           },
           "lastSeenAt": {
             "type": "string",
             "format": "date-time"
           }
         },
-        "required": [
-          "id",
-          "version",
-          "platform",
-          "lastSeenAt"
-        ]
+        "required": ["id", "version", "platform", "lastSeenAt"]
       },
       "PrivacyRequest": {
         "type": "object",
@@ -14561,35 +17428,34 @@
           },
           "type": {
             "type": "string",
-            "enum": [
-              "ACCESS",
-              "EXPORT",
-              "RECTIFY",
-              "DELETE",
-              "WITHDRAW"
-            ]
+            "enum": ["ACCESS", "EXPORT", "RECTIFY", "DELETE", "WITHDRAW"]
           },
           "status": {
             "type": "string",
-            "enum": [
-              "PENDING",
-              "IN_REVIEW",
-              "RESOLVED",
-              "REJECTED"
-            ]
+            "enum": ["PENDING", "IN_REVIEW", "RESOLVED", "REJECTED"]
           },
           "requestedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "resolvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Set when the request is RESOLVED or REJECTED."
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Reviewer note recorded at resolution, shown to the requester."
+          },
+          "exportAvailableUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ACCESS and EXPORT requests only: the requester may download the export until this instant."
           }
         },
-        "required": [
-          "id",
-          "version",
-          "type",
-          "status",
-          "requestedAt"
-        ]
+        "required": ["id", "version", "type", "status", "requestedAt"]
       },
       "Snapshot": {
         "type": "object",
@@ -14637,6 +17503,13 @@
             },
             "maxItems": 100,
             "description": "Authorized read-only roster for the active group; names, role and relationship only plus identifiers/version. Cache with snapshot freshness and purge on revocation."
+          },
+          "documentCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "consent": {
+            "$ref": "#/components/schemas/ConsentSummary"
           }
         },
         "required": [
@@ -14674,10 +17547,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "MemberPage": {
         "type": "object",
@@ -14703,10 +17573,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "InvitePage": {
         "type": "object",
@@ -14732,10 +17599,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "RedemptionPage": {
         "type": "object",
@@ -14761,10 +17625,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "TaskPage": {
         "type": "object",
@@ -14790,10 +17651,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "TaskNotePage": {
         "type": "object",
@@ -14819,10 +17677,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "MedicationPage": {
         "type": "object",
@@ -14848,10 +17703,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "DosePage": {
         "type": "object",
@@ -14877,10 +17729,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "DocumentPage": {
         "type": "object",
@@ -14906,10 +17755,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "TimelinePage": {
         "type": "object",
@@ -14935,10 +17781,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "AuditPage": {
         "type": "object",
@@ -14964,10 +17807,7 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "NotificationPage": {
         "type": "object",
@@ -14993,10 +17833,36 @@
             ]
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
+      },
+      "NotificationUnreadCount": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 50,
+            "description": "Unread notifications the account can still see, among its 50 newest unread ones."
+          },
+          "capped": {
+            "type": "boolean",
+            "description": "True when older unread notifications exist that were not counted."
+          }
+        },
+        "required": ["count", "capped"]
+      },
+      "NotificationReadAll": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "updated": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many notifications changed from UNREAD to READ."
+          }
+        },
+        "required": ["updated"]
       },
       "PrivacyRequestPage": {
         "type": "object",
@@ -15022,10 +17888,363 @@
             ]
           }
         },
+        "required": ["items", "nextCursor"]
+      },
+      "PrivacyExport": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Machine-readable copy of the records the requester owns or authored. Record fields are the stored domain fields; identifiers of other people appear only as ids.",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "availableUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "account": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 24,
+                "maxLength": 24,
+                "pattern": "^[a-fA-F0-9]{24}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "timezone": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "email": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 320
+              },
+              "emailVerifiedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mfaEnabled": {
+                "type": "boolean"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": ["id", "name", "timezone", "mfaEnabled", "createdAt"]
+          },
+          "circles": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 24,
+                  "maxLength": 24,
+                  "pattern": "^[a-fA-F0-9]{24}$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "PRIMARY_ADMIN",
+                    "FAMILY_MEMBER",
+                    "CARE_RECIPIENT",
+                    "CAREGIVER"
+                  ]
+                },
+                "relationLabel": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "joinedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "removedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "role",
+                "relationLabel",
+                "joinedAt",
+                "removedAt"
+              ]
+            }
+          },
+          "records": {
+            "type": "object",
+            "description": "Keyed by collection. Each list holds at most 1000 of the newest records.",
+            "additionalProperties": {
+              "type": "array",
+              "maxItems": 1000,
+              "items": {
+                "type": "object"
+              }
+            }
+          },
+          "truncated": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "description": "Collections whose list hit the limit."
+          }
+        },
         "required": [
-          "items",
-          "nextCursor"
+          "requestId",
+          "exportedAt",
+          "availableUntil",
+          "account",
+          "circles",
+          "records",
+          "truncated"
         ]
+      },
+      "AdminRedemption": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          "groupId": {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "userId": {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["PENDING_APPROVAL", "APPROVED", "REJECTED"]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 254,
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "groupId",
+          "version",
+          "userId",
+          "status",
+          "name",
+          "email"
+        ]
+      },
+      "AdminRedemptionPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRedemption"
+            },
+            "maxItems": 100
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["items", "nextCursor"]
+      },
+      "NotificationPreferencesUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "emailEnabled": {
+            "type": "boolean"
+          },
+          "emailScope": {
+            "type": "string",
+            "enum": ["ALL", "HIGH_PRIORITY"],
+            "description": "ALL notifications, or HIGH_PRIORITY alerts only (unconfirmed doses, escalations, overdue handovers)."
+          },
+          "allUpdates": {
+            "type": "boolean",
+            "description": "Optional. Left out, the stored choice is kept."
+          }
+        },
+        "required": ["emailEnabled", "emailScope"]
+      },
+      "NotificationPreferences": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "emailEnabled": {
+            "type": "boolean"
+          },
+          "emailScope": {
+            "type": "string",
+            "enum": ["ALL", "HIGH_PRIORITY"],
+            "description": "ALL notifications, or HIGH_PRIORITY alerts only (unconfirmed doses, escalations, overdue handovers)."
+          },
+          "emailDeliverable": {
+            "type": "boolean"
+          },
+          "allUpdates": {
+            "type": "boolean",
+            "description": "Applies in circles where the account is the care recipient. False (default): only reminders before visits they attend and notices when such a visit is cancelled or moved. True: every handover update."
+          }
+        },
+        "required": ["emailEnabled", "emailScope", "emailDeliverable"]
+      },
+      "ConsentSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The active consent record behind a care circle, for display. Evidence of authority is never returned.",
+        "properties": {
+          "authorityType": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "SELF: recorded by the care recipient. AUTHORIZED_REPRESENTATIVE: recorded by someone acting for the recipient with their agreement. Other values come from reviewed or seeded records."
+          },
+          "noticeVersion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 24,
+                "maxLength": 24,
+                "pattern": "^[a-fA-F0-9]{24}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "User who recorded the consent; match against the snapshot roster for a name."
+          }
+        },
+        "required": ["authorityType", "recordedAt"]
+      },
+      "HealthEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "One allergy (name = allergen, details = reaction) or condition (name = condition, details = notes such as since when or treatment).",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "details": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": ["name"]
       }
     }
   }

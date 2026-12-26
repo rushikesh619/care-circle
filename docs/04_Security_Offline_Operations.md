@@ -6,7 +6,7 @@
 Threats: cross-patient IDOR, malicious insider/caregiver, stolen device/token, invite guessing, stale session/caches, file spoofing/malware, races and notification leakage. Deny by default. Verify JWT signature/alg allowlist/issuer/audience/exp/nbf, sub and sid; token contains no group roles/email/PHI. Authoritative Mongo session active and account epoch checked for every protected request and socket delivery; revocation immediately prevents new authorization decisions; in-flight bytes cannot be recalled. Access TTL 15m; refresh cookie HttpOnly Secure SameSite=Strict narrow path /api/v2/auth; 30d absolute family expiration. CORS exact origins, credentials only on first-party origin; Origin/CSRF checks for cookie endpoints. Rotate high entropy refresh token hash atomically, consumed-token hash retained until expiry. Browser single-flight refresh across tabs via Web Locks/BroadcastChannel; concurrent reuse within 5s returns 409 REFRESH_IN_PROGRESS without issuing secret; retry with newly set cookie, otherwise sign in. Outside window revoke family and sockets; cannot reliably distinguish theft during grace, documented tradeoff. Logout current sid, logout-all epoch bump; clear cookie and local state. MFA enrollment recovery codes hashed, admin MFA recent within 12h (sensitive membership/security operations require step-up within 10m). Argon2id calibrated to infrastructure, minimum 12 chars password max 128, breached password screening, generic auth errors, per-IP/identifier rate limit and exponential throttling; verified contact challenge/reset 10m single-use, no enumeration. Contact changes reverify and notify old channel; recovery requires verified identity or support-reviewed proof. No production test credentials.
 
 ## 2. Authorization and privacy
-Read membership from authoritative primary; Redis cache only UI/performance hint, never sufficient to grant access. Transaction fence per TDD; membershipVersion increments on mutations; no stale cache repopulation as authority. Every resolver verifies group, resource visibility, current membership, role, ownership; query predicates before pagination/search/count; reject cross-group refs. All source-derived entries inherit source authorization; if source missing/archived, deny except authorized archive/audit views. Events and push reauthorize current audience; no unrestricted clinical group room. Invite secret 32 random bytes base64url, SHA-256 hash, constant-time comparison, verified intended contact binding or admin approval for capped invite, rate limit per IP/user/token hash, redact request body. Admin-only invite list no token. Audit access/permission changes/downloads/corrections/exports; append-only writer identity and independently retained integrity-protected archive. Log request ID, operation, result, safe entity IDs; no token, signed URL, diagnosis, notes, patient names, contacts, file names or arbitrary before/after dumps in telemetry. Audit metadata allowlist action-specific changed field names, versions, reason codes, role transitions; detailed clinical history separate authorized domain revisions. Push generic text only, no diagnosis/medication/title; register token per session and revoke on logout; provider invalid token cleanup.
+Read membership from authoritative primary; no cache is ever sufficient to grant access (v1 has no membership cache; Redis is outside the v1 scope). Transaction fence per TDD; membershipVersion increments on mutations; no stale cache repopulation as authority. Every resolver verifies group, resource visibility, current membership, role, ownership; query predicates before pagination/search/count; reject cross-group refs. All source-derived entries inherit source authorization; if source missing/archived, deny except authorized archive/audit views. Events and push reauthorize current audience; no unrestricted clinical group room. Invite secret 32 random bytes base64url, SHA-256 hash, constant-time comparison, verified intended contact binding or admin approval for capped invite, rate limit per IP/user/token hash, redact request body. Admin-only invite list no token. Audit access/permission changes/downloads/corrections/exports; append-only writer identity and independently retained integrity-protected archive. Log request ID, operation, result, safe entity IDs; no token, signed URL, diagnosis, notes, patient names, contacts, file names or arbitrary before/after dumps in telemetry. Audit metadata allowlist action-specific changed field names, versions, reason codes, role transitions; detailed clinical history separate authorized domain revisions. Push generic text only, no diagnosis/medication/title; register token per session and revoke on logout; provider invalid token cleanup.
 
 Patient consent/authority record before data entry: notice version, recorded authority, scope, patient/representative identity and review; verify legal authority when needed. Withdrawal freezes further access/sharing unless reviewed legal retention obligation; notify privacy staff and revoke group sessions/cache. Data requests verified, tracked and exported securely with short-lived authenticated access; corrections append history; deletion/retention review includes backups, files, logs and invites. Proposed retention: archived file 30d; invite tombstone 30d; idempotency 30d; queue 7d; other health/audit/backup retention must be explicitly approved by legal/privacy owner before production (not a legal compliance claim). No indefinite retention by default. Incident response: contain, revoke, preserve evidence, assess affected groups, notify as required by applicable law. No real patient data in prototype/test. Threat-model sign-off and jurisdiction-specific review required.
 
@@ -34,13 +34,408 @@ Offline state does not guarantee current permissions or medication administratio
 | Dependency failure | Safe behavior | Recovery |
 |---|---|---|
 | MongoDB unavailable | 503, no authorization/writes, stale UI visibly labeled | restore/majority primary, reconcile jobs |
-| Redis/cache outage | authoritative DB read, no untrusted access | invalidate/rebuild cache |
-| Redis queue/outbox outage | domain commit only if durable intent exists; delayed alerts banner | reconciler reconstructs, lag alert |
+| Reconcile worker or scheduled pass not running | domain writes still commit with their outbox event and job record; missed-dose marking, inbox notifications and sync revisions are delayed; dose reminders are lost if no pass runs within 45 minutes of the dose | next pass processes everything due; watch the schedule and outbox age |
+| Optional Redis sign-in throttle unavailable (only when enabled; off in v1) | sign-in attempts are refused, never allowed unthrottled; no effect on authorization | restore Redis, or disable the throttle to fall back to the in-process per-address limit and MongoDB per-identifier counters |
 | Worker crash / duplicate | lease retry, versioned CAS, deterministic job keys | reconcile unresolved doses and tasks |
 | S3 timeout / invalid file | pending/quarantine; no committed doc | same session status/retry, orphan cleanup |
-| Socket loss | invalidation not delivered, UI reconnect indicator | snapshot before replay, focus/poll refresh |
+| Sync poll fails or the app is offline | no new changes shown; offline indicator and read-only last snapshot (at most 24 hours) | on reconnect: session check, snapshot, then replay of queued doses |
 | Push unavailable | inbox authoritative, no guarantee of reminder | retry transient, remove invalid token, generic outage warning |
 | Client timeout after commit | same idempotency key | canonical result or safe current state |
 | Clock skew | server time authoritative, actual reported time bounded | review late entries, NTP monitoring |
 
-API read timeout 10s, normal mutation 15s, file transfer separate 120s configurable; exponential backoff 1–60s jitter, max 5 interactive attempts; durable workers retry 8 then alert. Backpressure 429/503, circuit breaker for provider failures, no false success. Queue backlog/notification lag visible in operations dashboard. NFR and disaster recovery in 01/02. TLS all external/internal connections, encryption at rest Mongo/Redis/S3/backups, least-privilege service IAM, managed secrets and rotation, key rotation with overlap, CSP no unsafe inline production, XSS escaping, CSRF, dependency/SBOM scans, vulnerability patch SLA and security tests. Production deploy requires legal approval, verified restore, security test and documented load target results.
+API read timeout 10s, normal mutation 15s, file transfer separate 120s configurable; exponential backoff 1–60s jitter, max 5 interactive attempts; durable workers retry 8 then alert. Backpressure 429/503, circuit breaker for provider failures, no false success. Queue backlog/notification lag visible in operations dashboard. NFR and disaster recovery in 01/02. TLS all external/internal connections, encryption at rest Mongo/S3/backups (and Redis if a later release enables it), least-privilege service IAM, managed secrets and rotation, key rotation with overlap, CSP no unsafe inline production, XSS escaping, CSRF, dependency/SBOM scans, vulnerability patch SLA and security tests. Production deploy requires legal approval, verified restore, security test and documented load target results.
+
+## Implementation increment (unverified)
+The staging API remains bound to loopback and requires an isolated MongoDB Atlas synthetic database, a generated secret and an explicit synthetic-atlas stage flag. Fixture tokens expire after 15 minutes; server checks current session, membership, consent and admin MFA timestamp. This is not real identity verification. The UI retains tokens only in memory, locks views on disconnect and retains an unconfirmed online request in memory for same-key retry; durable offline storage, remote logout, refresh, session fencing, contact verification, MFA, file security and legal/privacy review are pending. Do not enter actual health data.
+
+### Atlas connection security
+Use a separate development Atlas project, a dedicated database user restricted to carecircle_synthetic, IP allowlisting or approved private networking, TLS certificate/hostname validation and a server-only secret. Do not allowlist all IPs or expose database credentials to the frontend. Use separate managed secrets and network policies for future production, rotate compromised credentials, and approve region, retention, backups and restore controls before real patient data. This change does not certify production privacy or compliance.
+
+### Identity implementation increment — synthetic-only
+Staging uses salted scrypt, normalized @example.test identifiers, bounded per-process/IP and persistent identifier counters, hashed operator-issued challenge, 15-minute JWTs, hashed rotating refresh tokens with five-second reuse grace, 30-day session expiry, session/epoch checks, logout and TOTP encrypted using a derived staging key. Auth POSTs require exact loopback Origin; refresh cookie HttpOnly SameSite Strict but Secure=false for HTTP loopback only, a deliberate staging deviation. Browser Web Locks coordinate refresh; no complete cross-tab account lifecycle guarantees. No real contact verification, Argon2id, breached-password screening, recovery, production key management, full audit of identity operations or distributed rate-limit verification. No production data until security/privacy approval and tests.
+
+### MFA QR rendering
+The enrollment QR encodes the existing pending-enrollment otpauth URI in the browser using a bundled dependency. It is not sent to any external QR generator, logged or persisted by the new component. No server route, enrollment lifetime, TOTP policy or storage changes. Treat QR and manual key as equally sensitive. Do not show confirmed-enrollment secrets again.
+
+### Group management security increment
+Candidate implementation applies current group membership and admin MFA step-up within ten minutes for invite/member mutations, hashes invite tokens and intended identities, bounds redemption attempts per account, and never returns stored token hashes. Server uses reserved fictional phone numbers or explicitly labeled public short codes for synthetic contacts; no verified contact claim. UI displays only redacted standard DTOs, pending invite token in component state, and online-only actions. Production IP/token rate-limit coverage, constant-time recipient comparison review, multi-tab revocation, durable retry and real consent remain open.
+
+### MFA and invitation UX correction
+Do not recover old invitation secrets. Rotate a pending secret using versioned admin mutation with recent MFA; preserve approved membership and pending requests. Applicant name/email is available only in admin pending approval list, no public/member roster disclosure. TOTP step-up is rate-limited, replay-protected and does not prolong session/token expiry. Browser retries an invalid access token once after refresh only if account AND session identifiers match; invalid/revoked refresh returns to login. Network uncertainty is not a confirmed logout. Group revocation clears old snapshot before fetching authorized groups; focus/poll are detection mechanisms, not instant socket revocation. No durable offline retry or production acceptance claim.
+
+### Owner-approved encrypted invite recovery policy (staging)
+Supersedes prior one-time-only/hash-only requirement for new/rotated invites. Keep token hash for redemption and authenticated encrypted copy under domain-separated JWT_SECRET-derived key; no plaintext persistence. Reveal only original creator with active admin membership, recent MFA and active invitation; audit read without token. Other admins may revoke, not retrieve/rotate. No browser persistence; row display on demand, clear on hide/unmount. Legacy hash-only secrets unrecoverable; never rotate merely to share an already-recoverable code. Production independent managed encryption key, rotation, earlier expiry cleanup and review of increased secret exposure remain release gates. Confirmed synthetic contacts are attested by member, not verified phone ownership. Password-only login remains allowed for verified non-admin without MFA; admin scope still requires MFA.
+
+Known legacy codes may be protected only after creator/admin recent MFA and constant-time hash comparison, with existing invite version and idempotency checks. Never log supplied token. This does not change the shared code. Exposed codes must be rotated rather than remembered.
+
+### Core workflow staging safeguards
+Every new route uses authenticated current group scope, role/ownership checks, version/idempotency for writes and audit/outbox. Caregiver task access limited to assigned tasks; decline response is redacted and subsequent access denied. Vault references fail closed. Medication actions record synthetic events, never clinical guidance; missed means unconfirmed. Local worker rechecks active group and consent within group-fenced transactions and does not send external messages. Uncertain writes retain in-memory key in Sync, no durable queue. Full security, worker concurrency, and clinical safety validation remain required.
+
+Notification listing, the unread count and mark-read require owner, current group and source permission; revoked or unreadable source excluded. A listed notification carries, beyond its type, only the handover's title and the display names of the member who made the change and of the new assignee, and only for a caller who may read that handover and while those people are still members of the circle; dose notifications carry no medicine or person. The person who made a change is never notified of it; recipients follow the role hierarchy (caregiver → family and admins, family → admins, admin → nobody above, plus the handover's creator and assignee), a caregiver is notified only of a handover assigned to them, and the care recipient only of reminders, cancellations and time changes for visits they attend unless they turn on all updates. Mark-all-read changes only the caller's own notifications and is audited as one account-level entry. No notification payloads cached offline. External delivery not enabled.
+
+Timeline enrichment runs only after existing group and source authorization, with explicit allowlisted details. Never include raw source objects, private document IDs/URLs, identity credentials or invitation secrets. Removed group access still denies history. Legacy insufficient historical records remain partial rather than using current regimen values. No offline history storage.
+
+### Vault candidate safeguards
+Opt-in S3 public-block/versioning check, short-lived POST key/size/MIME/checksum, server rehashes bytes and checks signature, loopback ClamAV fail closed. Create-only promotion and exact version gateway, no active inline rendering. Recheck source authorization after I/O, audit downloads. Group/assignment fences and idempotent commit; private caregiver evidence only for own assignment, not general read permission. Cleanup disabled until reviewed, claim excludes restore, exact-version deletion, legalHold=false, orphan cleanup and audit. Hardened parsing/polyglot checks, production IAM/scanner isolation, legal hold operations, upload retry durability and live security/concurrency tests remain open. No real files/offline binary storage.
+
+## Medication reminders and synthetic password recovery
+
+The local worker creates a generic inbox reminder for active scheduled doses from the scheduled instant until the 45-minute unconfirmed deadline. It checks the current regimen revision and group membership, records the reminder in the same transaction as the inbox/audit/outbox intent, and never marks the dose taken. SENT means inbox creation only in staging, not external delivery. Obsolete reminders are hidden at read time. Missed alerts retain their separate deadline and manager-only audience. The reminder audience is all current care-circle roles; no push or clinical instruction is sent.
+
+Forgot test password uses the existing password-reset API contract. Request is generic and rate-limited; no email is sent. The local operator may issue a short-lived code for a verified synthetic account with `node --env-file=.env server/issue-verification.mjs qa@example.test --reset`. Confirm consumes the purpose-bound code once, changes the password, revokes sessions and refresh tokens and retains confirmed MFA. Never share codes or real credentials. Real contact proof, MFA recovery, live transaction tests and production acceptance remain pending.
+
+Privacy request intake is available from Account security and first-circle onboarding. The existing three privacy endpoints validate the contract, require current sessions, bind reads to the requesting account, support signed cursor pagination and deduplicate creation by request key. Requests optionally reference a currently authorized circle. Intake is not fulfillment: all new requests are PENDING, and no user API automatically erases/exports data, approves withdrawal or changes access. Staff review and approved retention/withdrawal procedures remain pending.
+
+## Bounded raster preview (synthetic staging)
+
+Active authorized PNG and baseline/progressive JPEG documents can be previewed in the vault using the existing authenticated content gateway. The browser checks MIME, byte length, header dimensions, and a 16-megapixel limit before decoding, then draws a reduced-size image to a canvas. No HTML, iframe, object URL or persistent browser cache is used by the preview. Closing the preview, switching circles or losing access removes the rendered preview; a previously authorized view cannot be remotely recalled. Since UI/UX step 7 (26 December 2026) the preview opens in a dialog and every refresh of the list checks it again: it stays only while the document is still listed for that person, unarchived and at the same version, and closes otherwise (including when the list cannot be loaded). Before, any refresh closed it, which with the 30-second background refresh meant within half a minute; a refresh that still lists the document does not fetch its content again. WebP remains download-only; a PDF has its own preview (next section). This is not a full hardened file parser or clinical viewer; live revocation and storage integration tests remain required.
+
+## PDF preview (owner decision, 26 December 2026)
+
+Until 26 December 2026 a PDF could only be downloaded, and this document ruled out rendering one in the page. The owner decided that a PDF must be viewable before it is downloaded. It is shown as pictures of its pages, under these rules:
+
+- **Viewer.** Mozilla's pdf.js (`pdfjs-dist` 6.5.438, Apache-2.0) is bundled with the app and served from the app's own origin. Nothing is loaded from another host and the content security policy is unchanged (no `unsafe-eval`, no `wasm-unsafe-eval`, no new source). The viewer is downloaded the first time someone previews a PDF.
+- **One audited read.** The content is fetched once through the same authenticated gateway as a download, which records `DOCUMENT_CONTENT_VIEWED`. Turning pages reads nothing more. The bytes stay in memory while the preview is open: no object URL, iframe, `embed`, `object` or persistent browser cache.
+- **Checks before the viewer sees the file.** The recorded and returned type must be `application/pdf`, the byte length must equal the recorded size and be at most 15 MB, and the `%PDF-` signature must be within the first 1024 bytes.
+- **Pictures only.** One page at a time is drawn to a canvas of at most 1600 × 2400 pixels. There is no text layer, link layer or form layer, so links, form fields, scripts, attachments and media inside the file have nothing to run in. Stamps, signatures and filled-in form values are drawn as part of the picture. XFA forms are off. WebAssembly is off; the viewer's plain-JavaScript decoders handle JBIG2 and JPEG 2000 scans.
+- **Worker.** The file is parsed in a dedicated worker thread started from the app's origin and ended when the preview closes; the canvas is cleared.
+- **What is not shown.** A PDF locked with a password is not previewed and no password is asked for; a file that is not a readable PDF says so. Download stays available in both cases.
+- **Closing.** The same rule as the image preview: it closes when the document is no longer listed for that person, is archived or has a new version, when circles are switched or access is lost. A page already seen cannot be recalled.
+
+Remaining risk and limits. The viewer parses files that circle members uploaded, inside the app's origin; it is not an isolated renderer on a separate origin. The mitigations are the malware scan before a document is stored (ClamAV, fail closed), the content security policy without `eval`, and keeping `pdfjs-dist` on a current release: security fixes to it must be applied promptly, like any dependency that reads untrusted input. The picture cannot be read by a screen reader and is not for diagnostic interpretation; the preview says so and points to Download. A browser too old for the viewer's "legacy" build shows "Preview unavailable" with Download. PDFs in East Asian scripts that rely on predefined character maps, and files without embedded fonts, use the maps and fonts shipped with the viewer under `/assets/pdfjs-<version>/`.
+
+## Durable checklist retry journal increment (synthetic staging only)
+
+Adds one encrypted IndexedDB slot for an already-authorized online checklist request.
+Persist exact key, expected version, assignment revision, target and original boolean/timestamp
+before sending; Web Locks serialize journal operations across tabs. Bind to SHA-256 of account
+and session identity; same-origin nonextractable AES-GCM key stored alongside ciphertext.
+This is not platform-protected key custody, protection against XSS or stolen profile, nor
+a general offline queue. No credentials, notes, cached snapshots, document bytes, or medication
+commands persisted. After successful online session and group discovery, restore only an
+authorized group request; no automatic replay. Seven-day expiry blocks retry pending explicit
+review/discard. Server reauthorizes each replay; confirmed action or revoked scope removes
+local entry; terminal conflict/validation needs review. Explicit discard never undoes a
+server action. Other commands retain existing in-memory handling. Offline recipient header
+locked, protected account/onboarding panels hidden. No new offline writes, SOS, read cache,
+FIFO batch replay, dose overlays or multi-tab UI invalidation claim. CC-053 remains unmapped;
+CC-026/074 scoped coverage extended. Three new unit cases; existing real desktop/mobile lost
+response test now reloads before retry, inspects encrypted envelope and confirms deletion.
+Expected 414 tests if full isolated QA passes. Base bcc4cd2 / c125033; existing regression
+workflows not interrupted. No new dependency, cloud provider, release or real patient data.
+
+Look-up at session start (25 December 2026): the saved request is looked up when a session
+starts, as part of loading the care circles. The look-up stays due until a circle load has
+shown its result. Before, only the first load of a session looked, and a newer load that
+overtook it (the window gains focus while the page starts, another tab signals a change, the
+connection returns) skipped the look-up: the request stayed on the device with nothing on Sync
+about it, and the next checklist save was refused with "Saved retry could not be prepared". A
+first load that fails outright no longer loses the look-up either. Nothing else changes: no
+automatic replay, the same expiry, the same review and discard.
+
+## Pilot email verification increment (candidate)
+
+Registration and password reset can deliver their six-digit codes by email when
+`EMAIL_PROVIDER` is set. Real addresses register only if `CARE_CIRCLE_PILOT_EMAILS` invites
+them; `@example.test` remains available. Responses stay generic and delivery happens after the
+response. A persistent daily budget protects the provider's free quota. Without a provider, the
+operator CLI is unchanged. Real delivery acceptance, contact-change re-verification, MFA
+recovery and SMS remain pending. Normative requirements are unchanged.
+
+Pilot notification email (17 December 2026): opt-in per account, default off. The scheduled
+reconcile pass sends one digest per user per pass for notifications that are unread and still
+visible under the inbox rules (shared `notification-visibility.mts`), to verified, invited,
+non-fictional addresses only. Emails name event kinds and priority but no recipient, member,
+medication or document names. Delivery state is claimed atomically per notification
+(PENDING → SENDING → SENT/FAILED; SKIPPED, EXPIRED, UNKNOWN), abandoned claims are never
+retried so a crash cannot duplicate an email, provider outages are retried at most three times,
+and a quarter of the daily email budget is reserved for identity codes. Logs carry counts only.
+Push and SMS delivery remain pending.
+
+Pilot deviation (16 December 2026): the hosted synthetic pilot may run the vault with
+`VAULT_SCANNER=none` because its free host cannot run ClamAV. This skips only the antivirus
+pass; files are marked NOT_SCANNED, users are told, and they become unavailable if scanning is
+re-enabled. The requirement to scan before promotion is unchanged for any non-pilot use and
+remains a release gate.
+
+## Key ring and secret rotation (implemented 19 December 2026)
+
+Every secret-derived key is derived per purpose (HKDF-SHA256) from `JWT_SECRET`: access-token
+signing, authenticator-secret sealing, invite-code encryption, single-use invite binding, cursor
+signatures, rate-limit counters, verification-code hashes and the optional Redis throttle (off in v1). The raw secret
+is never used directly. Each key set has a short id carried in the access token header (`kid`),
+as the first segment of every ciphertext and as `bindingKeyId` on bound invites. During a
+rotation `JWT_SECRET_PREVIOUS` holds the retiring secret: tokens, cursors and bound invites made
+under it verify; sealed values decrypt; new values use the current key only. `npm run reseal`
+re-encrypts stored secrets under the current key so the previous one can be removed. Values
+written before key ids existed stay readable through the raw secrets (legacy derivations) until
+resealed or expired. Limits: this separates purposes and enables rotation; it is not an HSM or
+managed KMS, and a compromise of the current secret still exposes every derived key until it is
+rotated.
+
+## Privacy request fulfilment (implemented 19 December 2026, pilot scope)
+
+Owner decisions: the only reviewer is an operator at a terminal with the pilot `.env`
+(`npm run privacy-admin`); there is no reviewer role in the application. Erasure is a soft
+delete: the account row stays with `disabledAt`, `deletedAt` and the request id, the session
+epoch is bumped and every session and refresh token revoked, MFA enrolments and the sealed
+authenticator secret are removed, e-mail preferences cleared, pending invitations revoked, and
+each circle membership ended as REMOVE_MEMBER would (open tasks released, members notified, audit
+and outbox events) with a circle left empty archived. The operation refuses, writing nothing,
+while the account is the only admin of a circle that still has other members
+(`LAST_ADMIN_REQUIRED`). Consent withdrawal for one circle sets `withdrawnAt` on its consent
+record, which `scope()` already treats as `CONSENT_REQUIRED` for every member and the
+reconcile job as a stop signal; it does not delete the circle. Access and export requests open a
+72-hour download window; the export is built on demand inside a snapshot transaction from the
+requester's own records only, projected to plain JSON with credential, integrity and fence keys
+removed and credential collections never read, and each download is audited. Every operator
+write is audited as actor SYSTEM with the privacy request id. The CLI prints ids, names and
+masked e-mail addresses only, and `--dry-run` executes the whole resolution inside a transaction
+that is then aborted. The account row itself is soft-deleted (`isDeleted`, `deletedAt`) like every other deleted
+record, so reads and unique indexes treat it as gone and the same e-mail address can register a
+new account. Limits: records of a deleted account remain in the database (names in timeline and
+audit rows, documents, notes); the requester is not notified of the outcome beyond the request
+list; a production release needs real erasure or a documented retention basis from the legal and
+privacy review.
+
+## Soft delete is the only delete (owner rule, 19 December 2026)
+
+Every collection deletes by setting `isDeleted: true` and `deletedAt` through the audited data
+layer, and a soft-deleted document must behave exactly as a removed one everywhere: every read
+skips it, and every unique index carries `isDeleted: false` in its partial filter so a deleted
+document never blocks a new one with the same key (a deleted account's e-mail, a re-created
+membership, a re-issued enrolment). Startup stamps `isDeleted: false` on documents that predate
+the field and replaces a unique index that is still in its earlier definition; any other index
+difference is reported and never repaired. Soft delete must not block any functionality.
+
+## Account security (implemented 19 December 2026)
+
+Recovery codes: ten per account, 60 random bits each, shown once and stored only as SHA-256
+hashes (no key, so secret rotation leaves them valid); a code is removed atomically as it signs
+in, counts as an authenticator confirmation, and is limited by the existing sign-in throttles.
+The in-app confirmation (`POST /auth/mfa/step-up`, REST 2.14.0) also accepts one code, removed
+under the same hash, epoch and enrolment guard, within the step-up limit (8 per account per 10
+minutes); the audit row records `purpose` `SIGN_IN` or `STEP_UP`.
+Generating codes and replacing an authenticator need an authenticator or recovery-code
+confirmation in the last 10 minutes; replacement keeps the old secret until the new one is
+confirmed. Password change needs the current password and, with an authenticator, a recent
+confirmation; it ends every other session and refresh token and pending reset codes, and renews
+the current session in place. Deletion is a privacy DELETE request reviewed by the operator
+(Privacy request fulfilment above). Every account-security change writes an account-level audit
+row (no circle id) and appears in the owner's data export.
+
+## v1 scope amendment — Redis, BullMQ and Socket.IO (owner decisions, 16 and 19 December 2026)
+
+Redis, BullMQ and Socket.IO are not part of v1 (design in 02, polling contract in 03). Security
+and operations consequences:
+
+- **Authorization is unchanged.** Every read, including the sync poll, resolves the current
+  session, membership and consent from MongoDB. There is no cache or socket room that could hold
+  stale access.
+- **No push channel to secure.** There is no socket origin allowlist, handshake or room
+  membership in v1; the socket and push rules in this document apply when a later release adds
+  those channels. Device-token endpoints answer 501.
+- **Notifications are in-app and email only.** Reminders and alerts are best effort and depend
+  on the reconcile pass; the app must keep telling users not to rely on it for emergencies.
+- **Operations:** the things to watch are the scheduled reconcile run (GitHub pauses schedules on
+  inactive repositories and may delay runs), outbox age and email budget. A queue dashboard and
+  Redis alerts are not needed.
+
+## Emergency view: what leaves the app (UI/UX step 3, 25 December 2026)
+
+The Emergency view reads only the snapshot already on the device; it makes no request of its own
+and adds no API. Three of its controls hand data to something outside Ovi, each only when the
+person presses it:
+
+- **Call links** (`tel:`) exist in the real flow only (`dialLinksEnabled` in `src/app-mode.mts`).
+  The synthetic flow shows numbers as text, because its numbers are fictional and a tester must
+  not be able to ring 112 from a test screen. A number becomes a link only if it is a complete
+  Indian mobile or landline number in stored form, or 112, 108 or 102 (`telHref` in
+  `src/emergency-rules.mts`); anything else stays text. The link opens the device's dialler; Ovi
+  places no call and contacts nobody.
+- **Directions** opens Apple Maps on Apple devices and Google Maps elsewhere, in a new tab or the
+  maps app, with `rel="noopener noreferrer"`. Only the preferred hospital's text is sent, as the
+  destination; no coordinates, no account or recipient identifier, and no referrer (the page sets
+  `referrer` to `no-referrer`). No map is embedded and no key is used, so the content security
+  policy is unchanged.
+- **Share emergency details** asks for confirmation, then gives the device's share sheet a plain
+  text of the recorded details (or copies it where the device cannot share). After that the text
+  is outside Ovi's control; the confirmation says so. Nothing is logged about where it went.
+
+The policy number can be copied to the clipboard. None of these actions writes an audit row,
+because none changes or newly reads a record on the server.
+
+
+## Emergency details kept on this device (UI/UX step 4, 25 December 2026)
+
+Owner decision (25 December 2026): after more than 24 hours without a connection, and with no
+session at all, the SOS details must still open as they were when the connection was lost. This is
+the "explicitly approved offline unlock policy" that section 4 allows for, and it covers the
+emergency details only. Everything else keeps the rules of section 4: the offline workspace still
+locks after 24 hours, and nothing but the emergency details is readable without a session.
+
+**What is stored.** One record per care circle, written when that circle's snapshot loads
+(`app/src/emergency-card-rules.mts`, `cardFromSnapshot`): the recipient's name, date of birth,
+gender, blood group, allergies and conditions; the emergency contacts (name, type, numbers, note,
+priority); the preferred hospital; the insurer, policy number and TPA number; the active medicines
+(name, dose, instructions); the circle's time zone; and the server time of that snapshot. Fields
+are copied one by one, so nothing else in the snapshot can be stored: no handover, dose log,
+document, member, role, record id or version, and no token of any kind. A stored record is
+checked field by field before it is shown (`parseCard`); a record of any other shape is ignored.
+
+**How it is stored.** IndexedDB database `carecircle-emergency-card-v1`, the same way as the
+offline dose queue: AES-GCM with a key the page cannot export, stored beside the ciphertext, and
+the account and circle bound in as authenticated data. This hides the contents from someone
+browsing the device's storage. It does not protect against script running on the Ovi origin, and
+it is not a lock: **anyone holding the unlocked device can open the saved details without signing
+in**, by opening Ovi with no connection. That is the trade-off the owner accepted for an emergency
+card, and Settings says so in those words.
+
+**When it is shown.**
+- Signed in, no usable records (still loading, or offline past the 24-hour limit): the SOS button
+  opens the saved copy of the open circle, labelled "Saved on this device · last synced …".
+- Not signed in, and the server could not be asked about the session (no connection, or it
+  answered with a failure of its own): the sign-in screen lists the saved circles, each with an
+  SOS button. Nothing of the details is on the sign-in screen itself beyond the recipient's name
+  and the sync time.
+- A saved copy is read-only: no "Add now", no editing. Call links follow the flow remembered from
+  the last visit, so the synthetic flow still offers none.
+
+**When it is erased, and when it is kept (roadmap step 8, REST 2.21.0).** The copy is erased when
+access is withdrawn or cannot be confirmed, and kept when a session simply ran out.
+
+Erased:
+- sign-out on this device, including "Sign out of all devices", also when the session had already
+  run out;
+- the server answering 401 `SESSION_REVOKED` at page start or later: the session was withdrawn
+  ("Sign out of all devices" or a password change on another device, the account closed, a
+  renewal token used twice), or the server does not know it;
+- the server answering 401 `INVALID_TOKEN` to a renewal, which means the browser presented no
+  usable cookie;
+- another account signing in on the device (that account's own cards are then kept instead);
+- the account no longer belonging to the circle, the next time its circles load (skipped while
+  the circle list is only partly loaded);
+- switching off "Keep emergency details on this device" in Settings → Privacy and data. The
+  switch is per device (`localStorage` key `ovi.emergencyCard`), on by default, and other open
+  tabs follow it.
+
+Kept:
+- the server answering 401 `SESSION_EXPIRED`: the session reached the end of its 30 days and
+  nobody withdrew it. The person is signed out; the sign-in screen lists the saved circles under
+  "Your session has ended, so you are not signed in", each with its SOS button, and signing in
+  again continues with the same copy;
+- a lost connection, a timeout or a 5xx, as before: these are not refusals.
+
+How the server tells the two apart (`app/server/session-state.mts`). A session lasts 30 days from
+sign-in. For 365 days after that the server keeps the hash of the session's newest renewal token,
+and the browser keeps presenting its cookie, which renews nothing once the session has ended. A
+renewal request for such a session answers `SESSION_EXPIRED` and leaves the cookie in place; the
+same request answers `SESSION_REVOKED` and clears the cookie as soon as the session, the token or
+the account has been withdrawn, so a later "Sign out of all devices", password change or account
+closure still reaches a device whose session had already run out. Withdrawal always wins over
+expiry. After the 365 days the server no longer knows the device and refuses it as withdrawn, so
+the copy is erased the next time that device starts the app online. Earlier renewal tokens of a
+session are still deleted when the session ends; only token hashes are kept, never a token.
+
+When one tab erases everything, the other open tabs are told at once and ask the server whether
+their own session still stands: a tab whose session ended with the first one is signed out too,
+and a tab with a session of its own stores its copy again. Two tabs never overwrite a newer copy
+with an older one.
+
+Known limits. A member who was removed from a circle, and whose session then ran out before the
+device next loaded its circles, keeps that circle's copy until they next sign in on that device:
+only a signed-in session can check memberships. A device that is lost keeps its copy until it next
+reaches the server: local copies cannot be erased remotely (section 4). Anyone holding the
+unlocked device can open the copy from the sign-in screen.
+
+**Offline app shell.** `app/public/sw.js` is a service worker registered by built apps only
+(`app/src/offline-shell.ts`). It stores the page, the script and style files the page names, and
+the icons, in the cache `ovi-shell-v1`, so the app opens with no connection. It never handles a
+request to `/api` or `/health`, a request to another site, or anything but `GET`; no record, token
+or server answer passes through it. The page is fetched from the network first (the stored copy is
+used when the network fails, takes more than five seconds, or answers 5xx), so a release is picked
+up on the next online load, and a release is stored only when all of its files could be stored.
+Each file is stored as soon as it arrives: every response is `no-store`, so an unread one keeps
+its connection open, and holding several at once uses up the browser's connections to the site.
+The content security policy is unchanged: the worker is same-origin script.
+
+**Session renewal.** A renewal that gets no answer is no longer treated as a failed session: the
+records stay on screen (read-only if the server is unreachable) and the renewal is tried again.
+Before this step it blanked the workspace.
+
+**Privacy notice.** The versioned consent notice was not changed in this step. It does not yet
+say that emergency details are kept on the devices of circle members; adding that sentence is an
+owner and legal decision and needs a new notice version.
+
+## Handover places: what the maps link sends (UI/UX step 5, 25 December 2026)
+
+A handover's place has the same maps link as the preferred hospital in the Emergency view, with
+one addition decided by the owner: a link that someone pasted into the handover opens exactly as
+pasted. It is used only if it parses as an `https` link (`placeLink` in `src/map-links.mts`);
+anything else, including `http`, `javascript:` or free text, is ignored and the link falls back to
+directions built from the place's name and address. The form refuses a non-https link before it is
+saved. The link opens in a new tab or the maps app with `rel="noopener noreferrer"`; only the
+place's text is sent, never coordinates, an account or recipient identifier, or a referrer. A
+pasted link is content written by a circle member (an admin or family member), shown to the other
+members of that circle only.
+
+## Logging (UI/UX step 9, 26 December 2026, REST 2.22.0)
+
+Before this step only server failures (5xx) were printed, as free text; refused and successful
+requests printed nothing, and the screen logged nothing.
+
+**Privacy rule.** Logs hold identifiers, codes, counts and stack locations. They never hold
+anything a person typed or any secret: no password, one-time code, token, cookie, e-mail address,
+phone number, name, medicine name, note, document title, error message, query string, or request
+or response body. The audit trail stays the record of who changed what; logs are for finding
+faults. The rule is enforced in one place, `app/server/log.mts`, and not left to each caller: a
+field is written only if its name is on the list there and its value has that field's shape (an
+id, a plain word starting with a letter, an upper-case code, a whole number, a switch, a route,
+or stack frames with a file location). Anything else is left out of the line. An error is logged
+as its class, its code and where it was thrown, never its message, because driver and parser
+messages can quote stored values.
+
+**Server.** One JSON object per line on standard output, which the host collects.
+- Every request has one line when its answer has been sent (`app/server/request-log.mts`):
+  `time`, `level`, `event: "request"`, `requestId`, `userId` and `groupId` when known, `method`,
+  `route`, `status`, `durationMs`.
+- `route` is the path without its query string, with every id written as `:id` and every other
+  segment that is not a short route word written as `:value`, so an invitation code or anything
+  else in a path is never logged.
+- A refused request (4xx) is a warning carrying the error `code`. A failed request (5xx other
+  than 501) is an error carrying `errorName`, `errorCode` and `frames`. An answer that took one
+  second or longer is a warning with `slow: true`. A connection closed before the answer is a
+  warning with `aborted: true`.
+- Health checks, the screen's five-second poll (`sync-status`, `unread-count`) and files of the
+  built app are written only at `debug` level when they succeed; a refusal or failure of any of
+  them is always written.
+- Sign-in, authenticator confirmation, invitation, upload and scan outcomes are read from their
+  own request lines (route, status and code). Events outside a request have their own lines:
+  `startup` steps, `job` summaries of the reconcile pass and the notification e-mails (counts
+  only), and `email` hand-over outcomes (a fixed word such as `VERIFY_SENT` or
+  `PROVIDER_REJECTED`).
+- `LOG_LEVEL` chooses `debug`, `info` (default), `warn` or `error`.
+- The operator command-line tools (`privacy-admin`, `issue-verification`, `reseal`, `seed`) still
+  print plain text for the person running them.
+
+**Screen.** `app/src/logger.ts` is the only module that may print (lint rule `no-console`).
+- Errors nothing caught, promises nobody handled and failed renders are reported to
+  `POST /api/v2/client-logs`, which writes them as `event: "client"` lines in the same stream.
+- A report holds the error's class, up to eight stack frames in the app's own files, the name of
+  the open view and, when the error came from a failed request, that request's id. It never
+  holds the error message. A lost connection, a timeout, a cancelled request and a refusal (4xx)
+  are not reported. The same problem is sent at most once a minute and a screen sends at most
+  five reports a minute.
+- The endpoint takes no token (a screen can fail before sign-in), accepts the app's own origin
+  only, allows 20 reports a minute per address, validates the fixed shape and stores nothing.
+- A failed render shows a plain screen with a Reload button instead of a blank page.
+
+**Reference codes.** Every response carries `X-Request-Id`. After a server failure the error
+message on the screen shows `Reference` and the first eight characters of that id; the crash
+screen shows the reference of its own report. Searching the log for those characters finds the
+line. The reference identifies a request, not a person.
+
+**Retention.** The app keeps no logs itself. How long lines stay readable is the host's setting:
+Render's documentation lists 7 days for a Hobby workspace, 14 for Professional and 30 for
+Organization, drops lines beyond 6,000 a minute per instance, and offers log streams to another
+provider for longer retention (checked 26 December 2026).

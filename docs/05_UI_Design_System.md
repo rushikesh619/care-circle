@@ -8,7 +8,8 @@ Responsive web application, not a native mobile design. The consolidated PRD/FSD
 ## Design tokens
 - Canvas #F5F7FA; surface #FFFFFF; ink #172D35; secondary text #566773; border #DCE4E9.
 - Primary teal #087B70; confirmed green; amber for pending synchronization; red accent reserved for emergency/error contexts. Text labels accompany status colors.
-- System sans-serif with Inter if locally installed; 14px base, 34px page title (28px mobile), 18px section heading, 12px secondary text. No external font dependencies.
+- System sans-serif with Inter if locally installed; 16px base (14px until UI/UX step 2), 28px page title (24px mobile), 22px section heading, 18px sub-heading, 12px secondary text. No external font dependencies.
+- Since UI/UX step 2 the values above are named custom properties at the top of `app/src/styles.css` (`--color-*`, `--text-*`, `--space-*`, `--radius-*`, `--shadow-*`, `--ease`). New rules use the names; older rules still carry literal values and move over screen by screen. Buttons have hover and pressed states and a 150ms transition, switched off under `prefers-reduced-motion`. `.danger` marks actions that remove something or cannot be undone.
 - Spacing increments 4/8/12/16/20/24/32px. Cards use 16px radius; input and button radius 9px. Visible keyboard focus outlines, labelled form controls, descriptive status labels, active navigation via aria-current. No formal accessibility certification.
 
 ## Screen patterns
@@ -16,7 +17,7 @@ Responsive web application, not a native mobile design. The consolidated PRD/FSD
 |---|---|
 | Overview | Patient switcher, access context, three summary metrics, SOS card with freshness and unknown data, shortcuts, notification panel. |
 | Handovers | Assignment and execution badges, checklist and notes, permitted actions and existing completion modal. |
-| Medications | Dose tracker is first in reading order; regimen cards adjacent on desktop, below on narrow screens. Taken/Skipped pending overlay and review links remain intact. |
+| Medications | Two views: Doses (the day, first) and Medicines (what is prescribed). Taken/Skipped pending overlay and review links remain intact. See "Medications (UI/UX step 6)". |
 | Vault | Search authorized titles, archive filter, document cards, privacy status and allowed actions; offline and no-results states. |
 | Team | Member initials, role, relationship and self label; cached team available offline with timestamp; management online only. |
 | Timeline | Chronological entries and role-authorized audit panel; existing offline empty state. |
@@ -41,12 +42,231 @@ At desktop widths use a sticky sidebar and patient selector, two-column overview
 ## Core connected user flows
 1. Onboard → choose patient → Overview → SOS or care module. Each page preserves the selected patient and independent role.
 2. Handovers → task card/detail → accept/decline → checklist and notes → optional document → completion gate → authorized timeline.
-3. Medications → dose card → Taken/Skipped form → online confirmed result or offline pending overlay → Sync review if necessary. Regimen changes are separate online actions.
+3. Medications → dose card → Taken/Skipped dialog → online confirmed result or offline pending overlay → Sync review if necessary. Changes to a medicine are separate online actions.
 4. Vault → search/filter → authorized record / upload workflow → visibility or archive action → timeline invalidation. Never expose restricted record metadata in placeholders.
 5. Team → authorized roster → online invitation/management where permitted. Offline same cached roster with freshness, no management actions. Revocation clears the roster and patient context.
 
 ## Branding and accessibility
-The teal/navy palette and system typography are proposed, not an approved final logo system. Logo concepts generated after the UI redesign remain unselected; do not assume a logo was adopted. Keep current prototype branding until a final choice is made. Aim for WCAG 2.2 AA: keyboard-operable dialogs, focus return, accessible names, descriptive errors, live status announcements, no color-only meaning, comfortable touch targets and readable SOS data. These are production requirements; full assistive technology testing is pending.
+Product name **Ovi** with the **Care ring** mark (six teal arcs around one ink dot: the person cared for, surrounded by family, caregivers and later clinics), selected 19 December 2026. **Provisional** until the trademark check in India (classes 9, 42 and 44) is done. Wordmark always lower case "ovi", Inter Bold, tight letter-spacing; tagline "Care, coordinated." Colours: teal #087B70 (primary), ink #172D35, teal on dark #3FB3A6, mist #E3F1EF. At 24 px and below use the favicon geometry (thicker arcs, square ends). Source files and the full brand brief: `assets/brand/` (BRAND.md); served copies in `app/public/`. Loading states show the Care ring with its arcs turning around the still centre dot (`public/boot.css`, `src/Brand.tsx`); with reduced motion the ring stays still and the text alone says it is loading. Infrastructure names (repository, packages, `CARE_CIRCLE_*` variables, `X-CareCircle-QA-Run`, database and service names) keep the old name. Aim for WCAG 2.2 AA: keyboard-operable dialogs, focus return, accessible names, descriptive errors, live status announcements, no color-only meaning, comfortable touch targets and readable SOS data. These are production requirements; full assistive technology testing is pending.
 
 ## Verification and fidelity
 Recorded v2.2 browser checks covered seven screens at 1440, 768, 390 and 320 px and the offline roster/pending-dose flows. Test-only mocked queue storage was used. See [06 QA](06_QA_Traceability_Verification.md). The existing UI is a local prototype; true asynchronous loading, authentication, native storage and backend integrations are not demonstrated by its visual design.
+
+## Implementation increment (unverified)
+The `app/src` React workspace uses the existing teal/navy tokens, responsive sidebar, SOS layout, tracker-first medication columns and roster. Both emblem assets and all three v2.2 screenshots were inspected; the final emblem remains unapproved and is not adopted. The staging UI disables unsupported screens/operations and does not use the prototype Engine or simulated identity switching. Full visual fidelity, accessible interaction, offline UX and seven-screen completion are pending browser verification.
+
+### Identity UI increment
+Added responsive login, register, test verification, manual authenticator enrollment and fictional group creation with consent checkbox. Existing fixture token entry is separate. Session restoration and refresh use server responses; no local token storage. Actual delivery, invitation redemption, recovery, error/accessibility and browser regression tests remain pending.
+
+### Authenticator enrollment QR
+Show a high-contrast black/white QR with a four-module quiet zone during pending enrollment, with scanning instructions and an expandable manual-key fallback. Render from the existing otpauth URI locally as SVG; remove it when enrollment completes or the screen unmounts. Already-confirmed MFA remains unchanged. Mobile scanning and accessibility checks are pending.
+
+### Authenticator on the same device, password rule, wording by flow (UI/UX step 10)
+- **Same device.** A phone or tablet cannot scan a code shown on its own screen. There the enrollment screen shows, above the QR code, one sentence saying so and an "Open in authenticator app" link made from the enrollment's `otpauth` address. A computer does not get the link: it has no authenticator app to open. Which is which is decided in `app/src/authenticator-setup-rules.mts` (`isHandheld`): Android, iPhone and iPad by name, and an iPad that asks for desktop sites by its touch screen. The address becomes a link only if it is a time-based one-time-password address (`authenticatorLink`); nothing else an answer might carry is ever followed.
+- **Copy setup key.** A button under the QR code on every device copies the key; a line under it says that it was copied, or that copying is not available and the key can be typed from "Can't scan?". The key is never logged.
+- **Password rule.** Wherever a password is chosen (Register, the new password after a reset, Change password in Settings) the rule "12 characters or more" is on screen, under the field or in its label, and tied to the field for screen readers. It is not shown where an existing password is repeated (Sign in, Verify). The limits live in `app/src/account-rules.mts` and a unit test holds them against the server's check.
+- **Wording by flow.** Text that differs between the synthetic and the real flow lives in `app/src/app-mode.mts`, never in a component. Added in this step: the notices after registering and after asking for a reset, the registration message, and the invitation form's help and email label. A unit test refuses "test", "pilot", "operator" and "development" in any real-flow text.
+
+The guided authenticator setup (two paths, step 13 of the second round) builds on these parts.
+
+### Create a care circle: steps, three-way answers, consent (UI/UX step 14)
+- **Progress and titles** (`app/src/CreateCircle.tsx`). The stepper shows Circle · Health · Consent. Under it each step has an `h2` title ("Circle and recipient", "Health details (optional)", "Consent") that starts with a hidden "Step 2 of 3 · " and takes focus when the step changes. No capital-letter label above the card's title.
+- **One row of buttons** at the foot of every step: Back, then "Skip for now" on the optional step, then the primary button on the right ("Next", "Create care circle").
+- **A step that cannot continue** says why in a `.form-problem` alert above the buttons and stays where it is. A message at the top of the screen is kept for what the server refuses.
+- **Three-way answer** (`HealthList` in `app/src/Groups.tsx`, rules `listModes` and `listModeHint`). Where "not recorded", "none" and "these" are three different facts, they are three radio choices side by side (`.segmented.segmented-fit`), never a drop-down: "Not sure" · "None known" · "List them". The field's legend names the group; a line under the choices says what the chosen one will mean and is tied to each radio as its description. Used for allergies and conditions, in the wizard and in the profile editor.
+- **Segmented controls** work in `.group-form` and in the sign-in style cards (`.login`). `.segmented-stack` puts sentence-long choices one under the other with the text from the left ("Who is giving consent?").
+- **Consent notice.** A panel titled "What you are agreeing to": the notice one sentence a line (`noticeSentences`, which changes no word), then the version as a small line ("Notice version v1-draft") built from the terms the circle records. The notice text itself no longer starts with its version. Below the panel: who is giving consent, then the agreement tick. Final wording, a new version name and legal review remain a gate before real users.
+
+### Authenticator setup: two paths (UI/UX step 13)
+- **Words.** "Two-step sign-in", "a second step", "authenticator app", "setup key", "recovery codes". Never "MFA", "2FA", "TOTP" or "enrol" on screen; a unit test and a browser test check the setup for them.
+- **Opening screen** (`app/src/AuthenticatorSetup.tsx`). Title "Add a second step to your sign-in", two sentences on what the app does and why it is asked for, then two option cards: "I already use an authenticator app" and "I’m new to this, show me how". Nothing is asked from the server here.
+- **One screen for people who know it.** The key in every form (QR code, link that opens the app on a phone, copy, type) and the code field together, with "Confirm authenticator" and "Cancel setup". A link, "New to this? Show me how", leads to the guide. Replacing an authenticator uses this screen.
+- **Four guided steps** with the stepper: Get an app · Add (product name) · Type the code · Save codes. One thing per screen, a primary button that names the next move ("I’ve installed it", "Next: type the code", "Confirm authenticator") and "Back". Step 1 links to the two apps' store pages: the device's own store on a phone, both on a computer, each in a new tab. Step 2 gives numbered instructions in the app's own terms.
+- **Stepper** (`app/src/ui/Stepper.tsx`). A numbered dot and a short name per step joined by a line; done steps show a tick. It is a list named for what it tracks, the current step carries `aria-current="step"`, and each name starts with a hidden "Step 2 of 4:". It shows progress only; moving is done with the screen's buttons. Names stay under about 14 characters so four fit on a phone. Used next by the circle wizard (step 14).
+- **When the key is issued** (`app/src/authenticator-setup-rules.mts`). Only a screen that shows the key asks for one, so the server's ten minutes do not run on the opening screen or while an app installs. Going back and forth keeps a key issued in the last five minutes, because it may already be in the person's app; from the code step the key is kept for as long as the server accepts it.
+- **Refusals.** A wrong code: under the six boxes, which empty for the next code, with what to try (wait for the next code, check the phone's clock). A timed-out setup: above the form, with "Start again with a new key" and the reminder that the earlier key is dead. Too many attempts: above the form. Anything else stays a message with its reference.
+- **Focus.** Each screen starts at its title, except the first one shown, so opening Settings does not move the page.
+- **Recovery codes** (`app/src/RecoveryCodeList.tsx`). The reason first ("If you lose or change your phone, one of these codes gets you back in."). "Download as text file" is the one primary button, "Copy codes" and "Email me a copy" beside it; copying says that it worked. "I have saved them" sits apart under a rule, as an ordinary button.
+- **Product name in sentences** comes from the wording key `productName`, so a rename touches `app-mode.mts` only.
+
+### Get started: before the first care circle (UI/UX step 12)
+- **One question, two ways in** (`app/src/GetStarted.tsx`). The heading is the question "How would you like to get started?"; one sentence under it says what a care circle is. No "WELCOME" label.
+- **Option cards** (`app/src/ui/OptionCard.tsx`). A choice between a few ways forward is a column of large buttons, each with an icon in a soft circle, a title, one line of explanation and a chevron. The title is the button's accessible name and the explanation its description, so tests and screen readers use the title alone. At least 48px of icon and 16px padding, full width on every screen size. Use it for two to four choices that each open a different screen; use ordinary buttons for actions on the current screen.
+- **Titles.** "I have an invitation" and "Start a new care circle". The second does not say "for someone I care for", because the person starting a circle may be the one receiving care.
+- **Invitation code** (`RedeemInvite` in `app/src/Groups.tsx`, rules in `app/src/join-rules.mts`). A plain text field in a monospaced face: a code is typed or pasted once and has to be comparable with the message it came in, so it is not hidden. The field removes white space as it is typed or pasted, is not limited in length (a long paste is explained, not cut), and the line under it says how far along the code is or what is wrong with it. The main button is enabled only for a complete code. "Paste code" is a secondary button beside it; where the browser refuses the clipboard, a line says how to paste by hand.
+- **Waiting for approval** (`WaitingForApproval`). A screen of its own, centred, with the Care ring loader, "Your request has been sent", who has to act, that the page opens the circle by itself, and what to do if nothing happens. Two links: "Check now" and "Use a different invitation". Nothing to fill in. It is shown again after a reload in the same tab (session storage holds the account's id only) and is left as soon as a circle arrives.
+- **Back.** The join and create views start with the shared "Back to options" link (`.back-link` with the back arrow), not a full-width button.
+- **Privacy and your data** stays under the first screen and the join and create views; it is not shown on the waiting screen.
+
+### Account entry: signed-out layout, screens and fields (UI/UX step 11)
+- **Layout** (`app/src/AuthLayout.tsx`, owner's choice 26 Dec 2026). From 900px wide: two panels. The left one is the brand panel on the brand's mist colour: logo, the Care ring drawn three times round the person in the middle, "Care, coordinated." and three short benefits. The right one holds the form. Below 900px: the logo and the tagline above the form; the drawing and the benefits are not shown. The synthetic flow keeps its warning banner above the form. The real flow says what Ovi is not in one quiet line under the form.
+- **One screen at a time** (`app/src/identity-view-rules.mts`). Sign in, Two-step sign-in, Create your account, Verify your email, Reset your password, Confirm password reset. There is no tab row: Sign in links to "Create an account", "Forgot password?" and "Enter a verification code", and every other screen has a link back. When the screen changes, focus moves to its title.
+- **Ask once.** A screen does not ask again for what the screen before it collected in the same visit. Verifying after registering shows the code field alone, with "Verifying name@example.com" and "Change email". The second step of sign-in shows "Signing in as …" and "Use a different account". After a reload nothing is held (a password is never stored), so the screen asks for it.
+- **Fields** (`app/src/ui/Field.tsx`). Label, control, then a hint and a problem under it, both tied to the control for screen readers; a problem is announced when it appears and marks the control invalid.
+- **Codes** (`app/src/ui/CodeField.tsx`). One input drawn as six boxes, so the phone's code suggestion, a paste ("123 456" and "123-456" are cleaned) and a screen reader treat it as one value. A recovery code keeps a plain field.
+- **Where a refusal is shown.** One the person can act on goes on the card: under the code field when only the code can be wrong, above the form otherwise (wrong email or password, too many attempts, no connection, a refused registration). Anything else is a message with its reference, as on every other screen. The sign-in refusal never says which of email and password was wrong.
+- **Links, not buttons, for secondary actions**, so each screen has one main button, as wide as the form.
+- **Words.** "Your name" on Register (Settings keeps "Display name"). One notice after registering, on the screen where the code is typed.
+
+`Stepper` and `OptionCard` from the plan are built in the steps that first use them (12 and 14).
+
+### Group and team UI increment
+Overview includes expandable group profile/emergency contact forms; Team includes member editing, promotion/removal/leave, invite creation, one-time copy/hide, invite history and approval requests. A separate Join care circle form is available before group creation and in the signed-in header. Account ID is the only applicant identifier in the current redemption DTO. Unsupported verified-contact and offline actions are not simulated. Browser/mobile/accessibility regression remains pending.
+
+### Group UX feedback corrections
+Sidebar closes join/create view when moving to another module with a selected group. Empty membership returns to onboarding. Confirmation modal requests MFA in place and retains form context. Floating viewport-fixed success, error and info toasts include dismiss controls and screen-reader status/alert semantics. Sensitive codes remain in current component memory; replacement is offered in the invitation row. Align consent checkbox using intrinsic fixed dimensions and top-aligned text. Device/browser accessibility and two-account regression pending.
+
+### Public authentication layout
+Unauthenticated and session-restoration views render only branding, the staging notice, authentication forms or loading status, and feedback. The workspace sidebar, recipient selector and signed-in controls are not mounted. After successful authentication, show the authenticated workspace or onboarding; on logout or invalidation, return to the public layout. Keep the layout responsive and retain accessible toast feedback. This is a UI boundary, not a substitute for server-side authorization.
+
+### First-circle onboarding and SOS corrections
+No sidebar/recipient selector until an authorized circle is selected; guide join/create and MFA only for creation, allow account security later. Login asks for TOTP only when required by server. Overview health fields include allergies and conditions with explicit unknown/none/list status. Contact confirmation badge says Test confirmed and timestamp. Team reveals code only in corresponding invitation row, creator only. Use existing transparent emblem in public/workspace branding and favicon (staging selection; final brand approval pending).
+
+### Core workflow UI
+Handovers list with execution filter, create/edit/assign/respond, checklist, notes and reasoned completion/cancellation/correction controls; caregiver access limited by server. Medications daily tracker and separate regimen editor, source, recorded schedule text, claims and corrections. Timeline with source-filtered entries, emergency coordination note and manager audit toggle. Reuse global toasts and Sync retry; sidebar Sync accessible while an uncertain write exists. Dates entered in device timezone; fixed-time slots use group timezone. Visual and accessibility verification pending.
+
+Added Notifications workspace item with own authorized records, group label, date, state and mark-as-read. No simulated push delivery.
+
+### Timeline and short-height navigation correction
+Use the prototype's separate Care timeline and Audit trail panels (manager-only audit). Extend activity rows to connected, category-marked cards with event title, source title, time, actor, summary and structured historical details; label partial historical records. Activity type filter, pagination and optional emergency-note form. Desktop sticky sidebar has a height-bounded independently scrolling nav with brand/footer retained, and extreme-height whole-sidebar overflow fallback. Wrapped mobile nav scrolls when needed. Verify keyboard focus, narrow heights and no regression in guest/onboarding layouts.
+
+### Vault workflow UI
+Search/category/archive filters, upload title/category/date/summary/provenance, optional linked handover and caregiver sharing, explicit synthetic attestation, progress/retry. Authorized download rather than unsafe inline preview. Role-aware sharing/archive/restore, uploaded-by labels, restore deadline and current-assignment evidence receipt; prerequisite/prescription selectors in task/regimen forms. Overview accessible-document count and timeline events. Visual/accessibility regression pending.
+
+### Notification inbox (UI/UX step 1, REST 2.20.0)
+The unread count is shown as a badge ("9+" past nine) and exposed to assistive technology as the control's description, so the control's name does not change. In step 1 the badge sat on the sidebar's Notifications item; since step 2 it sits on the header bell and the sidebar item is gone. Each entry names who did what and to which handover ("Asha assigned you “Cardiology appointment”"); reminders, alerts and records with nobody to name keep their plain label with the handover's title on a second line. Unread entries carry a teal bar and a heavier heading as well as the state label. Updates on the same handover collapse into one entry with an "N earlier updates" disclosure. "Open handover" marks the entry (and its earlier updates) read and shows that handover above the Handovers list in a "From your notification" panel with "Show all handovers"; it switches care circle when the notification belongs to another one. Dose notifications open Medications and join requests open Team. "Mark all as read" appears while anything listed is unread. The existing State filter and sort are unchanged. A care recipient sees an "Updates about your care" card under Account security with the "Tell me about all updates" switch. The header bell and the wider visual redesign follow in step 2; keyboard and screen-reader checks on a device are pending.
+
+### Workspace header and Settings (UI/UX step 2, no API change)
+The five header buttons are replaced by a header that stays at the top of the screen: the care circle switcher, an SOS button, the notification bell and an account menu. The header is the first element of the workspace on every screen size; on phones it carries the Care ring mark and the sidebar brand is hidden.
+
+- **Circle switcher** (`app/src/AppHeader.tsx`): a menu button named "Select care recipient: <name> · <role>". It lists the user's care circles as pick-one items with the open one checked, then "Create a care circle" and "Join with an invitation", which open as full views with a "Back to workspace" button. Offline it gives way to the text "<name> · Offline".
+- **SOS**: always enabled while records are on screen, including while a save is running, a request is unconfirmed or the device is offline. Since UI/UX step 3 it opens the Emergency view (below); in step 2 it scrolled to the emergency card on Overview.
+- **Bell** (`app/src/NotificationBell.tsx`): shows the unread count ("9+" past nine), exposed as the button's description. It opens a drawer with the ten latest notifications grouped per handover; opening an entry marks it read and goes to the record, as on the Notifications page. "Mark all as read" and "See all notifications" sit at the bottom. A failed load is explained inside the drawer with "Try again". The sidebar has no Notifications item (owner decision, 25 Dec): the full list with its filters opens from "See all notifications", and while that page is open the bell is highlighted.
+- **Account menu**: the user's initials; shows the name and the role in the open circle, then Settings and Sign out.
+- **Settings** (`app/src/Settings.tsx`): one page with four sections shown one at a time, Profile, Account security, Notification settings and Privacy and data. Choosing a section moves focus to its heading. "Sign out of all devices" lives in Account security. After a recovery-code sign-in Settings opens on Account security with the authenticator replacement started.
+- **Shared components** (`app/src/ui/`): `Menu` (menu-button keyboard pattern: arrows, Home, End, Escape, click outside), `Dialog` (native `<dialog>`; `variant="drawer"` slides in from the right and rises from the bottom under 740px; closing returns focus to the control that opened it), `useConfirm()` (replaces `window.confirm`; Cancel has focus first and the confirming button names the action) and `Icon` (inline line icons, no dependency). Errors that belong to a dialog are shown inside it, because the page behind a modal is inert.
+- Browser prompts replaced in this step: sign out of all devices, sign out with unsent offline dose actions, and generating a new set of recovery codes. The remaining `window.confirm` and `window.prompt` calls are replaced with the screens they belong to.
+- Toast messages appear below the header so they never cover SOS, the bell or the account menu.
+
+### Emergency view (UI/UX step 3, no API change)
+The SOS button opens a full-screen view over whatever page is open (`app/src/EmergencyView.tsx`, a `Dialog` with `variant="fullscreen"`). The page behind is untouched, so a half-filled form is still there when the view is closed; Escape or Close returns focus to SOS. It reads the snapshot on the device, so it opens at once and works offline, where it says "Offline · last synced …".
+
+Order, top to bottom:
+1. The recipient's name and age, and when the details were last updated.
+2. **Call for help**: "Call 112", then ambulance contacts, then the other contacts by saved priority. Every number of a contact has its own button, named "Call <name> on <number>". A saved 112 contact is not repeated under the 112 button. In the synthetic flow there are no call buttons at all; numbers are text and a line says calling is switched off.
+3. **Critical health details**: blood group (large), allergies and conditions, one entry per line.
+4. **Current medicines**: active regimens by name, with dose and instructions.
+5. **Hospital and insurance**: the preferred hospital with a Directions link (Apple Maps on Apple devices, Google Maps elsewhere; `app/src/map-links.mts`), and insurance with "Copy policy number" and "Call TPA helpline".
+6. Date of birth and gender.
+7. What is missing: "N emergency details are missing: …" with "Add now" for an admin or family member who is online; it closes the view and opens the profile editor on Overview. Caregivers and recipients see the list without the button.
+8. "Share emergency details", which asks first and then uses the device's share sheet, or copies the text where sharing is not available.
+
+Rules: a value nobody recorded reads "Unknown" and is never filled in; "None known" is a recorded answer and is not counted as missing. Order, call links, the missing list and the shared text come from pure functions in `app/src/emergency-rules.mts`. Call buttons are at least 44px high and full width on phones. What each control sends outside the app is listed in `docs/04_Security_Offline_Operations.md`.
+
+Wording changed with it: the real flow's contact help no longer says "these are not dial links" (they now are, in this view); the synthetic flow's still does.
+
+### Emergency details on this device (UI/UX step 4, no API change)
+The Emergency view now takes one set of details (`EmergencyDetails` in `app/src/emergency-card-rules.mts`) and a source, so the live records and the copy kept on the device are drawn by the same code. The source sets the line under the name: "Last updated …" (online), "Offline · last synced …" (offline, records still in the tab) or "Saved on this device · last synced …", which adds a note that anything changed since then is not shown.
+
+- **Sign-in screen.** When the session could not be checked, or the server said it ran out (step 8: "Your session has ended, so you are not signed in. The emergency details last saved here still open. Sign in to see current records."), and the device holds saved details, a card titled "Emergency details saved on this device" sits above the sign-in form: one row per care circle with a red SOS button (named "SOS: emergency details for <name>"), the recipient's name and when it was last synced. The card says whether the server could not be reached. Closing the view returns focus to the SOS button. When the connection returns the session is restored without a reload.
+- **Workspace, offline past 24 hours.** The page still reads "Workspace unavailable", with one more line: the saved emergency details still open from the SOS button, which stays enabled.
+- **Settings → Privacy and data.** A card "Emergency details on this device" with one checkbox, "Keep emergency details on this device" (on by default). It lists what is kept, says that anyone holding the unlocked device can open the copy without signing in, lists when it is erased, and shows how many circles are saved now. Switching it off erases at once and says so in a status line.
+- **Offline app shell.** No screen of its own: the app opens from the stored shell when there is no connection. What it stores, and what it never touches, is in `docs/04_Security_Offline_Operations.md`.
+
+### Handovers (UI/UX step 5, no API change)
+The Handovers screen moved out of `CareModules.tsx` into its own files: `Handovers.tsx` (the page: list, filters and the one open panel), `HandoverCard.tsx`, `HandoverDetails.tsx`, `HandoverForm.tsx`, `HandoverDialogs.tsx` and `LinkedDocuments.tsx`, with the rules in `handover-card-rules.mts`. What the care screens share (props, sending a write, paged lists) is in `care-common.tsx`. Every form sends the same request as before.
+
+- **Card.** Type icon, title, when it is (date plus "in 2 hours" or "5 hours ago" within a week), status; the assignee with initials and the assignment status; a two-line description; the place with its maps link; note counts; the checklist with a progress bar. One main button: **Accept** for a handover waiting for me, **Complete** for one I accepted, **Assign** for an unassigned one (admin and family). **View details** is always there. Everything else is in the "More actions for <title>" menu, in this order: Add note, Reassign, Edit, Decline, Correct outcome, Cancel task. Who may do what is one pure function, `handoverActions`; the server still decides.
+- **Checklist stays on the card.** It is the assignee's working surface, with the same local ticks and "Save checklist" bar as before. Complete is disabled while ticks are unsaved.
+- **Details panel** (drawer): status, type, time, assignee, why it was reassigned, whether evidence is needed, description, place, the checklist read-only, the outcome, linked documents and the notes with their sort control. Nothing in it changes a record.
+- **Create and edit panel** (drawer): Type as three radio buttons, Title, Description, the scheduled time, Assign to (create only); then two sections that open and close, "Place (optional)" and "Checklist and documents". Problems are named under their field and summarised at the top; nothing is sent while one remains. The form checks itself (`formErrors`) so all problems show at once, including a place detail without the place's name, which the API would silently drop.
+- **Dialogs**: Assign or Reassign (member list, reason when reassigning), Decline, Cancel and Add a note (one text box; a note also has its severity), Complete and Correct outcome (evidence with the upload inside the dialog, summary, reasons that apply). Buttons keep their names: "Confirm assignment", "Confirm decline", "Confirm completion" and so on.
+- **Rules for every panel and dialog.** It closes only when the server confirmed the action. A refusal is shown inside it (`errors` on `Dialog`, routed by `ui/error-sink.mts`), because the page's own messages are under the backdrop; what was typed stays. Closing one that holds input asks "Discard changes?" (`ui/use-discard-guard.tsx`). The open panel belongs to the page and is keyed by the handover's id, so a refresh of the list, even a reassignment, does not lose what was typed; the action goes out against the handover's latest version. After a save, focus returns to the control that opened the dialog even though that control was disabled during the save (`ui/restore-focus.ts`).
+- **Maps.** A place opens the link someone pasted exactly as pasted ("Open map"); without one it opens directions to the place's name and address in Apple Maps on Apple devices and Google Maps elsewhere ("Directions"). The field is labelled "Paste a maps link (optional)". `placeLink` in `map-links.mts`.
+- **List states.** Grey placeholder cards on first load; on a filter change the cards stay, dimmed, until the new ones arrive; an empty list says whether nothing exists (with "Create the first handover" for admins and family), nothing matches the filters (with "Show all handovers"), or loading failed.
+- **Filters** are inline on wide screens and behind a "Filters" button on phones (740px and below); the button shows how many are on.
+- Status names read "Not started", "Pending acceptance" instead of the raw upper-case codes.
+- New shared pieces in `src/ui/`: `EmptyState`, `SkeletonCards`, `useDiscardGuard`, `restoreFocus`, the error sink, and seven icons.
+
+### Medications (UI/UX step 6, no API change)
+The Medications screen moved out of `CareModules.tsx` into its own files: `Medications.tsx` (the page with its two views, the one open dialog or panel, and the offline tracker), `DoseCard.tsx`, `DoseDialogs.tsx`, `MedicineCard.tsx`, `MedicineForm.tsx` and `MedicineDialogs.tsx`, with the rules in `medication-rules.mts`. Every form sends the request the old inline form or browser pop-up sent.
+
+- **Two views**, chosen with "Doses" and "Medicines" at the top of the page (a navigation region named "Medication views"). Doses opens first.
+- **The day.** A header names the day ("Today", "Yesterday", "Tomorrow" or the date) with the full date and the circle's time zone, and has Previous day, Today, Next day and a date field. Under it a progress bar and a line such as "2 of 5 taken · 1 skipped · 1 missed · 1 as needed". The count covers scheduled doses that were not cancelled; as-needed doses are named separately. No progress line is shown for a filtered list or one with more to load, because it would not be the whole day.
+- **Parts of the day.** Doses are listed in time order under Early hours (midnight to 5 AM), Morning (to noon), Afternoon (to 5 PM), Evening (to 9 PM) and Night; a part with no dose is not shown. An as-needed dose sits where it was taken and is labelled "As needed". Every time on the screen is on the circle's clock, not the device's.
+- **Dose card.** Time, medicine, dose, instructions and one status: Upcoming, Due now, Taken, Skipped, Missed or Cancelled, each in its own colour and always as a word. The earliest dose nobody has recorded is marked "Next dose to give" (today only). A recorded dose says "Taken at 8:05 AM · name"; a skip shows its reason; a late entry shows why it was late.
+- **Missed** keeps its meaning in words on the card: "Not marked as taken or skipped in time. This is not proof that the dose was not given."
+- **Recording a dose.** Taken or Skipped opens one dialog in place of the chain of browser pop-ups. It names the dose and shows, set apart, "Record only an action that already happened. This does not confirm whether another person administered a dose." It asks for a reason only for a skip, a reason for the late entry only for a dose already marked missed, and a tick box only when another member said they would give the dose. Nothing is recorded until "Confirm taken" or "Confirm skipped" is pressed, so the reminder still stands between the person and the record. The owner agreed to the reminder being inside the dialog on 26 Dec 2026. The same dialog is used offline, where it saves the action on the device.
+- **Who will give it.** "I'll give this" tells the others for five minutes (the server's claim, unchanged); the card then reads "You said you will give this · until 9:05 AM" with "I can't after all", or for others "name will give this · until …". It is coordination only and does not record a dose.
+- **Corrections** (admins and family members): "Correct record" opens a dialog with what happened, when, the skip reason if skipped and the reason for the correction.
+- **Medicines.** Cards with the name, dose, the schedule (set times as chips, "Every 8 hours", or "As needed · recorded gap between doses: 6 hours"), instructions, who prescribed it and the revision. A stopped medicine is labelled Stopped and shaded, and has no actions. The list shows active medicines unless the Status filter is changed.
+- **Add and edit panel** (drawer): "The medicine" (name, dose, instructions, prescribed by, linked prescription) then "When it is taken". The schedule is one of At set times, Every few hours or As needed. Set times are chosen, not typed: Morning 8:00 AM, Afternoon 2:00 PM and Night 9:00 PM are one press each and can be taken off again; "Another time" adds any time from hour, minutes and AM or PM. A new medicine starts now unless another start is chosen. Problems are named under their fields.
+- **Stopping and as-needed doses.** Stopping asks for the reason in a dialog. "Record a dose taken" on an as-needed medicine opens a dialog with "Record only a dose that has already been taken. This is not permission to give another dose." and a tick box about the recorded gap; without the tick nothing is sent.
+- **Rules for every panel and dialog** are those of the Handovers step: closes only when the server confirmed, a refusal is shown inside it with the input kept, closing with input asks first, and a refresh of the lists does not discard a half-filled form. After a confirmed action that card waits for its refreshed copy before offering another action.
+- **List states.** Grey placeholders on first load; the cards stay, dimmed, while another day or filter loads; an empty day, an empty filtered list and a failed load each say which it is. From an empty day an admin or family member can add a medicine.
+- **Filters** for doses (status and medicine) sit behind a "Filters" button on every screen size, which shows how many are on. The day is always in time order, so there is no sort choice (`sort={false}` on `ListControls`).
+- **Wording.** "Medicine" replaces "regimen" on this screen and in the timeline ("Medicine added", "Medicine updated", "Medicine stopped"); "As needed" replaces "PRN"; "Dose", "Instructions" and "Prescribed by" replace the "Recorded …" labels.
+- **Offline.** The offline tracker uses the same cards and parts of the day, shows "Last confirmed: …" in place of a live status, and offers Taken and Skipped only.
+- New shared pieces: `ui/FormDialog.tsx` (the frame of every small form dialog; the handover dialogs now use it too) and `useSettling` in `care-common.tsx` (moved from `Handovers.tsx`).
+
+### Vault (UI/UX step 7, no API change)
+The Vault screen is `Vault.tsx` (the page: list, filters and the one open dialog or panel), `DocumentCard.tsx`, `VaultUpload.tsx` (the upload form, on its own inside a handover's completion dialog and in a side panel here), `DocumentPreview.tsx` and `document-download.ts`, with the rules in `document-rules.mts`. Every action sends the request it sent before.
+
+- **List.** Documents sit under the month they were added ("Added in December 2026"), in the order the server gives them (newest or oldest added first). A card shows a file-type icon, the title, then category · document date · type · size ("Lab report · 8 Dec 2026 · PDF · 640 KB"; whole kilobytes below a megabyte, one decimal above), who can open it as a word with an icon (Private to family and recipient, Shared with caregivers, Archived), who uploaded it and when, and the summary if there is one. There are no thumbnails: every read of a document's content is audited, so the list does not fetch any.
+- **Actions.** One main button: "Preview image" for PNG and JPEG, "Preview PDF" for PDF (since 26 Dec 2026), "Download" for WebP, "Restore" for an archived document. The rest (Download, Share with caregivers or Stop sharing with caregivers, Archive) are in a "More actions" menu. Caregivers get no sharing or archive actions; a family member gets them for documents they uploaded.
+- **Finding a document.** Category chips across the top (All, Prescriptions, Lab reports, Discharge summaries, Scans, Insurance, Other); "Search title" follows what is typed after a short pause, with no Search button; Sort by; "Archived records" for admins and family members.
+- **Preview** opens in a dialog over the page, not inside the list, with Download and "Close preview". It follows the rules in `docs/04` ("Bounded raster preview" and "PDF preview"); WebP stays download-only.
+- **PDF preview** (owner decision 26 Dec 2026; `PdfPages.tsx`, `pdf-engine.ts`, rules in `pdf-rules.mts`). The pages are shown as pictures, one at a time, with "Previous" and "Next" and "Page 2 of 5" when there is more than one page; the page turner stays in view while a long page scrolls. A note under the page says that links and form fields do not work in the preview and that Download gives the file for selecting text, zooming or a screen reader. A password-locked PDF, a file that is not a readable PDF and any other failure each say what happened and leave Download. The viewer (pdf.js) is loaded only when a PDF is first previewed, so it adds nothing to the app's start; `vite.config.ts` copies the fonts, character maps and image decoders it asks for by name into `dist/assets/pdfjs-<version>/`. The linked documents of a handover offer "Preview PDF" the same way.
+- **Download** saves the file under the document's title with the extension of its type ("Blood test report.pdf"), without characters a file name cannot hold; before, every file was called `carecircle-document`.
+- **Sharing and archiving ask first.** Sharing says who gains access by name ("The caregivers now are …; anyone who joins as a caregiver later will be able to open it too"); stopping says that copies already downloaded stay where they are; archiving says nobody can open the document and that it can be restored for 30 days.
+- **Upload panel** (drawer). A drop zone with two named buttons: "Choose a file" (it reads "Choose another file" once one is chosen) and, where the main pointer is a finger, "Take a photo", which opens the camera. The browser's own file control always reads "Choose file" whatever it is for, so it is kept off screen and the buttons open it (fix of 26 Dec 2026). "Or drop a file here." is shown where there is a mouse. The file is checked the moment it is chosen: a type that cannot be stored, an empty file or one over 15 MB is refused with the reason, and nothing is sent. A good file suggests the title from its name; a typed title is never replaced. Then Title, Category as chips, Document date, Linked handover (required for a caregiver), Share with caregivers (admins and family), "More details (optional)" with the summary and its source, and the confirmation tick. Problems are named under their fields.
+- **Upload steps.** Preparing, Uploading, Checking and Saved are shown as four steps with the current one marked, next to the status line. If a step fails the panel stays, the fields are locked to that upload, and "Retry same upload" sends the same requests again (same idempotency keys); "Start over" asks first.
+- **After an upload** the page's own message confirms it and the new document is set apart in the list. The old receipt, which told people to copy an ID into a form that has no such field, is gone. A caregiver whose evidence is private is told that it was saved and attached to the handover but does not appear in the list.
+- **Where uploads are not available** the panel says "Documents cannot be uploaded on this site right now." instead of naming storage services.
+- **List states.** Grey placeholders on first load; the cards stay, dimmed, while another filter loads; an empty vault invites the first upload (or tells a caregiver what will appear); an empty search and a failed load each say which it is.
+- Sizes and limits read "MB" and "KB" instead of "MiB"; the linked documents of a handover use the same wording.
+- New shared pieces: `SearchField` exported from `ListControls.tsx`; icons `file`, `image`, `lock`, `people`, `upload`.
+
+### Error references and the crash screen (UI/UX step 9)
+
+- **Reference on an error message.** When an error message follows a server failure (a 5xx
+  answer), a small line under it reads "Reference 6F9619FF": the first eight characters of the
+  failed request's id. It is a separate line, so the message text itself is unchanged. Refusals
+  (4xx) show no reference; their message already says what to do.
+- **Crash screen** (`app/src/ui/ErrorBoundary.tsx`). If drawing the app fails, the page shows
+  "Something went wrong", "Nothing you saved is lost. Reload to carry on." and a "Reload Ovi"
+  button, and, once the problem has been reported, "If this keeps happening, quote reference …".
+  It uses no other part of the app, so it works when the rest does not.
+
+### Questions asked from inside another view (fix of 26 Dec 2026)
+
+A question ("Share emergency details?", "Discard changes?", "Archive this document?") is drawn at
+the end of the page, not inside the drawer or full-screen view that asked it
+(`ConfirmDialog` in `app/src/ui/Dialog.tsx`). Drawn inside, it picked up that view's own rules:
+on the Emergency view it lost its side padding, its heading turned red capitals and its button
+ran past the edge on a phone. As a modal dialog it still opens on top of the view that asked.
+
+### Date fields: what each one accepts (26 Dec 2026, no API change)
+
+Every date field follows one of three rules (`app/src/date-limits.mts`). The calendar offers only
+the allowed days (`min` and `max` on the field), and a typed value that breaks the rule is
+refused in words when the form is saved. Every rule also keeps the year between 1900 and ten
+years ahead, so a slip such as 0026 or 20226 is caught.
+
+| Field | Where | Rule | Why |
+| ----- | ----- | ---- | --- |
+| Scheduled time | New and Edit handover | Today and later; the time must not have passed | A handover is a plan. On Edit, a time that was not changed is left alone, so a handover under way can still be corrected |
+| When it actually happened | Correct dose record | Today and earlier; the time must have passed | It already happened. The server also refuses a time before the dose existed |
+| Start | New and Edit medicine | Any day | A medicine may have been started years ago or may start next month |
+| End (optional) | New and Edit medicine | Today and later, and after the start | An end is a plan; a medicine is ended now with "Stop medicine". An unchanged end is left alone |
+| Document date | Upload document | Today and earlier | A document cannot be dated after today (in the care circle's time zone) |
+| Date of birth | Care recipient, own profile | Past only, within 120 years | Unchanged (`sos-rules.mts`) |
+| From, To | Timeline and audit trail filters | Today and earlier; From on or before To | Nothing in a history is dated after today; each end limits the other's calendar |
+| Date | Medications, Doses view | Any day | Past days are reviewed and coming days are planned |
+
+A filter is applied as it is typed and never refuses a value: its limits shape the calendar only,
+so typing a year digit by digit is not interrupted.
+
+The date and time picker (`DateTime12`) puts the date on a row of its own with the hour, minutes
+and AM/PM under it, on every screen size. In one row of four the date box was too narrow in a
+side panel and the year was cut off ("dd-mm-yyy"). A date field is never narrower than 10.5rem.

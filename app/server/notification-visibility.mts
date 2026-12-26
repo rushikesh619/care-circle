@@ -1,0 +1,111 @@
+// Whether a stored notification is still current for its recipient, and what it is about.
+// Shared by the inbox read model and email delivery so an email is never sent for something the
+// inbox would hide. The source details returned here (a handover's title) are the only record
+// details a notification carries, and only for a viewer who may read that record.
+import type { Database } from './db.mts';
+import type { Id, Session } from './http-types.mts';
+import { sameId, type TaskAccess } from './domain-types.mts';
+import { taskReadable } from './rules.mts';
+import { alertVisible, isHandoverAlert, type AlertTask } from './handover-alerts.mts';
+import {
+  currentReminder,
+  reminderRoles,
+  type ReminderDose,
+  type ReminderRegimen,
+} from './dose-reminders.mts';
+
+export type VisibleNotification = {
+  userId: Id;
+  groupId: Id;
+  sourceId: Id;
+  type: string;
+  scheduleVersion?: number;
+  assignmentVersion?: number;
+};
+export type NotificationViewer = { userId: Id; role: string };
+export type NotificationSourceType = 'TASK' | 'DOSE' | 'JOIN_REQUEST';
+/** What a visible notification points at. `title` is set for handovers only. */
+export type NotificationSource = { type: NotificationSourceType; title?: string };
+
+const managerRoles = ['PRIMARY_ADMIN', 'FAMILY_MEMBER'];
+
+const taskSource = (task: { title?: unknown }): NotificationSource => ({
+  type: 'TASK',
+  ...(typeof task.title === 'string' && task.title ? { title: task.title } : {}),
+});
+
+/**
+ * The record a notification points at, or null when the notification is not (or no longer)
+ * visible to this viewer: another person's notification, an unreadable or missing record, or an
+ * alert that is no longer current.
+ */
+export async function notificationSource(
+  db: Database,
+  n: VisibleNotification,
+  viewer: NotificationViewer,
+  session?: Session,
+): Promise<NotificationSource | null> {
+  const opt = session ? { session } : {};
+  if (!sameId(n.userId, viewer.userId)) return null;
+  if (isHandoverAlert(n.type)) {
+    const task = await db
+      .collection<AlertTask & { _id: Id; groupId: Id; title?: unknown }>('tasks')
+      .findOne({ _id: n.sourceId, groupId: n.groupId }, opt);
+    return task &&
+      alertVisible(
+        {
+          type: n.type,
+          assignmentVersion: n.assignmentVersion,
+          scheduleVersion: n.scheduleVersion,
+        },
+        task,
+        viewer,
+      )
+      ? taskSource(task)
+      : null;
+  }
+  if (n.type.startsWith('TASK_')) {
+    const t = await db
+      .collection<TaskAccess & { _id: Id; groupId: Id; title?: unknown }>('tasks')
+      .findOne({ _id: n.sourceId, groupId: n.groupId }, opt);
+    return t && taskReadable(viewer.role, viewer.userId, t) ? taskSource(t) : null;
+  }
+  if (n.type === 'DOSE_REMINDER') {
+    if (!reminderRoles.includes(viewer.role)) return null;
+    const dose = await db
+      .collection<ReminderDose & { _id: Id; groupId: Id; medicationId: Id }>('medication_logs')
+      .findOne({ _id: n.sourceId, groupId: n.groupId }, opt);
+    if (!dose || dose.scheduleVersion !== n.scheduleVersion) return null;
+    const regimen = await db
+      .collection<ReminderRegimen & { _id: Id; groupId: Id }>('medications')
+      .findOne({ _id: dose.medicationId, groupId: n.groupId }, opt);
+    return currentReminder(dose, regimen) ? { type: 'DOSE' } : null;
+  }
+  if (n.type === 'DOSE_MISSED_ALERT') {
+    return managerRoles.includes(viewer.role) &&
+      (await db
+        .collection<{ _id: Id; groupId: Id }>('medication_logs')
+        .findOne({ _id: n.sourceId, groupId: n.groupId }, opt))
+      ? { type: 'DOSE' }
+      : null;
+  }
+  // A join request concerns admins only, and only while it still waits for a decision.
+  if (n.type === 'JOIN_REQUEST') {
+    return viewer.role === 'PRIMARY_ADMIN' &&
+      (await db
+        .collection<{ _id: Id; groupId: Id; status: string }>('invite_redemptions')
+        .findOne({ _id: n.sourceId, groupId: n.groupId, status: 'PENDING_APPROVAL' }, opt))
+      ? { type: 'JOIN_REQUEST' }
+      : null;
+  }
+  return null;
+}
+
+export async function notificationVisible(
+  db: Database,
+  n: VisibleNotification,
+  viewer: NotificationViewer,
+  session?: Session,
+): Promise<boolean> {
+  return (await notificationSource(db, n, viewer, session)) !== null;
+}

@@ -1,0 +1,59 @@
+# Render Blueprint for the stage pilot (free web service, no Redis, no worker).
+# Secrets (MONGO_URI, JWT_SECRET, EMAIL_API_KEY, AWS keys) are set in the Render dashboard and never committed.
+# Email verification stays on the operator CLI until EMAIL_PROVIDER is set to resend or brevo.
+services:
+  - type: web
+    name: care-circle-pilot
+    runtime: node
+    plan: free
+    rootDir: app
+    branch: production-foundation
+    buildCommand: npm ci --no-audit --no-fund && npm run build
+    startCommand: npm start
+    healthCheckPath: /health/live
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: CARE_CIRCLE_STAGE
+        value: synthetic-atlas
+      # dev: synthetic flow (fictional identifiers, test consent notice, test code 111111).
+      # stage and production: the identical real flow (any email, real codes only, no synthetic
+      # banners). This service is stage; set the same value on the GitHub `pilot` environment.
+      - key: APP_ENV
+        value: stage
+      - key: CARE_CIRCLE_PUBLIC_ORIGIN
+        sync: false
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: REDIS_ENABLED
+        value: "false"
+      - key: VAULT_ENABLED
+        sync: false
+      - key: AWS_REGION
+        sync: false
+      - key: VAULT_BUCKET
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      # ClamAV cannot run on the free instance; "none" is the synthetic-pilot opt-in.
+      - key: VAULT_SCANNER
+        sync: false
+      - key: VAULT_CLEANUP_ENABLED
+        value: "false"
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CARE_CIRCLE_PILOT_EMAILS
+        sync: false
+      - key: EMAIL_PROVIDER
+        sync: false
+      - key: EMAIL_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_DAILY_LIMIT
+        value: "80"
