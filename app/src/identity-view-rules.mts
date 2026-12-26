@@ -7,11 +7,22 @@ import { isConnectionFailure } from './offline-rules.mts';
 
 /** What the card is doing, as the requests see it. */
 export type IdentityMode =
-  'login' | 'register' | 'verify' | 'fixture' | 'reset-request' | 'reset-confirm';
+  | 'login'
+  | 'register'
+  | 'verify'
+  | 'fixture'
+  | 'reset-request'
+  | 'reset-confirm';
 
 /** The screen the person sees. Signing in has two: the password, then the second step. */
 export type IdentityView =
-  'sign-in' | 'second-step' | 'register' | 'verify' | 'reset-request' | 'reset-confirm' | 'fixture';
+  | 'sign-in'
+  | 'second-step'
+  | 'register'
+  | 'verify'
+  | 'reset-request'
+  | 'reset-confirm'
+  | 'fixture';
 
 /** The second step shows only once the server has asked for it. */
 export function identityView(mode: IdentityMode, needsSecondStep: boolean): IdentityView {
