@@ -57,9 +57,10 @@ const synthetic = {
     'Everything here is optional and fictional. Anything you leave out is shown as Unknown ' +
     'and can be added later from the profile.',
   consentNotice:
-    "Test notice synthetic-v1. This circle stores the recipient's name and the health " +
-    'details, medications, tasks and documents that members add. Members you invite see them ' +
-    'according to their role. Only fictional test data may be entered.',
+    "This circle stores the recipient's name and the health details, medications, tasks and " +
+    'documents that members add. Members you invite see them according to their role. Only ' +
+    'fictional test data may be entered.',
+  consentVersionLabel: 'Test notice',
   consentConfirm: 'I confirm this is synthetic test data, not actual patient information.',
   consentFootnote:
     'Pilot consent covers fictional test data only. Real patient consent is not enabled yet.',
@@ -140,11 +141,12 @@ const real: Wording = {
     'Everything here is optional. Anything you leave out is shown as Unknown and can be added ' +
     'later from the profile. Enter only what you know to be correct.',
   consentNotice:
-    'Notice v1-draft. Ovi stores the name of the person receiving care and the health ' +
-    'details, medications, tasks and documents that members of this circle add, so the circle ' +
-    'can coordinate their care. Members you invite see them according to their role. Create a ' +
-    'circle only if you are that person, or they have agreed to you doing this for them. You ' +
-    'can ask for a copy of the data, its deletion, or withdraw this consent from Privacy.',
+    'Ovi stores the name of the person receiving care and the health details, medications, ' +
+    'tasks and documents that members of this circle add, so the circle can coordinate their ' +
+    'care. Members you invite see them according to their role. Create a circle only if you ' +
+    'are that person, or they have agreed to you doing this for them. You can ask for a copy ' +
+    'of the data, its deletion, or withdraw this consent from Privacy.',
+  consentVersionLabel: 'Notice version',
   consentConfirm: 'I have read this notice and agree to it.',
   consentFootnote: 'Ovi is not an emergency or medical service and gives no clinical advice.',
   inviteEmailPlaceholder: 'name@example.com',

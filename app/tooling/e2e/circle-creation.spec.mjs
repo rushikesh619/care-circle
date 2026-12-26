@@ -90,28 +90,77 @@ test('a circle is created in three steps with optional details and a consent cho
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('button', { name: 'Start a new care circle', exact: true }).click();
 
-  // Step 1: circle and recipient.
+  // Step 1: circle and recipient. The progress line marks it; the title carries the count.
+  const progress = page.getByRole('list', { name: 'Create a care circle' });
+  // The dot's number is decoration; the name is what is read out.
+  const current = progress.locator('[aria-current="step"] .stepper-name');
+  await expect(progress.getByRole('listitem')).toHaveCount(3);
+  await expect(current).toHaveText('Step 1 of 3: Circle');
   await expect(page.getByText('Step 1 of 3 · Circle and recipient')).toBeVisible();
-  await page.getByLabel('Fictional circle name').fill('Synthetic QA circle');
+  await expect(page.getByRole('heading', { name: /Circle and recipient$/ })).toBeVisible();
+  // Spaces are not a name: the step says so on the form and stays.
+  await page.getByLabel('Fictional circle name').fill('   ');
   await page.getByLabel('Fictional recipient name').fill('Fictional recipient');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.locator('.onboarding-card').getByRole('alert')).toHaveText(
+    'Enter a circle name and a recipient name.',
+  );
+  await page.getByLabel('Fictional circle name').fill('Synthetic QA circle');
   await page.getByRole('button', { name: 'Next', exact: true }).click();
 
   // Step 2: everything starts unknown; Back keeps what was typed.
   await expect(page.getByText('Step 2 of 3 · Health details (optional)')).toBeVisible();
+  // Each step starts at its title, and the complaint from the step before is gone.
+  await expect(page.getByRole('heading', { name: /Health details \(optional\)$/ })).toBeFocused();
+  await expect(current).toHaveText('Step 2 of 3: Health');
+  await expect(progress.locator('.stepper-name').first()).toHaveText('Step 1 of 3: Circle (done)');
+  await expect(page.locator('.onboarding-card').getByRole('alert')).toHaveCount(0);
   await expect(page.getByLabel('Gender')).toHaveValue('UNKNOWN');
   await expect(page.getByLabel('Blood group')).toHaveValue('UNKNOWN');
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByLabel('Fictional circle name')).toHaveValue('Synthetic QA circle');
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByLabel('Date of birth (fictional)').fill('1950-03-12');
-  await page
-    .getByRole('group', { name: 'Allergies' })
-    .getByLabel('Record status')
-    .selectOption('none');
+
+  // Allergies and conditions: three answers side by side, starting on "Not sure".
+  const allergies = page.getByRole('group', { name: 'Allergies', exact: true }),
+    conditions = page.getByRole('group', { name: 'Conditions', exact: true });
+  await expect(allergies.getByRole('radio')).toHaveCount(3);
+  await expect(allergies.getByLabel('Not sure')).toBeChecked();
+  await expect(allergies.getByLabel('Not sure')).toHaveAccessibleDescription(
+    'Shown as “Unknown” until someone adds them. Nothing is guessed.',
+  );
+  await expect(conditions.getByLabel('Not sure')).toBeChecked();
+  // Listing with nothing listed is stopped on the form, in words.
+  await allergies.getByLabel('Specify fictional details').check();
+  await expect(allergies.getByLabel('Allergic to')).toBeVisible();
+  await page.getByLabel('Allergic to').fill('   ');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.locator('.onboarding-card').getByRole('alert')).toHaveText(
+    'Enter 1–50 allergies.',
+  );
+  await expect(page.getByText('Step 2 of 3 · Health details (optional)')).toBeVisible();
+  // "None known" is a statement of its own: the rows go, and the line under it says what it means.
+  await allergies.getByLabel('None known').check();
+  await expect(allergies.getByLabel('Allergic to')).toHaveCount(0);
+  await expect(allergies.getByLabel('None known')).toHaveAccessibleDescription(
+    /^Shown as “None known”, so a reader knows someone checked\./,
+  );
+  // The two lists are answered separately.
+  await expect(conditions.getByLabel('Not sure')).toBeChecked();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
 
-  // Step 3: creating needs both the consent choice and the synthetic-data confirmation.
+  // Step 3: the notice is read sentence by sentence, with its version on a line of its own.
   await expect(page.getByText('Step 3 of 3 · Consent')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Consent$/, level: 2 })).toBeFocused();
+  const notice = page.getByRole('region', { name: 'What you are agreeing to' });
+  await expect(notice.getByRole('listitem')).toHaveText([
+    /^This circle stores the recipient's name/,
+    'Members you invite see them according to their role.',
+    'Only fictional test data may be entered.',
+  ]);
+  await expect(notice.getByText('Test notice synthetic-v1', { exact: true })).toBeVisible();
+  // Creating needs both the consent choice and the synthetic-data confirmation.
   const create = page.getByRole('button', { name: 'Create care circle', exact: true });
   await expect(create).toBeDisabled();
   await page.getByLabel('I am acting for them with their agreement').check();

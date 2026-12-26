@@ -14,7 +14,8 @@ import type { CareCommand } from './care-common';
 import { Handovers } from './Handovers';
 import { Privacy } from './Privacy';
 import { clearAllDrafts } from './checklist-drafts.mts';
-import { Identity, Onboarding } from './Identity';
+import { Identity } from './Identity';
+import { CreateCircle } from './CreateCircle';
 import { Settings } from './Settings';
 import { AppHeader } from './AppHeader';
 import { NotificationBell } from './NotificationBell';
@@ -1600,7 +1601,7 @@ function App() {
               {firstChoice === 'join' ? (
                 <RedeemInvite {...groupProps} onWaiting={() => waitForApproval(true)} />
               ) : (
-                <Onboarding
+                <CreateCircle
                   request={request}
                   busy={disabled}
                   setBusy={setBusy}
@@ -1734,7 +1735,7 @@ function App() {
           ) : online && onboard && account ? (
             <>
               {backToWorkspace}
-              <Onboarding
+              <CreateCircle
                 request={request}
                 busy={disabled}
                 setBusy={setBusy}
