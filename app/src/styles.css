@@ -3318,8 +3318,25 @@ button.quiet {
 .drop-zone-icon {
   color: var(--color-primary);
 }
-.drop-zone label {
-  width: 100%;
+.file-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+/* The browser's own file control, kept off screen: the two buttons above open it. Written out
+   here because the form's own rule for inputs would otherwise give it a size again. */
+.drop-zone input.file-input {
+  position: absolute;
+  width: 1px;
+  min-width: 0;
+  height: 1px;
+  min-height: 0;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
+  opacity: 0;
 }
 .chosen-file {
   font-weight: 700;
@@ -3331,7 +3348,11 @@ button.quiet {
 }
 @media (pointer: coarse) {
   .drop-zone .take-photo {
-    display: block;
+    display: inline-flex;
+  }
+  /* Nothing can be dropped with a finger. */
+  .drop-zone .drop-hint {
+    display: none;
   }
 }
 .upload-steps {
@@ -3430,4 +3451,28 @@ button.quiet {
   .pdf-pages button {
     padding-inline: var(--space-3);
   }
+}
+
+/* Logging (step 9): the reference on an error message, and the screen shown after a crash. */
+.toast-reference {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.crash-screen {
+  max-width: 34rem;
+  margin: 12vh auto 0;
+  padding: var(--space-6);
+  text-align: center;
+}
+.crash-screen h1 {
+  margin: 0 0 var(--space-3);
+}
+.crash-screen p {
+  margin: 0 0 var(--space-4);
+}
+.crash-screen button {
+  margin-bottom: var(--space-4);
 }

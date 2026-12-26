@@ -105,6 +105,12 @@ const paths = {
       <path d="M16 5.5a3 3 0 0 1 0 5.5M17 14.5a6 6 0 0 1 4 5.5" />
     </>
   ),
+  camera: (
+    <>
+      <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </>
+  ),
   upload: <path d="M12 16V5M7 10l5-5 5 5M5 19h14" />,
 } as const;
 

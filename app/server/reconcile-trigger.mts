@@ -8,6 +8,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { RequestHandler } from 'express';
+import { log } from './log.mts';
 
 export const TRIGGER_PATH = '/internal/reconcile';
 /**
@@ -56,7 +57,7 @@ export function createTrigger(run: () => Promise<boolean> = runPass, now = Date.
       .then((ok) => {
         running = false;
         lastPass = ok ? 'ok' : 'failed';
-        if (!ok) console.error('Triggered reconciliation pass failed.');
+        if (!ok) log.error('job', { job: 'reconcile', outcome: 'failed', source: 'trigger' });
       });
     return { status: 'started', lastPass: before };
   };

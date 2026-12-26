@@ -915,6 +915,8 @@ async function runFull() {
         if (serviceEnv.QA_VAULT_HTTP === 'true')
           nodeStage('data-evidence', ['qa/data-evidence.mjs'], qaEnv, 240000);
         else unavailable('data-evidence', 'Isolated storage unavailable.');
+        // Last, so that it reads what the server wrote during every stage above.
+        nodeStage('server-log', ['qa/server-log-check.mjs', join(report, 'api-server.log')]);
       } catch (e) {
         if (serviceEnv.QA_VAULT_HTTP === 'true')
           unavailable('vault-http', 'Isolated API unavailable.');

@@ -379,3 +379,63 @@ place's text is sent, never coordinates, an account or recipient identifier, or 
 pasted link is content written by a circle member (an admin or family member), shown to the other
 members of that circle only.
 
+## Logging (UI/UX step 9, 26 December 2026, REST 2.22.0)
+
+Before this step only server failures (5xx) were printed, as free text; refused and successful
+requests printed nothing, and the screen logged nothing.
+
+**Privacy rule.** Logs hold identifiers, codes, counts and stack locations. They never hold
+anything a person typed or any secret: no password, one-time code, token, cookie, e-mail address,
+phone number, name, medicine name, note, document title, error message, query string, or request
+or response body. The audit trail stays the record of who changed what; logs are for finding
+faults. The rule is enforced in one place, `app/server/log.mts`, and not left to each caller: a
+field is written only if its name is on the list there and its value has that field's shape (an
+id, a plain word starting with a letter, an upper-case code, a whole number, a switch, a route,
+or stack frames with a file location). Anything else is left out of the line. An error is logged
+as its class, its code and where it was thrown, never its message, because driver and parser
+messages can quote stored values.
+
+**Server.** One JSON object per line on standard output, which the host collects.
+- Every request has one line when its answer has been sent (`app/server/request-log.mts`):
+  `time`, `level`, `event: "request"`, `requestId`, `userId` and `groupId` when known, `method`,
+  `route`, `status`, `durationMs`.
+- `route` is the path without its query string, with every id written as `:id` and every other
+  segment that is not a short route word written as `:value`, so an invitation code or anything
+  else in a path is never logged.
+- A refused request (4xx) is a warning carrying the error `code`. A failed request (5xx other
+  than 501) is an error carrying `errorName`, `errorCode` and `frames`. An answer that took one
+  second or longer is a warning with `slow: true`. A connection closed before the answer is a
+  warning with `aborted: true`.
+- Health checks, the screen's five-second poll (`sync-status`, `unread-count`) and files of the
+  built app are written only at `debug` level when they succeed; a refusal or failure of any of
+  them is always written.
+- Sign-in, authenticator confirmation, invitation, upload and scan outcomes are read from their
+  own request lines (route, status and code). Events outside a request have their own lines:
+  `startup` steps, `job` summaries of the reconcile pass and the notification e-mails (counts
+  only), and `email` hand-over outcomes (a fixed word such as `VERIFY_SENT` or
+  `PROVIDER_REJECTED`).
+- `LOG_LEVEL` chooses `debug`, `info` (default), `warn` or `error`.
+- The operator command-line tools (`privacy-admin`, `issue-verification`, `reseal`, `seed`) still
+  print plain text for the person running them.
+
+**Screen.** `app/src/logger.ts` is the only module that may print (lint rule `no-console`).
+- Errors nothing caught, promises nobody handled and failed renders are reported to
+  `POST /api/v2/client-logs`, which writes them as `event: "client"` lines in the same stream.
+- A report holds the error's class, up to eight stack frames in the app's own files, the name of
+  the open view and, when the error came from a failed request, that request's id. It never
+  holds the error message. A lost connection, a timeout, a cancelled request and a refusal (4xx)
+  are not reported. The same problem is sent at most once a minute and a screen sends at most
+  five reports a minute.
+- The endpoint takes no token (a screen can fail before sign-in), accepts the app's own origin
+  only, allows 20 reports a minute per address, validates the fixed shape and stores nothing.
+- A failed render shows a plain screen with a Reload button instead of a blank page.
+
+**Reference codes.** Every response carries `X-Request-Id`. After a server failure the error
+message on the screen shows `Reference` and the first eight characters of that id; the crash
+screen shows the reference of its own report. Searching the log for those characters finds the
+line. The reference identifies a request, not a person.
+
+**Retention.** The app keeps no logs itself. How long lines stay readable is the host's setting:
+Render's documentation lists 7 days for a Hobby workspace, 14 for Professional and 30 for
+Organization, drops lines beyond 6,000 a minute per instance, and offers log streams to another
+provider for longer retention (checked 26 December 2026).

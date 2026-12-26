@@ -4,6 +4,7 @@
 import { isChallengeCode } from './challenge-policy.mts';
 import { isMailbox } from './pilot-identifiers.mts';
 import { realFlow } from './app-env.mts';
+import { log } from './log.mts';
 
 export type EmailProvider = 'resend' | 'brevo';
 export type EmailConfig =
@@ -268,7 +269,7 @@ export function createChallengeDelivery(deps: {
   reserveBudget: () => Promise<boolean>;
   log?: DeliveryLog;
 }): ChallengeDelivery {
-  const log = deps.log ?? ((event: string) => console.warn('Email delivery: ' + event));
+  const log = deps.log ?? ((event: string) => emailEvent('account_code', event));
   return {
     async deliver(kind, email) {
       const code = await deps.issue(kind, email);
@@ -294,6 +295,23 @@ export function createChallengeDelivery(deps: {
       return true;
     },
   };
+}
+
+/**
+ * Writes the outcome of an e-mail hand-over to the log: a fixed word such as VERIFY_SENT or
+ * PROVIDER_REJECTED, never an address or any content. A hand-over that worked is information;
+ * anything else is a warning.
+ */
+export function emailEvent(channel: 'account_code' | 'notification', outcome: string): void {
+  // A provider failure arrives as EmailDeliveryError's message: its code and the HTTP status.
+  const failure = /^Email delivery failed: ([A-Z_]+)(?: \((\d{3})\))?$/.exec(outcome);
+  if (failure)
+    log.warn('email', {
+      channel,
+      outcome: failure[1],
+      status: failure[2] ? Number(failure[2]) : undefined,
+    });
+  else log[outcome.endsWith('_SENT') ? 'info' : 'warn']('email', { channel, outcome });
 }
 
 /** Runs work after the HTTP response with an explicit, privacy-safe failure path. */

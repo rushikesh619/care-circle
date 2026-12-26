@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { parseAuthSession, type AuthSession, type User } from './auth-types';
 import './styles.css';
+import { REFERENCE_WINDOW_MS, shortReference } from './client-log-rules.mts';
+import { installCrashCapture, setReportedView } from './logger';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 import { Vault } from './Vault';
 import { History, Inbox } from './CareModules';
 import { Medications, OfflineDoses } from './Medications';
@@ -90,9 +93,20 @@ class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
+    /** The id the server gave the failed request; its log line carries the same id. */
+    public requestId = '',
   ) {
     super(code);
+    this.name = 'ApiError';
   }
+}
+// The last request the server failed (5xx). The error message shown right after it carries the
+// request's short reference, so the person can quote it and its log line can be found.
+let lastServerFailure = { requestId: '', at: 0 };
+function takeFailureReference(): string {
+  const { requestId, at } = lastServerFailure;
+  lastServerFailure = { requestId: '', at: 0 };
+  return Date.now() - at <= REFERENCE_WINDOW_MS ? shortReference(requestId) : '';
 }
 /** Whether the server's own health check answers within 5 seconds. */
 async function serverAnswers(): Promise<boolean> {
@@ -124,7 +138,12 @@ async function api(token: string, path: string, options: RequestInit = {}): Prom
       isRecord(body) && isRecord(body.error) && typeof body.error.code === 'string'
         ? body.error.code
         : 'REQUEST_FAILED';
-    throw new ApiError(res.status, code);
+    const requestId =
+      isRecord(body) && isRecord(body.error) && typeof body.error.requestId === 'string'
+        ? body.error.requestId
+        : (res.headers.get('X-Request-Id') ?? '');
+    if (res.status >= 500) lastServerFailure = { requestId, at: Date.now() };
+    throw new ApiError(res.status, code, requestId);
   }
   if (res.status === 204) return null;
   if (path.endsWith('/content') && path.startsWith('/documents/')) return res.blob();
@@ -205,17 +224,19 @@ function App() {
           timeStyle: 'short',
         })
       : 'Unknown';
+  // A problem report says which view was open; the name of a tab, never anything in it.
+  const reportedView = !token ? 'sign_in' : settings ? 'settings' : tab;
+  useEffect(() => setReportedView(reportedView), [reportedView]);
   const dismiss = useCallback((id: string) => setToasts((x) => x.filter((t) => t.id !== id)), []);
   const { confirm, dialog: confirmDialog } = useConfirm();
   function toast(kind: Toast['kind'], message: string) {
     if (!message) return;
     // While a form dialog is open the page is inert under it: the dialog shows the error.
     if (kind === 'error' && routeError(message)) return;
-    setToasts((x) =>
-      [...x.filter((t) => t.message !== message), { id: crypto.randomUUID(), kind, message }].slice(
-        -4,
-      ),
-    );
+    const reference = kind === 'error' ? takeFailureReference() : '';
+    const next: Toast = { id: crypto.randomUUID(), kind, message };
+    if (reference) next.reference = reference;
+    setToasts((x) => [...x.filter((t) => t.message !== message), next].slice(-4));
   }
   const setError = (s: string) => {
     if (s) toast('error', s);
@@ -2074,5 +2095,10 @@ function Root() {
     );
   return <App />;
 }
-createRoot(document.getElementById('root')!).render(<Root />);
+installCrashCapture();
+createRoot(document.getElementById('root')!).render(
+  <ErrorBoundary>
+    <Root />
+  </ErrorBoundary>,
+);
 registerOfflineShell();
