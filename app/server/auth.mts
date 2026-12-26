@@ -30,6 +30,12 @@ import { setActor } from './request-context.mts';
 import { type ChallengeDelivery, inBackground } from './email.mts';
 import { emailReachable } from './notification-email.mts';
 import { environmentPolicy } from './pilot-identifiers.mts';
+import {
+  renewalCookieMaxAge,
+  renewalTokenPurgeAfter,
+  sessionRefusal,
+  sessionState,
+} from './session-state.mts';
 const id = () => new mongoose.Types.ObjectId(),
   days = 30 * 86400000;
 const cookie = 'cc_refresh_token';
@@ -76,7 +82,8 @@ type AuthCollections = {
   auth_attempts: Attempt;
 };
 type SessionResult = { user: UserRow; sid: Id; raw: string; expiresAt: Date };
-type RefreshResult = SessionResult | { error: 'SESSION_REVOKED' | 'REFRESH_IN_PROGRESS' };
+type RefreshRefusal = 'SESSION_REVOKED' | 'SESSION_EXPIRED' | 'REFRESH_IN_PROGRESS';
+type RefreshResult = SessionResult | { error: RefreshRefusal };
 function field(body: Record<string, unknown>, name: string): string {
   const value = body[name];
   ensure(typeof value === 'string', 400, 'INVALID_REQUEST');
@@ -180,7 +187,7 @@ export function mountAuth(
         userId: user._id,
         tokenHash: hash(raw),
         expiresAt,
-        purgeAfter: expiresAt,
+        purgeAfter: renewalTokenPurgeAfter(expiresAt),
         createdAt: now,
         consumedAt: null,
       },
@@ -246,7 +253,12 @@ export function mountAuth(
       sid: sid.toHexString(),
       epoch: user.sessionEpoch,
     });
-    res.cookie(cookie, raw, { ...cookieOptions, maxAge: Math.max(0, +expiresAt - Date.now()) });
+    // The cookie outlives the session, so that a session which ran out can still be told from
+    // one that was withdrawn (session-state.mts). It renews nothing once the session has ended.
+    res.cookie(cookie, raw, {
+      ...cookieOptions,
+      maxAge: renewalCookieMaxAge(expiresAt, Date.now()),
+    });
     res.json(
       output('Auth', {
         accessToken,
@@ -500,13 +512,13 @@ export function mountAuth(
       const opt = { session: s },
         now = new Date(),
         old = await c('refresh_tokens').findOne({ tokenHash: hash(raw) }, opt);
-      if (!old || old.revokedAt || +old.expiresAt <= +now) return { error: 'SESSION_REVOKED' };
-      const session = await c('sessions').findOne(
-        { _id: old.sessionId, userId: old.userId, revokedAt: null, expiresAt: { $gt: now } },
-        opt,
-      );
-      if (!session) return { error: 'SESSION_REVOKED' };
+      if (!old) return { error: 'SESSION_REVOKED' };
+      const session = await c('sessions').findOne({ _id: old.sessionId, userId: old.userId }, opt);
+      const state = sessionState(session, now, old);
+      if (!session || state === 'revoked') return { error: 'SESSION_REVOKED' };
       if (old.consumedAt) {
+        // A token that was already replaced proves nothing about a session that has ended.
+        if (state === 'expired') return { error: 'SESSION_REVOKED' };
         if (+now - +old.consumedAt <= 5000) return { error: 'REFRESH_IN_PROGRESS' };
         await c('sessions').updateOne({ _id: session._id }, { $set: { revokedAt: now } }, opt);
         await c('refresh_tokens').updateMany(
@@ -526,11 +538,15 @@ export function mountAuth(
         opt,
       );
       if (!u) return { error: 'SESSION_REVOKED' };
+      // Ran out and never withdrawn, for an account that is still open: the device may keep
+      // what it saved. The cookie is left in place so a later withdrawal still reaches it.
+      if (state === 'expired') return { error: sessionRefusal(state) };
       const next = secret(),
         replacementId = id();
+      // A replaced token is needed only for the reuse check, so it goes when the session ends.
       const claimed = await c('refresh_tokens').updateOne(
         { _id: old._id, consumedAt: null, revokedAt: null },
-        { $set: { consumedAt: now, replacementId } },
+        { $set: { consumedAt: now, replacementId, purgeAfter: session.expiresAt } },
         opt,
       );
       ensure(claimed.matchedCount === 1, 409, 'REFRESH_IN_PROGRESS');
@@ -547,7 +563,7 @@ export function mountAuth(
           userId: u._id,
           tokenHash: hash(next),
           expiresAt: session.expiresAt,
-          purgeAfter: session.expiresAt,
+          purgeAfter: renewalTokenPurgeAfter(session.expiresAt),
           createdAt: now,
           consumedAt: null,
         },
@@ -556,7 +572,7 @@ export function mountAuth(
       return { user: u, sid: session._id, raw: next, expiresAt: session.expiresAt };
     });
     if ('error' in result) {
-      if (result.error !== 'REFRESH_IN_PROGRESS') cookieClear(res);
+      if (result.error === 'SESSION_REVOKED') cookieClear(res);
       throw new Fault(result.error === 'REFRESH_IN_PROGRESS' ? 409 : 401, result.error);
     }
     await reply(res, result);
@@ -865,7 +881,7 @@ export function mountAuth(
           userId: a.userId,
           tokenHash: hash(raw),
           expiresAt: session.expiresAt,
-          purgeAfter: session.expiresAt,
+          purgeAfter: renewalTokenPurgeAfter(session.expiresAt),
           createdAt: now,
           consumedAt: null,
         },

@@ -125,7 +125,11 @@ const scopedAuditCases = {
   'CC-048': ['QA-BIZ-11: expired invite tombstone 410'],
   'CC-056': ['QA-ID-03: unknown recipient defaults'],
   'CC-061': ['QA-VAULT-07: private and archived timeline visibility'],
-  'CC-067': ['QA-ID-01', 'QA-ID-02: copied bearer revoked'],
+  'CC-067': [
+    'QA-ID-01',
+    'QA-ID-02: copied bearer revoked',
+    'QA-ID-05: expired session told from a withdrawn one',
+  ],
   'CC-068': ['QA-ID-02: concurrent rotation, grace and reuse'],
   'CC-071': ['QA-VAULT-07: cross-group and wrong-owner commit'],
   'CC-073': ['qa/vault-http.test.mjs: content gateway after revocation'],

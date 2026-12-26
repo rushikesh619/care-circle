@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.20.0",
+    "version": "2.21.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -646,7 +646,7 @@
       "post": {
         "operationId": "post_auth_refresh",
         "summary": "refresh",
-        "description": "refresh; FSD §2 and resource ownership predicates are normative.",
+        "description": "refresh; FSD §2 and resource ownership predicates are normative. 401 SESSION_EXPIRED: the session ran out and was not withdrawn (the cookie is kept). 401 SESSION_REVOKED: withdrawn or unknown (the cookie is cleared). 401 INVALID_TOKEN: no usable cookie.",
         "x-authorized-roles": "Authenticated",
         "parameters": [],
         "responses": {

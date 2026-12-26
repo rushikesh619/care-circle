@@ -73,14 +73,17 @@ function error(route, status, code) {
 
 /**
  * A mocked server. `state.up` false makes every request fail like a lost connection;
- * `state.refresh` is how it answers a session renewal: 'session' (accepted), 'refuse' (401) or
- * 'down' (no answer while the rest still works).
+ * `state.refresh` is how it answers a session renewal: 'session' (accepted), 'refuse' (401, the
+ * session was withdrawn or is unknown), 'expired' (401, the session ran out and nobody withdrew
+ * it) or 'down' (no answer while the rest still works). `state.expired` makes every other
+ * signed-in request answer that the session ran out.
  */
 function newServer(overrides = {}) {
   return {
     up: true,
     refresh: 'refuse',
     revoked: false,
+    expired: false,
     // Renewals asked for, whether or not they got an answer.
     refreshes: 0,
     dataMode: 'synthetic',
@@ -109,14 +112,17 @@ async function serve(page, state) {
     if (path === '/api/v2/auth/refresh') {
       if (state.refresh === 'down') return route.abort('internetdisconnected');
       if (state.refresh === 'session') return route.fulfill({ json: session() });
-      return error(route, 401, 'SESSION_REVOKED');
+      return error(route, 401, state.refresh === 'expired' ? 'SESSION_EXPIRED' : 'SESSION_REVOKED');
     }
     if (path === '/api/v2/auth/login') {
       // Signing in starts a session that later renewals find.
       state.refresh = 'session';
       state.revoked = false;
+      state.expired = false;
       return route.fulfill({ json: session() });
     }
+    // A session that ran out is refused everywhere, signing out included.
+    if (state.expired) return error(route, 401, 'SESSION_EXPIRED');
     if (path === '/api/v2/auth/logout') {
       // The session ends for every tab that holds it.
       state.refresh = 'refuse';
@@ -291,6 +297,110 @@ test('a session the server refuses erases the saved details', async ({ page }) =
   await expect(page.getByLabel('Email address')).toBeVisible();
   await expect(savedPanel(page)).toHaveCount(0);
   await expect.poll(() => circlesStored(page)).toEqual([]);
+});
+
+/** The session reaches the end of its time on the server; nobody withdrew it. */
+function runOut(state) {
+  state.refresh = 'expired';
+  state.expired = true;
+}
+const expiredNotice =
+  'Your session has ended, so you are not signed in. ' +
+  'The emergency details last saved here still open. Sign in to see current records.';
+
+test('a session that ran out keeps the saved details at the next start, and signing in continues', async ({
+  page,
+}) => {
+  const state = newServer({ dataMode: 'real' });
+  await workspace(page, state);
+  await expect.poll(() => circlesStored(page)).toEqual([groupA]);
+  runOut(state);
+  await page.reload();
+  await expect(page.getByLabel('Email address')).toBeVisible();
+  const panel = savedPanel(page);
+  await expect(panel).toContainText(expiredNotice);
+  await expect(panel).toContainText('Fictional recipient');
+  // Nothing of the details is on the sign-in screen itself.
+  await expect(page.getByText('Penicillin')).toHaveCount(0);
+  await expect.poll(() => circlesStored(page)).toEqual([groupA]);
+
+  await panel
+    .getByRole('button', { name: 'SOS: emergency details for Fictional recipient' })
+    .click();
+  const emergency = view(page);
+  await expect(
+    emergency.getByText('Saved on this device · last synced 9 Dec 2026, 5:30 pm'),
+  ).toBeVisible();
+  await expect(emergency.getByText('This is the copy kept on this device.')).toBeVisible();
+  await expect(emergency.getByText('Penicillin')).toBeVisible();
+  // The real flow's call buttons work from the saved copy.
+  await expect(emergency.getByRole('link', { name: /Call 112/ })).toHaveAttribute(
+    'href',
+    'tel:112',
+  );
+  await emergency.getByRole('button', { name: 'Close' }).click();
+  await expect(emergency).toHaveCount(0);
+
+  // The same account signs in again: the details were never erased.
+  await signIn(page);
+  await expect(savedPanel(page)).toHaveCount(0);
+  await expect.poll(() => circlesStored(page)).toEqual([groupA]);
+});
+
+test('a session that runs out while the app is open keeps the saved details', async ({ page }) => {
+  const state = newServer();
+  await workspace(page, state);
+  await expect.poll(() => circlesStored(page)).toEqual([groupA]);
+  runOut(state);
+  // The next check with the server finds the session ended.
+  await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event('focus')));
+  await expect(page.getByLabel('Email address')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('Your session has expired. Please sign in again.')).toBeVisible();
+  await expect(savedPanel(page)).toContainText(expiredNotice);
+  await expect.poll(() => circlesStored(page)).toEqual([groupA]);
+});
+
+test('details kept after a session ran out are erased once the server says it was withdrawn', async ({
+  page,
+}) => {
+  const state = newServer();
+  await workspace(page, state);
+  await expect.poll(() => circlesStored(page)).toEqual([groupA]);
+  runOut(state);
+  await page.reload();
+  await expect(savedPanel(page)).toContainText(expiredNotice);
+  // For example "sign out of all devices" on another device, or a password change.
+  state.refresh = 'refuse';
+  await page.reload();
+  await expect(page.getByLabel('Email address')).toBeVisible();
+  await expect(savedPanel(page)).toHaveCount(0);
+  await expect.poll(() => circlesStored(page)).toEqual([]);
+});
+
+test('signing out after the session ran out still erases the saved details', async ({ page }) => {
+  const state = newServer();
+  await workspace(page, state);
+  await expect.poll(() => circlesStored(page)).toEqual([groupA]);
+  runOut(state);
+  await signOut(page);
+  await expect(page.getByLabel('Email address')).toBeVisible();
+  await expect(savedPanel(page)).toHaveCount(0);
+  await expect.poll(() => circlesStored(page)).toEqual([]);
+});
+
+test('another account signing in after a session ran out erases the first account’s details', async ({
+  page,
+}) => {
+  const state = newServer();
+  await workspace(page, state);
+  await expect.poll(() => circlesStored(page)).toEqual([groupA]);
+  runOut(state);
+  await page.reload();
+  await expect(savedPanel(page)).toContainText(expiredNotice);
+  state.userId = userB;
+  state.groups = [circle(groupB, 'Second recipient')];
+  await signIn(page);
+  await expect.poll(() => circlesStored(page)).toEqual([groupB]);
 });
 
 test('signing out erases the saved details', async ({ page }) => {

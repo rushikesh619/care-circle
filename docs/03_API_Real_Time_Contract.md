@@ -63,7 +63,7 @@ GROUP_CREATED, GROUP_PROFILE_UPDATED, GROUP_SCOPE_CHANGED, MEMBER_JOINED, MEMBER
 | HTTP | Codes and action |
 |---|---|
 | 400 | INVALID_REQUEST, INVALID_CURSOR, INVALID_ID: correct input |
-| 401 | TOKEN_EXPIRED, INVALID_TOKEN, SESSION_REVOKED, MFA_REQUIRED: refresh once or sign in |
+| 401 | TOKEN_EXPIRED, INVALID_TOKEN, SESSION_REVOKED, SESSION_EXPIRED, MFA_REQUIRED: refresh once or sign in. `SESSION_EXPIRED` (the session ran out and was not withdrawn) lets the device keep its saved emergency details; every other session refusal erases them |
 | 403 | NOT_GROUP_MEMBER, INSUFFICIENT_GROUP_ROLE, FORBIDDEN_RESOURCE_OWNER, CAREGIVER_DOC_RESTRICTED, CONSENT_REQUIRED: reject and purge unauthorized local data |
 | 404 | RESOURCE_NOT_FOUND, INVITE_NOT_FOUND: no existence leak; also any unmatched `/api/v2` path |
 | 409 | VERSION_CONFLICT, ASSIGNMENT_CHANGED, DOSE_ALREADY_RESOLVED, DOSE_CLAIMED, INVITE_USED, LAST_ADMIN_REQUIRED, DUPLICATE_MEMBER, IDEMPOTENCY_KEY_REUSED, UPLOAD_STATE_CONFLICT, PRN_WARNING_ACK_REQUIRED, INVALID_TRANSITION (privacy export requested before resolution or for a non-export request): show authorized current state, reconcile |
@@ -154,6 +154,17 @@ stored-pending invites past expiry); redemptions `status`; notifications `state`
 request's sort and filters and returns 400 `INVALID_CURSOR` if reused with different ones. Response
 schemas are unchanged. Members and the circle list are bounded and unpaginated; the UI filters and
 sorts them in the browser.
+
+REST 2.21.0 (26 December 2026), session endings. A session that reached the end of its 30 days
+and was never withdrawn now answers 401 `SESSION_EXPIRED`, from `POST /auth/refresh` and from any
+authenticated request; before, it answered `SESSION_REVOKED` like a withdrawn one.
+`SESSION_REVOKED` keeps its meaning for everything else: a session, renewal token or account that
+was withdrawn, and a renewal token the server does not know. `POST /auth/refresh` leaves the
+refresh cookie in place on `SESSION_EXPIRED` and clears it on `SESSION_REVOKED`. The cookie now
+lasts 365 days longer than the session, and the server keeps the hash of the session's newest
+renewal token for the same time, so that a session which ran out can still be told from one
+withdrawn later; the cookie renews nothing once the session has ended. No request or response
+schema changes. A client that does not know the new code must treat it like `SESSION_REVOKED`.
 
 REST 2.20.0 (notifications): `Notification` gains optional fields, returned by the inbox list
 only and only for a record the caller may read: `sourceType` (`TASK`, `DOSE`, `JOIN_REQUEST`),
