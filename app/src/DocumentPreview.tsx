@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ApiRequest } from './api-response';
 import type { Document } from './api-types';
+import { PdfPages } from './PdfPages';
+import { previewKind } from './pdf-rules.mts';
 import {
   maxPreviewBytes,
   maxPreviewPixels,
@@ -91,17 +93,30 @@ function DocumentImage({ document: d, request }: { document: Document; request: 
 
 type PreviewProps = { document: Document; request: ApiRequest; close: () => void };
 
+/** The reduced-size image, or the pages of a PDF, whichever the document is. */
+function PreviewContent({ document: d, request }: { document: Document; request: ApiRequest }) {
+  return previewKind(d.mimeType) === 'pdf' ? (
+    <PdfPages document={d} request={request} />
+  ) : (
+    <DocumentImage document={d} request={request} />
+  );
+}
+
 /** The preview inside a list or panel, with its own Close button. */
 export function DocumentPreview({ document: d, request, close }: PreviewProps) {
+  const pdf = previewKind(d.mimeType) === 'pdf';
   return (
-    <section className="document-preview" aria-label="Document image preview">
+    <section
+      className="document-preview"
+      aria-label={pdf ? 'Document PDF preview' : 'Document image preview'}
+    >
       <div className="section-head">
-        <h4>Image preview</h4>
+        <h4>{pdf ? 'PDF preview' : 'Image preview'}</h4>
         <button type="button" onClick={close}>
           Close preview
         </button>
       </div>
-      <DocumentImage document={d} request={request} />
+      <PreviewContent document={d} request={request} />
     </section>
   );
 }
@@ -119,7 +134,7 @@ export function DocumentPreviewDialog({
   return (
     <Dialog title={d.title} size="wide" className="preview-dialog" onClose={close}>
       <div className="document-preview-frame">
-        <DocumentImage document={d} request={request} />
+        <PreviewContent document={d} request={request} />
       </div>
       <div className="actions ui-dialog-actions">
         {children}

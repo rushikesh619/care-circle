@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { onCanvas, pdfFile } from './pdf-fixture.mjs';
 
 // Vault (UI/UX step 7): documents by the month they were added, a category filter and search as
 // you type, one main action and a menu per document, the preview in a dialog, confirmations for
 // sharing and archiving, and the upload in a side panel. Every API call and the storage upload
-// are mocked; the mock keeps the documents in memory and applies each write.
+// are mocked; the mock keeps the documents in memory and applies each write. The PDF preview is
+// drawn by the real bundled viewer from files built in pdf-fixture.mjs.
 
 const me = '000000000000000000000001',
   groupId = '000000000000000000000002',
@@ -24,6 +26,17 @@ const image = Buffer.from(
   'base64',
 );
 const pdf = Buffer.from('%PDF-1.4\n% synthetic test file\n%%EOF\n');
+// Two pages: a black block near the top of the first, a red block in the middle of the second.
+const blackBlock = { rgb: [0, 0, 0], box: [100, 650, 200, 80] },
+  redBlock = { rgb: [1, 0, 0], box: [300, 300, 200, 100] };
+const twoPages = pdfFile([
+  { text: 'Synthetic page 1', marks: [blackBlock] },
+  { text: 'Synthetic page 2', marks: [redBlock] },
+]);
+const onePage = pdfFile([{ text: 'Synthetic single page', marks: [blackBlock] }]);
+const lockedPdf = pdfFile([{ text: 'Synthetic locked page', marks: [] }], { locked: true });
+const inBlack = onCanvas(200, 690),
+  inRed = onCanvas(400, 350);
 const todayInZone = () =>
   new Intl.DateTimeFormat('en-CA', {
     timeZone: zone,
@@ -82,6 +95,8 @@ function newState(role, documents) {
     writes: [],
     listQueries: [],
     contentReads: [],
+    // Content served for a document id instead of the default image or placeholder PDF.
+    files: {},
     storagePosts: 0,
     vaultEnabled: true,
     listFails: false,
@@ -181,6 +196,8 @@ async function workspace(page, state) {
       }
       if (d && one[2] === '/content') {
         state.contentReads.push(d.id);
+        if (state.files[d.id])
+          return route.fulfill({ contentType: d.mimeType, body: state.files[d.id] });
         return d.mimeType === 'image/png'
           ? route.fulfill({ contentType: 'image/png', body: image })
           : route.fulfill({ contentType: 'application/pdf', body: pdf });
@@ -275,9 +292,10 @@ test('documents are listed under the month they were added, each with what it is
   await expect(report.getByText('Lab report · 8 Dec 2026 · PDF · 640 KB')).toBeVisible();
   await expect(report.getByText('Private to family and recipient')).toBeVisible();
   await expect(report.getByText(/^Uploaded by Asha Kulkarni · /)).toBeVisible();
-  // A PDF is not previewed: Download is its main action.
-  await expect(report.getByRole('button', { name: 'Download', exact: true })).toBeVisible();
+  // A PDF has its own preview as the main action; Download is in its menu.
+  await expect(report.getByRole('button', { name: 'Preview PDF', exact: true })).toBeVisible();
   await expect(report.getByRole('button', { name: 'Preview image' })).toHaveCount(0);
+  await expect(report.getByRole('button', { name: 'Download', exact: true })).toHaveCount(0);
 
   const scan = card(page, 'Synthetic test image');
   await expect(scan.getByText('Scan · 8 Dec 2026 · PNG · 1 KB')).toBeVisible();
@@ -299,7 +317,7 @@ test('documents are listed under the month they were added, each with what it is
   await menuFor(page, 'Blood test: report').click();
   await expect(
     page.getByRole('menu', { name: 'Document actions' }).getByRole('menuitem'),
-  ).toHaveText(['Share with caregivers', 'Archive']);
+  ).toHaveText(['Download', 'Share with caregivers', 'Archive']);
 });
 
 test('a caregiver sees shared documents with no sharing or archive actions', async ({ page }) => {
@@ -421,9 +439,161 @@ test('a download is saved under the document title, without characters a file ca
   await workspace(page, state);
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    card(page, 'Blood test: report').getByRole('button', { name: 'Download', exact: true }).click(),
+    pick(page, 'Blood test: report', 'Download'),
   ]);
   expect(download.suggestedFilename()).toBe('Blood test report.pdf');
+});
+
+// The colour of one point of a drawn page, given as fractions of the canvas.
+const colourAt = (canvas, [x, y]) =>
+  canvas.evaluate(
+    (el, at) => {
+      const data = el
+        .getContext('2d')
+        .getImageData(Math.floor(el.width * at[0]), Math.floor(el.height * at[1]), 1, 1).data;
+      return [data[0], data[1], data[2]];
+    },
+    [x, y],
+  );
+const dark = ([r, g, b]) => r < 60 && g < 60 && b < 60,
+  red = ([r, g, b]) => r > 200 && g < 60 && b < 60,
+  white = ([r, g, b]) => r > 240 && g > 240 && b > 240;
+const pdfLibrary = () => [
+  doc(21, 'Discharge summary', { category: 'DISCHARGE_SUMMARY', sizeBytes: twoPages.length }),
+  doc(22, 'Clinic letter', { sizeBytes: onePage.length }),
+  doc(23, 'Locked statement', { category: 'INSURANCE', sizeBytes: lockedPdf.length }),
+  doc(24, 'Renamed web page', { sizeBytes: 64 }),
+  doc(25, 'Damaged file'),
+  doc(26, 'Synthetic WebP scan', { mimeType: 'image/webp', sizeBytes: 64 }),
+];
+function pdfState(role = 'PRIMARY_ADMIN') {
+  const state = newState(role, pdfLibrary());
+  state.files = {
+    [id(21)]: twoPages,
+    [id(22)]: onePage,
+    [id(23)]: lockedPdf,
+    [id(24)]: Buffer.from('<html><body>not a PDF</body></html>'.padEnd(64, ' ')),
+  };
+  return state;
+}
+
+test('a PDF opens page by page in a dialog and is read once, however many pages are turned', async ({
+  page,
+}) => {
+  const state = pdfState();
+  await workspace(page, state);
+  const opener = card(page, 'Discharge summary').getByRole('button', {
+    name: 'Preview PDF',
+    exact: true,
+  });
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Discharge summary' });
+  const pages = dialog.getByRole('group', { name: 'Pages' });
+  await expect(pages.getByRole('status')).toHaveText('Page 1 of 2');
+  const canvas = dialog.getByRole('img', { name: 'Page 1 of 2 of the selected document' });
+  await expect(canvas).toBeVisible();
+  await expect(canvas).toHaveAttribute('aria-busy', 'false');
+  // A US Letter page fills the allowed width of 1600 canvas pixels.
+  await expect(canvas).toHaveAttribute('width', '1600');
+  await expect(canvas).toHaveAttribute('height', '2070');
+  expect(dark(await colourAt(canvas, inBlack))).toBe(true);
+  expect(white(await colourAt(canvas, inRed))).toBe(true);
+  await expect(pages.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+  await expect(
+    dialog.getByText('links and form fields do not work here', { exact: false }),
+  ).toBeVisible();
+
+  await pages.getByRole('button', { name: 'Next page' }).click();
+  await expect(pages.getByRole('status')).toHaveText('Page 2 of 2');
+  const second = dialog.getByRole('img', { name: 'Page 2 of 2 of the selected document' });
+  await expect(second).toHaveAttribute('aria-busy', 'false');
+  expect(red(await colourAt(second, inRed))).toBe(true);
+  expect(white(await colourAt(second, inBlack))).toBe(true);
+  await expect(pages.getByRole('button', { name: 'Next page' })).toBeDisabled();
+
+  await pages.getByRole('button', { name: 'Previous page' }).click();
+  await expect(pages.getByRole('status')).toHaveText('Page 1 of 2');
+  await expect(canvas).toHaveAttribute('aria-busy', 'false');
+  expect(dark(await colourAt(canvas, inBlack))).toBe(true);
+
+  // Turning pages read nothing more: one audited read for the whole preview.
+  expect(state.contentReads).toEqual([id(21)]);
+  // Nothing of the file is placed in the page as a frame, an embedded object or a link.
+  await expect(page.locator('iframe, object, embed')).toHaveCount(0);
+  await expect(dialog.getByRole('link')).toHaveCount(0);
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    dialog.getByRole('button', { name: 'Download', exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('Discharge summary.pdf');
+  await dialog.getByRole('button', { name: 'Close preview' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test('a one-page PDF shows the page with no page turner', async ({ page }) => {
+  const state = pdfState('CAREGIVER');
+  state.documents.forEach((d) => (d.sharedWithCaregivers = true));
+  await workspace(page, state);
+  await card(page, 'Clinic letter').getByRole('button', { name: 'Preview PDF' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Clinic letter' });
+  const canvas = dialog.getByRole('img', { name: 'Preview of the selected document' });
+  await expect(canvas).toHaveAttribute('aria-busy', 'false');
+  expect(dark(await colourAt(canvas, inBlack))).toBe(true);
+  await expect(dialog.getByRole('group', { name: 'Pages' })).toHaveCount(0);
+});
+
+test('a PDF that cannot be shown says why and leaves Download', async ({ page }) => {
+  const state = pdfState();
+  await workspace(page, state);
+  const open = async (title) => {
+    await card(page, title).getByRole('button', { name: 'Preview PDF' }).click();
+    return page.getByRole('dialog', { name: title });
+  };
+  const close = async (dialog) => {
+    await expect(dialog.getByRole('button', { name: 'Download', exact: true })).toBeEnabled();
+    await expect(dialog.locator('canvas')).toBeHidden();
+    await dialog.getByRole('button', { name: 'Close preview' }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+
+  // Locked with a password nobody was asked for.
+  let dialog = await open('Locked statement');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'This PDF is locked with a password, so it cannot be previewed. Download it to open it.',
+  );
+  await close(dialog);
+
+  // Stored as a PDF but not one: refused before the viewer is given anything.
+  dialog = await open('Renamed web page');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'This file could not be read as a PDF. Download it to check the original.',
+  );
+  await close(dialog);
+
+  // Carries the PDF signature and nothing a viewer can draw.
+  dialog = await open('Damaged file');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    /^(This file could not be read as a PDF|Preview unavailable)\./,
+  );
+  await close(dialog);
+
+  // The size on record does not match what arrived.
+  state.files[id(22)] = twoPages;
+  dialog = await open('Clinic letter');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Preview unavailable. Refresh your authorized records or use Download if permitted.',
+  );
+  await close(dialog);
+});
+
+test('a WebP file has no preview: Download is its main action', async ({ page }) => {
+  const state = pdfState();
+  await workspace(page, state);
+  const scan = card(page, 'Synthetic WebP scan');
+  await expect(scan.getByRole('button', { name: 'Download', exact: true })).toBeVisible();
+  await expect(scan.getByRole('button', { name: /^Preview/ })).toHaveCount(0);
 });
 
 test('sharing asks first and says who gains access', async ({ page }) => {

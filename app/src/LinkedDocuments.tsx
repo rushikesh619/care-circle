@@ -5,15 +5,15 @@ import { readResponse } from './api-response';
 import { title, type CareProps } from './care-common';
 import { DocumentPreview } from './DocumentPreview';
 import { categoryLabel, displayDate, sizeText } from './document-rules.mts';
-import { previewMime } from './preview-rules.mts';
+import { previewKind, previewLabel } from './pdf-rules.mts';
 import { safeHandler } from './safe-handler';
 import { downloadDocument } from './document-download';
 
 type LinkedDoc = { id: string; role: string; doc: Document | null };
 /**
  * A handover's documents (needed before the task, and completion evidence), each named by its
- * title with Preview image and Download. Loaded only when opened, so a long handover list
- * does not fetch every document up front.
+ * title with Preview image or Preview PDF, and Download. Loaded only when opened, so a long
+ * handover list does not fetch every document up front.
  */
 export function LinkedDocuments({
   p,
@@ -75,58 +75,61 @@ export function LinkedDocuments({
       </button>
       {docs && (
         <ul className="linked-doc-list">
-          {docs.map(({ id, role, doc: d }) => (
-            <li key={id}>
-              <div className="linked-doc-head">
-                <strong>{d ? d.title : 'Document unavailable'}</strong>
-                <span className="status tone-neutral">{role}</span>
-              </div>
-              {d ? (
-                <p className="muted">
-                  {categoryLabel(d.category)} · {displayDate(d.documentDate)} ·{' '}
-                  {sizeText(d.sizeBytes)}
-                  {d.isArchived ? ' · Archived' : ''}
-                </p>
-              ) : (
-                <p className="muted">It may have been archived or not shared with you.</p>
-              )}
-              {d && !d.isArchived && preview === id && (
-                <DocumentPreview
-                  key={d.id + ':' + d.version}
-                  document={d}
-                  request={p.request}
-                  close={() => setPreview(null)}
-                />
-              )}
-              {d && !d.isArchived && (
-                <div className="actions">
-                  {previewMime(d.mimeType) && (
+          {docs.map(({ id, role, doc: d }) => {
+            const kind = d ? previewKind(d.mimeType) : null;
+            return (
+              <li key={id}>
+                <div className="linked-doc-head">
+                  <strong>{d ? d.title : 'Document unavailable'}</strong>
+                  <span className="status tone-neutral">{role}</span>
+                </div>
+                {d ? (
+                  <p className="muted">
+                    {categoryLabel(d.category)} · {displayDate(d.documentDate)} ·{' '}
+                    {sizeText(d.sizeBytes)}
+                    {d.isArchived ? ' · Archived' : ''}
+                  </p>
+                ) : (
+                  <p className="muted">It may have been archived or not shared with you.</p>
+                )}
+                {d && !d.isArchived && preview === id && (
+                  <DocumentPreview
+                    key={d.id + ':' + d.version}
+                    document={d}
+                    request={p.request}
+                    close={() => setPreview(null)}
+                  />
+                )}
+                {d && !d.isArchived && (
+                  <div className="actions">
+                    {kind && (
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => setPreview(preview === id ? null : id)}
+                      >
+                        {preview === id ? 'Hide preview' : previewLabel(kind)}
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={disabled}
-                      onClick={() => setPreview(preview === id ? null : id)}
+                      aria-label={'Download ' + d.title}
+                      onClick={safeHandler(p.onError, async () => {
+                        try {
+                          await downloadDocument(p.request, d);
+                        } catch (e) {
+                          p.onError(e instanceof Error ? title(e.message) : 'Download failed');
+                        }
+                      })}
                     >
-                      {preview === id ? 'Hide preview' : 'Preview image'}
+                      Download
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    aria-label={'Download ' + d.title}
-                    onClick={safeHandler(p.onError, async () => {
-                      try {
-                        await downloadDocument(p.request, d);
-                      } catch (e) {
-                        p.onError(e instanceof Error ? title(e.message) : 'Download failed');
-                      }
-                    })}
-                  >
-                    Download
-                  </button>
-                </div>
-              )}
-            </li>
-          ))}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
