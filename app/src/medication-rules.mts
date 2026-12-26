@@ -1,6 +1,7 @@
 // Rules of the Medications screen, kept apart from the page so they can be tested on their own:
 // how a day's doses are grouped and counted, what a dose's status reads as, what must be asked
 // before a dose is recorded, and how a medicine's schedule is entered and shown.
+import { whenProblem } from './date-limits.mts';
 import type { DoseAck } from './dose-queue-rules.mts';
 import { formatClock } from './time-12h.mts';
 
@@ -328,6 +329,9 @@ export type MedicineFields = {
   /** Local "YYYY-MM-DDTHH:mm" values, as the date and time fields give them. */
   start: string;
   end: string;
+  /** The clock to check the end against, and the end the medicine already had (if any). */
+  now?: Date;
+  keptEnd?: string;
 };
 type TextField = 'name' | 'dosage' | 'instructions' | 'source';
 type ScheduleField = 'times' | 'hours' | 'start' | 'end';
@@ -363,5 +367,16 @@ export function medicineErrors(f: MedicineFields): MedicineErrors {
   if (f.end && Number.isNaN(end)) errors.end = 'Choose a full end date and time, or clear it.';
   else if (f.end && !Number.isNaN(start) && end <= start)
     errors.end = 'The end must be after the start.';
+  // The start may be in the past (a medicine already being taken) or in the future; only a
+  // slipped year is caught. A new or changed end is a plan, so it must not have passed: a
+  // medicine is ended today with "Stop medicine", not by back-dating its end.
+  if (!errors.start && f.now) {
+    const odd = whenProblem('any', f.start, f.now);
+    if (odd) errors.start = odd;
+  }
+  if (!errors.end && f.end && f.now) {
+    const late = whenProblem('todayOrFuture', f.end, f.now, f.keptEnd);
+    if (late) errors.end = late;
+  }
   return errors;
 }

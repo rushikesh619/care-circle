@@ -21,6 +21,15 @@ const token =
   ).toString('base64url') +
   '.test';
 const id = (n) => String(n).padStart(24, '0');
+/** A day on the device's calendar, this many days from today ("YYYY-MM-DD"). */
+function dayFromToday(days) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const two = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+}
+// A handover is planned for today or later, so the tests plan one a few days ahead.
+const SOON = dayFromToday(3);
 
 const task = (n, title, patch = {}) => ({
   id: id(n),
@@ -273,7 +282,7 @@ test('create: the panel validates beside the fields, sends the same request and 
   expect(state.writes).toEqual([]);
 
   await form.getByLabel('Title').fill('Fictional blood test');
-  await form.getByLabel('Date', { exact: true }).fill('2026-12-30');
+  await form.getByLabel('Date', { exact: true }).fill(SOON);
   await form.getByLabel('Hour').selectOption('9');
   await form.getByLabel('Minutes').selectOption('30');
   await form.getByLabel('AM / PM').selectOption('AM');
@@ -292,7 +301,7 @@ test('create: the panel validates beside the fields, sends the same request and 
   expect(state.writes[0].body).toEqual({
     type: 'LAB_TEST',
     title: 'Fictional blood test',
-    scheduledAt: new Date('2026-12-30T09:30').toISOString(),
+    scheduledAt: new Date(SOON + 'T09:30').toISOString(),
     requiresDocumentUpload: false,
     description: 'Fasting from midnight.',
     location: {
@@ -376,6 +385,56 @@ test('edit: the panel opens filled in and saves with the handover’s version', 
   expect(state.writes[0].body).not.toHaveProperty('assigneeId');
   expect(state.writes[0].body).not.toHaveProperty('checklist');
   await expect(card(page, 'Fictional clinic review')).toBeVisible();
+});
+
+test('a handover is planned for today or later, and the whole date fits its box', async ({
+  page,
+}) => {
+  const state = newState('PRIMARY_ADMIN', [task(11, 'Fictional clinic visit', { version: 4 })]);
+  await workspace(page, state);
+  await page.getByRole('button', { name: 'New handover' }).click();
+  const form = dialog(page, 'New handover');
+  const date = form.getByLabel('Date', { exact: true });
+  // The calendar starts today and stops at a sensible year.
+  await expect(date).toHaveAttribute('min', dayFromToday(0));
+  await expect(date).toHaveAttribute('max', Number(dayFromToday(0).slice(0, 4)) + 10 + '-12-31');
+  // The date has the row to itself, so "dd-mm-yyyy" is not cut short; the time is under it.
+  // (Measured in one step, so a panel that is still sliding in cannot skew it.)
+  const fits = await form
+    .getByRole('group', { name: 'Scheduled time (your device timezone)' })
+    .evaluate((row) => {
+      const box = row.querySelector('input[type="date"]').getBoundingClientRect(),
+        hour = row.querySelector('select').getBoundingClientRect();
+      return {
+        wide: box.width > row.getBoundingClientRect().width * 0.8,
+        timeBelow: hour.top >= box.bottom,
+        roomForDate: box.width >= 168,
+      };
+    });
+  expect(fits).toEqual({ wide: true, timeBelow: true, roomForDate: true });
+
+  await form.getByLabel('Title').fill('Fictional errand');
+  await date.fill(dayFromToday(-1));
+  await form.getByRole('button', { name: 'Create handover' }).click();
+  await expect(form.getByText('Choose today or a later date.')).toBeVisible();
+  await date.fill('20226-01-01');
+  await date.fill(String(Number(dayFromToday(0).slice(0, 4)) + 11) + '-01-01');
+  await form.getByRole('button', { name: 'Create handover' }).click();
+  await expect(form.getByText('Check the year: that date is too far away.')).toBeVisible();
+  expect(state.writes).toEqual([]);
+  await date.fill(SOON);
+  await form.getByRole('button', { name: 'Create handover' }).click();
+  await expect(form).toHaveCount(0);
+  expect(state.writes).toHaveLength(1);
+
+  // A handover whose time has passed can still be corrected, but not moved to another past time.
+  await more(page, 'Fictional clinic visit').click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const edit = dialog(page, 'Edit handover');
+  await edit.getByLabel('Minutes').selectOption({ index: 1 });
+  await edit.getByRole('button', { name: 'Save handover' }).click();
+  await expect(edit.getByText('Choose today or a later date.')).toBeVisible();
+  expect(state.writes).toHaveLength(1);
 });
 
 test('assignee: Accept is the main action, then Complete; the rest is in the menu', async ({
@@ -649,7 +708,7 @@ test('identity confirmation opens above an open form and the save then goes thro
   await page.getByRole('button', { name: 'New handover' }).click();
   const form = dialog(page, 'New handover');
   await form.getByLabel('Title').fill('Fictional errand');
-  await form.getByLabel('Date', { exact: true }).fill('2026-12-30');
+  await form.getByLabel('Date', { exact: true }).fill(SOON);
   state.refuseNext = { status: 403, code: 'MFA_REQUIRED' };
   await form.getByRole('button', { name: 'Create handover' }).click();
   const confirm = dialog(page, 'Confirm your identity');

@@ -196,3 +196,28 @@ the end of the page, not inside the drawer or full-screen view that asked it
 (`ConfirmDialog` in `app/src/ui/Dialog.tsx`). Drawn inside, it picked up that view's own rules:
 on the Emergency view it lost its side padding, its heading turned red capitals and its button
 ran past the edge on a phone. As a modal dialog it still opens on top of the view that asked.
+
+### Date fields: what each one accepts (26 Dec 2026, no API change)
+
+Every date field follows one of three rules (`app/src/date-limits.mts`). The calendar offers only
+the allowed days (`min` and `max` on the field), and a typed value that breaks the rule is
+refused in words when the form is saved. Every rule also keeps the year between 1900 and ten
+years ahead, so a slip such as 0026 or 20226 is caught.
+
+| Field | Where | Rule | Why |
+| ----- | ----- | ---- | --- |
+| Scheduled time | New and Edit handover | Today and later; the time must not have passed | A handover is a plan. On Edit, a time that was not changed is left alone, so a handover under way can still be corrected |
+| When it actually happened | Correct dose record | Today and earlier; the time must have passed | It already happened. The server also refuses a time before the dose existed |
+| Start | New and Edit medicine | Any day | A medicine may have been started years ago or may start next month |
+| End (optional) | New and Edit medicine | Today and later, and after the start | An end is a plan; a medicine is ended now with "Stop medicine". An unchanged end is left alone |
+| Document date | Upload document | Today and earlier | A document cannot be dated after today (in the care circle's time zone) |
+| Date of birth | Care recipient, own profile | Past only, within 120 years | Unchanged (`sos-rules.mts`) |
+| From, To | Timeline and audit trail filters | Today and earlier; From on or before To | Nothing in a history is dated after today; each end limits the other's calendar |
+| Date | Medications, Doses view | Any day | Past days are reviewed and coming days are planned |
+
+A filter is applied as it is typed and never refuses a value: its limits shape the calendar only,
+so typing a year digit by digit is not interrupted.
+
+The date and time picker (`DateTime12`) puts the date on a row of its own with the hour, minutes
+and AM/PM under it, on every screen size. In one row of four the date box was too narrow in a
+side panel and the year was cut off ("dd-mm-yyy"). A date field is never narrower than 10.5rem.

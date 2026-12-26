@@ -7,6 +7,7 @@ import type { RequestBody } from './api-response';
 import { dateInput, instant } from './care-common';
 import { DateTime12 } from './DateTime12';
 import type { DoseAck } from './dose-queue-rules.mts';
+import { dayBounds, localDay, whenProblem } from './date-limits.mts';
 import { buildAck, clockIn, recordingNeeds, recordingProblem } from './medication-rules.mts';
 import { FormDialog } from './ui/FormDialog';
 
@@ -144,6 +145,12 @@ export function CorrectDoseDialog({
       onError('Choose the date and time it actually happened.');
       return Promise.resolve(false);
     }
+    // It already happened, so it cannot be timed after now.
+    const early = whenProblem('todayOrPast', acted, new Date(), actedBefore);
+    if (early) {
+      onError(early);
+      return Promise.resolve(false);
+    }
     return correct({
       status,
       actedAt: instant(acted),
@@ -191,6 +198,7 @@ export function CorrectDoseDialog({
       <DateTime12
         label="When it actually happened (your device timezone)"
         required
+        {...dayBounds('todayOrPast', localDay(new Date()))}
         value={acted}
         onChange={setActed}
       />

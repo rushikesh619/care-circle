@@ -20,7 +20,13 @@ export type FilterField =
       allLabel?: string;
     }
   | { kind: 'search'; key: string; label: string; placeholder?: string }
-  | { kind: 'date'; key: string; label: string };
+  | {
+      kind: 'date';
+      key: string;
+      label: string;
+      /** The first and last day the calendar offers. */
+      bounds?: { min: string; max: string };
+    };
 
 /** Search text is applied after a short pause so typing does not send a request per key. */
 export function SearchField({
@@ -126,7 +132,8 @@ export function ListControls({
             {f.label}
             <input
               type="date"
-              max="9999-12-31"
+              min={f.bounds?.min}
+              max={f.bounds?.max ?? '9999-12-31'}
               value={value.values[f.key] ?? ''}
               onChange={(e) => set(f.key, e.target.value)}
             />

@@ -5,6 +5,8 @@ import { PageMore, manager, run, title, usePage, type CareProps as Props } from 
 import type { Group, Notification, Timeline } from './api-types';
 import { pageReader } from './api-response';
 import { ListControls } from './ListControls';
+import { rangeBounds } from './date-limits.mts';
+import { todayIn } from './medication-rules.mts';
 import { emptyFilters, withDayRange, withListQuery, type ListFilters } from './list-query.mts';
 import {
   groupNotifications,
@@ -123,10 +125,18 @@ const auditEntityLabels: Record<string, string> = {
   TIMELINE: 'Timeline note',
   NOTIFICATION: 'Notification',
 };
-const dateRangeFields = [
-  { kind: 'date', key: 'fromDay', label: 'From' },
-  { kind: 'date', key: 'toDay', label: 'To' },
-] as const;
+/**
+ * The "From" and "To" days of a history list. Nothing in a history is dated after today (in
+ * the care circle's time zone), and the two days cannot be chosen the wrong way round.
+ */
+function dateRangeFields(zone: string, filters: ListFilters) {
+  const { fromDay = '', toDay = '' } = filters.values;
+  const bounds = rangeBounds('todayOrPast', todayIn(zone), fromDay, toDay);
+  return [
+    { kind: 'date', key: 'fromDay', label: 'From', bounds: bounds.from },
+    { kind: 'date', key: 'toDay', label: 'To', bounds: bounds.to },
+  ] as const;
+}
 function AuditTrail(p: Props) {
   const [filters, setFilters] = useState<ListFilters>(emptyFilters);
   const list = usePage(
@@ -153,7 +163,7 @@ function AuditTrail(p: Props) {
             label: 'Record type',
             options: Object.entries(auditEntityLabels).map(([value, label]) => ({ value, label })),
           },
-          ...dateRangeFields,
+          ...dateRangeFields(p.group.timezone, filters),
         ]}
       />
       {list.items.map((r) => (
@@ -230,7 +240,7 @@ export function History(p: Props) {
               allLabel: 'All activity',
               options: Object.entries(eventLabels).map(([value, label]) => ({ value, label })),
             },
-            ...dateRangeFields,
+            ...dateRangeFields(p.group.timezone, filters),
           ]}
         />
         {adding && manager(p) && (

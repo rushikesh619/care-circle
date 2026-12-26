@@ -127,6 +127,15 @@ async function workspace(page, state) {
       return route.fulfill({ json: { items: [task], nextCursor: null } });
     if (path === '/api/v2/privacy-requests')
       return route.fulfill({ json: { items: [], nextCursor: null } });
+    const history = /^\/api\/v2\/groups\/[0-9a-f]{24}\/(timeline|audit-logs)$/.exec(path);
+    if (history) {
+      state.history.push({
+        list: history[1],
+        from: url.searchParams.get('from'),
+        to: url.searchParams.get('to'),
+      });
+      return route.fulfill({ json: { items: [], nextCursor: null } });
+    }
     if (path === '/api/v2/account/notification-preferences')
       return route.fulfill({
         json: {
@@ -147,7 +156,13 @@ async function workspace(page, state) {
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
 }
 
-const newState = (notifications = []) => ({ calls: [], snapshots: [], lists: [], notifications });
+const newState = (notifications = []) => ({
+  calls: [],
+  snapshots: [],
+  lists: [],
+  history: [],
+  notifications,
+});
 
 test('circle switcher lists the care circles, switches between them and offers create and join', async ({
   page,
@@ -394,4 +409,40 @@ test('offline: the switcher gives way to the offline label and SOS stays availab
   // SOS needs no connection (the Emergency view has its own tests in emergency.spec.mjs).
   await expect(page.getByRole('button', { name: 'SOS: emergency details' })).toBeEnabled();
   await expect(page.locator('.offline-banner')).toContainText('Offline · read-only');
+});
+
+/** A day on the care circle's calendar (Asia/Kolkata), this many days from today. */
+function circleDay(days) {
+  const at = new Date(Date.now() + days * 86_400_000);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(at);
+}
+
+test('history filters offer today and earlier, and keep From on or before To', async ({ page }) => {
+  const state = newState();
+  await workspace(page, state);
+  await page
+    .getByRole('navigation', { name: 'Care workspace' })
+    .getByRole('button', { name: 'Timeline', exact: true })
+    .click();
+  for (const label of ['Filter and sort the care timeline', 'Filter and sort the audit trail']) {
+    const filters = page.getByRole('group', { name: label });
+    const from = filters.getByLabel('From', { exact: true }),
+      to = filters.getByLabel('To', { exact: true });
+    // Nothing in a history is dated after today, so the calendar stops there.
+    for (const field of [from, to]) {
+      await expect(field).toHaveAttribute('min', '1900-01-01');
+      await expect(field).toHaveAttribute('max', circleDay(0));
+    }
+    // Each end limits the other, so the two cannot be picked the wrong way round.
+    await from.fill(circleDay(-5));
+    await expect(to).toHaveAttribute('min', circleDay(-5));
+    await to.fill(circleDay(-2));
+    await expect(from).toHaveAttribute('max', circleDay(-2));
+    await to.fill('');
+    await expect(from).toHaveAttribute('max', circleDay(0));
+  }
+  // The server was asked for the chosen days, as before.
+  const asked = (list) => state.history.filter((h) => h.list === list && h.from && h.to);
+  expect(asked('timeline').length).toBeGreaterThan(0);
+  expect(asked('audit-logs').length).toBeGreaterThan(0);
 });

@@ -16,6 +16,14 @@ const me = '000000000000000000000001',
 const at = (clock) => new Date(day + 'T' + clock + ':00+05:30').toISOString();
 const NOON = at('12:00');
 const id = (n) => String(n).padStart(24, '0');
+/** A day on the device's own calendar, which the date and time fields use. */
+const deviceDay = (page, days = 0) =>
+  page.evaluate((offset) => {
+    const d = new Date(),
+      two = (n) => String(n).padStart(2, '0');
+    d.setDate(d.getDate() + offset);
+    return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+  }, days);
 const token =
   'test.' +
   Buffer.from(
@@ -338,6 +346,9 @@ test('previous day, next day and the date field ask for that day; Today comes ba
   await page.getByLabel('Date', { exact: true }).fill('2026-11-30');
   await expect(page.getByRole('heading', { name: 'Mon, 30 Nov 2026', exact: true })).toBeVisible();
   await expect.poll(() => state.doseQueries.at(-1).date).toBe('2026-11-30');
+  // Any day can be looked at, past or to come, within sensible years.
+  await expect(page.getByLabel('Date', { exact: true })).toHaveAttribute('min', '1900-01-01');
+  await expect(page.getByLabel('Date', { exact: true })).toHaveAttribute('max', '2036-12-31');
 });
 
 test('Taken opens one dialog with the reminder and records the dose once', async ({ page }) => {
@@ -514,6 +525,30 @@ test('an admin or family member can correct a recorded dose; a caregiver cannot'
   await dialog.getByRole('radio', { name: 'Skipped' }).check();
   await dialog.getByLabel('Reason for skipping').fill('Was not given');
   await dialog.getByLabel('Reason for the correction').fill('Recorded by mistake');
+  // It already happened: the calendar stops at today and a later time is refused.
+  const day = dialog.getByLabel('Date', { exact: true });
+  const recorded = await day.inputValue(),
+    hour = await dialog.getByLabel('Hour').inputValue(),
+    half = await dialog.getByLabel('AM / PM').inputValue();
+  await expect(day).toHaveAttribute('min', '1900-01-01');
+  await expect(day).toHaveAttribute('max', await deviceDay(page));
+  // A later day is stopped by the browser at the field, before anything is sent.
+  await day.fill(await deviceDay(page, 1));
+  await dialog.getByRole('button', { name: 'Save correction' }).click();
+  expect(await day.evaluate((el) => el.validity.rangeOverflow)).toBe(true);
+  await expect(dialog).toBeVisible();
+  // Later today is refused in words (11 PM has not come at the test's noon in any time zone).
+  await day.fill(await deviceDay(page));
+  await dialog.getByLabel('Hour').selectOption('11');
+  await dialog.getByLabel('AM / PM').selectOption('PM');
+  await dialog.getByRole('button', { name: 'Save correction' }).click();
+  await expect(
+    dialog.getByText('That time has not come yet. Choose a time that has passed.'),
+  ).toBeVisible();
+  expect(state.writes).toHaveLength(0);
+  await day.fill(recorded);
+  await dialog.getByLabel('Hour').selectOption(hour);
+  await dialog.getByLabel('AM / PM').selectOption(half);
   await dialog.getByRole('button', { name: 'Save correction' }).click();
   await expect(dialog).toHaveCount(0);
   expect(lastWrite(state)).toMatchObject({
@@ -714,7 +749,12 @@ test('from an empty day an admin can add a medicine and lands on Medicines', asy
 test('editing a medicine starts from what is recorded and sends the changed schedule', async ({
   page,
 }) => {
-  const state = newState('FAMILY_MEMBER', [], [medicine(21, 'Fictional tablet A')]);
+  // Started a week before the test day, so an end can be after the start and still in the past.
+  const state = newState(
+    'FAMILY_MEMBER',
+    [],
+    [medicine(21, 'Fictional tablet A', { startAt: '2026-12-02T02:30:00.000Z' })],
+  );
   await workspace(page, state);
   await openMedicines(page);
   const card = page.getByRole('article', { name: 'Fictional tablet A' });
@@ -733,6 +773,20 @@ test('editing a medicine starts from what is recorded and sends the changed sche
   await card.getByRole('button', { name: 'Edit medicine' }).click();
   await form.getByRole('button', { name: 'Remove 9:00 PM' }).click();
   await form.getByLabel('Dose', { exact: true }).fill('2 tablets');
+  // The start may be any day; an end is a plan, so its calendar starts today.
+  const start = form.getByRole('group', { name: 'Start (your device timezone)' }),
+    end = form.getByRole('group', { name: 'End (optional; leave the date empty for no end)' });
+  await expect(start.getByLabel('Date', { exact: true })).toHaveAttribute('min', '1900-01-01');
+  await expect(start.getByLabel('Date', { exact: true })).toHaveAttribute('max', '2036-12-31');
+  await expect(end.getByLabel('Date', { exact: true })).toHaveAttribute(
+    'min',
+    await deviceDay(page),
+  );
+  await end.getByLabel('Date', { exact: true }).fill(await deviceDay(page, -1));
+  await form.getByRole('button', { name: 'Save medicine' }).click();
+  await expect(form.getByText('Choose today or a later date.')).toBeVisible();
+  expect(state.writes).toHaveLength(0);
+  await end.getByLabel('Date', { exact: true }).fill('');
   await form.getByRole('button', { name: 'Save medicine' }).click();
   await expect(form).toHaveCount(0);
   expect(lastWrite(state)).toMatchObject({
