@@ -487,10 +487,19 @@ people are reduced to one line and escaped. The link is `<public origin>/#invite
 code is in the fragment, which a browser sends to no server, so it reaches no access log. A link
 is made only for an https origin (or localhost).
 
-**Limits.** Ten addresses per request; twenty pending invitations per circle; forty invited
-addresses a day per administrator and per circle (429 `RATE_LIMITED`). Invitation emails draw on
+**No limits yet (owner decision, 27 December 2026; REST 2.23.1).** The app sets no limit on how
+many people a circle invites: the limits of 2.23.0 (twenty pending invitations per circle, forty
+invited addresses a day per administrator and per circle) are removed. One request carries up to
+50 addresses, which is the size of a request and not a rule about people; more take more
+requests. What this leaves open, to decide before real users: an administrator's account, or a
+stolen session of one, can make the app email invitations to any number of addresses until the
+sending budget below runs out.
+
+**The sending account's daily quota** is not an app rule and stays: invitation emails draw on
 the notification share of the daily sending budget (three quarters of `EMAIL_DAILY_LIMIT`), so
-they cannot use up the sends kept for verification and password reset codes. The answer to the
+they cannot use up the sends kept for verification and password reset codes. When it is used up
+an invitation is still created and answers `DAILY_LIMIT`; its code can be passed on by hand. The
+answer to the
 create request says what became of each email; an email that could not be sent never undoes its
 invitation. Fictional `@example.test` addresses are never emailed, and in the synthetic flow only
 addresses on the pilot list are. Automated QA runs have no email provider, so every invitation
@@ -503,5 +512,5 @@ or a code.
 **One care receiver.** A circle's care receiver is a member with that role, a pending invitation
 for it, or the creator who recorded consent as `SELF` while they are still a member. In each case
 a further care receiver invitation, a role change to care receiver and an approval into that role
-answer 409 `CARE_RECIPIENT_EXISTS`. For the owner to confirm: once a `SELF` creator has left the
-circle, the place counts as open again.
+answer 409 `CARE_RECIPIENT_EXISTS`. Confirmed by the owner on 27 December 2026: once a `SELF`
+creator has left the circle, the place counts as open again.

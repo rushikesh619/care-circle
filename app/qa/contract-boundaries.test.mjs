@@ -148,7 +148,7 @@ for (const [path, method] of [
       rejects(path, method, row);
   });
 }
-test('QA-CONDITIONAL an invitation takes no address, one, or a list of up to ten', () => {
+test('QA-CONDITIONAL an invitation takes no address, one, or a list', () => {
   const path = '/groups/{groupId}/invites',
     body = { role: 'CAREGIVER', relationLabel: 'Synthetic', maxUses: 1 },
     addresses = (n) => Array.from({ length: n }, (_, i) => 'qa' + i + '@example.test');
@@ -159,8 +159,9 @@ test('QA-CONDITIONAL an invitation takes no address, one, or a list of up to ten
   rejects(path, 'post', { ...body, maxUses: 11 });
   input(path, 'post', { ...body, intendedIdentifier: 'qa@example.test' });
   input(path, 'post', { ...body, emails: addresses(1) });
-  input(path, 'post', { ...body, emails: addresses(10) });
-  rejects(path, 'post', { ...body, emails: addresses(11) });
+  // 50 is the size of one request, not a limit on how many people a circle invites.
+  input(path, 'post', { ...body, emails: addresses(50) });
+  rejects(path, 'post', { ...body, emails: addresses(51) });
   rejects(path, 'post', { ...body, emails: [] });
   rejects(path, 'post', { ...body, emails: 'qa@example.test' });
   rejects(path, 'post', { ...body, emails: ['a'] });

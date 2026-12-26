@@ -14,12 +14,13 @@ import { ensure } from './rules.mts';
 
 const recipient = 'CARE_RECIPIENT';
 
-/** Most addresses one request may invite; each becomes an invitation of its own. */
-export const MAX_INVITE_ADDRESSES = 10;
-/** Pending invitations a circle may hold at a time. */
-export const MAX_PENDING_INVITES = 20;
-/** Addresses one administrator, and one circle, may invite by email in a UTC day. */
-export const DAILY_INVITE_ADDRESSES = 40;
+/**
+ * Most addresses one request may carry; each becomes an invitation and an email of its own.
+ * A ceiling for the size of a single request, not a product rule: the owner decided on
+ * 27 December 2026 that the app sets no limit yet on how many people a circle invites, so
+ * there is no daily limit and no limit on pending invitations. More people take more requests.
+ */
+export const MAX_INVITE_ADDRESSES = 50;
 
 export type InvitationRequest = {
   role: string;
@@ -71,10 +72,6 @@ export function distinctAddresses(normalized: readonly string[]): string[] {
   ensure(new Set(normalized).size === normalized.length, 422, 'VALIDATION_FAILED');
   return [...normalized];
 }
-
-/** Whether the room left under the circle's pending-invitation limit takes `adding` more. */
-export const pendingRoom = (pending: number, adding: number): boolean =>
-  pending + adding <= MAX_PENDING_INVITES;
 
 /**
  * Whether using the invitation joins the circle at once. It does when the invitation is bound
