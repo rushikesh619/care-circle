@@ -992,17 +992,31 @@ footer {
  * A one-time code: one input drawn as six boxes. The letter spacing puts each digit in its own
  * box; the two background layers draw each box's border and its white inside, six times and no
  * further. The input is wider than the boxes by the first digit's inset, so the caret after
- * the sixth digit still fits and the digits never scroll sideways.
+ * the sixth digit still fits and the digits never scroll sideways. The focus ring is drawn on
+ * the frame around it, which ends with the sixth box, and the caret is hidden while it waits
+ * after the sixth digit (.code-complete).
  */
-.login input.code-field,
-.mfa-setup input.code-field {
+.code-boxes {
   --code-box: 2.75rem;
   --code-gap: 0.5rem;
   --code-inset: calc((var(--code-box) - 1ch) / 2);
   --code-boxes: calc(6 * (var(--code-box) + var(--code-gap)));
-  width: calc(var(--code-boxes) + var(--code-inset) + 2px);
-  max-width: 100%;
+  display: block;
+  width: calc(var(--code-boxes) - var(--code-gap));
+  margin: 8px 0 16px;
+}
+.code-boxes:focus-within {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 3px;
+}
+.login input.code-field,
+.mfa-setup input.code-field {
+  display: block;
+  /* min-width, because the forms' own "max-width: 100%" would shrink it to the frame. */
+  min-width: calc(var(--code-boxes) + var(--code-inset) + 2px);
   height: 3.25rem;
+  margin: 0;
+  outline: none;
   padding: 0 0 0 var(--code-inset);
   border: 0;
   border-radius: 0;
@@ -1029,13 +1043,15 @@ footer {
     monospace;
   letter-spacing: calc(var(--code-box) + var(--code-gap) - 1ch);
 }
+input.code-field.code-complete {
+  caret-color: transparent;
+}
 .login input.code-field[aria-invalid='true'],
 .mfa-setup input.code-field[aria-invalid='true'] {
   --code-line: var(--color-danger);
 }
 @media (max-width: 380px) {
-  .login input.code-field,
-  .mfa-setup input.code-field {
+  .code-boxes {
     --code-box: 2.25rem;
     --code-gap: 0.375rem;
   }
@@ -1169,8 +1185,7 @@ footer {
   display: block;
   font-weight: 600;
 }
-.mfa-code-form input.code-field {
-  display: block;
+.mfa-code-form .code-boxes {
   margin: 8px 0 0;
 }
 /* Three classes, so the sign-in card's own field spacing (.login .field …) does not apply. */

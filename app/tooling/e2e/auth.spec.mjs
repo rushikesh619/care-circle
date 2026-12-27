@@ -171,6 +171,51 @@ test('MFA challenge is shown only after login requests it', async ({ page }) => 
   await expect(page.getByRole('navigation', { name: 'Care workspace' })).toHaveCount(0);
 });
 
+test('a complete code keeps the caret and the focus ring to its six boxes', async ({ page }) => {
+  await page.route('**/api/v2/auth/login', (route) => error(route, 401, 'MFA_REQUIRED'));
+  await page.getByLabel('Email address').fill('qa@example.test');
+  await page.getByLabel('Password').fill('fictional-qa-password');
+  await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
+  const code = page.getByLabel('Authenticator code');
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await code.fill('');
+    await code.pressSequentially('144478');
+    const drawn = await code.evaluate((input) => {
+      const frame = input.parentElement,
+        style = globalThis.getComputedStyle(frame),
+        size = (name) =>
+          parseFloat(style.getPropertyValue(name)) *
+          parseFloat(globalThis.getComputedStyle(globalThis.document.documentElement).fontSize);
+      return {
+        spare:
+          frame.getBoundingClientRect().width - 6 * size('--code-box') - 5 * size('--code-gap'),
+        ring: style.outlineStyle,
+        inputRing: globalThis.getComputedStyle(input).outlineStyle,
+        scrolled: input.scrollLeft + frame.scrollLeft,
+        pageOverflow: globalThis.document.documentElement.scrollWidth - globalThis.innerWidth,
+      };
+    });
+    // The ring ends with the sixth box.
+    expect(Math.abs(drawn.spare)).toBeLessThan(1);
+    expect(drawn).toMatchObject({
+      ring: 'solid',
+      inputRing: 'none',
+      scrolled: 0,
+    });
+    expect(drawn.pageOverflow).toBeLessThanOrEqual(0);
+    // No caret after the sixth digit; it is back when a digit is being corrected.
+    const transparent = 'rgba(0, 0, 0, 0)';
+    await expect(code).toHaveCSS('caret-color', transparent);
+    await code.press('ArrowLeft');
+    await expect(code).not.toHaveCSS('caret-color', transparent);
+    await code.press('End');
+    await expect(code).toHaveCSS('caret-color', transparent);
+    await code.press('Backspace');
+    await expect(code).not.toHaveCSS('caret-color', transparent);
+  }
+});
+
 test('fixture entry can return to sign in without opening workspace', async ({ page }) => {
   await page.getByRole('button', { name: 'Use existing test fixture token' }).click();
   await expect(page.getByRole('heading', { name: 'Open fixture session' })).toBeVisible();
