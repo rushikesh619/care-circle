@@ -137,7 +137,11 @@ function NoteDialog({ p, onClose }: { p: Props; onClose: () => void }) {
     >
       <Field
         label="Note"
-        hint={'Everyone in the care circle can read it. Up to ' + NOTE_MAX + ' characters.'}
+        hint={
+          'Everyone in the care circle can read it. Up to ' +
+          NOTE_MAX.toLocaleString('en-GB') +
+          ' characters.'
+        }
       >
         {(control) => (
           <textarea

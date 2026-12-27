@@ -339,6 +339,7 @@ test('a note is added in a dialog that closes when it is saved and asks before d
   await expect(dialog.getByText(/Does not dispatch emergency services\./)).toBeVisible();
   const note = dialog.getByLabel('Note');
   await expect(note).toHaveAttribute('maxlength', '2000');
+  await expect(dialog.getByText(/Up to 2,000 characters\./)).toBeVisible();
   // Nothing is pushed into the page: the list is still there behind the dialog.
   await expect(days(page)).toHaveCount(3);
 
