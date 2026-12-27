@@ -23,6 +23,7 @@ import {
   summaryLabel,
   timelineEmpty,
 } from './timeline-rules.mts';
+import { ChipFilter } from './ui/ChipFilter';
 import { EmptyState } from './ui/EmptyState';
 import { Field } from './ui/Field';
 import { FormDialog } from './ui/FormDialog';
@@ -121,6 +122,9 @@ function dateRangeFields(zone: string, filters: ListFilters) {
   ] as const;
 }
 
+/** The kinds of entry the list can be narrowed to, in the order of the table of names. */
+const activityTypes = Object.entries(eventLabels).map(([value, label]) => ({ value, label }));
+
 /** A coordination note for the timeline; the dialog closes once the server has it. */
 function NoteDialog({ p, onClose }: { p: Props; onClose: () => void }) {
   const copy = useWording();
@@ -176,6 +180,8 @@ export function CareTimeline(p: Props) {
   const now = new Date(),
     days = groupByDay<Timeline>(list.items, p.group.timezone, now),
     narrowed = filterCount(filters.values),
+    // The activity type is chosen with chips that are always on the page.
+    behindButton = filterCount(filters.values, ['entryType']),
     canAdd = manager(p);
   const addNote = (label: string, primary: boolean) => (
     <button
@@ -201,6 +207,16 @@ export function CareTimeline(p: Props) {
           </div>
           {canAdd && addNote('Add a note', true)}
         </div>
+        <ChipFilter
+          label="Activity type"
+          allLabel="All activity"
+          scroll
+          value={filters.values.entryType ?? ''}
+          options={activityTypes}
+          onChange={(entryType) =>
+            setFilters((f) => ({ ...f, values: { ...f.values, entryType } }))
+          }
+        />
         <button
           type="button"
           className="filters-toggle with-icon"
@@ -209,7 +225,7 @@ export function CareTimeline(p: Props) {
           onClick={() => setFiltersShown(!filtersShown)}
         >
           <Icon name="filter" size={18} />
-          {narrowed ? 'Filters (' + narrowed + ')' : 'Filters'}
+          {behindButton ? 'Filters (' + behindButton + ')' : 'Filters'}
         </button>
         <ListControls
           id={filtersId}
@@ -217,16 +233,7 @@ export function CareTimeline(p: Props) {
           label="Filter and sort the care timeline"
           value={filters}
           onChange={setFilters}
-          fields={[
-            {
-              kind: 'select',
-              key: 'entryType',
-              label: 'Activity type',
-              allLabel: 'All activity',
-              options: Object.entries(eventLabels).map(([value, label]) => ({ value, label })),
-            },
-            ...dateRangeFields(p.group.timezone, filters),
-          ]}
+          fields={dateRangeFields(p.group.timezone, filters)}
         />
         {!list.settled && !list.items.length ? (
           <SkeletonCards label="Loading the care timeline…" />

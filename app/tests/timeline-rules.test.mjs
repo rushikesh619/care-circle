@@ -133,5 +133,11 @@ test('the Filters button counts what narrows the list', () => {
   assert.equal(filterCount({ entryType: '', fromDay: '  ' }), 0);
   assert.equal(filterCount({ entryType: 'TASK_COMPLETED', fromDay: '2026-12-01', toDay: '' }), 2);
   assert.equal(filterCount({ entryType: undefined, toDay: '2026-12-27' }), 1);
+  // The "Filters" button on a phone does not count the activity type, which is not behind it.
+  assert.equal(
+    filterCount({ entryType: 'TASK_COMPLETED', fromDay: '2026-12-01' }, ['entryType']),
+    1,
+  );
+  assert.equal(filterCount({ entryType: 'TASK_COMPLETED' }, ['entryType']), 0);
   assert.equal(NOTE_MAX, 2000);
 });

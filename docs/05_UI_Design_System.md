@@ -406,9 +406,15 @@ One card, "Care timeline": what has happened for the recipient, newest first. Co
   not call emergency services. The dialog asks before unsaved text is thrown away, closes once
   the server has the note, and returns focus to the button. The form that opened inside the card
   ("Add emergency note" / "Close note") is gone.
-- **Filters**: Sort by, Activity type, From, To (From and To: today and earlier, From on or
-  before To). From 741 px wide they are always on the page. On a phone they are behind a
-  "Filters" button that counts the filters in use ("Filters (2)") and says whether it is open.
+- **Activity type** is a row of chips (owner decision, 27 December 2026): "All activity", then
+  one chip per kind of entry; one is chosen at a time and says so to a screen reader
+  (`aria-pressed`). On a wide screen the chips wrap. On a phone they are one line that is moved
+  sideways, so the list starts on the first screen; a chip cut off at the edge shows there are
+  more. Shared component: `app/src/ui/ChipFilter.tsx` (the Vault's categories use it too).
+- **Sort and dates**: Sort by, From, To (From and To: today and earlier, From on or before To).
+  From 741 px wide they are always on the page. On a phone they are behind a "Filters" button
+  that counts the dates in use ("Filters (2)") and says whether it is open; the chosen chip is
+  not counted, because it is on the page. "Clear filters" clears the chip as well.
 - **Loading.** The first load shows placeholders ("Loading the care timeline…"). When a filter or
   the order changes, the entries on screen stay, dimmed and marked busy, until the new ones come.
 - **Empty states** (one at a time, each with an icon, a sentence and one action):
@@ -430,6 +436,4 @@ of the activity type); the button "Add emergency note" → "Add a note"; "Review
 activity for …" → "What has happened for …, newest first."; one line for an empty list → the
 three empty states above.
 
-Not changed in this step: Activity type is still a drop-down list (the audit suggested chips;
-the list has ten kinds, which would take three or four rows of chips on a phone, so it waits for
-the owner's word); an entry does not open the record it is about (v1.2 step 22).
+Not changed in this step: an entry does not open the record it is about (v1.2 step 22).

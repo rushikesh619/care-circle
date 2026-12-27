@@ -3763,11 +3763,27 @@ button.quiet {
 }
 
 /* Vault (UI/UX step 7): documents by month, a preview dialog and the upload panel. */
-.category-chips {
+.chip-filter {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: var(--space-4);
+}
+/* A long row of chips on a phone: one line, moved sideways, so the list starts sooner. */
+@media (max-width: 740px) {
+  .chip-filter-scroll {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    /* Room for a chip's focus ring, which the scrolling box would otherwise cut off. */
+    margin-inline: -4px;
+    padding: 4px;
+    scroll-padding-inline: 4px;
+    overscroll-behavior-x: contain;
+  }
+  .chip-filter-scroll .chip-toggle {
+    flex: none;
+    white-space: nowrap;
+  }
 }
 .document-list {
   display: grid;
