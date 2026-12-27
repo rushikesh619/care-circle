@@ -2585,6 +2585,55 @@
     },
     "required": ["items", "nextCursor"]
   },
+  "PlannedDose": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "medicationId": {
+        "type": "string",
+        "minLength": 24,
+        "maxLength": 24,
+        "pattern": "^[a-fA-F0-9]{24}$"
+      },
+      "medicationName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "dosage": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "instructions": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "scheduledAt": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "required": ["medicationId", "medicationName", "dosage", "instructions", "scheduledAt"]
+  },
+  "PlannedDosePage": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/PlannedDose"
+        },
+        "maxItems": 12000
+      },
+      "nextCursor": {
+        "type": "null"
+      }
+    },
+    "required": ["items", "nextCursor"]
+  },
   "DocumentPage": {
     "type": "object",
     "additionalProperties": false,

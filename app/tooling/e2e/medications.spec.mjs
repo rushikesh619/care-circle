@@ -102,6 +102,8 @@ function newState(role, doses, medicines = []) {
     doses,
     medicines,
     writes: [],
+    planned: {},
+    plannedQueries: [],
     doseQueries: [],
     medicineQueries: [],
     // The next write is answered with this error once, then cleared.
@@ -245,6 +247,10 @@ async function workspace(page, state) {
             ? state.doses.filter((d) => !status || d.status === status)
             : [];
         return json({ items, nextCursor: null });
+      }
+      if (path === '/groups/' + groupId + '/planned-doses') {
+        state.plannedQueries.push(url.searchParams.get('date'));
+        return json({ items: state.planned[url.searchParams.get('date')] ?? [], nextCursor: null });
       }
       if (path === '/groups/' + groupId + '/medications') {
         state.medicineQueries.push(Object.fromEntries(url.searchParams));
@@ -644,6 +650,32 @@ test('a caregiver is not offered corrections, new medicines, edits or stops', as
   await expect(page.getByRole('article', { name: 'Fictional tablet A' })).toBeVisible();
   for (const name of ['New medicine', 'Edit medicine', 'Stop medicine'])
     await expect(page.getByRole('button', { name })).toHaveCount(0);
+});
+
+test('a later day shows planned doses, which cannot be recorded', async ({ page }) => {
+  const state = newState('FAMILY_MEMBER', fullDay());
+  state.planned['2026-12-20'] = [
+    {
+      medicationId: id(21),
+      medicationName: 'Fictional tablet A',
+      dosage: '1 tablet',
+      instructions: 'With water',
+      scheduledAt: '2026-12-20T04:30:00.000Z',
+    },
+  ];
+  await workspace(page, state);
+  await expect(doseCard(page, 'Fictional tablet B')).toBeVisible();
+  expect(state.plannedQueries).toEqual([]);
+  await page.getByLabel('Date', { exact: true }).fill('2026-12-20');
+  const card = doseCard(page, 'Fictional tablet A');
+  await expect(card.getByText('Planned', { exact: true })).toBeVisible();
+  await expect(card.getByText('10:00 AM', { exact: true })).toBeVisible();
+  await expect(card.getByRole('button')).toHaveCount(0);
+  await expect(page.getByText('No doses on this day.')).toHaveCount(0);
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Today', exact: true }).click();
+  await expect(card.getByText('Planned', { exact: true })).toHaveCount(0);
+  await expect(doseCard(page, 'Fictional tablet B')).toBeVisible();
 });
 
 test('filters stay behind a button and say how many are on', async ({ page }) => {

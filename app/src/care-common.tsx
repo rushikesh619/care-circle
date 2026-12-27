@@ -47,6 +47,8 @@ export const run = (
  *
  * With `keep`, a change of path (another filter or sort) leaves the previous items in place
  * until the new ones arrive, instead of emptying the list; `settled` is false in between.
+ *
+ * An empty path asks for nothing: the list is empty and settled.
  */
 export function usePage<T>(
   p: CareProps,
@@ -66,6 +68,14 @@ export function usePage<T>(
     lastPath = useRef('');
   async function load(more = false) {
     const n = ++seq.current;
+    if (!path) {
+      setItems([]);
+      setCursor(null);
+      setShown('');
+      setFailed(false);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const x = parse(

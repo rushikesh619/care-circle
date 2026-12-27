@@ -16,15 +16,15 @@ export type ReminderRegimen = {
   _id: EntityId;
   groupId: EntityId;
   isActive: boolean;
-  scheduleVersion: number;
 };
+// A dose an edit had no reason to touch keeps the revision that set its time, so the two revisions
+// are not compared: a dose that no longer applies is cancelled and gives up its slot.
 export function currentReminder(dose: ReminderDose, regimen: ReminderRegimen | null) {
   return (
     !!regimen &&
     sameId(dose.medicationId, regimen._id) &&
     sameId(dose.groupId, regimen.groupId) &&
     regimen.isActive &&
-    regimen.scheduleVersion === dose.scheduleVersion &&
     dose.doseType === 'SCHEDULED' &&
     dose.activeSlot === true &&
     dose.status === 'SCHEDULED'

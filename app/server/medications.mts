@@ -3,11 +3,11 @@ import mongoose from 'mongoose';
 import type { Router } from 'express';
 import type { Filter } from 'mongodb';
 import type { Auth, Scope, Id, RequestContext } from './http-types.mts';
-import { isRecord, type DocumentAccess } from './domain-types.mts';
+import { idText, isRecord, type DocumentAccess } from './domain-types.mts';
 import { oid, type Database } from './db.mts';
 import { ensure } from './rules.mts';
 import { dateOrders, listOrder, textSearch } from './list-order.mts';
-import { dto } from './contracts.mts';
+import { dto, output } from './contracts.mts';
 import {
   careService,
   id,
@@ -17,7 +17,14 @@ import {
   type GroupResource,
   type VersionedResource,
 } from './care-service.mts';
-import { generateSlots, type StoredRegimen, type Schedule } from './schedules.mts';
+import {
+  doseChanges,
+  generateSlots,
+  plannedSlots,
+  type OpenDose,
+  type StoredRegimen,
+  type Schedule,
+} from './schedules.mts';
 import { canReadDocument } from './vault-rules.mts';
 import {
   MAX_SUMMARY_DOSES,
@@ -60,6 +67,9 @@ function instant(value: unknown): Date {
   ensure(Number.isFinite(+date), 422, 'VALIDATION_FAILED');
   return date;
 }
+/** Whether a stored value and an entered one are the same; dates and ids compare by value. */
+const sameValue = (a: unknown, b: unknown) =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 function optionalId(value: unknown): Id | undefined {
   return value instanceof mongoose.Types.ObjectId ? value : undefined;
 }
@@ -294,6 +304,50 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
       opt(x.s),
     );
   }
+  /** Brings the doses still SCHEDULED in line with an edited medicine; see doseChanges. */
+  async function updateDoses(x: RequestContext, m: MedicationRow, now: Date) {
+    const logs = c<OpenDose<Id> & { status: string; slotKey: string }>('medication_logs'),
+      mine = { groupId: x.g, medicationId: m._id, doseType: 'SCHEDULED', activeSlot: true },
+      open = await logs.find({ ...mine, status: 'SCHEDULED' }, opt(x.s)).toArray(),
+      recorded = await logs
+        .find({ ...mine, status: { $ne: 'SCHEDULED' }, scheduledAt: { $gte: now } }, opt(x.s))
+        .toArray(),
+      changes = doseChanges(open, m, now, new Set(recorded.map((d) => d.slotKey))),
+      text = { medicationName: m.name, dosage: m.dosage, instructions: m.instructions };
+    const update = (ids: Id[], patch: Body) =>
+      c('medication_logs').updateMany(
+        { groupId: x.g, _id: { $in: ids }, status: 'SCHEDULED' },
+        { $set: { ...patch, updatedAt: now }, $inc: { version: 1 } },
+        opt(x.s),
+      );
+    if (changes.cancel.length)
+      await update(
+        changes.cancel.map((d) => d._id),
+        cancelled(now),
+      );
+    if (changes.retext.length)
+      await update(
+        changes.retext.map((d) => d._id),
+        text,
+      );
+    for (const { dose: d, to } of changes.move)
+      await update([d._id], {
+        ...text,
+        scheduledAt: to,
+        slotKey: to.toISOString(),
+        scheduleVersion: m.scheduleVersion,
+        reminderState: 'PENDING',
+        // Whoever said they would give it said so for the old time.
+        claim: null,
+      });
+  }
+  const cancelled = (now: Date) => ({
+    status: 'CANCELLED',
+    activeSlot: false,
+    supersededAt: now,
+    claim: null,
+    reminderState: 'NOT_APPLICABLE',
+  });
   async function supersede(x: RequestContext, m: MedicationRow) {
     const now = new Date();
     const future = {
@@ -306,14 +360,7 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
     await c('medication_logs').updateMany(
       future,
       {
-        $set: {
-          status: 'CANCELLED',
-          activeSlot: false,
-          supersededAt: now,
-          claim: null,
-          reminderState: 'NOT_APPLICABLE',
-          updatedAt: now,
-        },
+        $set: { ...cancelled(now), updatedAt: now },
         $inc: { version: 1 },
       },
       opt(x.s),
@@ -361,10 +408,14 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
       unset: Record<string, '' | true | 1> = {};
     for (const k of ['fixedTimes', 'intervalHours', 'minIntervalHours'])
       if (!(k in p)) unset[k] = '';
-    await supersede(x, m);
-    const n = await changeMed(x, m, { ...p, scheduleVersion: m.scheduleVersion + 1 }, unset);
+    // Saved without a change: no new revision, no timeline entry, and the doses are left alone.
+    const before: Body = m;
+    if (Object.entries(p).every(([k, v]) => sameValue(before[k], v))) return changeMed(x, m, {});
+    const now = new Date(),
+      n = await changeMed(x, m, { ...p, scheduleVersion: m.scheduleVersion + 1 }, unset);
     await revision(x, n, 'EDITED');
-    await generateSlots(db, n, x.s);
+    await updateDoses(x, n, now);
+    await generateSlots(db, n, x.s, now);
     await timeline(x, 'MEDICATION_UPDATED', 'MEDICATION', n, 'Regimen updated');
     await event(x, 'MEDICATION_UPDATED', 'MEDICATION', n);
     return n;
@@ -636,6 +687,39 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
         rows.length <= MAX_SUMMARY_DOSES,
       ),
     });
+  });
+  // Doses of a later day that are not created yet. Nothing is stored and nothing can be recorded.
+  read('/groups/:groupId/planned-doses', async (req, a, s) => {
+    const g = oid(req.params.groupId),
+      { group } = await scope(a, g, s);
+    ensure(
+      typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date),
+      400,
+      'INVALID_REQUEST',
+    );
+    const day = DateTime.fromISO(req.query.date, { zone: group.timezone }).startOf('day');
+    ensure(day.isValid, 400, 'INVALID_REQUEST');
+    const filter: Filter<GroupResource> = {
+      groupId: g,
+      isActive: true,
+      frequencyType: { $ne: 'PRN' },
+    };
+    if (req.query.medicationId) filter._id = oid(req.query.medicationId);
+    const now = new Date(),
+      rows = await c<GroupResource>('medications').find(filter, opt(s)).limit(500).toArray();
+    const items = rows
+      .map(medicationRow)
+      .flatMap((m) =>
+        plannedSlots(m, day.toJSDate(), day.plus({ days: 1 }).toJSDate(), now).map((at) => ({
+          medicationId: idText(m._id),
+          medicationName: m.name,
+          dosage: m.dosage,
+          instructions: m.instructions,
+          scheduledAt: at.toISOString(),
+        })),
+      )
+      .sort((x, y) => x.scheduledAt.localeCompare(y.scheduledAt));
+    return output('PlannedDosePage', { items, nextCursor: null });
   });
   read('/groups/:groupId/medication-logs', async (req, a, s) => {
     const g = oid(req.params.groupId),

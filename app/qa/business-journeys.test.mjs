@@ -694,6 +694,89 @@ test('QA-BIZ-06 medication create, PRN warning, revision and stop with write rol
   );
 });
 
+test('QA-BIZ-06B an edit updates scheduled doses in place and leaves the rest alone', async () => {
+  const f = await fixture(db),
+    logs = db.collection('medication_logs');
+  const { admin, caregiver } = f.actors;
+  // Every six hours from three hours from now: the first dose is never due during the test.
+  const start = Date.now() + 3 * 3600000,
+    { minIntervalHours: _gap, ...common } = regimen(),
+    body = {
+      ...common,
+      startAt: new Date(start).toISOString(),
+      frequencyType: 'INTERVAL_HOURS',
+      intervalHours: 6,
+    };
+  let med = ok(
+    await call('/groups/' + f.group + '/medications', admin, { method: 'POST', body }),
+    201,
+    'Medication',
+  );
+  const target = '/medications/' + med.id,
+    all = () =>
+      logs
+        .find({ medicationId: oid(med.id) })
+        .sort({ scheduledAt: 1 })
+        .toArray(),
+    edit = async (patch) => {
+      Object.assign(body, patch);
+      med = ok(
+        await call(target, admin, { method: 'PATCH', version: med.version, body }),
+        200,
+        'Medication',
+      );
+    };
+  const first = await all(),
+    ids = (rows) => rows.map((d) => String(d._id));
+  assert.equal(first.length, 28);
+  ok(
+    await call('/medication-logs/' + first[0]._id + '/ack', caregiver, {
+      method: 'POST',
+      version: 1,
+      body: { status: 'TAKEN', actedAt: new Date().toISOString() },
+    }),
+    200,
+    'Dose',
+  );
+  // Nothing changed: no revision and no dose touched.
+  await edit({});
+  assert.equal(med.scheduleVersion, 1);
+  // A change that does not concern the doses.
+  await edit({ source: 'Another synthetic source' });
+  assert.equal(med.scheduleVersion, 2);
+  assert.deepEqual(
+    (await all()).slice(1, 28).map((d) => d.version),
+    first.slice(1).map(() => 1),
+  );
+  // New wording reaches the scheduled doses only.
+  await edit({ dosage: 'Synthetic new dose' });
+  let rows = await all();
+  assert.deepEqual(ids(rows).slice(0, 28), ids(first));
+  assert.equal(rows[0].dosage, first[0].dosage);
+  assert.ok(rows.slice(1).every((d) => d.dosage === 'Synthetic new dose'));
+  // Half an hour later: the scheduled doses move; the one already taken stays.
+  await edit({ startAt: new Date(start + 1800000).toISOString() });
+  rows = await all();
+  const taken = rows.find((d) => String(d._id) === String(first[0]._id));
+  assert.equal(taken.status, 'TAKEN');
+  assert.equal(+taken.scheduledAt, +first[0].scheduledAt);
+  const moved = rows.filter((d) => ids(first).slice(1).includes(String(d._id)));
+  assert.equal(moved.length, 27);
+  const kept = moved.filter((d) => d.status === 'SCHEDULED');
+  // A dose pushed over midnight has no new time that day; the others keep their record.
+  assert.ok(kept.length >= 20, 'moved in place: ' + kept.length);
+  for (const d of rows.filter((x) => x.status === 'SCHEDULED')) {
+    assert.equal((+d.scheduledAt - start - 1800000) % (6 * 3600000), 0);
+    assert.equal(d.slotKey, d.scheduledAt.toISOString());
+  }
+  const day = new Date(Date.now() + 12 * 86400000).toISOString().slice(0, 10),
+    later = await call('/groups/' + f.group + '/planned-doses?date=' + day, caregiver);
+  assert.equal(
+    ok(later, 200, 'PlannedDosePage').items.filter((d) => d.medicationId === med.id).length,
+    4,
+  );
+});
+
 test('QA-BIZ-07 claim ownership, conflicting ack, skip reason and correction history', async () => {
   const f = await fixture(db),
     other = await fixture(db);

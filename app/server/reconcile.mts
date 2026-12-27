@@ -3,7 +3,7 @@ import { syntheticOnly } from './app-env.mts';
 import { randomUUID } from 'node:crypto';
 import { connect, tx } from './db.mts';
 import { qaGroupScope } from './qa-scope.mts';
-import { generateSlots, type StoredRegimen } from './schedules.mts';
+import { generateSlots, slotRefillMs, type StoredRegimen } from './schedules.mts';
 import { cleanupVault } from './vault-cleanup.mts';
 import { idText } from './domain-types.mts';
 import { publishOutbox } from './outbox.mts';
@@ -213,7 +213,7 @@ async function pass() {
       frequencyType: { $ne: 'PRN' },
       $or: [
         { generationThrough: { $exists: false } },
-        { generationThrough: { $lt: new Date(+now + 42 * 3600000) } },
+        { generationThrough: { $lt: new Date(+now + slotRefillMs) } },
       ],
     },
     { projection: { _id: 1, groupId: 1 } },
@@ -229,7 +229,7 @@ async function pass() {
         },
         o,
       );
-      if (m && (!m.generationThrough || +m.generationThrough < +new Date() + 42 * 3600000))
+      if (m && (!m.generationThrough || +m.generationThrough < +new Date() + slotRefillMs))
         await generateSlots(db, m, s);
     });
   }
@@ -266,7 +266,11 @@ async function pass() {
       for (const member of members) {
         const time = new Date();
         await c('notifications').updateOne(
-          { userId: member.userId, dedupeKey: 'DOSE_REMINDER:' + idText(d._id) },
+          {
+            userId: member.userId,
+            // With its time: a dose moved by an edit is reminded of again at the new time.
+            dedupeKey: 'DOSE_REMINDER:' + idText(d._id) + ':' + d.scheduledAt.toISOString(),
+          },
           {
             $setOnInsert: {
               groupId: d.groupId,

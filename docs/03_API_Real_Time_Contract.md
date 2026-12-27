@@ -13,7 +13,7 @@ OpenAPI lists methods, paths, DTOs and status families. FSD §2 controls resourc
 | Groups | GET/POST groups; GET/PATCH groups/{groupId}; GET/PUT groups/{groupId}/emergency-contacts; GET groups/{groupId}/members | list only own; create policy; A/F edits; contact replacement versioned |
 | Membership | GET/POST groups/{groupId}/invites; DELETE groups/{groupId}/invites/{inviteId}; POST invites/accept; GET groups/{groupId}/redemptions; POST groups/{groupId}/redemptions/{redemptionId}/decision; PATCH/DELETE groups/{groupId}/members/{userId}; POST groups/{groupId}/leave; POST groups/{groupId}/transfer-admin | A manage, leave self, atomic last-admin and use count; token once, listing never secret |
 | Tasks | GET/POST groups/{groupId}/tasks; GET/PATCH tasks/{taskId}; PATCH tasks/{taskId}/assign; POST tasks/{taskId}/respond, complete, cancel, correct; PATCH tasks/{taskId}/checklist/{itemId}; GET/POST tasks/{taskId}/notes | FSD §2, version + assignment guard; conditional completion, valid links |
-| Medication | GET/POST groups/{groupId}/medications; GET/PATCH medications/{medId}; PATCH medications/{medId}/stop; POST medications/{medId}/prn-logs; GET groups/{groupId}/medication-logs; GET groups/{groupId}/dose-summary; POST medication-logs/{logId}/claim, release, ack, correct | schedule revision, slot CAS, PRN warning acknowledgement, late/skip reasons |
+| Medication | GET/POST groups/{groupId}/medications; GET/PATCH medications/{medId}; PATCH medications/{medId}/stop; POST medications/{medId}/prn-logs; GET groups/{groupId}/medication-logs; GET groups/{groupId}/dose-summary; GET groups/{groupId}/planned-doses; POST medication-logs/{logId}/claim, release, ack, correct | schedule revision, slot CAS, PRN warning acknowledgement, late/skip reasons |
 | Vault | POST groups/{groupId}/documents/presign-upload; GET upload-sessions/{uploadId}; POST upload-sessions/{uploadId}/validate; POST groups/{groupId}/documents; GET groups/{groupId}/documents; GET documents/{docId}; GET documents/{docId}/content; PATCH documents/{docId}/sharing; DELETE documents/{docId}; POST documents/{docId}/restore | uploader session + validated object; metadata commit; gateway streams authorized bytes; no v2 direct presigned GET |
 | History/SOS | GET groups/{groupId}/timeline, audit-logs; POST groups/{groupId}/emergency-notes | source-filtered timeline; audit A/F; manual note by A/F |
 | Notifications | GET notifications; GET notifications/unread-count; POST notifications/{notificationId}/read; POST notifications/read-all; POST devices; DELETE devices/{deviceId} | current user only; current source authorization; revoke device on logout |
@@ -169,6 +169,14 @@ Join requests in notifications (27 December 2026; no schema or version change). 
 circle's administrators see it, only while the request is pending, and only for a verified account
 that is not disabled, as in `GET /groups/{groupId}/redemptions`. The email is unchanged and names
 nobody.
+
+REST 2.25.0 (27 December 2026), planned doses. New `GET /groups/{groupId}/planned-doses?date=`
+(optional `medicationId`), for every active member: the doses of one day on the circle's clock that
+are not created yet, worked out from the active medicines. They have no id and no status and cannot
+be recorded; `nextCursor` is always null. Doses are now created 168 hours ahead (before: 48).
+`PATCH /medications/{medId}` no longer cancels and recreates the future doses: it updates the ones
+still `SCHEDULED`, and only where the edit concerns them (01 §5). Saving without a change raises
+`version` but not `scheduleVersion`.
 
 REST 2.23.1 (27 December 2026), invitation limits removed. Owner decision: the app sets no
 limit yet on how many people a circle invites. `POST /groups/{groupId}/invites` no longer answers
