@@ -430,6 +430,7 @@ of the activity type); the button "Add emergency note" → "Add a note"; "Review
 activity for …" → "What has happened for …, newest first."; one line for an empty list → the
 three empty states above.
 
-Not changed in this step: Activity type is still a drop-down list (the audit suggested chips;
-the list has ten kinds, which would take three or four rows of chips on a phone, so it waits for
-the owner's word); an entry does not open the record it is about (v1.2 step 22).
+Activity type stays a drop-down list (owner decision, 27 December 2026). The audit suggested
+chips; a row of chips for the ten kinds was built and shown to the owner, who found it too
+crowded, and it was taken out again. Not changed in this step: an entry does not open the
+record it is about (v1.2 step 22).
