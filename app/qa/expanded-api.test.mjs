@@ -222,7 +222,18 @@ test('QA-API-03 live GET response schemas for seeded and empty collections', asy
   for (const [path, methods] of Object.entries(rest.paths)) {
     const schema = methods.get?.responses?.['200']?.content?.['application/json']?.schema;
     if (!schema || /\{(?:uploadId|docId|requestId)\}/.test(path)) continue;
-    const concrete = path.replace(/\{([^}]+)\}/g, (_match, id) => String(parameters[id]));
+    // A required query parameter gets a valid value from its schema (a date: today), so a
+    // request such as planned-doses is checked, not refused for the missing parameter.
+    const query = (methods.get.parameters ?? [])
+      .filter((p) => p.in === 'query' && p.required)
+      .map((p) => {
+        assert.equal(p.schema?.format, 'date', 'no sample value for required ' + p.name);
+        return p.name + '=' + new Date().toISOString().slice(0, 10);
+      })
+      .join('&');
+    const concrete =
+      path.replace(/\{([^}]+)\}/g, (_match, id) => String(parameters[id])) +
+      (query ? '?' + query : '');
     await t.test(methods.get.operationId, async () => {
       const result = await request(concrete, f.actors.admin.token);
       assert.equal(result.status, 200);
