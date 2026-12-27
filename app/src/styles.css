@@ -1659,6 +1659,9 @@ input[type='date'] {
   color: var(--muted);
   margin: 12px 0 0;
 }
+.timeline-open {
+  margin: 12px 0 0;
+}
 @media (max-width: 740px) {
   .timeline-event {
     grid-template-columns: 32px minmax(0, 1fr);

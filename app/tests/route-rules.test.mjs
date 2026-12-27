@@ -5,6 +5,7 @@ import {
   historySteps,
   pageTitle,
   parseRoute,
+  recordPages,
   routeFor,
   workspacePages,
 } from '../src/route-rules.mts';
@@ -21,7 +22,7 @@ const state = (over = {}) => ({
   creating: false,
   joining: false,
   page: 'Overview',
-  handover: '',
+  record: '',
   ...over,
 });
 
@@ -50,16 +51,27 @@ test('every page of a circle and every Settings section has an address that read
   assert.equal(formatRoute(null), '');
 });
 
-test('a handover has an address of its own; no other page takes a record', () => {
+test('a handover, a medicine and a document have an address of their own; no other page takes a record', () => {
   const route = { view: 'page', circle, page: 'Handovers', record: handover };
   assert.equal(formatRoute(route), '#/c/' + circle + '/handovers/' + handover);
   assert.deepEqual(parseRoute(formatRoute(route)), route);
-  // A record on another page is not written, and not read.
-  assert.equal(
-    formatRoute({ view: 'page', circle, page: 'Vault', record: handover }),
-    '#/c/' + circle + '/vault',
-  );
-  assert.equal(parseRoute('#/c/' + circle + '/vault/' + handover), null);
+  assert.deepEqual(recordPages, ['Handovers', 'Medications', 'Vault']);
+  for (const page of recordPages) {
+    const one = { view: 'page', circle, page, record: handover };
+    assert.equal(formatRoute(one), '#/c/' + circle + '/' + page.toLowerCase() + '/' + handover);
+    assert.deepEqual(parseRoute(formatRoute(one)), one);
+  }
+  // A record on any other page is not written, and not read.
+  for (const page of workspacePages.filter((p) => !recordPages.includes(p))) {
+    const slug = page.toLowerCase();
+    assert.equal(
+      formatRoute({ view: 'page', circle, page, record: handover }),
+      '#/c/' + circle + '/' + slug,
+    );
+    assert.equal(parseRoute('#/c/' + circle + '/' + slug + '/' + handover), null, page);
+  }
+  assert.equal(parseRoute('#/c/' + circle + '/vault/not-an-id'), null);
+  assert.equal(parseRoute('#/c/' + circle + '/medications/' + handover + '/more'), null);
   assert.equal(parseRoute('#/c/' + circle + '/handovers/not-an-id'), null);
   assert.equal(parseRoute('#/c/' + circle + '/handovers/' + handover + '/more'), null);
 });
@@ -116,17 +128,18 @@ test('what is on screen decides the address; without a workspace there is none',
   );
   assert.deepEqual(routeFor(state({ creating: true })), { view: 'create' });
   assert.deepEqual(routeFor(state({ joining: true })), { view: 'join' });
-  // A handover opened on its own counts on Handovers only.
-  assert.deepEqual(routeFor(state({ page: 'Handovers', handover })), {
+  // A record opened on its own counts on the pages that have records, and nowhere else.
+  for (const page of recordPages)
+    assert.deepEqual(routeFor(state({ page, record: handover })), {
+      view: 'page',
+      circle,
+      page,
+      record: handover,
+    });
+  assert.deepEqual(routeFor(state({ page: 'Timeline', record: handover })), {
     view: 'page',
     circle,
-    page: 'Handovers',
-    record: handover,
-  });
-  assert.deepEqual(routeFor(state({ page: 'Vault', handover })), {
-    view: 'page',
-    circle,
-    page: 'Vault',
+    page: 'Timeline',
   });
   // A page name the app does not know is Overview.
   assert.deepEqual(routeFor(state({ page: 'Sync' })), { view: 'page', circle, page: 'Overview' });

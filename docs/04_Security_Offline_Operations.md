@@ -556,13 +556,17 @@ Every page of the signed-in app has an address after "#", for example
   access log, no log line of ours and no `Referer` header. The problem report the screen sends
   (`POST /client-logs`) carries the name of the open view, as before, and never the address.
 - **Ids and page names only.** An address holds the care circle's id, a page name and, for one
-  handover, its id. Ids are the server's opaque 24-character ids. It never holds a recipient's or
+  handover, medicine or document (since UI/UX step 22), its id. Ids are the server's opaque 24-character ids. It never holds a recipient's or
   a member's name, a handover's title, a medicine, a date or any other care content. Anything in
   the place of an id that is not 24 hexadecimal characters is not an address.
 - **An address is not access.** Every record is still read from the server with the person's
   session, under the same checks as before. Someone given a link to a circle they are not in is
-  told "That care circle is not available to this account." and sees nothing of it; a handover
-  they may not read is answered the same way as one that does not exist.
+  told "That care circle is not available to this account." and sees nothing of it; a handover,
+  medicine or document they may not read is answered the same way as one that does not exist.
+- **A document's address reads its record, never its content.** Opening
+  `#/c/<circle id>/vault/<document id>` asks for the document's record (title, category, date,
+  type, size, sharing), which is not a recorded read. The content is read, and that read
+  recorded, only when the person presses Preview or Download; a reload or a link cannot cause it.
 - **Where it stays on the device.** In the address bar, and in the browser's history and its
   suggestions, together with the tab title. The title is the page and the product only
   ("Handovers · Ovi"), never a person's or a circle's name. Each history entry also carries a

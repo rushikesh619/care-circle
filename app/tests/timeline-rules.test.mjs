@@ -4,6 +4,7 @@ import {
   dayHeading,
   dayIn,
   entryActor,
+  entryTarget,
   entryTime,
   eventFamily,
   eventLabel,
@@ -134,4 +135,45 @@ test('the Filters button counts what narrows the list', () => {
   assert.equal(filterCount({ entryType: 'TASK_COMPLETED', fromDay: '2026-12-01', toDay: '' }), 2);
   assert.equal(filterCount({ entryType: undefined, toDay: '2026-12-27' }), 1);
   assert.equal(NOTE_MAX, 2000);
+});
+
+test('entryTarget: an entry leads to the record it is about, or to Team; a note leads nowhere', () => {
+  const id = '0000000000000000000000a1';
+  const entry = (entryType, sourceType, referenceId = id) => ({
+    entryType,
+    sourceType,
+    referenceId,
+  });
+  assert.deepEqual(entryTarget(entry('TASK_COMPLETED', 'TASK')), {
+    page: 'Handovers',
+    record: id,
+    action: 'Open handover',
+  });
+  assert.deepEqual(entryTarget(entry('TASK_CORRECTED', 'TASK')), {
+    page: 'Handovers',
+    record: id,
+    action: 'Open handover',
+  });
+  for (const type of ['MEDICATION_STARTED', 'MEDICATION_UPDATED', 'MEDICATION_STOPPED'])
+    assert.deepEqual(entryTarget(entry(type, 'MEDICATION')), {
+      page: 'Medications',
+      record: id,
+      action: 'Open medicine',
+    });
+  assert.deepEqual(entryTarget(entry('DOCUMENT_UPLOADED', 'DOCUMENT')), {
+    page: 'Vault',
+    record: id,
+    action: 'Open document',
+  });
+  // Joining and leaving are sent as about the circle: they lead to Team, with no record.
+  for (const type of ['MEMBER_JOINED', 'MEMBER_REMOVED'])
+    assert.deepEqual(entryTarget(entry(type, 'GROUP')), { page: 'Team', action: 'Open Team' });
+  // A note is its own record, and the circle's creation has none.
+  assert.equal(entryTarget(entry('EMERGENCY_NOTE', 'EMERGENCY_NOTE')), null);
+  assert.equal(entryTarget(entry('GROUP_CREATED', 'GROUP')), null);
+  // Anything that is not an id is never put into an address.
+  for (const bad of ['', 'not-an-id', id + '/x', '0000000000000000000000A1'])
+    assert.equal(entryTarget(entry('TASK_COMPLETED', 'TASK', bad)), null, bad);
+  // A kind this version does not know has no button.
+  assert.equal(entryTarget(entry('SOMETHING_NEW', 'SOMETHING')), null);
 });

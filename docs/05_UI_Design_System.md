@@ -435,8 +435,30 @@ three empty states above.
 
 Activity type stays a drop-down list (owner decision, 27 December 2026). The audit suggested
 chips; a row of chips for the ten kinds was built and shown to the owner, who found it too
-crowded, and it was taken out again. Not changed in this step: an entry does not open the
-record it is about (v1.2 step 22).
+crowded, and it was taken out again.
+
+**Entries open their record** (UI/UX step 22; no API change; rule `entryTarget` in
+`timeline-rules.mts`). Each entry has one button, named with its entry for screen readers
+("Open handover: Cardiology appointment"):
+
+| Entry | Button | Where it leads |
+| ----- | ------ | -------------- |
+| Handover completed, outcome corrected | Open handover | Handovers, with that handover first |
+| Medicine added, updated, stopped | Open medicine | Medications on its Medicines view, with that medicine first |
+| Document uploaded | Open document | The Vault, with that document's card first |
+| Member joined, member removed | Open Team | Team |
+| Coordination note, care circle created | none | The entry is the record |
+
+- The record is shown on its own in a panel headed "Opened from a link", above the page's list
+  and whatever the list's filters are (a stopped medicine or an older document is found too).
+  "Show all …" puts the panel away. The hook is shared: `useFocusedRecord` in `care-common.tsx`.
+- **A document opens as its card, not as its preview** (owner decision, 27 December 2026):
+  opening a preview is a recorded read of the document, so it stays one deliberate press.
+- The record has an address of its own, so the browser's Back returns to the Timeline.
+- The server lists an entry only while the person may read what it is about, so a button does
+  not normally lead to a refusal. If the record has gone in the meantime, the page says "That
+  medicine is no longer available to you." (or handover, or document), shows its list, and the
+  record's address is not kept in the history.
 
 ### Page addresses (UI/UX step 19, no API change)
 
@@ -449,6 +471,8 @@ the browser's history, or an address typed or followed from a link, into "show t
 | ------- | ----- |
 | `#/c/<circle id>/overview` (also `handovers`, `medications`, `vault`, `timeline`, `team`, `notifications`) | That page of that care circle |
 | `#/c/<circle id>/handovers/<handover id>` | Handovers with that handover first, in a panel headed "Opened from a link" |
+| `#/c/<circle id>/medications/<medicine id>` (since step 22) | Medications on its Medicines view, with that medicine first in the same kind of panel |
+| `#/c/<circle id>/vault/<document id>` (since step 22) | The Vault with that document's card first; its content is not read |
 | `#/settings/profile` (also `security`, `notifications`, `privacy`) | That section of Settings |
 | `#/create`, `#/join` | "Create a care circle" and "Join a care circle", opened from the circle switcher |
 
