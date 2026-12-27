@@ -533,6 +533,14 @@ reaches no access log; this section says what the screen does with it.
 - **Removed** as soon as the code is used, when the person chooses "Enter a different code", or
   when they go back from the join screen. It is not removed on sign-out, so that a person who
   signed in to the wrong account can sign in to the right one and still join.
+- **QR code** (UI/UX step 23). A code to share is also shown as a QR code of its link, and can
+  be saved as a picture (`care-circle-invitation.png`). Both are drawn on the device
+  (`app/src/invite-qr.mts`, `qr-matrix.mjs`); nothing is fetched and nothing is stored. Only
+  this app's own invitation link is ever encoded: a complete code, on the app's origin over
+  https (http only on this computer). The picture's two lines name no person and no circle.
+  Whoever has the picture can ask to join, as with the link; every such request still waits
+  for the administrator's approval, and the dialog says to send the picture privately. An
+  invitation by email has no QR code: it works only for one address and the app sends it.
 - **One press, not none.** Opening a link never joins by itself: the person presses "Join
   circle". A link is something another person sent, and following it must not change anything
   before the person has seen what it is.

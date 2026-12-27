@@ -380,6 +380,10 @@ test('a code to share: for one person by default, for several on request; the re
     origin + '/#invite=' + codeOf('a'),
   );
   await expect(result.locator('code')).toHaveText(codeOf('a'));
+  // The link as a QR code, to scan in person, and as a picture to print or send.
+  const qr = result.getByRole('img', { name: 'Invitation QR code' });
+  await expect(qr).toBeVisible();
+  await expect(qr.locator('path')).toHaveAttribute('d', /^M\d+ \d+h1v1h-1z/);
   expect(state.calls[0]).toMatchObject({
     method: 'POST',
     path: base + '/invites',
@@ -390,6 +394,14 @@ test('a code to share: for one person by default, for several on request; the re
   await result.getByRole('button', { name: 'Copy code' }).click();
   await expect(result.getByRole('status')).toHaveText('Code copied. Send it privately.');
   expect(await copied(page)).toEqual([origin + '/#invite=' + codeOf('a'), codeOf('a')]);
+  const [picture] = await Promise.all([
+    page.waitForEvent('download'),
+    result.getByRole('button', { name: 'Save as image' }).click(),
+  ]);
+  expect(picture.suggestedFilename()).toBe('care-circle-invitation.png');
+  await expect(result.locator('.invite-qr').getByRole('status')).toHaveText(
+    'Picture saved. Anyone who scans it can ask to join, so send it privately.',
+  );
   await noOverflow(page);
   await result.getByRole('button', { name: 'Done' }).click();
   await expect(result).toHaveCount(0);
@@ -673,6 +685,9 @@ test('invitations show who they are for, their use and their end; sharing, repla
     'works only for the account with the address sagar@example.test',
   );
   await expect(share.getByLabel('Invitation link')).toHaveValue(origin + '/#invite=' + codeOf('r'));
+  // An invitation by email belongs to one address: no QR code to scan in person.
+  await expect(share.getByRole('img', { name: 'Invitation QR code' })).toHaveCount(0);
+  await expect(share.getByRole('button', { name: 'Save as image' })).toHaveCount(0);
   await expect.poll(() => changes(state)).toEqual(['POST /invites/' + id(31) + '/reveal']);
   await share.getByRole('button', { name: 'Done' }).click();
 
