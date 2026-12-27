@@ -24,13 +24,6 @@ const member = (n, name, role) => ({
   role,
   version: 1,
 });
-const contact = {
-  id: '000000000000000000000041',
-  name: 'Fictional contact',
-  category: 'FAMILY',
-  phone: '+12025550123',
-  priority: 1,
-};
 
 /** Mocks one circle. `state` holds the role, the members and the contacts its records show. */
 async function mock(page, state) {
