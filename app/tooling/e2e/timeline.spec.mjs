@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { goTo } from './shell-actions.mjs';
 
 // The Timeline page (UI/UX step 18): entries gathered under the day they happened, a note added
 // in a dialog, filters behind a button on phones, three different empty lists, and no Audit
@@ -158,10 +159,7 @@ async function open(page, state) {
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  await page
-    .getByRole('navigation', { name: 'Care workspace' })
-    .getByRole('button', { name: 'Timeline', exact: true })
-    .click();
+  await goTo(page, 'Timeline');
   await expect(page.getByRole('heading', { name: 'Care timeline' })).toBeVisible();
 }
 const days = (page) => page.locator('.timeline-day');
@@ -283,14 +281,8 @@ test('a new circle, a filter with no match and a failed load each say something 
 
   // A list that could not be loaded is not called empty.
   state.failNext = true;
-  await page
-    .getByRole('navigation', { name: 'Care workspace' })
-    .getByRole('button', { name: 'Team', exact: true })
-    .click();
-  await page
-    .getByRole('navigation', { name: 'Care workspace' })
-    .getByRole('button', { name: 'Timeline', exact: true })
-    .click();
+  await goTo(page, 'Team');
+  await goTo(page, 'Timeline');
   await expect(page.getByText('The timeline could not be loaded.')).toBeVisible();
   await expect(page.getByText('Nothing has happened yet.')).toHaveCount(0);
   state.entries = history();

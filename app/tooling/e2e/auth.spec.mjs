@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+  goTo,
   openNotifications,
   openSection,
   openSettings,
@@ -536,7 +537,7 @@ test('caregivers have no relationship field in the roster, role dialog or invite
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  await page.getByRole('button', { name: 'Team', exact: true }).click();
+  await goTo(page, 'Team');
   const row = (name) => page.locator('.team-row', { hasText: name }).locator('.team-row-meta');
   await expect(row('QA helper')).toHaveText('Caregiver');
   await expect(row('QA sibling')).toContainText('Family member');
@@ -1356,7 +1357,7 @@ test('offline: last snapshot stays read-only with freshness; reconnect replaces 
   await expect(page.getByText('Fictional recipient · Offline')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Fictional recipient' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Team', exact: true }).click();
+  await goTo(page, 'Team');
   await expect(page.getByText('Offline copy from')).toBeVisible();
   await expect(
     page.locator('.team-row', { hasText: 'QA admin' }).getByText('You', { exact: true }),
@@ -1452,7 +1453,7 @@ test('offline: a dropped connection the browser still calls online is detected a
   await expect(banner).toContainText('Offline · read-only', { timeout: 20000 });
   expect(await page.evaluate(() => navigator.onLine)).toBe(true);
   await expect(page.getByRole('heading', { name: 'Workspace unavailable' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Team', exact: true }).click();
+  await goTo(page, 'Team');
   await expect(
     page.locator('.team-row', { hasText: 'QA carer' }).getByText('You', { exact: true }),
   ).toBeVisible();

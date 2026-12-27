@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { goTo } from './shell-actions.mjs';
 
 // Real flow (APP_ENV=stage or production): the server reports dataMode "real" on /health/live
 // and the app drops every synthetic-data label, asks for agreement to the care-coordination
@@ -246,7 +247,7 @@ test('the real flow shows no synthetic wording and records the care-coordination
   expect(contactSaves).toHaveLength(2);
 
   // The invite dialog asks for people's own email addresses, not "test" ones.
-  await page.getByRole('button', { name: 'Team', exact: true }).click();
+  await goTo(page, 'Team');
   await page.getByRole('button', { name: 'Invite someone' }).click();
   const invite = page.getByRole('dialog', { name: 'Invite a member' });
   await invite.getByRole('radio', { name: /^Invite by email/ }).check();

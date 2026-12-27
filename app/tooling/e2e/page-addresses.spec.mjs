@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openSection, openSettings, signOut } from './shell-actions.mjs';
+import { goTo, openSection, openSettings, signOut } from './shell-actions.mjs';
 
 // Page addresses (UI/UX step 19): every page of the signed-in app, and a handover opened on its
 // own, has an address after "#". A reload comes back to it, the browser's Back and Forward move
@@ -225,7 +225,7 @@ test('each page has an address; Back and Forward move between pages and a reload
 
   await nav(page, 'Handovers').click();
   await at(page, home + '/handovers');
-  await nav(page, 'Timeline').click();
+  await goTo(page, 'Timeline');
   await at(page, home + '/timeline');
   await expect(page).toHaveTitle(/^Timeline · Ovi/);
   // The title never carries the recipient's name: it stays in the browser's history.
@@ -321,7 +321,7 @@ test('a handover has an address of its own, from a link or from a notification',
 
   // A handover that cannot be read says so and is not left in the history: Back does not land
   // on it again.
-  await nav(page, 'Team').click();
+  await goTo(page, 'Team');
   await follow(page, home + '/handovers/' + missingTaskId);
   await expect(page.getByText('That handover is no longer available to you.')).toBeVisible();
   await at(page, home + '/handovers');
@@ -383,7 +383,7 @@ test('an address that names nothing, or a circle of another account, leaves the 
 }) => {
   const state = newState();
   await workspace(page, state);
-  await nav(page, 'Team').click();
+  await goTo(page, 'Team');
   await at(page, home + '/team');
   for (const nothing of [
     '#/nowhere',
@@ -422,7 +422,7 @@ test('Back closes an open dialog first, asks before unsaved text is lost, and ke
   const state = newState();
   await workspace(page, state);
   await nav(page, 'Handovers').click();
-  await nav(page, 'Timeline').click();
+  await goTo(page, 'Timeline');
   await at(page, home + '/timeline');
   await page.getByRole('button', { name: 'Add a note', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Add a note to the timeline' });
@@ -486,7 +486,7 @@ test('whoever signs in after a session ended starts on Overview, whatever page w
 }) => {
   const state = newState();
   await workspace(page, state);
-  await nav(page, 'Timeline').click();
+  await goTo(page, 'Timeline');
   await at(page, home + '/timeline');
   // The session ends without a sign-out (withdrawn, or run out): the reload finds none.
   state.session = false;

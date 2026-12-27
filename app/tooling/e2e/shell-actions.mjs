@@ -1,4 +1,21 @@
-// Steps through the workspace header that several browser tests share.
+// Steps through the workspace header and menu that several browser tests share.
+
+/**
+ * Opens a page from the workspace menu. On a phone the menu is a bar at the bottom of the
+ * screen and Timeline and Team are behind "More" (UI/UX step 20); on a wide screen every page
+ * is in the sidebar.
+ */
+export async function goTo(page, name) {
+  const menu = page.getByRole('navigation', { name: 'Care workspace' });
+  await menu.waitFor();
+  const direct = menu.getByRole('button', { name, exact: true });
+  if (await direct.isVisible()) return direct.click();
+  await menu.getByRole('button', { name: 'More', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'More' })
+    .getByRole('button', { name, exact: true })
+    .click();
+}
 
 /** Opens Settings from the account menu, then one of its sections when `section` is given. */
 export async function openSettings(page, section) {

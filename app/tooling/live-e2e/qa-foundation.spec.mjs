@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import mongoose from 'mongoose';
 import { fixture, qaDatabase } from '../../qa/fixtures.mjs';
-import { openSettings, signOut } from '../e2e/shell-actions.mjs';
+import { goTo, openSettings, signOut } from '../e2e/shell-actions.mjs';
 import { accessible } from './accessibility.mjs';
 
 test('QA-UI-01 signed-out keyboard navigation and accessibility', async ({ page }) => {
@@ -51,9 +51,15 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
     if (await dismiss.count()) await dismiss.first().click();
     await expect(dismiss).toHaveCount(0);
     for (const tab of ['Overview', 'Handovers', 'Medications', 'Vault', 'Timeline', 'Team']) {
+      // On a phone Timeline and Team are behind "More", which is then the marked item.
+      await goTo(page, tab);
       const button = nav.getByRole('button', { name: tab, exact: true });
-      await button.click();
-      await expect(button).toHaveAttribute('aria-current', 'page');
+      if (await button.isVisible()) await expect(button).toHaveAttribute('aria-current', 'page');
+      else
+        await expect(nav.getByRole('button', { name: 'More', exact: true })).toHaveAttribute(
+          'aria-current',
+          'true',
+        );
       await expect(
         page.getByRole('heading', {
           name: tab === 'Overview' ? 'Care overview' : tab,
