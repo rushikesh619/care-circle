@@ -248,16 +248,37 @@ test('a handover notification shows its title only to someone who may read the h
 
 test('a join request is shown to admins only, and only while it waits for a decision', async () => {
   const f = circle(),
-    request = { _id: id(), groupId: f.group, status: 'PENDING_APPROVAL' },
-    db = fakeDatabase({ invite_redemptions: [request] });
+    applicant = {
+      _id: id(),
+      name: 'Fictional applicant',
+      emailVerifiedAt: new Date(),
+      synthetic: true,
+    },
+    request = {
+      _id: id(),
+      groupId: f.group,
+      userId: applicant._id,
+      status: 'PENDING_APPROVAL',
+    },
+    db = fakeDatabase({ invite_redemptions: [request], users: [applicant] });
   const about = (member) =>
     notificationSource(
       db,
       { userId: f.people[member], groupId: f.group, sourceId: request._id, type: 'JOIN_REQUEST' },
       { userId: f.people[member], role: f.roles[member] },
     );
-  assert.deepEqual(await about('admin'), { type: 'JOIN_REQUEST' });
+  assert.deepEqual(await about('admin'), {
+    type: 'JOIN_REQUEST',
+    applicantName: 'Fictional applicant',
+  });
   assert.equal(await about('family'), null);
+  // An account that is disabled or not verified is not named; the request still shows.
+  const account = db.rows('users')[0];
+  account.disabledAt = new Date();
+  assert.deepEqual(await about('admin'), { type: 'JOIN_REQUEST' });
+  account.disabledAt = null;
+  account.emailVerifiedAt = null;
+  assert.deepEqual(await about('admin'), { type: 'JOIN_REQUEST' });
   db.rows('invite_redemptions')[0].status = 'APPROVED';
   assert.equal(await about('admin'), null);
 });

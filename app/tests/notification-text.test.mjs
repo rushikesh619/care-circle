@@ -84,6 +84,19 @@ test('reminders, alerts and records with nobody to name keep a plain label', () 
     say({ type: 'JOIN_REQUEST', sourceType: 'JOIN_REQUEST' }),
     'Request to join this care circle',
   );
+  assert.deepEqual(
+    notificationText(
+      {
+        id: 'n',
+        state: 'UNREAD',
+        type: 'JOIN_REQUEST',
+        sourceType: 'JOIN_REQUEST',
+        actorName: 'Asha',
+      },
+      me,
+    ),
+    { title: 'Asha asked to join this care circle' },
+  );
   // A type this build does not know is shown readably, never as a sentence.
   assert.equal(say({ type: 'TASK_ARCHIVED', actorName: 'Asha' }), 'TASK ARCHIVED');
   assert.equal(say({ type: 'SOMETHING_NEW' }), 'SOMETHING NEW');

@@ -170,7 +170,7 @@ export function mountNotifications(
   function project({ n, source: about }: VisibleRow, names: Map<string, string>) {
     const named = (u: Id | undefined) =>
         u ? names.get(idText(n.groupId) + ':' + idText(u)) : undefined,
-      actorName = named(n.actorId),
+      actorName = about.applicantName?.slice(0, 200) ?? named(n.actorId),
       subjectName = named(n.subjectId);
     return dto('Notification', {
       ...n,

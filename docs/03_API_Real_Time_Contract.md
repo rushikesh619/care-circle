@@ -164,6 +164,12 @@ request's sort and filters and returns 400 `INVALID_CURSOR` if reused with diffe
 schemas are unchanged. Members and the circle list are bounded and unpaginated; the UI filters and
 sorts them in the browser.
 
+Join requests in notifications (27 December 2026; no schema or version change). In the inbox list `Notification.actorName` of a
+`JOIN_REQUEST` is now the display name of the person asking to join (before: never set). Only the
+circle's administrators see it, only while the request is pending, and only for a verified account
+that is not disabled, as in `GET /groups/{groupId}/redemptions`. The email is unchanged and names
+nobody.
+
 REST 2.23.1 (27 December 2026), invitation limits removed. Owner decision: the app sets no
 limit yet on how many people a circle invites. `POST /groups/{groupId}/invites` no longer answers
 `422 GROUP_CAPACITY_REACHED` for pending invitations or `429 RATE_LIMITED` for invited addresses

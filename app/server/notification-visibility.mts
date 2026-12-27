@@ -1,10 +1,12 @@
 // Whether a stored notification is still current for its recipient, and what it is about.
 // Shared by the inbox read model and email delivery so an email is never sent for something the
-// inbox would hide. The source details returned here (a handover's title) are the only record
-// details a notification carries, and only for a viewer who may read that record.
+// inbox would hide. The source details returned here (a handover's title, the name of a person
+// asking to join) are the only record details a notification carries, and only for a viewer who
+// may read that record.
 import type { Database } from './db.mts';
 import type { Id, Session } from './http-types.mts';
 import { sameId, type TaskAccess } from './domain-types.mts';
+import { syntheticOnly } from './app-env.mts';
 import { taskReadable } from './rules.mts';
 import { alertVisible, isHandoverAlert, type AlertTask } from './handover-alerts.mts';
 import {
@@ -24,8 +26,15 @@ export type VisibleNotification = {
 };
 export type NotificationViewer = { userId: Id; role: string };
 export type NotificationSourceType = 'TASK' | 'DOSE' | 'JOIN_REQUEST';
-/** What a visible notification points at. `title` is set for handovers only. */
-export type NotificationSource = { type: NotificationSourceType; title?: string };
+/**
+ * What a visible notification points at. `title` is set for handovers only, `applicantName` for
+ * join requests only: the applicant is not a member, so no membership can name them.
+ */
+export type NotificationSource = {
+  type: NotificationSourceType;
+  title?: string;
+  applicantName?: string;
+};
 
 const managerRoles = ['PRIMARY_ADMIN', 'FAMILY_MEMBER'];
 
@@ -91,12 +100,32 @@ export async function notificationSource(
   }
   // A join request concerns admins only, and only while it still waits for a decision.
   if (n.type === 'JOIN_REQUEST') {
-    return viewer.role === 'PRIMARY_ADMIN' &&
-      (await db
-        .collection<{ _id: Id; groupId: Id; status: string }>('invite_redemptions')
-        .findOne({ _id: n.sourceId, groupId: n.groupId, status: 'PENDING_APPROVAL' }, opt))
-      ? { type: 'JOIN_REQUEST' }
-      : null;
+    if (viewer.role !== 'PRIMARY_ADMIN') return null;
+    const request = await db
+      .collection<{ _id: Id; groupId: Id; userId: Id; status: string }>('invite_redemptions')
+      .findOne({ _id: n.sourceId, groupId: n.groupId, status: 'PENDING_APPROVAL' }, opt);
+    if (!request) return null;
+    // Named under the same conditions as in the admin's list of join requests.
+    const applicant = await db
+      .collection<{
+        _id: Id;
+        name?: unknown;
+        emailVerifiedAt?: unknown;
+        disabledAt?: Date | null;
+        synthetic?: boolean;
+      }>('users')
+      .findOne(
+        { _id: request.userId, ...syntheticOnly(), disabledAt: null },
+        { ...opt, projection: { name: 1, emailVerifiedAt: 1 } },
+      );
+    return {
+      type: 'JOIN_REQUEST',
+      ...(applicant?.emailVerifiedAt instanceof Date &&
+      typeof applicant.name === 'string' &&
+      applicant.name
+        ? { applicantName: applicant.name }
+        : {}),
+    };
   }
   return null;
 }

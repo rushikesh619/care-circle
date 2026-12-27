@@ -59,6 +59,7 @@ export function notificationText(
 ): { title: string; detail?: string } {
   const who = n.actorName,
     what = n.sourceTitle ? '“' + n.sourceTitle + '”' : 'a handover';
+  if (who && n.type === 'JOIN_REQUEST') return { title: who + ' asked to join this care circle' };
   if (!who || !n.type.startsWith('TASK_') || !(n.type in notificationLabels))
     return { title: label(n.type), ...(n.sourceTitle ? { detail: n.sourceTitle } : {}) };
   const toSubject = n.subjectName && n.subjectId !== me ? ' to ' + n.subjectName : '';
