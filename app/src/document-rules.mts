@@ -31,6 +31,13 @@ export const categoryFilterLabels: Record<Category, string> = {
   OTHER: 'Other',
 };
 export const parseCategory = (v: string): Category | '' => categories.find((c) => c === v) ?? '';
+
+/**
+ * How many choices narrow the vault's list: a category, and archived records in place of the
+ * current ones. The order of the list is not a filter. Shown as "Filters (1)" on a phone.
+ */
+export const vaultFilterCount = (f: { category: string; archived: boolean }): number =>
+  (f.category ? 1 : 0) + (f.archived ? 1 : 0);
 export const categoryLabel = (v: string): string => {
   const known = parseCategory(v);
   return known ? categoryLabels[known] : 'Other';

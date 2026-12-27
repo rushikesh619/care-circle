@@ -27,6 +27,7 @@ import { AsNeededDialog, StopMedicineDialog } from './MedicineDialogs';
 import { MedicineForm } from './MedicineForm';
 import { safeHandler } from './safe-handler';
 import { EmptyState } from './ui/EmptyState';
+import { FilterPanel } from './ui/FilterPanel';
 import { Icon } from './ui/Icon';
 import { SkeletonCards } from './ui/Skeleton';
 
@@ -59,8 +60,7 @@ export function Medications(
     [open, setOpen] = useState<Open | null>(p.startCreate ? { kind: 'create' } : null),
     [date, setDate] = useState(today),
     [doseFilters, setDoseFilters] = useState<ListFilters>(doseDefaults),
-    [medicineFilters, setMedicineFilters] = useState<ListFilters>(medicineDefaults),
-    [filtersShown, setFiltersShown] = useState(false);
+    [medicineFilters, setMedicineFilters] = useState<ListFilters>(medicineDefaults);
   const base = '/groups/' + p.group.id,
     // The day is always shown in time order, so only the filters go to the server.
     logs = usePage(
@@ -326,42 +326,30 @@ export function Medications(
                 </p>
               </div>
             )}
-            <button
-              type="button"
-              className="with-icon day-filters-toggle"
-              aria-expanded={filtersShown}
-              aria-controls={ids + 'filters'}
-              onClick={() => setFiltersShown(!filtersShown)}
-            >
-              <Icon name="filter" size={18} />
-              {filterCount ? 'Filters (' + filterCount + ')' : 'Filters'}
-            </button>
-            <div id={ids + 'filters'}>
-              {filtersShown && (
-                <ListControls
-                  label="Filter doses"
-                  value={doseFilters}
-                  onChange={setDoseFilters}
-                  defaults={doseDefaults}
-                  sort={false}
-                  fields={[
-                    {
-                      kind: 'select',
-                      key: 'status',
-                      label: 'Status',
-                      options: ['SCHEDULED', 'TAKEN', 'SKIPPED', 'MISSED', 'CANCELLED'],
-                    },
-                    {
-                      kind: 'select',
-                      key: 'medicationId',
-                      label: 'Medicine',
-                      allLabel: 'All medicines',
-                      options: meds.items.map((m) => ({ value: m.id, label: m.name })),
-                    },
-                  ]}
-                />
-              )}
-            </div>
+            <FilterPanel title="Filter doses" count={filterCount} wide="folded">
+              <ListControls
+                label="Filter doses"
+                value={doseFilters}
+                onChange={setDoseFilters}
+                defaults={doseDefaults}
+                sort={false}
+                fields={[
+                  {
+                    kind: 'select',
+                    key: 'status',
+                    label: 'Status',
+                    options: ['SCHEDULED', 'TAKEN', 'SKIPPED', 'MISSED', 'CANCELLED'],
+                  },
+                  {
+                    kind: 'select',
+                    key: 'medicationId',
+                    label: 'Medicine',
+                    allLabel: 'All medicines',
+                    options: meds.items.map((m) => ({ value: m.id, label: m.name })),
+                  },
+                ]}
+              />
+            </FilterPanel>
           </article>
           {!logs.settled && !logs.items.length ? (
             <SkeletonCards label="Loading doses…" />

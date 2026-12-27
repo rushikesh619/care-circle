@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { goTo, openSection, openSettings, signOut } from './shell-actions.mjs';
+import { goTo, openFilters, openSection, openSettings, signOut } from './shell-actions.mjs';
 
 // Workspace header and Settings (UI/UX step 2): circle switcher, notification bell, account menu
 // and the Settings page. The SOS button's Emergency view is tested in emergency.spec.mjs. Every
@@ -449,9 +449,8 @@ test('history filters offer today and earlier, and keep From on or before To', a
   const state = newState();
   await workspace(page, state);
   await goTo(page, 'Timeline');
-  // On a phone the filters are behind a button.
-  const toggle = page.getByRole('button', { name: /^Filters/ });
-  if (await toggle.isVisible()) await toggle.click();
+  // On a phone the filters open in a sheet.
+  await openFilters(page);
   {
     const filters = page.getByRole('group', { name: 'Filter and sort the care timeline' });
     const from = filters.getByLabel('From', { exact: true }),

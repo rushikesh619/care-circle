@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { recordDose } from './shell-actions.mjs';
+import { closeFilters, openFilters, recordDose } from './shell-actions.mjs';
 
 // Medications (UI/UX step 6): the day's doses by part of the day with a progress line, one dialog
 // for recording a dose, a Medicines view, and panels and dialogs for adding, changing, stopping
@@ -579,9 +579,14 @@ test('filters stay behind a button and say how many are on', async ({ page }) =>
   const state = newState('CAREGIVER', fullDay(), [medicine(21, 'Fictional tablet A')]);
   await workspace(page, state);
   const toggle = page.getByRole('button', { name: /^Filters/ });
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  const phone = page.viewportSize().width <= 740;
+  // A wide screen folds them under the button; a phone opens them in a sheet.
+  if (phone) await expect(toggle).toHaveAttribute('aria-haspopup', 'dialog');
+  else await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByLabel('Status')).toHaveCount(0);
   await toggle.click();
+  if (phone) await expect(page.getByRole('dialog', { name: 'Filter doses' })).toBeVisible();
+  else await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   // The day is always in time order: no sort choice.
   await expect(page.getByLabel('Sort by')).toHaveCount(0);
   await page.getByLabel('Status').selectOption('MISSED');
@@ -589,14 +594,17 @@ test('filters stay behind a button and say how many are on', async ({ page }) =>
   await expect(doseCard(page, 'Fictional tablet B')).toHaveCount(0);
   // A filtered list is not the whole day, so no progress line is shown for it.
   await expect(page.getByRole('progressbar')).toHaveCount(0);
-  await toggle.click();
+  await closeFilters(page);
+  await expect(page.getByLabel('Status')).toHaveCount(0);
   await expect(toggle).toHaveText('Filters (1)');
-  await toggle.click();
+  await openFilters(page);
   await page.getByLabel('Status').selectOption('CANCELLED');
   await expect(page.getByText('No doses match these filters.')).toBeVisible();
+  await closeFilters(page);
   await page.getByRole('button', { name: 'Show all doses' }).click();
   await expect(doseCard(page, 'Fictional tablet B')).toBeVisible();
   await expect(page.getByRole('progressbar')).toBeVisible();
+  await expect(toggle).toHaveText('Filters');
 });
 
 test('a day that cannot be loaded says so instead of looking empty', async ({ page }) => {

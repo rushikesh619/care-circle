@@ -1,4 +1,5 @@
 // Steps through the workspace header and menu that several browser tests share.
+import { expect } from '@playwright/test';
 
 /**
  * Opens a page from the workspace menu. On a phone the menu is a bar at the bottom of the
@@ -33,6 +34,34 @@ export async function reload(page) {
     page.waitForEvent('load'),
     page.evaluate(() => globalThis.location.reload()).catch(() => {}),
   ]);
+}
+
+/**
+ * Shows a list's filters. On a phone they open in a sheet over the page; on a wide screen they
+ * are on the page already, or folded under the same "Filters" button (doses).
+ */
+export async function openFilters(page) {
+  const toggle = page.getByRole('button', { name: /^Filters/ });
+  if (!(await toggle.isVisible())) return;
+  if (await page.getByRole('button', { name: 'Show results' }).isVisible()) return;
+  if ((await toggle.getAttribute('aria-expanded')) === 'true') return;
+  await toggle.click();
+}
+
+/**
+ * Puts the filters away again. On a phone the sheet covers the page, so a test closes it before
+ * it uses the list behind; the choices made in it stay.
+ */
+export async function closeFilters(page) {
+  const done = page.getByRole('button', { name: 'Show results' });
+  if (await done.isVisible()) {
+    await done.click();
+    await expect(done).toHaveCount(0);
+    return;
+  }
+  const toggle = page.getByRole('button', { name: /^Filters/ });
+  if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) === 'true')
+    await toggle.click();
 }
 
 /** Opens Settings from the account menu, then one of its sections when `section` is given. */

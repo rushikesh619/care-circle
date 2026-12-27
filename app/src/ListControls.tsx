@@ -72,8 +72,6 @@ export function ListControls({
   sortLabels = dateSortLabels,
   defaults = emptyFilters(),
   sort = true,
-  id,
-  collapsed,
 }: {
   label: string;
   value: ListFilters;
@@ -85,26 +83,11 @@ export function ListControls({
   defaults?: ListFilters;
   /** False for a list with one fixed order: no "Sort by" choice is offered. */
   sort?: boolean;
-  /** For the "Filters" button that shows and hides this toolbar on a phone (`aria-controls`). */
-  id?: string;
-  /**
-   * Given by a page that puts the toolbar behind a "Filters" button on phones: true while it
-   * is folded away there. On wide screens the toolbar is always shown.
-   */
-  collapsed?: boolean;
 }) {
   const set = (key: string, v: string) =>
     onChange({ ...value, values: { ...value.values, [key]: v } });
   return (
-    <div
-      id={id}
-      className={
-        'list-toolbar' +
-        (collapsed === undefined ? '' : ' collapsible' + (collapsed ? '' : ' filters-open'))
-      }
-      role="group"
-      aria-label={label}
-    >
+    <div className="list-toolbar" role="group" aria-label={label}>
       {sort && (
         <label>
           Sort by

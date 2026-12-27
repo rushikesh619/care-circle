@@ -194,7 +194,7 @@ The Handovers screen moved out of `CareModules.tsx` into its own files: `Handove
 - **Rules for every panel and dialog.** It closes only when the server confirmed the action. A refusal is shown inside it (`errors` on `Dialog`, routed by `ui/error-sink.mts`), because the page's own messages are under the backdrop; what was typed stays. Closing one that holds input asks "Discard changes?" (`ui/use-discard-guard.tsx`). The open panel belongs to the page and is keyed by the handover's id, so a refresh of the list, even a reassignment, does not lose what was typed; the action goes out against the handover's latest version. After a save, focus returns to the control that opened the dialog even though that control was disabled during the save (`ui/restore-focus.ts`).
 - **Maps.** A place opens the link someone pasted exactly as pasted ("Open map"); without one it opens directions to the place's name and address in Apple Maps on Apple devices and Google Maps elsewhere ("Directions"). The field is labelled "Paste a maps link (optional)". `placeLink` in `map-links.mts`.
 - **List states.** Grey placeholder cards on first load; on a filter change the cards stay, dimmed, until the new ones arrive; an empty list says whether nothing exists (with "Create the first handover" for admins and family), nothing matches the filters (with "Show all handovers"), or loading failed.
-- **Filters** are inline on wide screens and behind a "Filters" button on phones (740px and below); the button shows how many are on.
+- **Filters** are inline on wide screens. On phones (740px and below) a "Filters" button shows how many are on and opens them in a sheet (since step 20, part 2; see "Filters on a phone").
 - Status names read "Not started", "Pending acceptance" instead of the raw upper-case codes.
 - New shared pieces in `src/ui/`: `EmptyState`, `SkeletonCards`, `useDiscardGuard`, `restoreFocus`, the error sink, and seven icons.
 
@@ -214,7 +214,7 @@ The Medications screen moved out of `CareModules.tsx` into its own files: `Medic
 - **Stopping and as-needed doses.** Stopping asks for the reason in a dialog. "Record a dose taken" on an as-needed medicine opens a dialog with "Record only a dose that has already been taken. This is not permission to give another dose." and a tick box about the recorded gap; without the tick nothing is sent.
 - **Rules for every panel and dialog** are those of the Handovers step: closes only when the server confirmed, a refusal is shown inside it with the input kept, closing with input asks first, and a refresh of the lists does not discard a half-filled form. After a confirmed action that card waits for its refreshed copy before offering another action.
 - **List states.** Grey placeholders on first load; the cards stay, dimmed, while another day or filter loads; an empty day, an empty filtered list and a failed load each say which it is. From an empty day an admin or family member can add a medicine.
-- **Filters** for doses (status and medicine) sit behind a "Filters" button on every screen size, which shows how many are on. The day is always in time order, so there is no sort choice (`sort={false}` on `ListControls`).
+- **Filters** for doses (status and medicine) sit behind a "Filters" button on every screen size, which shows how many are on. A wide screen unfolds them under the button; a phone opens them in a sheet (since step 20, part 2; see "Filters on a phone"). The day is always in time order, so there is no sort choice (`sort={false}` on `ListControls`).
 - **Wording.** "Medicine" replaces "regimen" on this screen and in the timeline ("Medicine added", "Medicine updated", "Medicine stopped"); "As needed" replaces "PRN"; "Dose", "Instructions" and "Prescribed by" replace the "Recorded …" labels.
 - **Offline.** The offline tracker uses the same cards and parts of the day, shows "Last confirmed: …" in place of a live status, and offers Taken and Skipped only.
 - New shared pieces: `ui/FormDialog.tsx` (the frame of every small form dialog; the handover dialogs now use it too) and `useSettling` in `care-common.tsx` (moved from `Handovers.tsx`).
@@ -224,7 +224,7 @@ The Vault screen is `Vault.tsx` (the page: list, filters and the one open dialog
 
 - **List.** Documents sit under the month they were added ("Added in December 2026"), in the order the server gives them (newest or oldest added first). A card shows a file-type icon, the title, then category · document date · type · size ("Lab report · 8 Dec 2026 · PDF · 640 KB"; whole kilobytes below a megabyte, one decimal above), who can open it as a word with an icon (Private to family and recipient, Shared with caregivers, Archived), who uploaded it and when, and the summary if there is one. There are no thumbnails: every read of a document's content is audited, so the list does not fetch any.
 - **Actions.** One main button: "Preview image" for PNG and JPEG, "Preview PDF" for PDF (since 26 Dec 2026), "Download" for WebP, "Restore" for an archived document. The rest (Download, Share with caregivers or Stop sharing with caregivers, Archive) are in a "More actions" menu. Caregivers get no sharing or archive actions; a family member gets them for documents they uploaded.
-- **Finding a document.** Category chips across the top (All, Prescriptions, Lab reports, Discharge summaries, Scans, Insurance, Other); "Search title" follows what is typed after a short pause, with no Search button; Sort by; "Archived records" for admins and family members.
+- **Finding a document.** Category chips across the top (All, Prescriptions, Lab reports, Discharge summaries, Scans, Insurance, Other); "Search title" follows what is typed after a short pause, with no Search button; Sort by; "Archived records" for admins and family members. On a phone only the search is on the page; the chips, the order and "Archived records" open in a sheet (since step 20, part 2; see "Filters on a phone").
 - **Preview** opens in a dialog over the page, not inside the list, with Download and "Close preview". It follows the rules in `docs/04` ("Bounded raster preview" and "PDF preview"); WebP stays download-only.
 - **PDF preview** (owner decision 26 Dec 2026; `PdfPages.tsx`, `pdf-engine.ts`, rules in `pdf-rules.mts`). The pages are shown as pictures, one at a time, with "Previous" and "Next" and "Page 2 of 5" when there is more than one page; the page turner stays in view while a long page scrolls. A note under the page says that links and form fields do not work in the preview and that Download gives the file for selecting text, zooming or a screen reader. A password-locked PDF, a file that is not a readable PDF and any other failure each say what happened and leave Download. The viewer (pdf.js) is loaded only when a PDF is first previewed, so it adds nothing to the app's start; `vite.config.ts` copies the fonts, character maps and image decoders it asks for by name into `dist/assets/pdfjs-<version>/`. The linked documents of a handover offer "Preview PDF" the same way.
 - **Download** saves the file under the document's title with the extension of its type ("Blood test report.pdf"), without characters a file name cannot hold; before, every file was called `carecircle-document`.
@@ -410,7 +410,8 @@ One card, "Care timeline": what has happened for the recipient, newest first. Co
   ("Add emergency note" / "Close note") is gone.
 - **Filters**: Sort by, Activity type, From, To (From and To: today and earlier, From on or
   before To). From 741 px wide they are always on the page. On a phone they are behind a
-  "Filters" button that counts the filters in use ("Filters (2)") and says whether it is open.
+  "Filters" button that counts the filters in use ("Filters (2)") and opens them in a sheet
+  (since step 20, part 2; see "Filters on a phone").
 - **Loading.** The first load shows placeholders ("Loading the care timeline…"). When a filter or
   the order changes, the entries on screen stay, dimmed and marked busy, until the new ones come.
 - **Empty states** (one at a time, each with an icon, a sentence and one action):
@@ -541,4 +542,31 @@ workspace", on every screen size.
 Unread notifications stay on the header bell, and waiting offline actions on the Sync chip, so
 neither is repeated in the menu.
 
-Part 2 of this step: filters open as a sheet on phones.
+### Filters on a phone: one button, one sheet (UI/UX step 20, part 2; no API change)
+
+Code: `app/src/ui/FilterPanel.tsx`; the screen width comes from `app/src/ui/use-narrow-screen.ts`
+(740 px and below, the same figure as in the style sheet).
+
+| Page | On the page on a phone | In the sheet | Sheet title |
+| ---- | ---------------------- | ------------ | ----------- |
+| Handovers | "Filters" button | Sort by, Status, Assignment, Type, Assignee, Overdue only | Filter handovers |
+| Medications (Doses) | "Filters" button | Status, Medicine | Filter doses |
+| Vault | Search title, "Filters" button | Category, Sort by, Archived records | Filter documents |
+| Timeline | "Filters" button | Sort by, Activity type, From, To | Filter the timeline |
+
+- **The button** reads "Filters", or "Filters (2)" with the number of filters that narrow the
+  list. The order of a list is not counted. It is announced as opening a dialog.
+- **The sheet** comes up from the bottom, as tall as its controls. The list behind follows each
+  choice at once; nothing waits for the sheet to close. "Clear filters" is inside it when a
+  filter is on.
+- **Closing.** "Show results", the close button, Escape, a tap outside and the browser's Back
+  all close it. The choices stay, and focus returns to the "Filters" button.
+- **Why a sheet.** Before, the filters opened inside the page and pushed the list down: on
+  Handovers six controls, on the Vault three rows of chips and three fields before the first
+  document. Now the first records are on the first screen.
+- **Wide screens are unchanged**: filters on the page on Handovers, Vault and Timeline; folded
+  under the button on Doses.
+- **Turning the phone** to a wide layout with the sheet open closes the sheet and shows the
+  filters on the page, with the same choices.
+- The controls in the sheet are the ones on the page of a wide screen (same names, same group
+  names), so a rule or a test written for one holds for the other.

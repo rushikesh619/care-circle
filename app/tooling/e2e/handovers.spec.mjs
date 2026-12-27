@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { closeFilters, openFilters } from './shell-actions.mjs';
 
 // Handovers (UI/UX step 5): compact cards with one main action and a menu, a details panel, a
 // create and edit panel, and dialogs for assigning, declining, cancelling, notes and outcomes.
@@ -132,9 +133,16 @@ async function workspace(page, state) {
       if (path === '/groups/' + groupId + '/tasks') {
         state.listQueries.push(url.searchParams);
         if (state.listFails) return error(route, 503, 'DEPENDENCY_UNAVAILABLE');
-        const type = url.searchParams.get('type');
+        const type = url.searchParams.get('type'),
+          status = url.searchParams.get('executionStatus'),
+          overdue = url.searchParams.get('isOverdue') === 'true';
         return json({
-          items: state.tasks.filter((x) => !type || x.type === type),
+          items: state.tasks.filter(
+            (x) =>
+              (!type || x.type === type) &&
+              (!status || x.executionStatus === status) &&
+              (!overdue || x.isOverdue),
+          ),
           nextCursor: null,
         });
       }
@@ -732,16 +740,18 @@ test('lists say whether nothing exists, nothing matches, or loading failed', asy
   await expect(page.getByText('No handovers are shared with you yet.')).toBeVisible();
   // A filter that matches nothing says so and offers the way back.
   state.tasks = [task(11, 'Fictional clinic visit', mine('ACCEPTED'))];
-  const filters = page.getByRole('button', { name: /^Filters/ });
-  if (await filters.isVisible()) await filters.click();
+  await openFilters(page);
   await page.getByLabel('Type').selectOption('ERRAND');
   await expect(page.getByText('No handovers match these filters.')).toBeVisible();
+  await closeFilters(page);
   await page.getByRole('button', { name: 'Show all handovers' }).click();
   await expect(card(page, 'Fictional clinic visit')).toBeVisible();
+  await openFilters(page);
   await expect(page.getByLabel('Type')).toHaveValue('');
   // A failed load is not presented as an empty list.
   state.listFails = true;
   await page.getByLabel('Type').selectOption('LAB_TEST');
+  await closeFilters(page);
   await expect(page.getByText('Handovers could not be loaded.')).toBeVisible();
   await expect(page.getByText('No handovers match these filters.')).toHaveCount(0);
   state.listFails = false;
@@ -749,28 +759,61 @@ test('lists say whether nothing exists, nothing matches, or loading failed', asy
   await expect(page.getByText('No handovers match these filters.')).toBeVisible();
 });
 
-test('filters: inline on a wide screen, behind a Filters button on a phone', async ({ page }) => {
-  const state = newState('PRIMARY_ADMIN', [task(11, 'Fictional clinic visit')]);
+test('filters: on the page on a wide screen, in a sheet on a phone', async ({ page }) => {
+  const state = newState('PRIMARY_ADMIN', [
+    task(11, 'Fictional clinic visit'),
+    task(12, 'Fictional finished errand', { executionStatus: 'COMPLETED' }),
+  ]);
   await workspace(page, state);
   const toggle = page.getByRole('button', { name: /^Filters/ });
+  const sheet = page.getByRole('dialog', { name: 'Filter handovers' });
   await page.setViewportSize({ width: 1100, height: 800 });
-  await expect(toggle).toBeHidden();
+  await expect(toggle).toHaveCount(0);
   await expect(page.getByLabel('Sort by')).toBeVisible();
 
+  // On a phone the list starts under the heading: the filters are one button.
   await page.setViewportSize({ width: 390, height: 800 });
-  await expect(page.getByLabel('Sort by')).toBeHidden();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByLabel('Sort by')).toHaveCount(0);
+  await expect(toggle).toHaveText('Filters');
+  await expect(toggle).toHaveAttribute('aria-haspopup', 'dialog');
   await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await page.getByLabel('Status').selectOption('COMPLETED');
-  await page.getByLabel('Overdue only').check();
-  // Closed again, the button says how many filters are on.
-  await toggle.click();
+  await expect(sheet).toBeVisible();
+  const controls = sheet.getByRole('group', { name: 'Filter and sort handovers' });
+  // The list behind follows each choice at once; nothing waits for the sheet to close.
+  await controls.getByLabel('Status').selectOption('COMPLETED');
+  await expect(card(page, 'Fictional clinic visit')).toHaveCount(0);
+  await expect(card(page, 'Fictional finished errand')).toBeVisible();
+  await controls.getByLabel('Overdue only').check();
+  await expect(page.getByText('No handovers match these filters.')).toBeVisible();
+  // Closed, the button says how many filters are on, and has the focus again.
+  await sheet.getByRole('button', { name: 'Show results' }).click();
+  await expect(sheet).toHaveCount(0);
   await expect(toggle).toHaveText('Filters (2)');
-  await expect(page.getByLabel('Status')).toBeHidden();
+  await expect(toggle).toBeFocused();
   expect(
     await page.evaluate(() => globalThis.document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
+
+  // The choices are still there when it is opened again; Escape closes it like any dialog.
+  await toggle.click();
+  await expect(controls.getByLabel('Status')).toHaveValue('COMPLETED');
+  await controls.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(card(page, 'Fictional clinic visit')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(toggle).toHaveText('Filters');
+
+  // Turned to a wide screen with the sheet open, the filters are on the page and nothing is
+  // left covering it.
+  await toggle.click();
+  await expect(sheet).toBeVisible();
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByLabel('Sort by')).toBeVisible();
+  await card(page, 'Fictional clinic visit')
+    .getByRole('button', { name: 'View details of Fictional clinic visit' })
+    .click();
+  await expect(dialog(page, 'Handover details')).toBeVisible();
 });
 
 for (const [device, userAgent, directions] of [

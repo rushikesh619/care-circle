@@ -13,6 +13,7 @@ import {
   categoryFilterLabels,
   groupByMonth,
   parseCategory,
+  vaultFilterCount,
   type Category,
 } from './document-rules.mts';
 import { SearchField } from './ListControls';
@@ -20,8 +21,10 @@ import { dateSortLabels, parseDateSort, type DateSort } from './list-query.mts';
 import { safeHandler } from './safe-handler';
 import { useConfirm } from './ui/Dialog';
 import { EmptyState } from './ui/EmptyState';
+import { FilterPanel } from './ui/FilterPanel';
 import { Icon } from './ui/Icon';
 import { SkeletonCards } from './ui/Skeleton';
+import { useNarrowScreen } from './ui/use-narrow-screen';
 import { VaultUploadPanel } from './VaultUpload';
 
 type VaultProps = {
@@ -52,6 +55,9 @@ export function Vault(p: VaultProps) {
     [fresh, setFresh] = useState<Document | null>(null),
     [preview, setPreview] = useState<string | null>(null),
     [transfer, setTransfer] = useState(false);
+  // On a phone the search stays on the page; category, order and archived records open in a
+  // sheet, so that the first documents are on the first screen.
+  const narrow = useNarrowScreen();
   const manager = ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(p.group.role),
     query = new URLSearchParams({
       archived: String(archived),
@@ -169,6 +175,58 @@ export function Vault(p: VaultProps) {
       {label}
     </button>
   );
+  const chips = (
+    <div className="category-chips" role="group" aria-label="Category">
+      <button
+        type="button"
+        className={category === '' ? 'chip-toggle selected' : 'chip-toggle'}
+        aria-pressed={category === ''}
+        onClick={() => setCategory('')}
+      >
+        All
+      </button>
+      {categories.map((c) => (
+        <button
+          key={c}
+          type="button"
+          className={category === c ? 'chip-toggle selected' : 'chip-toggle'}
+          aria-pressed={category === c}
+          onClick={() => setCategory(parseCategory(c))}
+        >
+          {categoryFilterLabels[c]}
+        </button>
+      ))}
+    </div>
+  );
+  const searchField = (
+    <SearchField
+      label="Search title"
+      placeholder="Document title"
+      value={search}
+      onCommit={(v) => setSearch(v.trim())}
+    />
+  );
+  const sortAndArchived = (
+    <>
+      <label>
+        Sort by
+        <select value={sort} onChange={(e) => setSort(parseDateSort(e.target.value))}>
+          <option value="newest">{dateSortLabels.newest}</option>
+          <option value="oldest">{dateSortLabels.oldest}</option>
+        </select>
+      </label>
+      {manager && (
+        <label className="inline-check toolbar-check">
+          <input
+            type="checkbox"
+            checked={archived}
+            onChange={(e) => setArchived(e.target.checked)}
+          />
+          Archived records
+        </label>
+      )}
+    </>
+  );
   return (
     <div className="stack vault">
       <article className="card">
@@ -194,52 +252,27 @@ export function Vault(p: VaultProps) {
             </button>
           </div>
         )}
-        <div className="category-chips" role="group" aria-label="Category">
-          <button
-            type="button"
-            className={category === '' ? 'chip-toggle selected' : 'chip-toggle'}
-            aria-pressed={category === ''}
-            onClick={() => setCategory('')}
-          >
-            All
-          </button>
-          {categories.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={category === c ? 'chip-toggle selected' : 'chip-toggle'}
-              aria-pressed={category === c}
-              onClick={() => setCategory(parseCategory(c))}
-            >
-              {categoryFilterLabels[c]}
-            </button>
-          ))}
-        </div>
-        <div className="list-toolbar" role="group" aria-label="Search and sort documents">
-          <SearchField
-            label="Search title"
-            placeholder="Document title"
-            value={search}
-            onCommit={(v) => setSearch(v.trim())}
-          />
-          <label>
-            Sort by
-            <select value={sort} onChange={(e) => setSort(parseDateSort(e.target.value))}>
-              <option value="newest">{dateSortLabels.newest}</option>
-              <option value="oldest">{dateSortLabels.oldest}</option>
-            </select>
-          </label>
-          {manager && (
-            <label className="inline-check toolbar-check">
-              <input
-                type="checkbox"
-                checked={archived}
-                onChange={(e) => setArchived(e.target.checked)}
-              />
-              Archived records
-            </label>
-          )}
-        </div>
+        {narrow ? (
+          <>
+            <div className="list-toolbar" role="group" aria-label="Search documents">
+              {searchField}
+            </div>
+            <FilterPanel title="Filter documents" count={vaultFilterCount({ category, archived })}>
+              {chips}
+              <div className="list-toolbar" role="group" aria-label="Sort documents">
+                {sortAndArchived}
+              </div>
+            </FilterPanel>
+          </>
+        ) : (
+          <>
+            {chips}
+            <div className="list-toolbar" role="group" aria-label="Search and sort documents">
+              {searchField}
+              {sortAndArchived}
+            </div>
+          </>
+        )}
       </article>
       {!list.settled && !list.items.length ? (
         <SkeletonCards label="Loading documents…" />

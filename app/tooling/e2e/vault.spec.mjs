@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { closeFilters, openFilters } from './shell-actions.mjs';
 import { onCanvas, pdfFile } from './pdf-fixture.mjs';
 
 // Vault (UI/UX step 7): documents by the month they were added, a category filter and search as
@@ -332,6 +333,8 @@ test('a caregiver sees shared documents with no sharing or archive actions', asy
   ).toHaveText(['Download']);
   await page.keyboard.press('Escape');
   await expect(menuFor(page, 'Blood test: report')).toHaveCount(0);
+  await openFilters(page);
+  await expect(page.getByLabel('Sort by')).toBeVisible();
   await expect(page.getByLabel('Archived records')).toHaveCount(0);
 });
 
@@ -339,6 +342,8 @@ test('category chips, search as you type and sort each ask the server', async ({
   const state = newState('PRIMARY_ADMIN', library());
   await workspace(page, state);
   const chips = page.getByRole('group', { name: 'Category' });
+  // On a phone the categories and the order are in the filter sheet; the search is on the page.
+  await openFilters(page);
   await expect(chips.getByRole('button')).toHaveText([
     'All',
     'Prescriptions',
@@ -359,6 +364,7 @@ test('category chips, search as you type and sort each ask the server', async ({
   expect(state.listQueries.at(-1)).toMatchObject({ category: 'LAB_REPORT' });
   await chips.getByRole('button', { name: 'All' }).click();
   await expect(card(page, 'Old prescription')).toBeVisible();
+  await closeFilters(page);
 
   // No Search button: the list follows what is typed, after a short pause.
   await expect(page.getByRole('button', { name: 'Search', exact: true })).toHaveCount(0);
@@ -373,7 +379,9 @@ test('category chips, search as you type and sort each ask the server', async ({
   await expect(card(page, 'Blood test: report')).toBeVisible();
   await expect(page.getByLabel('Search title')).toHaveValue('');
 
+  await openFilters(page);
   await page.getByLabel('Sort by').selectOption('oldest');
+  await closeFilters(page);
   await expect(page.locator('.document-group > h3')).toHaveText([
     'Added in November 2026',
     'Added in December 2026',
@@ -654,7 +662,9 @@ test('archiving asks first; an archived document can be restored', async ({ page
     ifMatch: '"1"',
   });
 
+  await openFilters(page);
   await page.getByLabel('Archived records').check();
+  await closeFilters(page);
   expect(state.listQueries.at(-1)).toMatchObject({ archived: 'true' });
   const archived = card(page, 'Archived insurance letter');
   await expect(archived.getByText('Archived', { exact: true })).toBeVisible();
@@ -668,8 +678,52 @@ test('archiving asks first; an archived document can be restored', async ({ page
     path: '/documents/' + id(14) + '/restore',
     ifMatch: '"1"',
   });
+  await openFilters(page);
   await page.getByLabel('Archived records').uncheck();
+  await closeFilters(page);
   await expect(card(page, 'Archived insurance letter')).toBeVisible();
+});
+
+test('on a phone the search stays on the page and the other filters open in a sheet', async ({
+  page,
+}) => {
+  const state = newState('PRIMARY_ADMIN', library());
+  await workspace(page, state);
+  const toggle = page.getByRole('button', { name: /^Filters/ });
+  const chips = page.getByRole('group', { name: 'Category' });
+  if (page.viewportSize().width > 740) {
+    // A wide screen has room for all of it.
+    await expect(toggle).toHaveCount(0);
+    await expect(chips).toBeVisible();
+    await expect(
+      page.getByRole('group', { name: 'Search and sort documents' }).getByLabel('Sort by'),
+    ).toBeVisible();
+    return;
+  }
+  await expect(page.getByLabel('Search title')).toBeVisible();
+  await expect(chips).toHaveCount(0);
+  await expect(page.getByLabel('Sort by')).toHaveCount(0);
+  await expect(toggle).toHaveText('Filters');
+  await toggle.click();
+  const sheet = page.getByRole('dialog', { name: 'Filter documents' });
+  await sheet.getByRole('button', { name: 'Lab reports' }).click();
+  await expect(card(page, 'Old prescription')).toHaveCount(0);
+  await sheet.getByLabel('Archived records').check();
+  // The order of the list is not counted as a filter.
+  await sheet.getByLabel('Sort by').selectOption('oldest');
+  await expect.poll(() => state.listQueries.at(-1)?.sort).toBe('oldest');
+  expect(state.listQueries.at(-1)).toMatchObject({ category: 'LAB_REPORT', archived: 'true' });
+  await sheet.getByRole('button', { name: 'Show results' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(toggle).toHaveText('Filters (2)');
+  await expect(toggle).toBeFocused();
+  // What was typed in the search is kept beside the sheet's choices.
+  await page.getByLabel('Search title').fill('blood');
+  await expect.poll(() => state.listQueries.at(-1)?.q).toBe('blood');
+  expect(state.listQueries.at(-1)).toMatchObject({ category: 'LAB_REPORT', archived: 'true' });
+  expect(
+    await page.evaluate(() => globalThis.document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(page.viewportSize().width);
 });
 
 test('upload: a file that cannot be stored is refused when chosen; a good one suggests a title', async ({
