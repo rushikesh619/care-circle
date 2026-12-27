@@ -318,13 +318,6 @@ test('a lost answer pauses the page; the change can be discarded after a questio
     await expect(button).toBeDisabled();
   await expect(page.getByRole('heading', { name: 'One change was not confirmed' })).toBeVisible();
   await expect(checklistLine(page)).toHaveCount(0);
-  // The browser's Back does not leave the paused page either, and the address stays.
-  const paused = new URL(page.url()).hash;
-  expect(paused).toMatch(/^#\/c\/[0-9a-f]{24}\/handovers$/);
-  await page.goBack();
-  await expect(page.locator('.sync-paused')).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1, name: 'Handovers' })).toBeVisible();
-  await expect.poll(() => new URL(page.url()).hash).toBe(paused);
   await page.getByRole('button', { name: 'Open Sync' }).click();
   await expect(drawer(page)).toBeVisible();
 
@@ -349,6 +342,26 @@ test('a lost answer pauses the page; the change can be discarded after a questio
   await expect(page.getByRole('heading', { name: 'Care handovers' })).toBeVisible();
   await expect(chip(page)).toHaveText('Saved');
   await expect(drawer(page)).toHaveCount(0);
+});
+
+// In a test of its own, with no reload after it (see `reload` in shell-actions.mjs).
+test("the browser's Back does not leave a paused page, and the address stays", async ({ page }) => {
+  const state = await workspace(page);
+  await saveWithLostAnswer(page, state);
+  // With the drawer open, Back closes the drawer, as it closes any dialog.
+  await page.goBack();
+  await expect(drawer(page)).toHaveCount(0);
+  await expect(page.locator('.sync-paused')).toBeVisible();
+  const paused = new URL(page.url()).hash;
+  expect(paused).toMatch(/^#\/c\/[0-9a-f]{24}\/handovers$/);
+  // With nothing open, Back is refused: the page stays paused where it is.
+  await page.goBack();
+  await expect(page.locator('.sync-paused')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Handovers' })).toBeVisible();
+  await expect.poll(() => new URL(page.url()).hash).toBe(paused);
+  for (const button of await nav(page).getByRole('button').all())
+    await expect(button).toBeDisabled();
+  expect(state.writes).toHaveLength(1);
 });
 
 test('a change the server refuses is not offered again: it can only be discarded', async ({

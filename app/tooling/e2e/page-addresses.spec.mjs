@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { goTo, openSection, openSettings, signOut } from './shell-actions.mjs';
+import { goTo, openSection, openSettings, reload, signOut } from './shell-actions.mjs';
 
 // Page addresses (UI/UX step 19): every page of the signed-in app, and a handover opened on its
 // own, has an address after "#". A reload comes back to it, the browser's Back and Forward move
@@ -215,7 +215,7 @@ const follow = (page, address) =>
     globalThis.location.hash = to;
   }, address);
 
-test('each page has an address; Back and Forward move between pages and a reload comes back', async ({
+test('each page has an address; Back and Forward move between pages and circles', async ({
   page,
 }) => {
   const state = newState();
@@ -244,14 +244,6 @@ test('each page has an address; Back and Forward move between pages and a reload
   await expect(title(page, 'Timeline')).toBeVisible();
   await at(page, home + '/timeline');
 
-  // A reload comes back to the page that was open, not to Overview.
-  await page.reload();
-  await expect(title(page, 'Timeline')).toBeVisible();
-  await at(page, home + '/timeline');
-  // The history is still there after the reload.
-  await page.goBack();
-  await expect(title(page, 'Handovers')).toBeVisible();
-
   // The Notifications page, opened from the bell, has an address too.
   await page.getByRole('button', { name: 'Recent notifications' }).click();
   await page
@@ -267,6 +259,30 @@ test('each page has an address; Back and Forward move between pages and a reload
   await page.goBack();
   await at(page, home + '/notifications');
   await expect(title(page, 'Notifications')).toBeVisible();
+});
+
+test('a reload comes back to the page that was open, and the history is still there', async ({
+  page,
+}) => {
+  const state = newState();
+  await workspace(page, state);
+  await nav(page, 'Handovers').click();
+  await goTo(page, 'Timeline');
+  await at(page, home + '/timeline');
+  // Not to Overview, as it did before pages had addresses. (The reload comes before any Back
+  // or Forward: see `reload` in shell-actions.mjs.)
+  await reload(page);
+  await expect(title(page, 'Timeline')).toBeVisible();
+  await at(page, home + '/timeline');
+  await expect(page).toHaveTitle(/^Timeline · Ovi/);
+  // The pages visited before the reload are still behind it.
+  await page.goBack();
+  await expect(title(page, 'Handovers')).toBeVisible();
+  await at(page, home + '/handovers');
+  await page.goBack();
+  await expect(title(page, 'Care overview')).toBeVisible();
+  await page.goForward();
+  await expect(title(page, 'Handovers')).toBeVisible();
 });
 
 test('a link opened signed out is kept through sign-in and opens its circle and page', async ({
@@ -333,6 +349,24 @@ test('a handover has an address of its own, from a link or from a notification',
 test('Settings sections and the create and join views have addresses', async ({ page }) => {
   const state = newState();
   await workspace(page, state);
+  const sections = page.getByRole('navigation', { name: 'Settings sections' });
+  // A link to a section opens it; a reload stays on it. (The reload comes before any Back:
+  // see `reload` in shell-actions.mjs.) While the workspace is still loading, a link is
+  // refused like any other move, so the test waits for the menu to be usable.
+  await expect(nav(page, 'Overview')).toBeEnabled();
+  await follow(page, '#/settings/notifications');
+  await expect(
+    sections.getByRole('button', { name: 'Notification settings', exact: true }),
+  ).toHaveAttribute('aria-current', 'true');
+  await reload(page);
+  await expect(
+    sections.getByRole('button', { name: 'Notification settings', exact: true }),
+  ).toHaveAttribute('aria-current', 'true');
+  await at(page, '#/settings/notifications');
+  // The page behind Settings is not part of its address: after a reload it is Overview.
+  await page.getByRole('button', { name: 'Back to workspace' }).click();
+  await at(page, home + '/overview');
+
   await nav(page, 'Medications').click();
   await openSettings(page);
   await at(page, '#/settings/profile');
@@ -341,7 +375,6 @@ test('Settings sections and the create and join views have addresses', async ({ 
   await at(page, '#/settings/security');
   await openSection(page, 'Privacy and data');
   await at(page, '#/settings/privacy');
-  const sections = page.getByRole('navigation', { name: 'Settings sections' });
   await page.goBack();
   await expect(
     sections.getByRole('button', { name: 'Account security', exact: true }),
@@ -351,19 +384,6 @@ test('Settings sections and the create and join views have addresses', async ({ 
   // Back from Settings is the page that was open before it.
   await expect(title(page, 'Medications')).toBeVisible();
   await at(page, home + '/medications');
-  // A link to a section opens it; a reload stays on it.
-  await follow(page, '#/settings/notifications');
-  await expect(
-    sections.getByRole('button', { name: 'Notification settings', exact: true }),
-  ).toHaveAttribute('aria-current', 'true');
-  await page.reload();
-  await expect(
-    sections.getByRole('button', { name: 'Notification settings', exact: true }),
-  ).toHaveAttribute('aria-current', 'true');
-  // The page behind Settings is not part of its address: after a reload it is Overview.
-  await page.getByRole('button', { name: 'Back to workspace' }).click();
-  await at(page, home + '/overview');
-  await nav(page, 'Medications').click();
 
   await switcher(page).click();
   await page.getByRole('menuitem', { name: 'Create a care circle' }).click();
@@ -490,7 +510,7 @@ test('whoever signs in after a session ended starts on Overview, whatever page w
   await at(page, home + '/timeline');
   // The session ends without a sign-out (withdrawn, or run out): the reload finds none.
   state.session = false;
-  await page.reload();
+  await reload(page);
   await expect(page.getByLabel('Email address')).toBeVisible();
   // The page's address does not outlast the session.
   await at(page, '');

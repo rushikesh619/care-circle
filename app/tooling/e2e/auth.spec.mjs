@@ -5,6 +5,7 @@ import {
   openSection,
   openSettings,
   recordDose,
+  reload,
   replaceRecoveryCodes,
 } from './shell-actions.mjs';
 
@@ -1863,7 +1864,9 @@ test('another account never sends stored actions; the user deletes them or signs
   await expect(page.getByText('Taken — pending sync')).toBeVisible();
   await context.setOffline(false);
   await expect.poll(() => first.acks.length, { timeout: 20000 }).toBe(1);
-  await page.reload();
+  // A true reload: the next account must start on Overview, not on the page of this session
+  // (see `reload` in shell-actions.mjs).
+  await reload(page);
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 
   // A second account signs in on the same browser and cancels: it is signed out, the entry stays.
