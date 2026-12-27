@@ -100,7 +100,9 @@ export type HandoverLine = {
 
 /**
  * The next open handovers, soonest first (an overdue one is the soonest of all). The workspace
- * holds the open handovers planned up to the end of the week, and for a caregiver only their own.
+ * holds the open handovers planned up to seven days after today (the server's
+ * snapshot-window.mts), and for a caregiver only their own; a cancelled or completed one is
+ * not among them.
  */
 export function nextHandovers(
   tasks: readonly TodayTask[],

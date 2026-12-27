@@ -571,12 +571,12 @@ Code: `app/src/ui/FilterPanel.tsx`; the screen width comes from `app/src/ui/use-
 - The controls in the sheet are the ones on the page of a wide screen (same names, same group
   names), so a rule or a test written for one holds for the other.
 
-### Today page: Overview answers "what needs me today" (UI/UX step 21; no API change)
+### Today page: Overview answers "what needs me today" (UI/UX step 21; no contract change)
 
 Code: `app/src/Today.tsx`; rules and wording in `app/src/today-rules.mts`. Everything on the page
 is worked out from the records the workspace has already loaded (the snapshot and, for the
 administrator, the count of join requests the menu already reads); the page asks the server for
-nothing of its own. The menu item is still "Overview" and the address still ends `/overview`.
+nothing of its own. One server change came with it: how far ahead the snapshot holds handovers. The menu item is still "Overview" and the address still ends `/overview`.
 
 | Part | What it shows | Shown |
 | ---- | ------------- | ----- |
@@ -584,7 +584,7 @@ nothing of its own. The menu item is still "Overview" and the address still ends
 | Getting started | The list of step 15, unchanged | Administrator, while items are open |
 | Needs attention | Up to five lines, each with a button to its place; then "and 3 more" | Only when there is a line |
 | Today's medicines | Progress bar and line, the next dose, up to three later doses | Always |
-| Handovers this week | The next three open handovers, each with one status | Always |
+| Handovers this week | The next three open handovers of the next seven days, each with one status | Always |
 | Emergency / SOS | As before this step | Always |
 | Vault, Team | Two links with their counts ("12 documents", "4 members") | Always |
 
@@ -607,8 +607,15 @@ nothing of its own. The menu item is still "Overview" and the address still ends
   it on Medications.", where an offline record is kept until it can be sent; a dose with such a
   record waiting reads "Recorded offline, waiting to be sent." The page's links work like the
   menu: they wait only while a save runs or a change waits in Sync.
-- **Handovers this week.** The workspace holds the open handovers planned up to the end of the
-  week (Sunday), and for a caregiver only their own ("Your handovers this week"). Each row has
+- **Handovers this week.** "This week" is the next seven days, not Monday to Sunday (owner
+  decision, 27 December 2026): the workspace holds the open handovers planned up to the end of
+  the seventh day after today on the care circle's clock, and every overdue one. The server
+  works this out each time the records are read (`app/server/snapshot-window.mts`) and an open
+  screen reads them again at least every 30 seconds, so the list moves on by itself at
+  midnight. A cancelled or completed handover is not held: it leaves the list at the next
+  read, within about five seconds of the change. A caregiver holds only their own ("Your
+  handovers this week"); with none the card reads "No open handover is planned in the next 7
+  days." Each row has
   one status, the first that applies: Overdue, Unassigned, Waiting for answer, In progress,
   Accepted. The title opens that handover on its own (its address, "Opened from a link").
   Administrators and family members also get "New handover".

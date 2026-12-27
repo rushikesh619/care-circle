@@ -280,7 +280,9 @@ test('with nothing to attend to the card is not shown, and empty days say so', a
   await expect(medicines(page).getByText('No doses are scheduled for today.')).toBeVisible();
   await expect(medicines(page).getByRole('progressbar')).toHaveCount(0);
   const handovers = card(page, 'Handovers this week');
-  await expect(handovers.getByText('No open handover is planned for this week.')).toBeVisible();
+  await expect(
+    handovers.getByText('No open handover is planned in the next 7 days.'),
+  ).toBeVisible();
   // An administrator can plan one from here: Handovers opens on its form.
   await handovers.getByRole('button', { name: 'New handover' }).click();
   await expect(title(page, 'Handovers')).toBeVisible();

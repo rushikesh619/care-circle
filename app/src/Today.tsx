@@ -216,8 +216,8 @@ export function Today({
           ) : (
             <p className="muted">
               {role === 'CAREGIVER'
-                ? 'No open handover is assigned to you this week.'
-                : 'No open handover is planned for this week.'}
+                ? 'No open handover is assigned to you in the next 7 days.'
+                : 'No open handover is planned in the next 7 days.'}
             </p>
           )}
           <p className="today-foot">
