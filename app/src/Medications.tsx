@@ -5,8 +5,16 @@
 import { useEffect, useId, useState } from 'react';
 import { useLatestCallback } from './use-latest-callback';
 import type { Dose, Medication, Member } from './api-types';
-import { pageReader, type RequestBody } from './api-response';
-import { PageMore, manager, run, usePage, useSettling, type CareProps } from './care-common';
+import { pageReader, readResponse, type RequestBody } from './api-response';
+import {
+  PageMore,
+  manager,
+  run,
+  useFocusedRecord,
+  usePage,
+  useSettling,
+  type CareProps,
+} from './care-common';
 import { dayBounds } from './date-limits.mts';
 import { DoseCard } from './DoseCard';
 import { CorrectDoseDialog, RecordDoseDialog } from './DoseDialogs';
@@ -50,13 +58,19 @@ export function Medications(
     startCreate?: boolean;
     /** Called once that has been done, so it is not repeated on a later visit. */
     onStarted?: () => void;
+    /** A medicine to show first, opened from the timeline or by its address. */
+    focusMedicineId?: string;
+    /** `gone`: it could not be read (no longer there, or no longer this person's to see). */
+    onFocusClosed?: (gone?: boolean) => void;
   },
 ) {
   const ids = useId();
   const zone = p.group.timezone,
     today = todayIn(zone);
   // A screen opened to add a medicine starts on the list the new one will join.
-  const [view, setView] = useState<View>(p.startCreate ? 'medicines' : 'doses'),
+  const [view, setView] = useState<View>(
+      p.startCreate || p.focusMedicineId ? 'medicines' : 'doses',
+    ),
     [open, setOpen] = useState<Open | null>(p.startCreate ? { kind: 'create' } : null),
     [date, setDate] = useState(today),
     [doseFilters, setDoseFilters] = useState<ListFilters>(doseDefaults),
@@ -86,10 +100,34 @@ export function Medications(
   useEffect(() => {
     if (p.startCreate) started();
   }, [p.startCreate, started]);
+  // The medicine a timeline entry or an address pointed at: shown on the Medicines view.
+  const focused = useFocusedRecord(
+    p,
+    p.focusMedicineId,
+    (id) => readResponse(p.request, 'Medication', '/medications/' + id),
+    'That medicine is no longer available to you.',
+    () => p.onFocusClosed?.(true),
+  );
+  useEffect(() => {
+    if (p.focusMedicineId) setView('medicines');
+  }, [p.focusMedicineId]);
+  const otherMedicines = p.focusMedicineId
+    ? meds.items.filter((m) => m.id !== p.focusMedicineId)
+    : meds.items;
   const close = () => setOpen(null);
   // The newest copy of a record: a dialog opened on it keeps working on the latest version.
   const latestDose = (d: Dose) => logs.items.find((x) => x.id === d.id) ?? d,
-    latestMedicine = (m: Medication) => meds.items.find((x) => x.id === m.id) ?? m;
+    latestMedicine = (m: Medication) =>
+      (focused?.id === m.id ? focused : meds.items.find((x) => x.id === m.id)) ?? m;
+  const medicineCard = (m: Medication) => (
+    <MedicineCard
+      key={m.id}
+      p={p}
+      m={m}
+      settling={isSettling(m)}
+      onAction={(kind) => setOpen({ kind, medicine: m })}
+    />
+  );
   async function doseAct(d: Dose, suffix: string, body?: RequestBody) {
     const version = d.version;
     const ok = await run(p, '/medication-logs/' + d.id + suffix, 'POST', body, version);
@@ -397,6 +435,21 @@ export function Medications(
         </>
       ) : (
         <>
+          {p.focusMedicineId && (
+            <section className="focus-panel" aria-label="Medicine opened from a link">
+              <div className="section-head">
+                <h2>Opened from a link</h2>
+                <button type="button" onClick={() => p.onFocusClosed?.()}>
+                  Show all medicines
+                </button>
+              </div>
+              {focused ? (
+                medicineCard(focused)
+              ) : (
+                <article className="card">Loading medicine…</article>
+              )}
+            </section>
+          )}
           <article className="card">
             <div className="section-head">
               <h2>Medicines</h2>
@@ -429,15 +482,7 @@ export function Medications(
               className={'medicine-list' + (meds.settled ? '' : ' refreshing')}
               aria-busy={!meds.settled}
             >
-              {meds.items.map((m) => (
-                <MedicineCard
-                  key={m.id}
-                  p={p}
-                  m={m}
-                  settling={isSettling(m)}
-                  onAction={(kind) => setOpen({ kind, medicine: m })}
-                />
-              ))}
+              {otherMedicines.map(medicineCard)}
             </div>
           )}
           {meds.settled && !meds.items.length && (

@@ -2,8 +2,8 @@
 // and sort, and the one dialog or panel that is open (preview, upload, a confirmation).
 import { useEffect, useId, useState } from 'react';
 import type { Document, Group, Member, Task } from './api-types';
-import { human, pageReader, type ApiRequest, type RequestBody } from './api-response';
-import { PageMore, usePage, useSettling, type CareCommand } from './care-common';
+import { human, pageReader, readResponse, type ApiRequest, type RequestBody } from './api-response';
+import { PageMore, useFocusedRecord, usePage, useSettling, type CareCommand } from './care-common';
 import { DocumentCard, type DocumentAction } from './DocumentCard';
 import { downloadDocument } from './document-download';
 import { DocumentPreviewDialog } from './DocumentPreview';
@@ -39,6 +39,10 @@ type VaultProps = {
   onError: (s: string) => void;
   fmt: (v: unknown) => string;
   setTransferBusy?: (b: boolean) => void;
+  /** A document to show first, opened from the timeline or by its address. */
+  focusDocumentId?: string;
+  /** `gone`: it could not be read (no longer there, or no longer this person's to see). */
+  onFocusClosed?: (gone?: boolean) => void;
 };
 
 const err = (e: unknown) =>
@@ -75,13 +79,27 @@ export function Vault(p: VaultProps) {
   );
   const { isSettling, mark } = useSettling();
   const { confirm, dialog: question } = useConfirm();
+  // The document a timeline entry or an address pointed at. Only its record is read here; its
+  // content is read, and that read recorded, when the person presses Preview or Download.
+  const focused = useFocusedRecord(
+    p,
+    p.focusDocumentId,
+    (id) => readResponse(p.request, 'Document', '/documents/' + id),
+    'That document is no longer available to you.',
+    () => p.onFocusClosed?.(true),
+  );
+  const listed = p.focusDocumentId
+    ? list.items.filter((d) => d.id !== p.focusDocumentId)
+    : list.items;
   const disabled = p.disabled || transfer,
     filtered = !!category || !!search || archived,
-    groups = groupByMonth(list.items, p.group.timezone);
+    groups = groupByMonth(listed, p.group.timezone),
+    // Every document on screen: the one shown first, then the list.
+    shown = focused ? [focused, ...listed] : listed;
   // The preview stays only while its document is still listed for this person, unarchived and
   // unchanged: a refresh that no longer shows it (access lost, archived, replaced) closes it.
   const previewed = preview
-    ? (list.items.find((d) => d.id + ':' + d.version === preview && !d.isArchived) ?? null)
+    ? (shown.find((d) => d.id + ':' + d.version === preview && !d.isArchived) ?? null)
     : null;
   useEffect(() => {
     if (preview && list.settled && !previewed) setPreview(null);
@@ -227,8 +245,34 @@ export function Vault(p: VaultProps) {
       )}
     </>
   );
+  const documentCard = (d: Document) => (
+    <DocumentCard
+      key={d.id}
+      d={d}
+      members={p.members}
+      fmt={p.fmt}
+      manage={
+        p.group.role === 'PRIMARY_ADMIN' ||
+        (p.group.role === 'FAMILY_MEMBER' && d.uploadedBy === p.me)
+      }
+      disabled={disabled || isSettling(d)}
+      fresh={fresh?.id === d.id}
+      onAction={safeHandler(p.onError, (action: DocumentAction) => choose(d, action))}
+    />
+  );
   return (
     <div className="stack vault">
+      {p.focusDocumentId && (
+        <section className="focus-panel" aria-label="Document opened from a link">
+          <div className="section-head">
+            <h2>Opened from a link</h2>
+            <button type="button" onClick={() => p.onFocusClosed?.()}>
+              Show all documents
+            </button>
+          </div>
+          {focused ? documentCard(focused) : <article className="card">Loading document…</article>}
+        </section>
+      )}
       <article className="card">
         <div className="section-head">
           <div>
@@ -284,21 +328,7 @@ export function Vault(p: VaultProps) {
           {groups.map((g) => (
             <section key={g.key} className="document-group" aria-labelledby={ids + g.key}>
               <h3 id={ids + g.key}>Added in {g.label}</h3>
-              {g.items.map((d) => (
-                <DocumentCard
-                  key={d.id}
-                  d={d}
-                  members={p.members}
-                  fmt={p.fmt}
-                  manage={
-                    p.group.role === 'PRIMARY_ADMIN' ||
-                    (p.group.role === 'FAMILY_MEMBER' && d.uploadedBy === p.me)
-                  }
-                  disabled={disabled || isSettling(d)}
-                  fresh={fresh?.id === d.id}
-                  onAction={safeHandler(p.onError, (action: DocumentAction) => choose(d, action))}
-                />
-              ))}
+              {g.items.map(documentCard)}
             </section>
           ))}
         </div>

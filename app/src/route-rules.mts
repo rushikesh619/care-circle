@@ -33,6 +33,13 @@ export type Route =
 /** Ids are the server's 24 hexadecimal characters; anything else in their place is no address. */
 const recordId = /^[0-9a-f]{24}$/;
 
+/**
+ * The pages on which one record has an address of its own: a handover, a medicine, a document.
+ * Opening such an address reads the record itself, never a document's content.
+ */
+export const recordPages: readonly WorkspacePage[] = ['Handovers', 'Medications', 'Vault'];
+const hasRecords = (page: WorkspacePage): boolean => recordPages.includes(page);
+
 const sectionSlugs: Record<SettingsSection, string> = {
   Profile: 'profile',
   'Account security': 'security',
@@ -53,7 +60,7 @@ export function formatRoute(route: Route | null): string {
     route.circle +
     '/' +
     pageSlug(route.page) +
-    (route.page === 'Handovers' && route.record ? '/' + route.record : '')
+    (hasRecords(route.page) && route.record ? '/' + route.record : '')
   );
 }
 
@@ -78,8 +85,7 @@ export function parseRoute(hash: string): Route | null {
   const page = third === undefined ? 'Overview' : workspacePages.find((p) => pageSlug(p) === third);
   if (!page) return null;
   if (fourth === undefined) return { view: 'page', circle: second, page };
-  // Only a handover has an address of its own so far.
-  if (page !== 'Handovers' || !recordId.test(fourth)) return null;
+  if (!hasRecords(page) || !recordId.test(fourth)) return null;
   return { view: 'page', circle: second, page, record: fourth };
 }
 
@@ -94,8 +100,8 @@ export type RouteState = {
   joining: boolean;
   /** The open page of the circle. */
   page: string;
-  /** A handover shown on its own on Handovers; '' for none. */
-  handover: string;
+  /** The record shown on its own on the open page (a handover, medicine or document); '' for none. */
+  record: string;
 };
 
 /**
@@ -109,8 +115,8 @@ export function routeFor(state: RouteState): Route | null {
   if (state.creating) return { view: 'create' };
   if (state.joining) return { view: 'join' };
   const page = workspacePages.find((p) => p === state.page) ?? 'Overview';
-  return page === 'Handovers' && state.handover
-    ? { view: 'page', circle: state.circle, page, record: state.handover }
+  return hasRecords(page) && state.record
+    ? { view: 'page', circle: state.circle, page, record: state.record }
     : { view: 'page', circle: state.circle, page };
 }
 

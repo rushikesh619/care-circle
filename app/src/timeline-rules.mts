@@ -33,6 +33,43 @@ export function eventFamily(type: string): EventFamily {
   return 'people';
 }
 
+/** Where an entry leads: a page of the care circle, and on it the one record the entry is about. */
+export type EntryTarget = {
+  page: 'Handovers' | 'Medications' | 'Vault' | 'Team';
+  /** The handover, medicine or document; none for an entry about the team. */
+  record?: string;
+  /** The words on the entry's button. */
+  action: string;
+};
+
+const recordId = /^[0-9a-f]{24}$/;
+
+/**
+ * The record an entry is about, for its "Open" button. The server lists an entry only while
+ * the person may read what it is about, so the button is offered for every entry that names a
+ * record. A note is its own record and the circle's creation has none: they have no button.
+ */
+export function entryTarget(entry: {
+  entryType: string;
+  sourceType: string;
+  referenceId: string;
+}): EntryTarget | null {
+  const record = recordId.test(entry.referenceId) ? entry.referenceId : '';
+  switch (entry.sourceType) {
+    case 'TASK':
+      return record ? { page: 'Handovers', record, action: 'Open handover' } : null;
+    case 'MEDICATION':
+      return record ? { page: 'Medications', record, action: 'Open medicine' } : null;
+    case 'DOCUMENT':
+      return record ? { page: 'Vault', record, action: 'Open document' } : null;
+    default:
+      // Joining and leaving are about the team; its page shows who is in it now.
+      return entry.entryType === 'MEMBER_JOINED' || entry.entryType === 'MEMBER_REMOVED'
+        ? { page: 'Team', action: 'Open Team' }
+        : null;
+  }
+}
+
 /** What the text under an entry is, by family. */
 export function summaryLabel(family: EventFamily): string {
   if (family === 'handover') return 'Outcome summary';

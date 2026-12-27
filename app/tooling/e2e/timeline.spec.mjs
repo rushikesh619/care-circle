@@ -65,6 +65,9 @@ const circle = (over = {}) => ({
   asked: [],
   paths: [],
   notes: [],
+  // Requests for one record by its id, and ids that can no longer be read.
+  reads: [],
+  gone: [],
   // The next timeline request is refused once.
   failNext: false,
   // While set, a timeline request is answered only after this promise settles.
@@ -147,6 +150,67 @@ async function open(page, state) {
       });
       state.entries = [made, ...state.entries];
       return route.fulfill({ status: 201, json: made });
+    }
+    // One record by its id: what an entry's "Open" button reads.
+    const one = /^\/(tasks|medications|documents)\/([a-f0-9]{24})(\/[a-z]+)?$/.exec(path);
+    if (one && method === 'GET') {
+      state.reads.push(path);
+      if (one[3] === '/notes') return route.fulfill({ json: { items: [], nextCursor: null } });
+      if (one[3] || state.gone.includes(one[2])) return error(route, 404, 'RESOURCE_NOT_FOUND');
+      const common = { id: one[2], groupId, version: 1 };
+      if (one[1] === 'tasks')
+        return route.fulfill({
+          json: {
+            ...common,
+            assignmentVersion: 1,
+            scheduleVersion: 1,
+            createdBy: userId,
+            type: 'APPOINTMENT',
+            title: 'Cardiology appointment',
+            scheduledAt: ago(day),
+            assigneeId: id(11),
+            assignmentStatus: 'ACCEPTED',
+            executionStatus: 'COMPLETED',
+            isOverdue: false,
+            requiresDocumentUpload: false,
+            prerequisiteDocIds: [],
+            checklist: [],
+            updatedAt: ago(minute),
+          },
+        });
+      if (one[1] === 'medications')
+        return route.fulfill({
+          json: {
+            ...common,
+            scheduleVersion: 1,
+            timezone: zone,
+            isActive: true,
+            updatedAt: ago(day),
+            name: 'Fictional tablet',
+            dosage: '1 tablet',
+            instructions: 'With water',
+            source: 'Fictional clinician',
+            startAt: ago(day),
+            endAt: null,
+            linkedPrescriptionDocId: null,
+            frequencyType: 'FIXED_TIMES',
+            fixedTimes: ['08:00', '21:00'],
+          },
+        });
+      return route.fulfill({
+        json: {
+          ...common,
+          title: 'Lab report',
+          category: 'LAB_REPORT',
+          documentDate: '2026-12-08',
+          mimeType: 'application/pdf',
+          sizeBytes: 655360,
+          sharedWithCaregivers: false,
+          uploadedBy: userId,
+          isArchived: false,
+          createdAt: ago(5 * day),
+        },
+      });
     }
     if (method === 'GET' && path.startsWith(base + '/')) {
       state.paths.push(path.replace(base, ''));
@@ -391,4 +455,104 @@ test('filters are always there on a wide screen and open in a sheet on a phone',
   await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
   await expect(page.locator('.timeline-event')).toHaveCount(1);
   await noOverflow(page);
+});
+
+const hash = (page) => new URL(page.url()).hash;
+const title = (page, name) => page.getByRole('heading', { level: 1, name, exact: true });
+
+test('an entry opens the record it is about; a note and a caregiver’s view have no dead ends', async ({
+  page,
+}) => {
+  const state = circle();
+  await open(page, state);
+  // One button per entry, named with its entry so that two of a kind are told apart.
+  await expect(card(page, 'Cardiology appointment').getByRole('button')).toHaveText([
+    'Open handover',
+  ]);
+  await expect(
+    card(page, 'Cardiology appointment').getByRole('button', {
+      name: 'Open handover: Cardiology appointment',
+    }),
+  ).toBeVisible();
+  await expect(card(page, 'Fictional tablet').getByRole('button')).toHaveText(['Open medicine']);
+  await expect(card(page, 'Lab report').getByRole('button')).toHaveText(['Open document']);
+  await expect(card(page, 'Asha joined').getByRole('button')).toHaveText(['Open Team']);
+  // A note is its own record.
+  await expect(card(page, 'Spare keys').getByRole('button')).toHaveCount(0);
+
+  // The handover, on its own, with its own address; Back returns to the Timeline.
+  await card(page, 'Cardiology appointment').getByRole('button').click();
+  await expect(title(page, 'Handovers')).toBeVisible();
+  await expect.poll(() => hash(page)).toBe('#/c/' + groupId + '/handovers/' + id(531));
+  const handover = page.getByRole('region', { name: 'Handover opened from a link' });
+  await expect(handover.getByRole('heading', { name: 'Cardiology appointment' })).toBeVisible();
+  await page.goBack();
+  await expect(title(page, 'Timeline')).toBeVisible();
+
+  // The medicine: Medications opens on its Medicines view with the medicine set apart.
+  await card(page, 'Fictional tablet').getByRole('button').click();
+  await expect(title(page, 'Medications')).toBeVisible();
+  await expect.poll(() => hash(page)).toBe('#/c/' + groupId + '/medications/' + id(533));
+  const medicine = page.getByRole('region', { name: 'Medicine opened from a link' });
+  await expect(medicine.getByRole('heading', { name: 'Fictional tablet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Medicines', exact: true })).toBeVisible();
+  // "Show all medicines" puts it away; the address is the page's again.
+  await medicine.getByRole('button', { name: 'Show all medicines' }).click();
+  await expect(medicine).toHaveCount(0);
+  await expect.poll(() => hash(page)).toBe('#/c/' + groupId + '/medications');
+  await goTo(page, 'Timeline');
+
+  // The document: its card in the Vault. Its content is not read until Preview is pressed.
+  await card(page, 'Lab report').getByRole('button').click();
+  await expect(title(page, 'Vault')).toBeVisible();
+  await expect.poll(() => hash(page)).toBe('#/c/' + groupId + '/vault/' + id(534));
+  const document = page.getByRole('region', { name: 'Document opened from a link' });
+  await expect(document.getByRole('heading', { name: 'Lab report' })).toBeVisible();
+  await expect(document.getByRole('button', { name: 'Preview PDF' })).toBeVisible();
+  expect(state.reads.filter((path) => path.endsWith('/content'))).toEqual([]);
+  expect(state.reads).toContain('/documents/' + id(534));
+  await page.goBack();
+  await expect(title(page, 'Timeline')).toBeVisible();
+
+  await card(page, 'Asha joined').getByRole('button').click();
+  await expect(title(page, 'Team')).toBeVisible();
+  await expect.poll(() => hash(page)).toBe('#/c/' + groupId + '/team');
+});
+
+test('a record’s address opens it as a link does, and one that is gone says so and is not kept', async ({
+  page,
+}) => {
+  const state = circle();
+  await open(page, state);
+  // The address is enough: followed as a link, it opens Medications on that medicine.
+  await page.evaluate(
+    (to) => {
+      globalThis.location.hash = to;
+    },
+    '#/c/' + groupId + '/medications/' + id(533),
+  );
+  await expect(title(page, 'Medications')).toBeVisible();
+  const medicine = page.getByRole('region', { name: 'Medicine opened from a link' });
+  await expect(medicine.getByRole('heading', { name: 'Fictional tablet' })).toBeVisible();
+  // The same for a document.
+  await page.evaluate(
+    (to) => {
+      globalThis.location.hash = to;
+    },
+    '#/c/' + groupId + '/vault/' + id(534),
+  );
+  await expect(
+    page
+      .getByRole('region', { name: 'Document opened from a link' })
+      .getByRole('heading', { name: 'Lab report' }),
+  ).toBeVisible();
+
+  // A document that can no longer be read: said in words, and the page is left as the Vault.
+  state.gone.push(id(534));
+  await goTo(page, 'Timeline');
+  await card(page, 'Lab report').getByRole('button').click();
+  await expect(title(page, 'Vault')).toBeVisible();
+  await expect(page.getByText('That document is no longer available to you.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Document opened from a link' })).toHaveCount(0);
+  await expect.poll(() => hash(page)).toBe('#/c/' + groupId + '/vault');
 });

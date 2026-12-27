@@ -120,6 +120,44 @@ export function usePage<T>(
   };
 }
 /**
+ * One record shown on its own above its list, because a notification, an address or another
+ * page pointed at it (a handover, a medicine, a document). It is read by its id, so it is shown
+ * whatever the list's filters are, and read again whenever the records change. When it can no
+ * longer be read (deleted, or no longer this person's to see) `missing` is said and `gone` runs.
+ */
+export function useFocusedRecord<T extends { id: string }>(
+  p: Pick<CareProps, 'stamp' | 'onError'>,
+  id: string | undefined,
+  read: (id: string) => Promise<T>,
+  missing: string,
+  gone: () => void,
+): T | null {
+  const [record, setRecord] = useState<T | null>(null);
+  const goneLatest = useLatestCallback(gone),
+    readLatest = useLatestCallback(read),
+    fail = useLatestCallback(() => p.onError(missing));
+  useEffect(() => {
+    if (!id) {
+      setRecord(null);
+      return undefined;
+    }
+    let active = true;
+    readLatest(id)
+      .then((found) => {
+        if (active) setRecord(found);
+      })
+      .catch(() => {
+        if (!active) return;
+        fail();
+        goneLatest();
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, p.stamp, readLatest, fail, goneLatest]);
+  return record && record.id === id ? record : null;
+}
+/**
  * Records whose last action was confirmed but whose refreshed copy has not arrived. Until it
  * does (or 20 seconds pass) that record's actions wait instead of sending a stale version; the
  * rest of the screen stays usable.

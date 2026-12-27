@@ -4,7 +4,15 @@
 import { useEffect, useState } from 'react';
 import type { Task } from './api-types';
 import { pageReader, readResponse, type RequestBody } from './api-response';
-import { PageMore, manager, run, usePage, useSettling, type CareProps } from './care-common';
+import {
+  PageMore,
+  manager,
+  run,
+  useFocusedRecord,
+  usePage,
+  useSettling,
+  type CareProps,
+} from './care-common';
 import { HandoverCard } from './HandoverCard';
 import type { HandoverAction } from './handover-card-rules.mts';
 import { HandoverDetails } from './HandoverDetails';
@@ -26,37 +34,6 @@ import { SkeletonCards } from './ui/Skeleton';
 import { useLatestCallback } from './use-latest-callback';
 
 type Open = { kind: 'create' } | { kind: HandoverAction | 'details'; task: Task };
-
-/**
- * The handover a notification or an address pointed at. It is read again whenever the records change, and
- * `gone` runs with a message when it can no longer be read.
- */
-function useFocusedTask(p: CareProps, taskId: string | undefined, gone: () => void) {
-  const [task, setTask] = useState<Task | null>(null);
-  const goneLatest = useLatestCallback(gone),
-    read = useLatestCallback((id: string) => readResponse(p.request, 'Task', '/tasks/' + id)),
-    fail = useLatestCallback(p.onError);
-  useEffect(() => {
-    if (!taskId) {
-      setTask(null);
-      return undefined;
-    }
-    let active = true;
-    read(taskId)
-      .then((t) => {
-        if (active) setTask(t);
-      })
-      .catch(() => {
-        if (!active) return;
-        fail('That handover is no longer available to you.');
-        goneLatest();
-      });
-    return () => {
-      active = false;
-    };
-  }, [taskId, p.stamp, read, fail, goneLatest]);
-  return task && task.id === taskId ? task : null;
-}
 
 export function Handovers(
   p: CareProps & {
@@ -87,7 +64,14 @@ export function Handovers(
   useEffect(() => {
     if (p.startCreate) started();
   }, [p.startCreate, started]);
-  const focused = useFocusedTask(p, p.focusTaskId, () => p.onFocusClosed?.(true));
+  // The handover a notification or an address pointed at.
+  const focused = useFocusedRecord(
+    p,
+    p.focusTaskId,
+    (id) => readResponse(p.request, 'Task', '/tasks/' + id),
+    'That handover is no longer available to you.',
+    () => p.onFocusClosed?.(true),
+  );
   const set = <K extends keyof TaskListFilters>(k: K, v: TaskListFilters[K]) =>
     setFilters((f) => ({ ...f, [k]: v }));
   const others = p.focusTaskId ? list.items.filter((t) => t.id !== p.focusTaskId) : list.items;

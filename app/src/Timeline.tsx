@@ -5,7 +5,7 @@ import { useState } from 'react';
 import type { Timeline } from './api-types';
 import { pageReader } from './api-response';
 import { useWording } from './app-mode-store';
-import { PageMore, manager, run, usePage, type CareProps as Props } from './care-common';
+import { PageMore, manager, run, usePage, type CareProps } from './care-common';
 import { rangeBounds } from './date-limits.mts';
 import { ListControls } from './ListControls';
 import { emptyFilters, withDayRange, withListQuery, type ListFilters } from './list-query.mts';
@@ -13,6 +13,7 @@ import { todayIn } from './medication-rules.mts';
 import { safeHandler } from './safe-handler';
 import {
   entryActor,
+  entryTarget,
   entryTime,
   eventFamily,
   eventLabel,
@@ -22,6 +23,7 @@ import {
   NOTE_MAX,
   summaryLabel,
   timelineEmpty,
+  type EntryTarget,
 } from './timeline-rules.mts';
 import { EmptyState } from './ui/EmptyState';
 import { FilterPanel } from './ui/FilterPanel';
@@ -60,9 +62,16 @@ export function TimelineIcon({ type }: { type: string }) {
   );
 }
 
+type Props = CareProps & {
+  /** Goes to the record an entry is about (a handover, medicine or document), or to Team. */
+  onOpen: (target: EntryTarget) => void;
+};
+
 function TimelineCard({ p, r, now }: { p: Props; r: Timeline; now: Date }) {
   const family = eventFamily(r.entryType),
-    actor = entryActor(r, p.members);
+    actor = entryActor(r, p.members),
+    target = entryTarget(r),
+    name = r.sourceTitle || r.title;
   return (
     <li className={'timeline-event timeline-' + family}>
       <div className="timeline-marker">
@@ -103,6 +112,20 @@ function TimelineCard({ p, r, now }: { p: Props; r: Timeline; now: Date }) {
         )}
         {r.detailBasis === 'PARTIAL' && (
           <p className="timeline-unavailable">Some original event details were not recorded.</p>
+        )}
+        {target && (
+          <p className="timeline-open">
+            <button
+              type="button"
+              className="link-action"
+              disabled={p.disabled}
+              // Named with its entry, so two buttons that read the same are told apart.
+              aria-label={target.record ? target.action + ': ' + name : target.action}
+              onClick={() => p.onOpen(target)}
+            >
+              {target.action}
+            </button>
+          </p>
         )}
       </article>
     </li>

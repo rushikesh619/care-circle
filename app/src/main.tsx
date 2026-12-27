@@ -10,6 +10,7 @@ import { ErrorBoundary } from './ui/ErrorBoundary';
 import { Vault } from './Vault';
 import { Inbox } from './CareModules';
 import { CareTimeline } from './Timeline';
+import type { EntryTarget } from './timeline-rules.mts';
 import { Medications, OfflineDoses } from './Medications';
 import type { CareCommand } from './care-common';
 import { Handovers } from './Handovers';
@@ -221,7 +222,7 @@ function App() {
     [unread, setUnread] = useState(0),
     // Join requests waiting for this administrator's answer, for the count on Team in the menu.
     [waitingRequests, setWaitingRequests] = useState(0),
-    [focusTask, setFocusTask] = useState(''),
+    [focusRecord, setFocusRecord] = useState(''),
     // That handover was opened by its address (a link, Back or a reload), not from the bell.
     [focusFromLink, setFocusFromLink] = useState(false),
     [toasts, setToasts] = useState<Toast[]>([]),
@@ -266,7 +267,7 @@ function App() {
     creating: onboard,
     joining,
     page: tab,
-    handover: focusTask,
+    record: focusRecord,
   });
   const address = usePageAddress({
     route,
@@ -341,7 +342,7 @@ function App() {
     setPending(null);
     setNeedsReview(false);
     setUnread(0);
-    setFocusTask('');
+    setFocusRecord('');
     // Whoever signs in next starts on Overview, whatever page was open (owner decision,
     // 27 Dec 2026); use-page-address.ts takes the page's address out of the address bar.
     setTab('Overview');
@@ -868,7 +869,7 @@ function App() {
     setSnap(null);
     setGid(g);
     current.current = { ...current.current, gid: g };
-    setFocusTask('');
+    setFocusRecord('');
     setOnboard(false);
     setJoining(false);
     setSettings(false);
@@ -883,7 +884,7 @@ function App() {
     if (busy || pending || !token) return;
     if (!gid) return;
     closePanels();
-    setFocusTask('');
+    setFocusRecord('');
     setTab(t);
   }
   /**
@@ -912,7 +913,7 @@ function App() {
       }
       enterGroup(to.circle);
     } else closePanels();
-    setFocusTask(to.record ?? '');
+    setFocusRecord(to.record ?? '');
     setFocusFromLink(!!to.record);
     setTab(to.page);
     return true;
@@ -939,7 +940,7 @@ function App() {
   function addEmergencyDetails() {
     setEmergency('');
     closePanels();
-    setFocusTask('');
+    setFocusRecord('');
     setTab('Overview');
     setProfileRequest(true);
   }
@@ -947,14 +948,28 @@ function App() {
   function openFromToday(target: TodayTarget) {
     if (busy || pending || !token) return;
     const task = target.page === 'Handovers' ? (target.taskId ?? '') : '';
-    setFocusTask(task);
+    setFocusRecord(task);
     setFocusFromLink(!!task);
     setTab(target.page);
+  }
+  /** Goes from a timeline entry to the record it is about, or to that record's page. */
+  function openFromTimeline(target: EntryTarget) {
+    if (busy || pending || !token) return;
+    setFocusRecord(target.record ?? '');
+    setFocusFromLink(!!target.record);
+    setTab(target.page);
+  }
+  /** Puts away the record shown on its own on Handovers, Medications or the Vault. */
+  function closeFocus(gone?: boolean) {
+    // A record that cannot be read is not left in the browser's history: going back would
+    // only land on it again.
+    if (gone) address.replaceNext();
+    setFocusRecord('');
   }
   /** Goes to where an item of the "Getting started" list is done. */
   function startAct(item: StartItemId) {
     if (item === 'contacts') return setProfileRequest(true);
-    setFocusTask('');
+    setFocusRecord('');
     setStartCreate(item);
     if (item === 'invite') return setTab('Team');
     setTab(item === 'medicine' ? 'Medications' : 'Handovers');
@@ -976,7 +991,7 @@ function App() {
     setJoining(false);
     setOnboard(false);
     setSettings(false);
-    setFocusTask(target.taskId ?? '');
+    setFocusRecord(target.taskId ?? '');
     setFocusFromLink(false);
     setTab(target.tab);
   }
@@ -1640,7 +1655,7 @@ function App() {
     }
     closePanels();
     setFirstChoice(null);
-    setFocusTask('');
+    setFocusRecord('');
     setTab('Overview');
   };
   const groupCreated = async (g: { id: string }) => {
@@ -2128,14 +2143,9 @@ function App() {
                   onError={setError}
                   fmt={fmt}
                   setTransferBusy={setBusy}
-                  focusTaskId={focusTask || undefined}
+                  focusTaskId={focusRecord || undefined}
                   focusFromLink={focusFromLink}
-                  onFocusClosed={(gone) => {
-                    // A handover that cannot be read is not left in the browser's history:
-                    // going back would only land on it again.
-                    if (gone) address.replaceNext();
-                    setFocusTask('');
-                  }}
+                  onFocusClosed={closeFocus}
                   startCreate={startCreate === 'handover'}
                   onStarted={() => setStartCreate('')}
                 />
@@ -2172,6 +2182,8 @@ function App() {
                   setTransferBusy={setBusy}
                   startCreate={startCreate === 'medicine'}
                   onStarted={() => setStartCreate('')}
+                  focusMedicineId={focusRecord || undefined}
+                  onFocusClosed={closeFocus}
                 />
               )}
               {!online && page === 'Team' && (
@@ -2220,6 +2232,7 @@ function App() {
                   submit={send}
                   onError={setError}
                   fmt={fmt}
+                  onOpen={openFromTimeline}
                 />
               )}
               {online && page === 'Vault' && (
@@ -2236,6 +2249,8 @@ function App() {
                   onError={setError}
                   fmt={fmt}
                   setTransferBusy={setBusy}
+                  focusDocumentId={focusRecord || undefined}
+                  onFocusClosed={closeFocus}
                 />
               )}
             </>
