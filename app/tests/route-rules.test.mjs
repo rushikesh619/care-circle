@@ -36,6 +36,7 @@ test('every page of a circle and every Settings section has an address that read
     const route = { view: 'settings', section };
     assert.deepEqual(parseRoute(formatRoute(route)), route);
   }
+  assert.equal(formatRoute({ view: 'settings', section: 'Appearance' }), '#/settings/appearance');
   assert.equal(
     formatRoute({ view: 'settings', section: 'Account security' }),
     '#/settings/security',

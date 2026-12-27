@@ -36,6 +36,7 @@ import {
 } from './emergency-card-rules.mts';
 import { useEmergencyCards } from './use-emergency-cards';
 import { registerOfflineShell } from './offline-shell';
+import { startTheme } from './theme';
 import { useConfirm } from './ui/Dialog';
 import { routeError } from './ui/error-sink.mts';
 import { Icon } from './ui/Icon';
@@ -2295,6 +2296,7 @@ function Root() {
   return <App />;
 }
 installCrashCapture();
+startTheme();
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
     <Root />

@@ -10,6 +10,7 @@ Responsive web application, not a native mobile design. The consolidated PRD/FSD
 - Primary teal #087B70; confirmed green; amber for pending synchronization; red accent reserved for emergency/error contexts. Text labels accompany status colors.
 - System sans-serif with Inter if locally installed; 16px base (14px until UI/UX step 2), 28px page title (24px mobile), 22px section heading, 18px sub-heading, 12px secondary text. No external font dependencies.
 - Since UI/UX step 2 the values above are named custom properties at the top of `app/src/styles.css` (`--color-*`, `--text-*`, `--space-*`, `--radius-*`, `--shadow-*`, `--ease`). New rules use the names; older rules still carry literal values and move over screen by screen. Buttons have hover and pressed states and a 150ms transition, switched off under `prefers-reduced-motion`. `.danger` marks actions that remove something or cannot be undone.
+- Dark mode (UI/UX step 25): every colour in `styles.css` is now a token; the literal values left in older rules were moved onto tokens in the same step. A second set of values for the same names applies under `:root[data-theme='dark']` (see "Dark mode" below).
 - Spacing increments 4/8/12/16/20/24/32px. Cards use 16px radius; input and button radius 9px. Visible keyboard focus outlines, labelled form controls, descriptive status labels, active navigation via aria-current. No formal accessibility certification.
 
 ## Screen patterns
@@ -708,3 +709,33 @@ Today page) is unchanged**.
   means. 160 px wide, 128 px on a phone.
 - Each drawing carries `data-picture` with its name, for tests.
 
+### Dark mode (UI/UX step 25; no API change)
+
+Settings → Appearance (`#/settings/appearance`, new section after Profile) offers **Same as
+device**, **Light** and **Dark** as three segmented choices (owner decision 27 December 2026).
+The choice applies at once, is kept on this device only (`ovi.theme.v1`, `docs/04`) and is shared
+by every tab of the browser; "Same as device" follows the device when it switches. The line under
+the choice says what is in use now ("Follows this device, which is set to dark now.").
+
+- `app/src/theme.ts` sets `data-theme="light"` or `"dark"` on `<html>` before the app is first
+  drawn, follows the device's `prefers-color-scheme` and the `storage` event of other tabs, and
+  sets the browser bar colour (`meta theme-color`: teal on light, `#0f181c` on dark). Rules in
+  `app/src/theme-rules.mts`; the card is `app/src/ThemeSetting.tsx`.
+- `styles.css`: every colour is a token. New tokens in this step: warning and danger borders,
+  a warning accent, the emergency red (`--color-emergency`, `--color-emergency-pressed`,
+  `--color-on-emergency`), text on a filled button (`--color-on-primary`), blue, purple, green
+  and orange for status pills and timeline kinds, `--color-text-secondary`,
+  `--color-border-hover`, `--color-primary-faint`, `--color-primary-border`, `--color-focus-ring`,
+  `--color-backdrop`, and `--color-paper` for what is always drawn on white (QR codes, PDF pages).
+  Near-identical literal colours were merged into one token; the light page looks the same.
+- Dark values: canvas `#0f181c`, surface `#172328`, text `#e6edf0`, secondary text `#a3b3ba`,
+  primary `#3fb3a6` (the brand kit's teal on dark) with dark text on filled buttons. Every text
+  colour is at least 4.5:1 against the surfaces it is used on. Emergency buttons stay red
+  (`#d63a30`) with white text. Status pills keep their words and their hue.
+- The Care ring mark is drawn inline (`OviMark` in `src/Brand.tsx`) in the brand block, the
+  header and the loader, with its colours in `public/boot.css`, so it is light on a dark page.
+  Before the app script runs, the boot loader follows the device's setting only.
+- QR codes and the saved invitation picture stay black on white in both modes.
+- Checked by `tooling/e2e/appearance.spec.mjs` and the live QA-UI-06
+  (`tooling/live-e2e/dark-mode.spec.mjs`), which runs the axe checks, colour contrast included,
+  on the sign-in screen, the six pages, the Emergency view and Settings in dark mode.

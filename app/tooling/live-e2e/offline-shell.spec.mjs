@@ -79,12 +79,8 @@ test('QA-UI-05 with no connection the app opens and shows the emergency details 
     const panel = page.getByRole('region', { name: 'Emergency details saved on this device' });
     await expect(panel).toBeVisible();
     await expect(panel).toContainText('Ovi cannot reach the server, so you are not signed in.');
-    // The logo is part of the stored shell too.
-    await expect
-      .poll(() =>
-        page.locator('.brand-logo').evaluate((img) => img.complete && img.naturalWidth > 0),
-      )
-      .toBe(true);
+    // The logo is drawn by the stored script, with its colours from the stored boot.css.
+    await expect(page.locator('svg.brand-logo')).toBeVisible();
     await accessible(page, 'sign-in screen with saved emergency details');
     expect.soft(await overflows(page), 'Sign-in screen horizontal overflow').toBe(false);
 

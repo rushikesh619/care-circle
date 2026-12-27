@@ -1507,7 +1507,7 @@ test('Ovi branding and the rotating Care ring loading screen', async ({ page }) 
   );
   const brand = page.locator('.brand');
   await expect(brand.locator('strong')).toHaveText('ovi');
-  await expect(brand.locator('img')).toHaveAttribute('src', '/ovi-mark.svg');
+  await expect(brand.locator('svg.brand-logo')).toBeVisible();
   await expect(page.getByText('Ovi · Synthetic staging foundation')).toBeVisible();
   const favicon = await page.request.get('/favicon.svg');
   expect(favicon.ok()).toBe(true);

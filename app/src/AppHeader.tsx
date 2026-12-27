@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import type { Group } from './api-types';
 import type { User } from './auth-types';
+import { OviMark } from './Brand';
 import { initials } from './shell-rules.mts';
 import { Icon } from './ui/Icon';
 import { Menu } from './ui/Menu';
@@ -39,7 +40,7 @@ export function AppHeader(p: Props) {
   return (
     <header className="app-header">
       {/* Decorative: on phones the sidebar brand is hidden and this mark stands in for it. */}
-      <img className="app-header-mark" src="/ovi-mark.svg" alt="" />
+      <OviMark className="app-header-mark" />
       <div className="circle-switcher">
         <small>Care recipient</small>
         {p.online ? (

@@ -18,6 +18,7 @@ import {
   settingsSections,
   type SettingsSection,
 } from './shell-rules.mts';
+import { ThemeSetting } from './ThemeSetting';
 import { Icon } from './ui/Icon';
 
 type Props = AccountProps & {
@@ -80,6 +81,7 @@ export function Settings(p: Props) {
         </article>
       </>
     ),
+    Appearance: <ThemeSetting disabled={busy} />,
     'Account security': (
       <>
         <PasswordCard {...account} />

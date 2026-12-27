@@ -160,6 +160,7 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
     await openSettings(page);
     for (const section of [
       'Profile',
+      'Appearance',
       'Account security',
       'Notification settings',
       'Privacy and data',
