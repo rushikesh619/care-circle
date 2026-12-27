@@ -303,7 +303,12 @@ takes access away asks first. Code: `app/src/Team.tsx` (page), `MemberCard.tsx`,
   2 to 10) or "Invite by email" (one address per line or separated by commas). A problem with the
   addresses or the number is shown at its field.
 - **Invite dialog, step 2.** For a code: the link, the code, Copy link, Copy code and, where the
-  device has a share sheet, Share. For email: every address with what became of its email
+  device has a share sheet, Share. Since step 23 also a QR code of the link (200 px, "Someone
+  next to you can scan this with their phone camera.") with **Save as image** (owner decision,
+  27 December 2026), which saves `care-circle-invitation.png`: the code at 8 pixels per module
+  or more, with "Scan to join the care circle on Ovi" and "Each request is approved by the care
+  circle's administrator." under it. "Share code" on an open code to share shows the same; an
+  invitation by email shows no QR code (`app/src/InviteQr.tsx`, rules in `invite-qr.mts`). For email: every address with what became of its email
   ("Email sent", or "Not sent: …" with Copy link), and one summary line.
 - **One care recipient.** The role is offered in the invite and role dialogs only while the
   place is open; otherwise one line says why (a member holds it, an invitation for it is open,

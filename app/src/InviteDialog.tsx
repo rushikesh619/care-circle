@@ -6,6 +6,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import type { Invite, InviteCreated, InviteIssued } from './api-types';
 import { useWording } from './app-mode-store';
+import { InviteQr } from './InviteQr';
 import { PasswordInput } from './PasswordInput';
 import { needsRelationship } from './relationship.mts';
 import { safeHandler } from './safe-handler';
@@ -56,11 +57,17 @@ export function InviteCodePanel({
   code,
   origin,
   circleName,
+  qr = false,
   onError,
 }: {
   code: string;
   /** Where this app is served from, for the link. */
   origin: string;
+  /**
+   * Also show the link as a QR code, with "Save as image": for a code to share only. An
+   * invitation by email belongs to one address and is sent by the app, so it has none.
+   */
+  qr?: boolean;
   /** Who the circle cares for, for the sentence in the share sheet. */
   circleName: string;
   onError: (message: string) => void;
@@ -107,6 +114,7 @@ export function InviteCodePanel({
           </button>
         )}
       </div>
+      {qr && <InviteQr origin={origin} code={code} />}
       <p className="invite-code-label">
         Or the code, to paste under “I have an invitation” or “Join with an invitation”:
       </p>
@@ -270,6 +278,7 @@ export function InviteDialog({
               code={created.token}
               origin={origin}
               circleName={circleName}
+              qr
               onError={onError}
             />
           </>
@@ -473,7 +482,13 @@ export function ShareInviteDialog({
           : 'Whoever uses this sends a request that you approve or reject under Join requests.'}{' '}
         It works until {fmt(invite.expiresAt)}.
       </p>
-      <InviteCodePanel code={code} origin={origin} circleName={circleName} onError={onError} />
+      <InviteCodePanel
+        code={code}
+        origin={origin}
+        circleName={circleName}
+        qr={!invite.email}
+        onError={onError}
+      />
       <div className="actions ui-dialog-actions">
         <button type="button" className="primary" onClick={onClose}>
           Done

@@ -197,6 +197,8 @@ test('items tick themselves from the records, and one seen done stays done on th
 test('the list can be folded away and brought back, and goes when all four are done', async ({
   page,
 }) => {
+  // Three sign-ins with two reloads: in the full regression's four browsers this ran past 30 s.
+  test.setTimeout(90000);
   await mock(page, circle());
   await signIn(page);
   await list(page).getByRole('button', { name: 'Hide the list' }).click();

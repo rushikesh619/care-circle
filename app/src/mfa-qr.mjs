@@ -1,4 +1,4 @@
-import QRCode from 'qrcode';
+import { qrMatrix } from './qr-matrix.mjs';
 
 // The input is the existing server-issued enrollment URI, never an external URL
 // to retrieve. Only a local, synchronous QR encoding operation is performed.
@@ -13,16 +13,6 @@ export function enrollmentQr(uri, expectedSecret) {
   ) {
     throw new Error('Invalid authenticator enrollment');
   }
-  const qr = QRCode.create(uri, { errorCorrectionLevel: 'M' });
-  const quietZone = 4;
-  const size = qr.modules.size + 2 * quietZone;
-  let path = '';
-  for (let row = 0; row < qr.modules.size; row++) {
-    for (let col = 0; col < qr.modules.size; col++) {
-      if (qr.modules.get(row, col)) {
-        path += 'M' + (col + quietZone) + ' ' + (row + quietZone) + 'h1v1h-1z';
-      }
-    }
-  }
+  const { size, path } = qrMatrix(uri);
   return { size, path };
 }
