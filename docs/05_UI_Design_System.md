@@ -414,7 +414,7 @@ One card, "Care timeline": what has happened for the recipient, newest first. Co
   (since step 20, part 2; see "Filters on a phone").
 - **Loading.** The first load shows placeholders ("Loading the care timeline…"). When a filter or
   the order changes, the entries on screen stay, dimmed and marked busy, until the new ones come.
-- **Empty states** (one at a time, each with an icon, a sentence and one action):
+- **Empty states** (one at a time, each with a drawing (since UI/UX step 24), a sentence and one action):
 
 | When | Title | Action |
 | ---- | ----- | ------ |
@@ -678,3 +678,28 @@ nothing of its own. One server change came with it: how far ahead the snapshot h
     Choosing another makes the two numbers change places; the other numbers stay where they are.
   - Neither a move nor another default ends a contact's confirmation (server rule,
     `retainContactConfirmation`): the contact and its numbers are the same.
+
+### Drawings on empty pages (UI/UX step 24; no API change)
+
+Code: `app/src/ui/EmptyPicture.tsx`, drawn by `EmptyState` above its title; colours in
+`styles.css` (`.empty-picture`), from the colour tokens. Style approved by the owner on 27
+December 2026 from three samples: a simple line drawing on the Care ring, in the brand's teal
+and ink. The owner asked that only the pages that already had an icon change; **Overview (the
+Today page) is unchanged**.
+
+| Drawing | Pages |
+| ------- | ----- |
+| `handovers` (clipboard with a tick) | No handovers yet; none shared with a caregiver |
+| `medicines` (capsule and tablet) | No medicines recorded yet |
+| `doses` (calendar with dots) | No doses on this day |
+| `documents` (page with a padlock) | No documents yet; none shared with a caregiver |
+| `timeline` (clock) | Nothing has happened yet |
+| `team` (two people) | It's just you so far; no join requests |
+| `invitations` (envelope with a plus) | No invitations |
+| `no-match` (magnifier with a cross) | Every "nothing matches these filters / this search" |
+| `failed` (cloud with "!", in amber) | Every "could not be loaded"; never teal, which reads as "all is well" |
+
+- Decoration only: hidden from screen readers (`aria-hidden`); the title says what the page
+  means. 160 px wide, 128 px on a phone.
+- Each drawing carries `data-picture` with its name, for tests.
+

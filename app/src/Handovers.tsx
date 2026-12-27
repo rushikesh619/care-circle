@@ -281,14 +281,14 @@ export function Handovers(
       {list.settled && !others.length && (
         <article className="card">
           {list.failed ? (
-            <EmptyState icon="alert" title="Handovers could not be loaded.">
+            <EmptyState picture="failed" title="Handovers could not be loaded.">
               Check the connection, then select Refresh.
             </EmptyState>
           ) : p.focusTaskId ? (
-            <EmptyState icon="clipboard" title="No other handovers match this filter." />
+            <EmptyState picture="no-match" title="No other handovers match this filter." />
           ) : active ? (
             <EmptyState
-              icon="filter"
+              picture="no-match"
               title="No handovers match these filters."
               action={
                 <button
@@ -301,7 +301,7 @@ export function Handovers(
             />
           ) : manager(p) ? (
             <EmptyState
-              icon="clipboard"
+              picture="handovers"
               title="No handovers yet."
               action={
                 <button
@@ -317,7 +317,7 @@ export function Handovers(
               A handover gives a visit, an errand or a lab test to someone in the care circle.
             </EmptyState>
           ) : (
-            <EmptyState icon="clipboard" title="No handovers are shared with you yet.">
+            <EmptyState picture="handovers" title="No handovers are shared with you yet.">
               They appear here once an admin or family member assigns one to you.
             </EmptyState>
           )}
