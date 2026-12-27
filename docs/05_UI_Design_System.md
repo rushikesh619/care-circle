@@ -585,7 +585,7 @@ nothing of its own. One server change came with it: how far ahead the snapshot h
 | Needs attention | Up to five lines, each with a button to its place; then "and 3 more" | Only when there is a line |
 | Today's medicines | Progress bar and line, the next dose, up to three later doses | Always |
 | Handovers this week | The next three open handovers of the next seven days, each with one status | Always |
-| Emergency / SOS | As before this step | Always |
+| Emergency / SOS | Three facts, the first two people to call, what is missing | Always |
 | Vault, Team | Two links with their counts ("12 documents", "4 members") | Always |
 
 - **Needs attention**, most pressing first:
@@ -623,5 +623,32 @@ nothing of its own. One server change came with it: how far ahead the snapshot h
   hours", "Tomorrow, 10:00 AM", "Yesterday, 5:00 PM", otherwise "Tue 29 Dec, 10:00 AM".
 - **Gone**: the three bare counters (Open handovers, Unconfirmed doses, Accessible documents).
   Their figures are in the cards and links.
-- **Not changed in this step**: the Emergency / SOS card (its short form is still to be decided
-  with the owner) and the profile editor under it.
+- **Emergency / SOS card** (`app/src/EmergencySummary.tsx`; owner decision, 27 December 2026).
+  The long card with every detail and every contact gives way to a short one:
+  - the recipient's name with date of birth and age when recorded, and "Open emergency view";
+  - three facts: Blood group, Allergies, Conditions. An unrecorded one reads "Unknown";
+  - **First to call**: the first two contacts in the Emergency view's order (ambulance contacts,
+    then the others as saved). Each has **one** button: the contact's default number, written
+    on the button ("+91 98765 43210"), a call link in the real flow and text in the synthetic
+    flow, as in the Emergency view. A contact with more numbers says "2 more numbers in the
+    emergency view";
+  - "See all 6 contacts" when there are more than two; it opens the Emergency view, which lists
+    every contact and every number;
+  - what is missing, by name ("6 emergency details are missing: …"), with "Add missing details"
+    for an administrator or family member who is online; it opens the editor under the card;
+  - the emergency disclaimer and the consent line, as before.
+  The other details (gender, preferred hospital, doctor, insurance) and every contact are in the
+  Emergency view; the confirmation state of a contact is in the editor.
+- **Contact editor** (the "Emergency contacts" form under the card, `GroupProfile` in
+  `app/src/Groups.tsx`; rules in `app/src/contact-rules.mts`).
+  - **Move up / Move down** on each contact when there are two or more. The order of the list is
+    the order contacts are saved in (`priority`), and so the order of calling. Focus stays on
+    the button of the contact that moved (on the other button at the top or bottom), and a
+    screen reader hears "Vikram is now contact 2 of 3." Nothing is sent until "Save contacts".
+    A line above the list says that the Today page shows the first two and that ambulance
+    contacts come first in the Emergency view.
+  - **Make default** beside each extra number that is complete. The default is the number saved
+    first: it is the one on the Today card's button and the first button in the Emergency view.
+    Choosing another makes the two numbers change places; the other numbers stay where they are.
+  - Neither a move nor another default ends a contact's confirmation (server rule,
+    `retainContactConfirmation`): the contact and its numbers are the same.

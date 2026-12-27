@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contactsProblem } from '../src/contact-rules.mts';
+import { contactsProblem, moveContact, withDefaultNumber } from '../src/contact-rules.mts';
 import { contactsInput } from '../server/group-rules.mts';
 
 const contact = (change = {}) => ({
@@ -61,6 +61,48 @@ test('the form and the server agree on which contacts can be saved', () => {
       }
       assert.equal(contactsProblem(list, true) === null, accepted, JSON.stringify(change));
     }
+  } finally {
+    if (before === undefined) delete process.env.APP_ENV;
+    else process.env.APP_ENV = before;
+  }
+});
+
+test('moveContact: one place up or down; the ends and unknown places change nothing', () => {
+  const list = ['Ambulance', 'Son', 'Daughter', 'Doctor'];
+  assert.deepEqual(moveContact(list, 2, -1), ['Ambulance', 'Daughter', 'Son', 'Doctor']);
+  assert.deepEqual(moveContact(list, 0, 1), ['Son', 'Ambulance', 'Daughter', 'Doctor']);
+  assert.deepEqual(moveContact(list, 0, -1), list);
+  assert.deepEqual(moveContact(list, 3, 1), list);
+  assert.deepEqual(moveContact(list, 7, -1), list);
+  assert.deepEqual(moveContact([], 0, 1), []);
+  // The list given is left as it was.
+  assert.deepEqual(list, ['Ambulance', 'Son', 'Daughter', 'Doctor']);
+});
+
+test('withDefaultNumber: the chosen number and the default change places', () => {
+  const son = contact({ otherPhones: ['+91 20 24567890', '+919000000001'] });
+  const landline = withDefaultNumber(son, 0);
+  assert.equal(landline.phone, '+91 20 24567890');
+  assert.deepEqual(landline.otherPhones, ['+919876543210', '+919000000001']);
+  const second = withDefaultNumber(son, 1);
+  assert.equal(second.phone, '+919000000001');
+  assert.deepEqual(second.otherPhones, ['+91 20 24567890', '+919876543210']);
+  // Everything else about the contact is kept, and the contact given is not changed.
+  assert.equal(second.name, 'Asha');
+  assert.equal(son.phone, '+919876543210');
+  // Choosing twice comes back to the start.
+  assert.deepEqual(withDefaultNumber(landline, 0), son);
+  // A blank extra number (a field just added) or one that is not there cannot be the default.
+  const draft = contact({ otherPhones: ['+91'] });
+  assert.equal(withDefaultNumber(draft, 0), draft);
+  assert.equal(withDefaultNumber(son, 5), son);
+  assert.equal(withDefaultNumber(contact(), 0).phone, '+919876543210');
+  // What comes out can be saved: the form's check and the server's own both accept it.
+  assert.equal(contactsProblem([second], true), null);
+  const before = process.env.APP_ENV;
+  process.env.APP_ENV = 'stage';
+  try {
+    assert.doesNotThrow(() => contactsInput([second]));
   } finally {
     if (before === undefined) delete process.env.APP_ENV;
     else process.env.APP_ENV = before;

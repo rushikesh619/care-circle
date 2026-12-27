@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   activeMedicines,
+  FIRST_TO_CALL,
   callList,
   emergencyRows,
+  firstToCall,
   missingDetails,
   missingSummary,
   shareText,
@@ -193,4 +195,58 @@ test('shareText: the recorded details as plain text, nothing invented', () => {
   assert.match(bare, /Blood group: Unknown/);
   assert.match(bare, /Current medicines: none recorded/);
   assert.match(bare, /Emergency contacts: none recorded/);
+});
+
+test('firstToCall: the first two of the Emergency view’s order, each with its default number', () => {
+  assert.equal(FIRST_TO_CALL, 2);
+  const { first, total } = firstToCall([
+    contact('Son', 'FAMILY', '+919876543210', 1, {
+      otherPhones: ['+91 22 23456789', '+919000000009'],
+      notes: 'Lives nearby',
+    }),
+    contact('Daughter', 'FAMILY', '+919000000001', 2),
+    contact('City ambulance', 'AMBULANCE', '+919000000002', 3),
+    contact('Dr Rao', 'DOCTOR', '+91 20 24567890', 4),
+  ]);
+  // Ambulance contacts come first wherever they were saved, then the others as saved.
+  assert.equal(total, 4);
+  assert.deepEqual(first, [
+    {
+      key: 'City ambulance',
+      name: 'City ambulance',
+      kind: 'Ambulance',
+      notes: '',
+      number: { display: '+91 90000 00002', href: 'tel:+919000000002' },
+      moreNumbers: 0,
+    },
+    {
+      key: 'Son',
+      name: 'Son',
+      kind: 'Family',
+      notes: 'Lives nearby',
+      number: { display: '+91 98765 43210', href: 'tel:+919876543210' },
+      moreNumbers: 2,
+    },
+  ]);
+});
+
+test('firstToCall: the default is the number saved first; fewer contacts, fewer lines', () => {
+  // The landline was made the default: it is the one on the button.
+  const one = firstToCall([
+    contact('Son', 'FAMILY', '+91 22 23456789', 1, { otherPhones: ['+919876543210'] }),
+  ]);
+  assert.equal(one.total, 1);
+  assert.deepEqual(one.first[0].number, { display: '022 2345 6789', href: 'tel:+912223456789' });
+  assert.equal(one.first[0].moreNumbers, 1);
+  // A contact that holds only 112 is not listed: 112 has its own button in the Emergency view.
+  assert.deepEqual(firstToCall([contact('Public emergency', 'AMBULANCE', '112', 1)]), {
+    first: [],
+    total: 0,
+  });
+  assert.deepEqual(firstToCall(undefined), { first: [], total: 0 });
+  // A number that cannot be dialled as stored is still shown, as text.
+  assert.equal(
+    firstToCall([contact('Test', 'FAMILY', '+12025550123', 1)]).first[0].number.href,
+    null,
+  );
 });

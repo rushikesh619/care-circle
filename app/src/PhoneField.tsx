@@ -24,6 +24,7 @@ export function PhoneField({
   required = false,
   disabled = false,
   onRemove,
+  onDefault,
 }: {
   label: string;
   value: string;
@@ -33,6 +34,11 @@ export function PhoneField({
   disabled?: boolean;
   /** Shown as a Remove button beside the type, for an extra number that can be taken away. */
   onRemove?: () => void;
+  /**
+   * Shown as a "Make default" button, for a complete extra number that can become the one the
+   * Call button uses.
+   */
+  onDefault?: () => void;
 }) {
   const id = useId(),
     [touched, setTouched] = useState(false);
@@ -58,6 +64,15 @@ export function PhoneField({
           <option value="LANDLINE">Landline</option>
           {allowPublic && <option value="PUBLIC">Public emergency (112, 108, 102)</option>}
         </select>
+        {onDefault && (
+          <button
+            type="button"
+            aria-label={'Make ' + label + ' the default number'}
+            onClick={onDefault}
+          >
+            Make default
+          </button>
+        )}
         {onRemove && (
           <button type="button" aria-label={'Remove ' + label} onClick={onRemove}>
             Remove

@@ -25,6 +25,7 @@ import { Settings } from './Settings';
 import { AppHeader } from './AppHeader';
 import { NotificationBell } from './NotificationBell';
 import { EmergencyView, type EmergencySource } from './EmergencyView';
+import { EmergencySummary } from './EmergencySummary';
 import {
   cardFromSnapshot,
   detailsFromSnapshot,
@@ -95,11 +96,10 @@ import type { NotificationTarget } from './notification-text.mts';
 import { RECOVERY_WARNING_AT } from './account-rules.mts';
 import { useLatestCallback } from './use-latest-callback';
 import { syncRevision } from './sync-status.mts';
-import { sosRows, todayIn } from './sos-rules.mts';
+import { todayIn } from './sos-rules.mts';
 import { consentLine } from './onboarding-rules.mts';
 import { checklistCommand, journalIdentity } from './retry-journal-rules.mts';
 import { recoverRetry, saveRetry, removeRetry, markRetryReview } from './retry-journal.mts';
-import { formatContactPhones } from './phone-rules.mts';
 class ApiError extends Error {
   constructor(
     public status: number,
@@ -2088,47 +2088,14 @@ function App() {
                     onOpen={openFromToday}
                     onNewHandover={() => startAct('handover')}
                   />
-                  <article className="card sos">
-                    <small>EMERGENCY / SOS</small>
-                    <h2>{snap.group.recipient.name}</h2>
-                    <div className="details">
-                      {sosRows(snap.group, todayIn(snap.group.timezone)).map((row) => (
-                        <div key={row.label} className={row.known ? undefined : 'unknown'}>
-                          <small>{row.label}</small>
-                          {row.entries ? (
-                            <ul className="sos-entries">
-                              {row.entries.map((e, i) => (
-                                <li key={i}>
-                                  <strong>{e.name}</strong>
-                                  {e.details && (
-                                    <span>
-                                      {row.label === 'Allergies' ? 'Reaction: ' : ''}
-                                      {e.details}
-                                    </span>
-                                  )}
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <strong>{row.value}</strong>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                    <h3>Emergency contacts</h3>
-                    {snap.group.emergencyContacts.length ? (
-                      snap.group.emergencyContacts.map((c) => (
-                        <p key={c.id}>
-                          {c.name} · {formatContactPhones(c)} ·{' '}
-                          {c.verifiedAt ? copy.contactConfirmed + fmt(c.verifiedAt) : 'Unverified'}
-                        </p>
-                      ))
-                    ) : (
-                      <p>No recorded contacts.</p>
-                    )}
-                    <p className="muted">{copy.emergencyDisclaimer}</p>
-                    {consentShown ? <p className="muted">{consentShown}</p> : null}
-                  </article>
+                  <EmergencySummary
+                    group={snap.group}
+                    today={todayIn(snap.group.timezone)}
+                    consent={consentShown}
+                    canEdit={online && ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(role)}
+                    onOpen={() => setEmergency(emergencyShown ? emergencyShown.id : '')}
+                    onEdit={() => setProfileRequest(true)}
+                  />
                   <TodayLinks
                     documentCount={snap.documentCount ?? 0}
                     memberCount={snap.members.length}

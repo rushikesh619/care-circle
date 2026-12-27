@@ -4627,6 +4627,41 @@ button.quiet {
   }
 }
 
+/* The emergency card on the Today page (EmergencySummary.tsx). */
+.sos .section-head h2 {
+  margin: 0;
+}
+.sos-born {
+  margin: 2px 0 0;
+}
+.sos-facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: var(--space-4);
+}
+.sos-more {
+  margin: var(--space-2) 0 0;
+}
+.sos-missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-4) 0 0;
+  font-weight: 600;
+}
+.sos-missing .link-button {
+  font-weight: 600;
+}
+@media (max-width: 740px) {
+  .sos-facts {
+    grid-template-columns: 1fr;
+  }
+}
+/* Moving a contact in the editor (Groups.tsx). */
+.contact-order {
+  justify-content: flex-end;
+}
+
 /* The Today page (Overview; Today.tsx). */
 .today-date {
   margin: var(--space-1) 0 0;

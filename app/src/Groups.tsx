@@ -3,7 +3,7 @@ import { useDataMode, useWording } from './app-mode-store';
 import { fictionalPhonePattern } from './app-mode.mts';
 import { PhoneField } from './PhoneField';
 import { phoneBlank, phoneProblem } from './phone-rules.mts';
-import { contactsProblem } from './contact-rules.mts';
+import { contactsProblem, moveContact, withDefaultNumber } from './contact-rules.mts';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Group, Member, Contact } from './api-types';
 import { parseResponse, type ApiRequest, type RequestBody } from './api-response';
@@ -320,7 +320,21 @@ export function GroupProfile(
     [policy, setPolicy] = useState(g.insurance?.policyNumber || ''),
     [tpaPhone, setTpaPhone] = useState(g.insurance?.tpaPhone || ''),
     [contacts, setContacts] = useState<ContactDraft[]>(g.emergencyContacts || []),
-    [notice, setNotice] = useState('');
+    [notice, setNotice] = useState(''),
+    // The contact last moved: where it is now and which way it went, so that focus and a
+    // screen reader follow it.
+    [moved, setMoved] = useState<{ at: number; by: -1 | 1; note: string } | null>(null);
+  const contactForm = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!moved) return;
+    const buttons = contactForm.current?.querySelectorAll<HTMLButtonElement>(
+      '[data-contact="' + moved.at + '"] [data-move]',
+    );
+    const same = [...(buttons ?? [])].find((b) => b.dataset.move === String(moved.by)),
+      other = [...(buttons ?? [])].find((b) => b.dataset.move !== String(moved.by));
+    // At the top or the bottom the same button is no longer available: the other one is.
+    (same && !same.disabled ? same : other)?.focus();
+  }, [moved]);
   const { run, uncertain } = useCommand(p);
   async function save(
     path: string,
@@ -338,6 +352,19 @@ export function GroupProfile(
   }
   function update(i: number, k: 'name' | 'category' | 'phone', v: string) {
     setContacts((x) => x.map((c, j) => (j === i ? { ...c, [k]: v } : c)));
+  }
+  /** Moves a contact one place up or down. The order is saved with "Save contacts". */
+  function move(i: number, by: -1 | 1) {
+    const to = i + by;
+    if (to < 0 || to >= contacts.length) return;
+    setNotice('');
+    const name = contacts[i]?.name.trim() || 'Contact';
+    setContacts((x) => moveContact(x, i, by));
+    setMoved({
+      at: to,
+      by,
+      note: name + ' is now contact ' + (to + 1) + ' of ' + contacts.length + '.',
+    });
   }
   // A contact's extra numbers, after the main one. An empty list is kept as no list.
   function setOther(i: number, change: (other: string[]) => string[]) {
@@ -524,8 +551,18 @@ export function GroupProfile(
       <hr />
       <h3>Emergency contacts</h3>
       <p className="muted">{copy.contactsHelp}</p>
+      {contacts.length > 1 && (
+        <p className="muted">
+          Contacts are called in this order, and the Today page shows the first two. In the
+          emergency view, ambulance contacts come first, then the others in this order.
+        </p>
+      )}
+      <p className="visually-hidden" role="status">
+        {moved?.note}
+      </p>
       <form
         className="group-form"
+        ref={contactForm}
         onSubmit={(e) => {
           e.preventDefault();
           setNotice('');
@@ -549,8 +586,40 @@ export function GroupProfile(
         }}
       >
         {contacts.map((c, i) => (
-          <fieldset key={c.id || i} disabled={disabled}>
+          <fieldset key={c.id || i} disabled={disabled} data-contact={i}>
             <legend>Contact {i + 1}</legend>
+            {contacts.length > 1 && (
+              <div className="actions contact-order">
+                <button
+                  type="button"
+                  data-move="-1"
+                  disabled={disabled || i === 0}
+                  aria-label={
+                    'Move contact ' +
+                    (i + 1) +
+                    (c.name.trim() ? ' (' + c.name.trim() + ')' : '') +
+                    ' up'
+                  }
+                  onClick={() => move(i, -1)}
+                >
+                  Move up
+                </button>
+                <button
+                  type="button"
+                  data-move="1"
+                  disabled={disabled || i === contacts.length - 1}
+                  aria-label={
+                    'Move contact ' +
+                    (i + 1) +
+                    (c.name.trim() ? ' (' + c.name.trim() + ')' : '') +
+                    ' down'
+                  }
+                  onClick={() => move(i, 1)}
+                >
+                  Move down
+                </button>
+              </div>
+            )}
             <label>
               Name
               <input
@@ -588,6 +657,12 @@ export function GroupProfile(
                 />
               </label>
             )}
+            {real && (c.otherPhones ?? []).length > 0 && (
+              <p className="muted">
+                The Call button uses the first number. To use another one, press “Make default”
+                beside it.
+              </p>
+            )}
             {real &&
               (c.otherPhones ?? []).map((n, k) => (
                 <PhoneField
@@ -596,6 +671,19 @@ export function GroupProfile(
                   value={n}
                   onChange={(v) => setOther(i, (o) => o.map((x, m) => (m === k ? v : x)))}
                   onRemove={() => setOther(i, (o) => o.filter((_, m) => m !== k))}
+                  // Only a complete number can become the one that is called.
+                  onDefault={
+                    phoneBlank(n) || phoneProblem(n, true)
+                      ? undefined
+                      : () => {
+                          setNotice('');
+                          setContacts((x) =>
+                            x.map((contact, j) =>
+                              j === i ? withDefaultNumber(contact, k) : contact,
+                            ),
+                          );
+                        }
+                  }
                   allowPublic
                 />
               ))}
