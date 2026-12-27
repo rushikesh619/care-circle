@@ -36,7 +36,8 @@ import { routeError } from './ui/error-sink.mts';
 import { Icon } from './ui/Icon';
 import { headerBlocked, type SettingsSection } from './shell-rules.mts';
 import { enumLabel } from './list-query.mts';
-import { RedeemInvite, TeamManagement, GroupProfile, OfflineTeam } from './Groups';
+import { RedeemInvite, GroupProfile, OfflineTeam } from './Groups';
+import { Team } from './Team';
 import {
   connectionFailure,
   isConnectionFailure,
@@ -50,7 +51,7 @@ import { Toasts, StepUp, type Toast } from './Feedback';
 import { AuthLayout } from './AuthLayout';
 import { Brand, Loader } from './Brand';
 import { GetStarted, WaitingForApproval } from './GetStarted';
-import { loadJoinWaiting, saveJoinWaiting } from './join-rules.mts';
+import { loadJoinWaiting, saveJoinWaiting, saveLinkInvite, takeLinkInvite } from './join-rules.mts';
 import {
   sessionIdentity,
   selectGroup,
@@ -158,6 +159,22 @@ async function api(token: string, path: string, options: RequestInit = {}): Prom
   return value;
 }
 const name = human;
+/** Changes made on the Team page: members, invitations, join requests, admin transfer, leaving. */
+const teamChange = /^\/groups\/[^/]+\/(members|invites|redemptions|transfer-admin|leave)(\/|$)/;
+/**
+ * The invitation code waiting in this tab: taken out of the address if the page was opened
+ * from an invitation link, otherwise whatever an earlier link left (join-rules.mts).
+ */
+const readLinkInvite = () =>
+  takeLinkInvite({
+    hash: window.location.hash,
+    clearHash: () =>
+      window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname + window.location.search,
+      ),
+  });
 function App() {
   const copy = useWording();
   const [token, setToken] = useState(''),
@@ -175,7 +192,7 @@ function App() {
     [emergency, setEmergency] = useState(''),
     [profileRequest, setProfileRequest] = useState(false),
     // "Getting started" asked for a new medicine or handover: its screen opens on the form.
-    [startCreate, setStartCreate] = useState<'' | 'medicine' | 'handover'>(''),
+    [startCreate, setStartCreate] = useState<'' | 'medicine' | 'handover' | 'invite'>(''),
     // The page started without a session because the server could not be reached.
     [startedOffline, setStartedOffline] = useState(false),
     // The server said the last session ran out (and was not withdrawn): saved details stay.
@@ -185,6 +202,11 @@ function App() {
     [firstChoice, setFirstChoice] = useState<'create' | 'join' | null>(null),
     // A join request sent from this tab is waiting for an administrator's answer.
     [joinWaiting, setJoinWaiting] = useState(false),
+    // The code of an invitation link opened in this tab and not used yet (join-rules.mts).
+    [linkInvite, setLinkInvite] = useState(readLinkInvite),
+    // Counts links as they arrive, so the join form starts afresh for each one.
+    [linkSeq, setLinkSeq] = useState(0),
+    [linkOffered, setLinkOffered] = useState(''),
     [groups, setGroups] = useState<Group[]>([]),
     [gid, setGid] = useState(''),
     [snap, setSnap] = useState<Snapshot | null>(null),
@@ -437,7 +459,9 @@ function App() {
       !path.endsWith('/presign-upload') &&
       !path.endsWith('/validate') &&
       // Marking one notification, or one handover's updates, as read needs no message.
-      !(path.startsWith('/notifications/') && path !== '/notifications/read-all')
+      !(path.startsWith('/notifications/') && path !== '/notifications/read-all') &&
+      // The Team page says what happened itself, naming the person.
+      !teamChange.test(path)
     ) {
       const msg = path.endsWith('/documents')
         ? 'Document saved successfully.'
@@ -445,39 +469,29 @@ function App() {
           ? 'Document sharing updated.'
           : path.endsWith('/restore')
             ? 'Document restored.'
-            : path.endsWith('/invites')
-              ? 'Invitation created.'
-              : path.endsWith('/rotate')
-                ? 'New invitation code generated.'
-                : path.endsWith('/reveal')
-                  ? 'Invitation code retrieved.'
-                  : path.endsWith('/remember')
-                    ? 'Existing invitation code saved.'
-                    : path.endsWith('/confirm') && path.includes('/emergency-contacts/')
-                      ? 'Test contact confirmed.'
-                      : path.endsWith('/decision')
-                        ? 'Join request updated.'
-                        : path === '/invites/accept'
-                          ? (isRecord(result) && result.status) === 'APPROVED'
-                            ? 'Invitation accepted.'
-                            : (isRecord(result) && result.status) === 'PENDING_APPROVAL'
-                              ? 'Join request submitted.'
-                              : 'Join request reviewed.'
-                          : path === '/groups'
-                            ? 'Care circle created.'
-                            : path.endsWith('/mfa/confirm')
-                              ? 'Authenticator confirmed.'
-                              : path === '/auth/password'
-                                ? 'Password changed.'
-                                : path === '/account/profile'
-                                  ? 'Name updated.'
-                                  : path === '/auth/mfa/recovery-codes'
-                                    ? 'New recovery codes generated. Save them now.'
-                                    : path === '/auth/mfa/recovery-codes/email'
-                                      ? 'Recovery codes sent to your email.'
-                                      : o.method === 'DELETE'
-                                        ? 'Removed successfully.'
-                                        : 'Changes saved successfully.';
+            : path.endsWith('/confirm') && path.includes('/emergency-contacts/')
+              ? 'Test contact confirmed.'
+              : path === '/invites/accept'
+                ? (isRecord(result) && result.status) === 'APPROVED'
+                  ? 'Invitation accepted.'
+                  : (isRecord(result) && result.status) === 'PENDING_APPROVAL'
+                    ? 'Join request submitted.'
+                    : 'Join request reviewed.'
+                : path === '/groups'
+                  ? 'Care circle created.'
+                  : path.endsWith('/mfa/confirm')
+                    ? 'Authenticator confirmed.'
+                    : path === '/auth/password'
+                      ? 'Password changed.'
+                      : path === '/account/profile'
+                        ? 'Name updated.'
+                        : path === '/auth/mfa/recovery-codes'
+                          ? 'New recovery codes generated. Save them now.'
+                          : path === '/auth/mfa/recovery-codes/email'
+                            ? 'Recovery codes sent to your email.'
+                            : o.method === 'DELETE'
+                              ? 'Removed successfully.'
+                              : 'Changes saved successfully.';
       toast(
         'success',
         path === '/notifications/read-all' ? 'All notifications marked as read.' : msg,
@@ -850,8 +864,8 @@ function App() {
   function startAct(item: StartItemId) {
     if (item === 'contacts') return setProfileRequest(true);
     setFocusTask('');
-    if (item === 'invite') return setTab('Team');
     setStartCreate(item);
+    if (item === 'invite') return setTab('Team');
     setTab(item === 'medicine' ? 'Medications' : 'Handovers');
   }
   /**
@@ -1411,6 +1425,34 @@ function App() {
     setJoinWaiting(false);
     saveJoinWaiting('');
   }, [gid, joinWaiting]);
+  // An invitation link pasted into the address bar of the open app arrives as a new fragment.
+  useEffect(() => {
+    const arrived = () => {
+      if (!window.location.hash.startsWith('#invite=')) return;
+      const code = readLinkInvite();
+      if (!code) return;
+      setLinkInvite(code);
+      setLinkOffered('');
+      setLinkSeq((n) => n + 1);
+    };
+    window.addEventListener('hashchange', arrived);
+    return () => window.removeEventListener('hashchange', arrived);
+  }, []);
+  // An invitation link was opened while a circle is on screen: go to the join view, once.
+  const workspaceReady = !!gid && !!account && online;
+  useEffect(() => {
+    if (!linkInvite || linkOffered === linkInvite || !workspaceReady) return;
+    setLinkOffered(linkInvite);
+    setOnboard(false);
+    setSettings(false);
+    setReplaceFirst(false);
+    setJoining(true);
+  }, [linkInvite, linkOffered, workspaceReady]);
+  /** The link's code was used or set aside: it is not offered again. */
+  function dropLinkInvite() {
+    setLinkInvite('');
+    saveLinkInvite('');
+  }
   /** Shows the waiting screen, or leaves it; remembered for this account in this tab. */
   function waitForApproval(waiting: boolean) {
     setJoinWaiting(waiting);
@@ -1525,6 +1567,15 @@ function App() {
             </ul>
           </section>
         )}
+        {!restoring && linkInvite && (
+          <p className="notice invite-waiting" role="status">
+            <Icon name="mail" size={20} />
+            <span>
+              You have an invitation to a care circle. Sign in or create an account, and you can
+              join with nothing to type. If the invitation came by email, use that email address.
+            </span>
+          </p>
+        )}
         {restoring ? (
           <Loader label="Checking your session…" />
         ) : (
@@ -1592,7 +1643,7 @@ function App() {
                 setFirstChoice('join');
               }}
             />
-          ) : !firstChoice ? (
+          ) : !firstChoice && !linkInvite ? (
             <GetStarted
               disabled={disabled}
               onJoin={() => setFirstChoice('join')}
@@ -1605,13 +1656,26 @@ function App() {
                 type="button"
                 className="back-link"
                 disabled={disabled}
-                onClick={() => setFirstChoice(null)}
+                onClick={() => {
+                  setFirstChoice(null);
+                  dropLinkInvite();
+                }}
               >
                 <Icon name="back" size={18} />
                 Back to options
               </button>
-              {firstChoice === 'join' ? (
-                <RedeemInvite {...groupProps} onWaiting={() => waitForApproval(true)} />
+              {firstChoice !== 'create' ? (
+                <RedeemInvite
+                  key={'join' + linkSeq}
+                  {...groupProps}
+                  linkCode={linkInvite || undefined}
+                  onLinkDone={() => {
+                    // Stays on this form, for another code or for what happens next.
+                    setFirstChoice('join');
+                    dropLinkInvite();
+                  }}
+                  onWaiting={() => waitForApproval(true)}
+                />
               ) : (
                 <CreateCircle
                   request={request}
@@ -1741,8 +1805,24 @@ function App() {
             />
           ) : online && joining && account ? (
             <>
-              {backToWorkspace}
-              <RedeemInvite {...groupProps} />
+              <button
+                type="button"
+                className="back-link"
+                disabled={disabled}
+                onClick={() => {
+                  closePanels();
+                  dropLinkInvite();
+                }}
+              >
+                <Icon name="back" size={18} />
+                Back to workspace
+              </button>
+              <RedeemInvite
+                key={'join' + linkSeq}
+                {...groupProps}
+                linkCode={linkInvite || undefined}
+                onLinkDone={dropLinkInvite}
+              />
             </>
           ) : online && onboard && account ? (
             <>
@@ -1944,12 +2024,17 @@ function App() {
                 <OfflineTeam members={snap.members} me={me} syncedAt={fmt(snap.serverTime)} />
               )}
               {online && tab === 'Team' && (
-                <TeamManagement
+                <Team
                   key={snap.group.id + ':' + snap.group.role}
                   {...groupProps}
                   group={snap.group}
                   members={snap.members}
                   me={me}
+                  consent={snap.consent}
+                  fmt={fmt}
+                  onNotice={(message) => toast('success', message)}
+                  startInvite={startCreate === 'invite'}
+                  onStarted={() => setStartCreate('')}
                 />
               )}
               {tab === 'Sync' && queue.length > 0 && (

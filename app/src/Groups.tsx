@@ -2,22 +2,12 @@ import { safeHandler } from './safe-handler';
 import { useDataMode, useWording } from './app-mode-store';
 import { fictionalPhonePattern } from './app-mode.mts';
 import { PhoneField } from './PhoneField';
-import { PasswordInput } from './PasswordInput';
 import { phoneBlank, phoneProblem } from './phone-rules.mts';
 import { contactsProblem } from './contact-rules.mts';
-import { needsRelationship, relationshipFields, roleSummary } from './relationship.mts';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { Group, Member, Invite, AdminRedemption, Contact } from './api-types';
-import {
-  parseResponse,
-  isResponse,
-  readResponse,
-  type ApiRequest,
-  type RequestBody,
-} from './api-response';
+import type { Group, Member, Contact } from './api-types';
+import { parseResponse, type ApiRequest, type RequestBody } from './api-response';
 import { useLatestCallback } from './use-latest-callback';
-import { ListControls } from './ListControls';
-import { emptyFilters, filterLocal, withListQuery, type ListFilters } from './list-query.mts';
 import { dobProblem, earliestDob, todayIn } from './sos-rules.mts';
 import {
   healthList,
@@ -28,38 +18,27 @@ import {
   type HealthRow,
 } from './onboarding-rules.mts';
 import { cleanInviteCode, inviteCodeState } from './join-rules.mts';
+import { MemberCard } from './MemberCard';
+import { sortMembers, teamProblem } from './team-rules.mts';
 import { Field } from './ui/Field';
 type ContactDraft = Omit<Contact, 'category'> & { category: string };
-type Props = {
+export type GroupProps = {
   request: ApiRequest;
   busy: boolean;
   setBusy: (v: boolean) => void;
   onError: (s: string) => void;
   onChanged: () => Promise<void>;
 };
-const labels: Record<string, string> = {
-  PRIMARY_ADMIN: 'Primary admin',
-  FAMILY_MEMBER: 'Family member',
-  CAREGIVER: 'Caregiver',
-  CARE_RECIPIENT: 'Care recipient',
-};
-/** Team roster default: names A to Z (the toolbar's 'oldest' slot), no filters. */
-const memberDefaults: ListFilters = { sort: 'oldest', values: {} };
-const roles = ['FAMILY_MEMBER', 'CAREGIVER', 'CARE_RECIPIENT'];
-const description = (e: unknown) =>
-  e instanceof Error
-    ? e.message === 'MFA_CONFIRMATION_CANCELLED'
-      ? 'Authenticator confirmation cancelled. No action was submitted.'
-      : e.message === 'INVITE_SECRET_NOT_REPLAYABLE'
-        ? 'The code was already replaced or created. Refresh invitations and generate a new code if needed.'
-        : e.message === 'MFA_REQUIRED'
-          ? 'Authenticator confirmation is required.'
-          : e.message === 'VALIDATION_FAILED'
-            ? 'Not saved. Some details were not accepted. Check what you entered and try again.'
-            : e.message.replaceAll('_', ' ')
-    : 'Request failed';
+/** A refusal from the server (its message is the error code) in words for the person. */
+export const teamErrorText = (e: unknown) =>
+  e instanceof Error ? teamProblem(e.message) : 'The request failed.';
 type Command = { path: string; method: string; body?: RequestBody; version?: number; key: string };
-function useCommand(p: Props) {
+/**
+ * Sends one change for a care circle with its idempotency key and version. When no answer
+ * arrives the request is kept as `uncertain`, and the next call with the same path sends that
+ * same request again, so a retry never does the thing twice.
+ */
+export function useCommand(p: GroupProps) {
   const [uncertain, setUncertain] = useState<Command | null>(null),
     lock = useRef(false);
   async function run(path: string, method: string, body?: RequestBody, version?: number) {
@@ -97,11 +76,11 @@ function useCommand(p: Props) {
       if (!status || status >= 500 || status === 429) {
         setUncertain(cmd);
         p.onError(
-          'Result not confirmed. Retry the same request below before making another change.',
+          'No answer arrived, so this is not confirmed. Try again: the same request is sent, so nothing is done twice.',
         );
       } else {
         setUncertain(null);
-        p.onError(description(e));
+        p.onError(teamErrorText(e));
         if (e instanceof Error && e.message === 'INVITE_SECRET_NOT_REPLAYABLE') await p.onChanged();
       }
     } finally {
@@ -115,9 +94,19 @@ function useCommand(p: Props) {
  * Joining a circle with an invitation code. An invitation made for one email address lets that
  * person in at once; any other sends a join request that an administrator answers.
  * `onWaiting` is given where a full screen should take over while that answer is awaited.
+ * With `linkCode` (an invitation link was opened in this tab) there is nothing to type: the
+ * form holds the code already and shows one button.
  */
-export function RedeemInvite(p: Props & { onWaiting?: (() => void) | undefined }) {
-  const [code, setCode] = useState(''),
+export function RedeemInvite(
+  p: GroupProps & {
+    onWaiting?: (() => void) | undefined;
+    linkCode?: string | undefined;
+    /** The link's code was used or set aside; it should not be offered again. */
+    onLinkDone?: (() => void) | undefined;
+  },
+) {
+  const [code, setCode] = useState(p.linkCode ?? ''),
+    [fromLink, setFromLink] = useState(!!p.linkCode),
     [notice, setNotice] = useState(''),
     [pasteNote, setPasteNote] = useState('');
   const { run, uncertain } = useCommand(p);
@@ -129,6 +118,8 @@ export function RedeemInvite(p: Props & { onWaiting?: (() => void) | undefined }
     const redemption = parseResponse('Redemption', r.result);
     setCode('');
     setPasteNote('');
+    setFromLink(false);
+    p.onLinkDone?.();
     if (redemption.status === 'PENDING_APPROVAL' && p.onWaiting) p.onWaiting();
     else
       setNotice(
@@ -148,6 +139,41 @@ export function RedeemInvite(p: Props & { onWaiting?: (() => void) | undefined }
       setPasteNote('Pasting is not available here. Press and hold the field, then choose Paste.');
     }
   }
+  if (fromLink)
+    return (
+      <article className="card login join-card">
+        <h2>Join a care circle</h2>
+        <p>
+          You opened an invitation link, so there is nothing to type. If the invitation was sent to
+          your email address you join at once; otherwise an administrator of the circle approves
+          your request first.
+        </p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void redeem();
+          }}
+        >
+          <div className="join-actions">
+            <button className="primary" disabled={p.busy}>
+              {uncertain ? 'Retry same request' : 'Join circle'}
+            </button>
+          </div>
+        </form>
+        <button
+          type="button"
+          className="link-button"
+          disabled={locked}
+          onClick={() => {
+            setFromLink(false);
+            setCode('');
+            p.onLinkDone?.();
+          }}
+        >
+          Enter a different code
+        </button>
+      </article>
+    );
   return (
     <article className="card login join-card">
       <h2>Join a care circle</h2>
@@ -219,617 +245,25 @@ export function OfflineTeam({
   syncedAt: string;
 }) {
   return (
-    <article className="card">
+    <article className="card team-section">
       <h2>Care team</h2>
       <p className="muted" role="status">
         Offline copy from {syncedAt}. Invitations, role changes and removals need a connection.
       </p>
       {members.length ? (
-        members.map((m) => (
-          <div className="team-entry" key={m.userId}>
-            <div className="member">
-              <span className="avatar">{m.name.slice(0, 1)}</span>
-              <div>
-                <strong>
-                  {m.name}
-                  {m.userId === me ? ' (you)' : ''}
-                </strong>
-                <p>{roleSummary(labels[m.role], m.role, m.relationLabel)}</p>
-              </div>
-            </div>
-          </div>
-        ))
+        <ul className="team-list">
+          {sortMembers(members).map((m) => (
+            <MemberCard key={m.userId} member={m} you={m.userId === me} />
+          ))}
+        </ul>
       ) : (
         <p>The last snapshot did not include the team. Reconnect to see it.</p>
       )}
     </article>
   );
 }
-export function TeamManagement(p: Props & { group: Group; members: Member[]; me: string }) {
-  const copy = useWording();
-  const admin = p.group.role === 'PRIMARY_ADMIN',
-    base = '/groups/' + p.group.id;
-  const [invites, setInvites] = useState<Invite[]>([]),
-    [requests, setRequests] = useState<AdminRedemption[]>([]),
-    [nextInvites, setNextInvites] = useState<string | null>(null),
-    [nextRequests, setNextRequests] = useState<string | null>(null),
-    [inviteFilters, setInviteFilters] = useState<ListFilters>(emptyFilters),
-    [requestFilters, setRequestFilters] = useState<ListFilters>(emptyFilters),
-    [memberFilters, setMemberFilters] = useState<ListFilters>(memberDefaults);
-  const [role, setRole] = useState('CAREGIVER'),
-    [relation, setRelation] = useState(''),
-    [uses, setUses] = useState(1),
-    [email, setEmail] = useState(''),
-    [revealed, setRevealed] = useState<{ id: string; version: number; code: string } | null>(null),
-    [rememberId, setRememberId] = useState(''),
-    [rememberCode, setRememberCode] = useState(''),
-    [message, setMessage] = useState(''),
-    [loading, setLoading] = useState(false);
-  const { run, uncertain } = useCommand(p);
-  const live = useRef(true),
-    seq = useRef(0);
-  async function load(kind?: 'invites' | 'redemptions') {
-    if (!admin) return;
-    const stamp = ++seq.current;
-    setLoading(true);
-    try {
-      if (!kind || kind === 'invites') {
-        const r = await readResponse(
-          p.request,
-          'InvitePage',
-          withListQuery(base + '/invites?limit=20', inviteFilters) +
-            (kind && nextInvites ? '&cursor=' + encodeURIComponent(nextInvites) : ''),
-        );
-        if (!live.current || stamp !== seq.current) return;
-        setInvites((prev) => (kind ? [...prev, ...r.items] : r.items));
-        setNextInvites(r.nextCursor);
-        setRevealed((prev) => {
-          const known = r.items.find((i) => i.id === prev?.id);
-          return known &&
-            (known.status !== 'PENDING' || known.version !== prev?.version || !known.canRevealCode)
-            ? null
-            : prev;
-        });
-      }
-      if (!kind || kind === 'redemptions') {
-        const r = await readResponse(
-          p.request,
-          'AdminRedemptionPage',
-          withListQuery(base + '/redemptions?limit=20', requestFilters) +
-            (kind && nextRequests ? '&cursor=' + encodeURIComponent(nextRequests) : ''),
-        );
-        if (!live.current || stamp !== seq.current) return;
-        setRequests((prev) => (kind ? [...prev, ...r.items] : r.items));
-        setNextRequests(r.nextCursor);
-      }
-    } catch (e) {
-      if (live.current) p.onError(description(e));
-    } finally {
-      if (live.current && stamp === seq.current) setLoading(false);
-    }
-  }
-  const loadLatest = useLatestCallback(load);
-  useEffect(() => {
-    const sequence = seq;
-    live.current = true;
-    void loadLatest();
-    return () => {
-      live.current = false;
-      sequence.current++;
-    };
-  }, [p.group.id, admin, inviteFilters, requestFilters, loadLatest]);
-  async function action(path: string, method: string, body?: RequestBody, version?: number) {
-    const r = await run(path, method, body, version);
-    if (!r || !live.current) return;
-    const revealedResult = isResponse('InviteCreated', r.result) ? r.result : null;
-    if (revealedResult) {
-      setRevealed({
-        id: revealedResult.invite.id,
-        version: revealedResult.invite.version,
-        code: revealedResult.token,
-      });
-      setMessage('Invitation code available in its row. Share privately.');
-    } else {
-      if (method === 'DELETE')
-        setRevealed((prev) => (prev && path === base + '/invites/' + prev.id ? null : prev));
-      setMessage('Change confirmed.');
-    }
-    if (path.endsWith('/remember')) {
-      setRememberId('');
-      setRememberCode('');
-    }
-    if (path.endsWith('/reveal') && revealedResult) {
-      setInvites((xs) =>
-        xs.map((i) => (i.id === revealedResult.invite.id ? revealedResult.invite : i)),
-      );
-      return;
-    }
-    await p.onChanged();
-    if (live.current) await load();
-  }
-  const disabled = p.busy || !!uncertain || loading;
-  const me = p.members.find((m) => m.userId === p.me);
-  // The roster is small and returned whole, so it is filtered and sorted in the browser.
-  const shownMembers = filterLocal(p.members, {
-    text: memberFilters.values.q,
-    fields: (m) => [m.name, m.relationLabel ?? ''],
-    match: (m) => !memberFilters.values.role || m.role === memberFilters.values.role,
-    sortKey: (m) => m.name,
-    descending: memberFilters.sort === 'newest',
-  });
-  return (
-    <div className="stack">
-      <article className="card">
-        <h2>Care team</h2>
-        <ListControls
-          label="Filter and sort the care team"
-          value={memberFilters}
-          onChange={setMemberFilters}
-          defaults={memberDefaults}
-          sortLabels={{ oldest: 'Name A to Z', newest: 'Name Z to A' }}
-          fields={[
-            { kind: 'search', key: 'q', label: 'Search name', placeholder: 'Member name' },
-            {
-              kind: 'select',
-              key: 'role',
-              label: 'Role',
-              options: Object.entries(labels).map(([value, label]) => ({ value, label })),
-            },
-          ]}
-        />
-        {shownMembers.map((m) => (
-          <div className="team-entry" key={m.userId}>
-            <div className="member">
-              <span className="avatar">{m.name.slice(0, 1)}</span>
-              <div>
-                <strong>
-                  {m.name}
-                  {m.userId === p.me ? ' (you)' : ''}
-                </strong>
-                <p>{roleSummary(labels[m.role], m.role, m.relationLabel)}</p>
-              </div>
-            </div>
-            {admin && m.userId !== p.me && (
-              <MemberActions
-                key={m.userId + ':' + m.version}
-                member={m}
-                disabled={disabled}
-                onSave={safeHandler(p.onError, (b) =>
-                  action(base + '/members/' + m.userId, 'PATCH', b, m.version),
-                )}
-                onRemove={() => {
-                  if (window.confirm('Remove this member and release their open assignments?'))
-                    void action(base + '/members/' + m.userId, 'DELETE', undefined, m.version);
-                }}
-                onPromote={() => {
-                  if (
-                    window.confirm(
-                      'Grant this family member administrator access? You will remain an administrator.',
-                    )
-                  )
-                    void action(
-                      base + '/transfer-admin',
-                      'POST',
-                      { userId: m.userId },
-                      p.group.version,
-                    );
-                }}
-              />
-            )}
-          </div>
-        ))}
-        {!shownMembers.length && <p>No team members match this filter.</p>}
-        {me && (
-          <button
-            className="danger-outline"
-            disabled={disabled}
-            onClick={() => {
-              if (window.confirm('Leave this care circle? Your open assignments will be released.'))
-                void action(base + '/leave', 'POST', undefined, me.version);
-            }}
-          >
-            Leave care circle
-          </button>
-        )}
-      </article>
-      {admin && (
-        <>
-          <article className="card">
-            <h2>Invite a member</h2>
-            <p className="muted">{copy.inviteHelp}</p>
-            <form
-              className="group-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void action(base + '/invites', 'POST', {
-                  role,
-                  ...relationshipFields(role, relation),
-                  maxUses: uses,
-                  ...(uses === 1 ? { intendedIdentifier: email } : {}),
-                });
-              }}
-            >
-              <label>
-                Role
-                <select value={role} disabled={disabled} onChange={(e) => setRole(e.target.value)}>
-                  {roles.map((x) => (
-                    <option key={x} value={x}>
-                      {labels[x]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {needsRelationship(role) && (
-                <label>
-                  Relationship to recipient
-                  <input
-                    required
-                    maxLength={100}
-                    disabled={disabled}
-                    value={relation}
-                    onChange={(e) => setRelation(e.target.value)}
-                    placeholder={role === 'CARE_RECIPIENT' ? 'Self' : 'For example, daughter'}
-                  />
-                </label>
-              )}
-              <label>
-                Maximum uses
-                <input
-                  type="number"
-                  min={1}
-                  max={10}
-                  required
-                  disabled={disabled}
-                  value={uses}
-                  onChange={(e) => setUses(Number(e.target.value))}
-                />
-              </label>
-              {uses === 1 && (
-                <label>
-                  {copy.inviteEmail}
-                  <input
-                    type="email"
-                    required
-                    disabled={disabled}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder={copy.inviteEmailPlaceholder}
-                  />
-                </label>
-              )}
-              <button className="primary" disabled={disabled}>
-                Create invitation
-              </button>
-            </form>
-          </article>
-          <article className="card">
-            <div className="section-head">
-              <h2>Invitations</h2>
-              <button disabled={disabled} onClick={safeHandler(p.onError, () => load())}>
-                Refresh
-              </button>
-            </div>
-            <ListControls
-              label="Filter and sort invitations"
-              value={inviteFilters}
-              onChange={setInviteFilters}
-              fields={[
-                {
-                  kind: 'select',
-                  key: 'status',
-                  label: 'Status',
-                  options: ['PENDING', 'ACCEPTED', 'EXPIRED', 'REVOKED'],
-                },
-              ]}
-            />
-            {invites.length ? (
-              invites.map((i) => (
-                <div className="team-entry" key={i.id}>
-                  <strong>{roleSummary(labels[i.role], i.role, i.relationLabel)}</strong>
-                  <p>
-                    {i.status.replaceAll('_', ' ')} · {i.usedCount}/{i.maxUses} uses · expires{' '}
-                    {new Date(i.expiresAt).toLocaleString()}
-                  </p>
-                  {i.status === 'PENDING' && (
-                    <>
-                      <div className="actions">
-                        {i.canRevealCode &&
-                          (revealed !== null &&
-                          revealed.id === i.id &&
-                          revealed.version === i.version ? (
-                            <>
-                              <button
-                                disabled={disabled}
-                                onClick={safeHandler(p.onError, async () => {
-                                  try {
-                                    await navigator.clipboard.writeText(revealed.code);
-                                    setMessage('Token copied. Share it privately.');
-                                  } catch {
-                                    setMessage('Copy unavailable; select the code manually.');
-                                  }
-                                })}
-                              >
-                                Copy code
-                              </button>
-                              <button onClick={() => setRevealed(null)}>Hide code</button>
-                            </>
-                          ) : (
-                            <button
-                              disabled={disabled}
-                              onClick={safeHandler(p.onError, () =>
-                                action(base + '/invites/' + i.id + '/reveal', 'POST'),
-                              )}
-                            >
-                              Show code
-                            </button>
-                          ))}
-                        {i.canRotateCode && (
-                          <button
-                            disabled={disabled}
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  'Replace this code? Everyone with the old code will need the new one. Existing approvals, usage and expiry stay unchanged.',
-                                )
-                              )
-                                void action(
-                                  base + '/invites/' + i.id + '/rotate',
-                                  'POST',
-                                  undefined,
-                                  i.version,
-                                );
-                            }}
-                          >
-                            {i.canRevealCode ? 'Replace code' : 'Generate new code'}
-                          </button>
-                        )}
-                        <button
-                          disabled={disabled}
-                          onClick={() => {
-                            if (window.confirm('Revoke this invitation?'))
-                              void action(
-                                base + '/invites/' + i.id,
-                                'DELETE',
-                                undefined,
-                                i.version,
-                              );
-                          }}
-                        >
-                          Revoke
-                        </button>
-                      </div>
-                      {i.canRevealCode &&
-                        revealed !== null &&
-                        revealed.id === i.id &&
-                        revealed.version === i.version && (
-                          <code className="setup-key">{revealed.code}</code>
-                        )}
-                      {i.canRotateCode && !i.canRevealCode && (
-                        <div>
-                          <p className="muted">
-                            Legacy invitation: its code cannot be reconstructed. If a recipient
-                            still has the original, save that code without changing it.
-                          </p>
-                          {rememberId === i.id ? (
-                            <form
-                              className="group-form"
-                              onSubmit={(e) => {
-                                e.preventDefault();
-                                void action(
-                                  base + '/invites/' + i.id + '/remember',
-                                  'POST',
-                                  { token: rememberCode.trim() },
-                                  i.version,
-                                );
-                              }}
-                            >
-                              <label>
-                                Existing invitation code
-                                <PasswordInput
-                                  autoComplete="off"
-                                  required
-                                  minLength={43}
-                                  maxLength={43}
-                                  value={rememberCode}
-                                  disabled={disabled}
-                                  onChange={(e) => setRememberCode(e.target.value)}
-                                />
-                              </label>
-                              <div className="actions">
-                                <button className="primary" disabled={disabled}>
-                                  Save existing code
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={disabled}
-                                  onClick={() => {
-                                    setRememberId('');
-                                    setRememberCode('');
-                                  }}
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            </form>
-                          ) : (
-                            <button
-                              disabled={disabled}
-                              onClick={() => {
-                                setRememberId(i.id);
-                                setRememberCode('');
-                              }}
-                            >
-                              Save existing code
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              ))
-            ) : (
-              <p>{loading ? 'Loading…' : 'No invitations match this filter.'}</p>
-            )}
-            {nextInvites && (
-              <button disabled={disabled} onClick={safeHandler(p.onError, () => load('invites'))}>
-                Load more invitations
-              </button>
-            )}
-          </article>
-          <article className="card">
-            <h2>Join requests</h2>
-            <ListControls
-              label="Filter and sort join requests"
-              value={requestFilters}
-              onChange={setRequestFilters}
-              fields={[
-                {
-                  kind: 'select',
-                  key: 'status',
-                  label: 'Status',
-                  options: ['PENDING_APPROVAL', 'APPROVED', 'REJECTED'],
-                },
-              ]}
-            />
-            {requests.length ? (
-              requests.map((r) => (
-                <div className="team-entry" key={r.id}>
-                  <strong>{r.name || 'Applicant details unavailable'}</strong>
-                  {r.email && <p>{r.email}</p>}
-                  <p className="muted">Account ID: {r.userId}</p>
-                  <p>{r.status.replaceAll('_', ' ')}</p>
-                  {r.status === 'PENDING_APPROVAL' && (
-                    <div className="actions">
-                      <button
-                        className="primary"
-                        disabled={disabled}
-                        onClick={safeHandler(p.onError, () =>
-                          action(
-                            base + '/redemptions/' + r.id + '/decision',
-                            'POST',
-                            { approve: true },
-                            r.version,
-                          ),
-                        )}
-                      >
-                        Approve
-                      </button>
-                      <button
-                        disabled={disabled}
-                        onClick={safeHandler(p.onError, () =>
-                          action(
-                            base + '/redemptions/' + r.id + '/decision',
-                            'POST',
-                            { approve: false },
-                            r.version,
-                          ),
-                        )}
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))
-            ) : (
-              <p>{loading ? 'Loading…' : 'No requests match this filter.'}</p>
-            )}
-            {nextRequests && (
-              <button
-                disabled={disabled}
-                onClick={safeHandler(p.onError, () => load('redemptions'))}
-              >
-                Load more requests
-              </button>
-            )}
-          </article>
-        </>
-      )}
-      {uncertain && (
-        <article className="card">
-          <h2>Unconfirmed team action</h2>
-          <button
-            className="primary"
-            disabled={p.busy}
-            onClick={safeHandler(p.onError, () =>
-              action(uncertain.path, uncertain.method, uncertain.body, uncertain.version),
-            )}
-          >
-            Retry same request
-          </button>
-        </article>
-      )}
-      {message && <p role="status">{message}</p>}
-    </div>
-  );
-}
-function MemberActions({
-  member,
-  disabled,
-  onSave,
-  onRemove,
-  onPromote,
-}: {
-  member: Member;
-  disabled: boolean;
-  onSave: (b: RequestBody) => void;
-  onRemove: () => void;
-  onPromote: () => void;
-}) {
-  const [role, setRole] = useState<string>(member.role),
-    [relation, setRelation] = useState(
-      needsRelationship(member.role) ? (member.relationLabel ?? '') : '',
-    );
-  const unchanged =
-    role === member.role &&
-    (!needsRelationship(role) || relation.trim() === (member.relationLabel ?? ''));
-  return (
-    <form
-      className="group-form member-actions"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSave({ role, ...relationshipFields(role, relation) });
-      }}
-    >
-      <label>
-        Role
-        <select value={role} disabled={disabled} onChange={(e) => setRole(e.target.value)}>
-          {(member.role === 'PRIMARY_ADMIN' ? ['PRIMARY_ADMIN', ...roles] : roles).map((x) => (
-            <option key={x} value={x}>
-              {labels[x]}
-            </option>
-          ))}
-        </select>
-      </label>
-      {needsRelationship(role) && (
-        <label>
-          Relationship to recipient
-          <input
-            required
-            maxLength={100}
-            value={relation}
-            disabled={disabled}
-            onChange={(e) => setRelation(e.target.value)}
-          />
-        </label>
-      )}
-      <div className="actions">
-        <button disabled={disabled || unchanged}>Save member</button>
-        {member.role === 'FAMILY_MEMBER' && (
-          <button type="button" disabled={disabled} onClick={onPromote}>
-            Make admin
-          </button>
-        )}
-        <button type="button" className="danger-outline" disabled={disabled} onClick={onRemove}>
-          Remove
-        </button>
-      </div>
-    </form>
-  );
-}
 export function GroupProfile(
-  p: Props & {
+  p: GroupProps & {
     group: Group;
     /** True when the editor should open and come into view (asked for from the Emergency view). */
     openRequest?: boolean;

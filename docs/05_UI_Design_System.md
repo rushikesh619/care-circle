@@ -280,3 +280,49 @@ so typing a year digit by digit is not interrupted.
 The date and time picker (`DateTime12`) puts the date on a row of its own with the hour, minutes
 and AM/PM under it, on every screen size. In one row of four the date box was too narrow in a
 side panel and the year was cut off ("dd-mm-yyy"). A date field is never narrower than 10.5rem.
+
+### Team (UI/UX step 16, part 2; no API change)
+
+One page, in this order: **Care team**, then for an administrator **Join requests** and
+**Invitations**. Nothing is edited in the list: every form opens in a dialog, and anything that
+takes access away asks first. Code: `app/src/Team.tsx` (page), `MemberCard.tsx`, `InviteCard.tsx`,
+`JoinRequestCard.tsx`, `InviteDialog.tsx`, `MemberRoleDialog.tsx`; rules in `team-rules.mts`.
+
+| Part | What it shows | Actions |
+| ---- | ------------- | ------- |
+| Member row | Initial in a circle tinted by role, name, a "You" chip, role pill, relationship | Menu for an administrator on anyone else: Change role, Make administrator (family member only), Remove from circle |
+| Join request row | Name, email address, status pill. The heading carries the number waiting | Approve (one press), Reject (asks first). Chips: Waiting / All. Refresh |
+| Invitation row | The invited address in full, or "Code to share"; role; status pill; "Joins without approval" or "You approve each request"; a meter for a code several people use; "Expires in 2 days", amber in the last 24 hours | Share code; menu: Replace code, Revoke (both ask first), Save the original code for an old invitation. Chips: Open / All |
+| Page menu | | Leave care circle (asks first) |
+
+- **Order.** Members are sorted administrators, family, caregivers, care recipient, then by name.
+  A search field appears from nine members. Join requests come before invitations because a
+  waiting person is the administrator's next thing to do.
+- **Invite dialog, step 1.** Who (role, each with one line on what it can do; a relationship
+  where the role has one), then how: "Share a code or link" (first choice; one person or several,
+  2 to 10) or "Invite by email" (one address per line or separated by commas). A problem with the
+  addresses or the number is shown at its field.
+- **Invite dialog, step 2.** For a code: the link, the code, Copy link, Copy code and, where the
+  device has a share sheet, Share. For email: every address with what became of its email
+  ("Email sent", or "Not sent: …" with Copy link), and one summary line.
+- **One care recipient.** The role is offered in the invite and role dialogs only while the
+  place is open; otherwise one line says why (a member holds it, an invitation for it is open,
+  or the creator made the circle for themselves). The server decides; its refusal is shown in
+  the dialog.
+- **Messages.** A change that went through is said once, naming the person ("Asha is now an
+  administrator."); the page's generic "Changes saved successfully." is not shown for team
+  changes. A refusal is said in words (`teamProblem`), inside the dialog when one is open.
+- **A lost answer.** A banner at the top says the last change was not confirmed and offers "Try
+  again", which sends the same request with the same key. Nothing else can be started until then.
+- **Loading and empty.** Placeholders on first load; lists dim while they are read again;
+  separate messages for "no one is waiting", "no open invitations", a list that failed to load,
+  and a circle of one ("It’s just you so far" with an Invite button).
+- **Statuses.** Always a word in a pill: Open, Waiting to join, Joined, Used up, Expired, Revoked;
+  Waiting for you, Approved, Rejected.
+- **Offline.** The read-only team uses the same member rows, with no menus.
+
+**Invitation links.** `/#invite=<code>` opens the app with the code. Signed out, a notice above
+the form says an invitation is waiting; after sign-in or registration the join screen shows one
+button, "Join circle", and no code field. Signed in with a circle open, the link goes to the same
+screen. "Enter a different code" sets the link aside. A person invited by email joins at once; a
+shared code sends a join request and shows the waiting screen.

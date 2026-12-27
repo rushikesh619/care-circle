@@ -66,9 +66,10 @@ const synthetic = {
     'Pilot consent covers fictional test data only. Real patient consent is not enabled yet.',
   inviteEmailPlaceholder: 'member@example.test',
   inviteHelp:
-    'Invitations expire after 72 hours. Single-use invitations are bound to a verified test ' +
-    'email; multi-use invitations require administrator approval.',
-  inviteEmail: 'Intended test email',
+    'An invitation lasts 72 hours. Test version: only fictional @example.test addresses and ' +
+    'invited testers can be invited by email, and fictional addresses are never emailed.',
+  inviteEmail: 'Test email addresses',
+  inviteEmailOne: 'Their test email address',
   registerSent:
     'Registration submitted. If this address can register, a verification code is on its way. ' +
     'Check your inbox and spam folder; the code expires in 10 minutes. Without email delivery, ' +
@@ -150,11 +151,9 @@ const real: Wording = {
   consentConfirm: 'I have read this notice and agree to it.',
   consentFootnote: 'Ovi is not an emergency or medical service and gives no clinical advice.',
   inviteEmailPlaceholder: 'name@example.com',
-  inviteHelp:
-    'Invitations expire after 72 hours. An invitation for one person works only for the email ' +
-    'address you enter here. An invitation for several people needs your approval for each ' +
-    'person who joins.',
-  inviteEmail: 'Their email address',
+  inviteHelp: 'An invitation lasts 72 hours.',
+  inviteEmail: 'Email addresses',
+  inviteEmailOne: 'Their email address',
   registerSent:
     'If this address can register, a verification code is on its way. Check your inbox and ' +
     'spam folder; the code expires in 10 minutes.',

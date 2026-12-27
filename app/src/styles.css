@@ -4049,3 +4049,318 @@ button.quiet {
 .crash-screen button {
   margin-bottom: var(--space-4);
 }
+
+/* Team page (step 16): one page of people, join requests and invitations; forms in dialogs. */
+.stack {
+  display: grid;
+  gap: var(--space-4);
+}
+.team-section > .section-head {
+  align-items: flex-start;
+  margin-bottom: var(--space-2);
+}
+.team-section h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.team-count {
+  margin: 2px 0 0;
+}
+.team-section > .section-head .actions {
+  align-items: center;
+}
+.count-pill {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: var(--radius-full);
+  background: #fdf0d5;
+  color: #7a4d00;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.chip-row {
+  display: flex;
+  gap: var(--space-2);
+}
+.chip-row .chip-toggle {
+  min-height: 36px;
+  padding: 0 14px;
+}
+.team-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.team-list.is-refreshing {
+  opacity: 0.6;
+}
+.team-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+.team-row:last-child {
+  border-bottom: 0;
+}
+.team-row > .avatar {
+  flex: none;
+  font-weight: 700;
+}
+.team-row-main {
+  flex: 1;
+  min-width: 0;
+}
+.team-row-main p {
+  margin: 0;
+}
+.team-row-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-2);
+}
+.team-row-main .team-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-2);
+  margin-top: 4px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.team-row .status {
+  padding: 2px 10px;
+  font-size: var(--text-xs);
+}
+.you-chip {
+  padding: 1px 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.avatar.avatar-info {
+  background: #e3edfa;
+  color: #1d4f8c;
+}
+.avatar.avatar-progress {
+  background: #efe6fa;
+  color: #5a2d91;
+}
+.avatar.avatar-warning {
+  background: #fdf0d5;
+  color: #7a4d00;
+}
+.avatar.avatar-neutral {
+  background: #e8edf0;
+  color: #3f4f58;
+}
+.team-row-actions {
+  flex: none;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+.team-row-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.team-row-menu .menu-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .team-row {
+    transition: background-color 600ms ease;
+  }
+}
+.team-row-changed {
+  margin-inline: calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-soft);
+}
+.invite-closed .team-row-name strong,
+.invite-closed .team-row-meta {
+  color: var(--color-text-muted);
+}
+.team-row-main .invite-usage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.invite-meter {
+  display: inline-flex;
+  gap: 3px;
+}
+.invite-meter > span {
+  width: 14px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-border-strong);
+}
+.invite-meter > span.used {
+  background: var(--color-primary);
+}
+.team-row-main .invite-expiry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.invite-expiry.soon {
+  color: #7a4d00;
+  font-weight: 600;
+}
+.team-unconfirmed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-color: #e9c46a;
+  background: var(--color-warning-soft);
+}
+.team-unconfirmed p {
+  margin: 4px 0 0;
+}
+/* A choice with a name and one line about it (role, how to invite). */
+.segment-text {
+  display: grid;
+  gap: 2px;
+}
+.segment-text small {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.group-form .segmented .segment.selected .segment-text small {
+  color: var(--color-text);
+}
+.group-form .segmented-stack .segment:has(.segment-text) {
+  align-items: flex-start;
+}
+.group-form .segmented-stack .segment:has(.segment-text) input {
+  flex: none;
+  margin-top: 3px;
+}
+.invite-form textarea {
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+}
+.invite-form .segmented-fit {
+  margin-bottom: var(--space-4);
+}
+.invite-code-panel {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+.invite-code-panel .field,
+.invite-code-panel p {
+  margin: 0;
+}
+.invite-code-panel input[readonly] {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: var(--text-sm);
+}
+.invite-code-panel .actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.invite-code-shown {
+  display: block;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.invite-code-label {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.invite-summary {
+  font-weight: 600;
+}
+.invite-sent-list {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+.invite-sent-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.invite-sent-list li:last-child {
+  border-bottom: 0;
+}
+.invite-sent-address {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.invite-sent-list .status {
+  padding: 2px 10px;
+  font-size: var(--text-xs);
+}
+/* Signed out with an invitation link open: what to do next, above the form. */
+.notice.invite-waiting {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  text-align: left;
+}
+.notice.invite-waiting svg {
+  flex: none;
+  margin-top: 2px;
+}
+@media (max-width: 560px) {
+  .invite-row,
+  .request-row {
+    flex-wrap: wrap;
+  }
+  .invite-row .team-row-actions,
+  .request-row .team-row-actions {
+    width: 100%;
+    padding-left: 52px;
+  }
+  .request-row .team-row-actions button {
+    flex: 1;
+  }
+  .team-section > .section-head .actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+.team-section .primary,
+.team-unconfirmed .primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}

@@ -145,10 +145,14 @@ test('what follows registering, a reset request and an invitation is worded for 
   assert.match(real.registerSent, /10 minutes\.$/);
   assert.match(real.resetSent, /10 minutes\.$/);
   // The invitation form keeps its test labels in the synthetic flow only.
-  assert.equal(synthetic.inviteEmail, 'Intended test email');
-  assert.equal(real.inviteEmail, 'Their email address');
-  for (const copy of [real, synthetic]) assert.match(copy.inviteHelp, /expire after 72 hours/);
-  assert.match(real.inviteHelp, /needs your approval/);
+  assert.equal(synthetic.inviteEmail, 'Test email addresses');
+  assert.equal(real.inviteEmail, 'Email addresses');
+  assert.equal(synthetic.inviteEmailOne, 'Their test email address');
+  assert.equal(real.inviteEmailOne, 'Their email address');
+  for (const copy of [real, synthetic]) assert.match(copy.inviteHelp, /lasts 72 hours/);
+  // Only the test version restricts which addresses can be invited.
+  assert.match(synthetic.inviteHelp, /@example\.test/);
+  assert.equal(real.inviteHelp, 'An invitation lasts 72 hours.');
 });
 
 test('the synthetic flow keeps its warnings', () => {

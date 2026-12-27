@@ -92,3 +92,59 @@ export function saveJoinWaiting(userId: string, store: Store | null = tabStorage
     // Without storage the waiting screen is simply not restored after a reload.
   }
 }
+
+const LINK_KEY = 'ovi.invite-link';
+
+/**
+ * The invitation code an address carries after `#invite=`, or '' when it carries none. The
+ * code travels in the fragment, which a browser sends to no server, so no log sees it.
+ */
+export function inviteFromHash(hash: string): string {
+  const match = /^#invite=([A-Za-z0-9_-]+)$/.exec(hash);
+  const code = match?.[1] ?? '';
+  return code.length === INVITE_CODE_LENGTH ? code : '';
+}
+
+/** The code of an invitation link opened in this tab and not used yet; '' when there is none. */
+export function loadLinkInvite(store: Store | null = tabStorage()): string {
+  try {
+    const kept = store?.getItem(LINK_KEY) ?? '';
+    return inviteCodeState(kept).ready ? kept : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Keeps the code of an opened invitation link for this tab, so that it is still there after
+ * signing in or registering; forgets it when the code is empty. It is kept in the tab's own
+ * storage, which ends with the tab, and is removed as soon as it is used or set aside.
+ */
+export function saveLinkInvite(code: string, store: Store | null = tabStorage()): void {
+  try {
+    if (code) store?.setItem(LINK_KEY, code);
+    else store?.removeItem(LINK_KEY);
+  } catch {
+    // Without storage the code lasts only until the page is reloaded.
+  }
+}
+
+/**
+ * Called when the app starts and when the address changes: takes an invitation code out of the
+ * address (so it is not left in the address bar or copied with it) and keeps it for the tab.
+ * Resolves to the code now waiting, from the address or from earlier in this tab.
+ */
+export function takeLinkInvite(
+  place: {
+    hash: string;
+    /** Rewrites the address without its fragment, leaving the page where it is. */
+    clearHash: () => void;
+  },
+  store: Store | null = tabStorage(),
+): string {
+  const code = inviteFromHash(place.hash);
+  if (!code) return loadLinkInvite(store);
+  saveLinkInvite(code, store);
+  place.clearHash();
+  return code;
+}
