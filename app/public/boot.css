@@ -32,7 +32,7 @@
     color: #a3b3ba;
   }
   :root:not([data-theme='light']) .ovi-loader-boot {
-    background: #0f181c;
+    background: #060a0c;
   }
   :root:not([data-theme='light']) .ovi-mark-ring {
     stroke: #3fb3a6;
@@ -45,7 +45,7 @@
   color: #a3b3ba;
 }
 :root[data-theme='dark'] .ovi-loader-boot {
-  background: #0f181c;
+  background: #060a0c;
 }
 :root[data-theme='dark'] .ovi-mark-ring {
   stroke: #3fb3a6;

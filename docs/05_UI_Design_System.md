@@ -719,7 +719,7 @@ the choice says what is in use now ("Follows this device, which is set to dark n
 
 - `app/src/theme.ts` sets `data-theme="light"` or `"dark"` on `<html>` before the app is first
   drawn, follows the device's `prefers-color-scheme` and the `storage` event of other tabs, and
-  sets the browser bar colour (`meta theme-color`: teal on light, `#0f181c` on dark). Rules in
+  sets the browser bar colour (`meta theme-color`: teal on light, `#060a0c` on dark). Rules in
   `app/src/theme-rules.mts`; the card is `app/src/ThemeSetting.tsx`.
 - `styles.css`: every colour is a token. New tokens in this step: warning and danger borders,
   a warning accent, the emergency red (`--color-emergency`, `--color-emergency-pressed`,
@@ -728,7 +728,7 @@ the choice says what is in use now ("Follows this device, which is set to dark n
   `--color-border-hover`, `--color-primary-faint`, `--color-primary-border`, `--color-focus-ring`,
   `--color-backdrop`, and `--color-paper` for what is always drawn on white (QR codes, PDF pages).
   Near-identical literal colours were merged into one token; the light page looks the same.
-- Dark values: canvas `#0f181c`, surface `#172328`, text `#e6edf0`, secondary text `#a3b3ba`,
+- Dark values (made darker on the owner's request, 27 December 2026): canvas `#060a0c`, surface `#0d1316`, text `#e6edf0`, secondary text `#a3b3ba`,
   primary `#3fb3a6` (the brand kit's teal on dark) with dark text on filled buttons. Every text
   colour is at least 4.5:1 against the surfaces it is used on. Emergency buttons stay red
   (`#d63a30`) with white text. Status pills keep their words and their hue.

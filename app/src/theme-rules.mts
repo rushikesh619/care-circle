@@ -27,7 +27,7 @@ export function resolveTheme(choice: ThemeChoice, deviceDark: boolean): Theme {
  * Colour of the browser's own bars on a phone (meta theme-color): the brand's teal on light,
  * the dark page colour on dark, so the bar does not glare above a dark page.
  */
-export const barColour: Record<Theme, string> = { light: '#087b70', dark: '#0f181c' };
+export const barColour: Record<Theme, string> = { light: '#087b70', dark: '#060a0c' };
 
 /** The line under the choice, saying what is in use now. */
 export function themeHint(choice: ThemeChoice, theme: Theme): string {
