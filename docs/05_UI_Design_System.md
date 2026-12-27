@@ -20,7 +20,7 @@ Responsive web application, not a native mobile design. The consolidated PRD/FSD
 | Medications | Two views: Doses (the day, first) and Medicines (what is prescribed). Taken/Skipped pending overlay and review links remain intact. See "Medications (UI/UX step 6)". |
 | Vault | Search authorized titles, archive filter, document cards, privacy status and allowed actions; offline and no-results states. |
 | Team | Member initials, role, relationship and self label; cached team available offline with timestamp; management online only. |
-| Timeline | Chronological entries and role-authorized audit panel; existing offline empty state. |
+| Timeline | Chronological entries grouped by day; notes added in a dialog; existing offline empty state. The audit panel was removed in UI/UX step 18 (the server still records). |
 | Sync | Existing per-mutation queue and demo scenario controls; clear pending/rejected outcomes. |
 
 ## Responsive and interaction rules
@@ -36,7 +36,7 @@ At desktop widths use a sticky sidebar and patient selector, two-column overview
 | Regimen card | Source, schedule type, prescribed instructions, revision | No recorded regimens | Stop/edit only for authorized roles, clear inactive label |
 | Document card | Title/category/date, privacy label, allowed actions | No matching authorized records | Offline unavailable, upload validation/quarantine, no private metadata |
 | Team row | Avatar initials, name, role, relationship, self label | Loading; no cached roster distinguished from empty | Cached read-only label or revoked-access state |
-| Timeline/audit row | Authorized event, actor and time | No authorized activity | Offline unavailable; audit hidden from R/C |
+| Timeline row | Authorized event, actor and time | Three empty states (see UI/UX step 18) | Offline unavailable |
 | Sync row | Pending/retry/confirmed/rejected status, review action | No pending actions | Conflict, storage error, revocation or needs-review |
 
 ## Core connected user flows
@@ -138,7 +138,7 @@ Handovers list with execution filter, create/edit/assign/respond, checklist, not
 Added Notifications workspace item with own authorized records, group label, date, state and mark-as-read. No simulated push delivery.
 
 ### Timeline and short-height navigation correction
-Use the prototype's separate Care timeline and Audit trail panels (manager-only audit). Extend activity rows to connected, category-marked cards with event title, source title, time, actor, summary and structured historical details; label partial historical records. Activity type filter, pagination and optional emergency-note form. Desktop sticky sidebar has a height-bounded independently scrolling nav with brand/footer retained, and extreme-height whole-sidebar overflow fallback. Wrapped mobile nav scrolls when needed. Verify keyboard focus, narrow heights and no regression in guest/onboarding layouts.
+(Superseded in part by UI/UX step 18: the Audit trail panel and the note form inside the card are gone; see "Timeline" below.) Use the prototype's separate Care timeline and Audit trail panels (manager-only audit). Extend activity rows to connected, category-marked cards with event title, source title, time, actor, summary and structured historical details; label partial historical records. Activity type filter, pagination and optional emergency-note form. Desktop sticky sidebar has a height-bounded independently scrolling nav with brand/footer retained, and extreme-height whole-sidebar overflow fallback. Wrapped mobile nav scrolls when needed. Verify keyboard focus, narrow heights and no regression in guest/onboarding layouts.
 
 ### Vault workflow UI
 Search/category/archive filters, upload title/category/date/summary/provenance, optional linked handover and caregiver sharing, explicit synthetic attestation, progress/retry. Authorized download rather than unsafe inline preview. Role-aware sharing/archive/restore, uploaded-by labels, restore deadline and current-assignment evidence receipt; prerequisite/prescription selectors in task/regimen forms. Overview accessible-document count and timeline events. Visual/accessibility regression pending.
@@ -271,7 +271,7 @@ years ahead, so a slip such as 0026 or 20226 is caught.
 | End (optional) | New and Edit medicine | Today and later, and after the start | An end is a plan; a medicine is ended now with "Stop medicine". An unchanged end is left alone |
 | Document date | Upload document | Today and earlier | A document cannot be dated after today (in the care circle's time zone) |
 | Date of birth | Care recipient, own profile | Past only, within 120 years | Unchanged (`sos-rules.mts`) |
-| From, To | Timeline and audit trail filters | Today and earlier; From on or before To | Nothing in a history is dated after today; each end limits the other's calendar |
+| From, To | Timeline filters | Today and earlier; From on or before To | Nothing in a history is dated after today; each end limits the other's calendar |
 | Date | Medications, Doses view | Any day | Past days are reviewed and coming days are planned |
 
 A filter is applied as it is typed and never refuses a value: its limits shape the calendar only,
@@ -372,3 +372,64 @@ Wording replaced: "Unconfirmed request" → "One change was not confirmed"; "Ret
 key and original data" → "the same change is sent, so nothing is done twice"; "Review the
 authoritative record" → "check the record"; "Offline dose actions" → "Dose actions recorded
 offline"; "No unconfirmed request in this session." → "Everything is saved.".
+
+### Timeline (UI/UX step 18, no API change)
+
+One card, "Care timeline": what has happened for the recipient, newest first. Code:
+`app/src/Timeline.tsx` (`CareTimeline`, `TimelineCard`, `TimelineIcon`); rules and wording in
+`app/src/timeline-rules.mts`.
+
+- **Day groups.** Entries are grouped by day on the care circle's clock. Headings: "Today",
+  "Yesterday", then the date in full ("Wednesday, 23 December 2026"); an entry with no usable date
+  goes under "Earlier". The heading stays in view under the header while its entries scroll.
+- **A card** shows, in this order: the kind of entry (small label), the title (the record's own
+  title when the server sends one), "Recorded by" and a name, the summary in a tinted box with its
+  own label ("Outcome summary", "Recorded instructions", "Note"), then any recorded details.
+  - The time is the time alone, because the day is in the heading; an entry from today also says
+    how long ago ("9:10 am · 36 minutes ago"). The full date and time is the time's tooltip.
+  - "Recorded by" is left out when the server names nobody; a member who has left shows as
+    "A member".
+  - A note has no title line: its text is the content.
+  - "Some original event details were not recorded." stays for an entry with partial history.
+
+| Kind of entry | Icon | Tint |
+| ------------- | ---- | ---- |
+| Handover (completed, outcome corrected) | Page with a tick | Green (brand) |
+| Medicine (added, updated, stopped) | Pill | Blue |
+| People (member joined, member removed) and the care circle being created | Person; a clock for the circle | Purple |
+| Document (uploaded) | Page with lines | Amber |
+| Note | Speech bubble | Red |
+
+- **Add a note** is a button in the card's heading for admins and family members (the server's
+  rule, unchanged; a caregiver and the care receiver do not see it). It opens the dialog "Add a
+  note to the timeline": one field, "Note", up to 2,000 characters, with the line that Ovi does
+  not call emergency services. The dialog asks before unsaved text is thrown away, closes once
+  the server has the note, and returns focus to the button. The form that opened inside the card
+  ("Add emergency note" / "Close note") is gone.
+- **Filters**: Sort by, Activity type, From, To (From and To: today and earlier, From on or
+  before To). From 741 px wide they are always on the page. On a phone they are behind a
+  "Filters" button that counts the filters in use ("Filters (2)") and says whether it is open.
+- **Loading.** The first load shows placeholders ("Loading the care timeline…"). When a filter or
+  the order changes, the entries on screen stay, dimmed and marked busy, until the new ones come.
+- **Empty states** (one at a time, each with an icon, a sentence and one action):
+
+| When | Title | Action |
+| ---- | ----- | ------ |
+| The list could not be loaded | "The timeline could not be loaded." | Try again |
+| Filters are in use and nothing matches | "Nothing matches these filters." | Show everything |
+| Nothing has been recorded yet | "Nothing has happened yet." | "Add the first note" (admins and family members) |
+
+- "Load more" and "Refresh" stay under the list; they are not drawn under an empty state that has
+  nothing more to load.
+- **The Audit trail card is removed** (owner decision, 26 December 2026). The server records
+  every change as before and `GET /groups/{groupId}/audit-logs` stays in the contract for
+  operators and a later export; the app no longer requests it.
+
+Wording replaced: "Emergency coordination note" → "Coordination note" (the label of an entry and
+of the activity type); the button "Add emergency note" → "Add a note"; "Review care history and
+activity for …" → "What has happened for …, newest first."; one line for an empty list → the
+three empty states above.
+
+Not changed in this step: Activity type is still a drop-down list (the audit suggested chips;
+the list has ten kinds, which would take three or four rows of chips on a phone, so it waits for
+the owner's word); an entry does not open the record it is about (v1.2 step 22).

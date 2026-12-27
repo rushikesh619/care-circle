@@ -1524,9 +1524,35 @@ input[type='date'] {
 .timeline-list {
   list-style: none;
   padding: 0;
-  margin: 20px 0;
+  margin: 0;
   display: grid;
   gap: 16px;
+}
+/* Entries are gathered under the day they happened; the day stays in view while its entries scroll. */
+.timeline-days {
+  margin-top: var(--space-4);
+}
+.timeline-days.refreshing {
+  opacity: 0.55;
+}
+.timeline-day {
+  margin-bottom: var(--space-6);
+}
+.timeline-day:last-child {
+  margin-bottom: var(--space-3);
+}
+.timeline-day > h3 {
+  position: sticky;
+  top: 68px;
+  z-index: 2;
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) 0;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 .timeline-event {
   position: relative;
@@ -1554,13 +1580,22 @@ input[type='date'] {
   background: #e1f2ef;
   z-index: 1;
 }
-.timeline-medication .timeline-marker {
+/* One tint per family; the icon and the words on the card say the same thing. */
+.timeline-medicine .timeline-marker {
   color: #315d85;
   background: #e8f1fa;
 }
-.timeline-emergency .timeline-marker {
+.timeline-note .timeline-marker {
   color: #a22525;
   background: #fff0f0;
+}
+.timeline-people .timeline-marker {
+  color: #5a2d91;
+  background: #efe6fa;
+}
+.timeline-document .timeline-marker {
+  color: #7a4d00;
+  background: #fdf0d5;
 }
 .timeline-card {
   border: 1px solid var(--border);
@@ -1580,13 +1615,15 @@ input[type='date'] {
   font-weight: 650;
   color: #566773;
 }
-.timeline-card h3 {
+.timeline-card h4 {
   font-size: 18px;
   margin: 4px 0;
+  overflow-wrap: anywhere;
 }
 .timeline-card time {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
+  white-space: nowrap;
 }
 .timeline-actor {
   font-size: 13px;
@@ -1623,35 +1660,6 @@ input[type='date'] {
   color: var(--muted);
   margin: 12px 0 0;
 }
-.timeline-empty {
-  padding: 30px 18px;
-  color: var(--muted);
-  text-align: center;
-  background: #f9fbfc;
-  border: 1px dashed #c2d0d8;
-  border-radius: 12px;
-  margin: 12px 0;
-}
-.audit-line {
-  border-top: 1px solid #e8edf0;
-  padding: 14px 0;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.audit-line p {
-  margin: 4px 0;
-}
-.audit-line summary {
-  cursor: pointer;
-  color: var(--teal);
-  font-weight: 600;
-}
-.audit-line details {
-  max-width: 100%;
-}
 @media (max-width: 740px) {
   .timeline-event {
     grid-template-columns: 32px minmax(0, 1fr);
@@ -1671,8 +1679,11 @@ input[type='date'] {
   .timeline-details {
     grid-template-columns: 1fr;
   }
-  .timeline-card h3 {
+  .timeline-card h4 {
     font-size: 16px;
+  }
+  .timeline-day > h3 {
+    top: 60px;
   }
 }
 /* Only navigation scrolls on desktop; sticky brand and footer stay in view. */

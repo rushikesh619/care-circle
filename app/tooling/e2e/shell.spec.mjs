@@ -423,8 +423,11 @@ test('history filters offer today and earlier, and keep From on or before To', a
     .getByRole('navigation', { name: 'Care workspace' })
     .getByRole('button', { name: 'Timeline', exact: true })
     .click();
-  for (const label of ['Filter and sort the care timeline', 'Filter and sort the audit trail']) {
-    const filters = page.getByRole('group', { name: label });
+  // On a phone the filters are behind a button.
+  const toggle = page.getByRole('button', { name: /^Filters/ });
+  if (await toggle.isVisible()) await toggle.click();
+  {
+    const filters = page.getByRole('group', { name: 'Filter and sort the care timeline' });
     const from = filters.getByLabel('From', { exact: true }),
       to = filters.getByLabel('To', { exact: true });
     // Nothing in a history is dated after today, so the calendar stops there.
@@ -443,5 +446,6 @@ test('history filters offer today and earlier, and keep From on or before To', a
   // The server was asked for the chosen days, as before.
   const asked = (list) => state.history.filter((h) => h.list === list && h.from && h.to);
   expect(asked('timeline').length).toBeGreaterThan(0);
-  expect(asked('audit-logs').length).toBeGreaterThan(0);
+  // The Audit trail card was removed from this page (UI/UX step 18): its list is not read.
+  expect(state.history.filter((h) => h.list === 'audit-logs')).toEqual([]);
 });
