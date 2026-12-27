@@ -36,4 +36,4 @@ jobs:
       - name: Install three engines
         run: cd tooling && npx playwright install --with-deps chromium firefox webkit
       - name: History facts
-        run: cd tooling && npx playwright test e2e/zz-diag.spec.mjs --project desktop-chromium --project desktop-firefox --project desktop-webkit --reporter=line --retries=0 --workers=1
+        run: cd tooling && npx playwright test e2e/page-addresses.spec.mjs e2e/unconfirmed-request.spec.mjs e2e/shell.spec.mjs e2e/auth.spec.mjs e2e/team.spec.mjs e2e/timeline.spec.mjs --project desktop-firefox --project desktop-webkit --reporter=line --retries=0 --workers=2
