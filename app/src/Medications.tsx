@@ -407,12 +407,12 @@ export function Medications(
           {logs.settled && !logs.items.length && (
             <article className="card">
               {logs.failed ? (
-                <EmptyState icon="alert" title="Doses could not be loaded.">
+                <EmptyState picture="failed" title="Doses could not be loaded.">
                   Check the connection, then select Refresh.
                 </EmptyState>
               ) : filtered ? (
                 <EmptyState
-                  icon="filter"
+                  picture="no-match"
                   title="No doses match these filters."
                   action={
                     <button type="button" onClick={() => setDoseFilters(doseDefaults)}>
@@ -422,7 +422,7 @@ export function Medications(
                 />
               ) : (
                 <EmptyState
-                  icon="calendar"
+                  picture="doses"
                   title="No doses on this day."
                   action={manager(p) ? newMedicine('Add a medicine') : undefined}
                 >
@@ -488,12 +488,12 @@ export function Medications(
           {meds.settled && !meds.items.length && (
             <article className="card">
               {meds.failed ? (
-                <EmptyState icon="alert" title="Medicines could not be loaded.">
+                <EmptyState picture="failed" title="Medicines could not be loaded.">
                   Check the connection, then select Refresh.
                 </EmptyState>
               ) : filtersSet(medicineFilters, medicineDefaults) ? (
                 <EmptyState
-                  icon="filter"
+                  picture="no-match"
                   title="No medicines match these filters."
                   action={
                     <button type="button" onClick={() => setMedicineFilters(medicineDefaults)}>
@@ -503,7 +503,7 @@ export function Medications(
                 />
               ) : (
                 <EmptyState
-                  icon="clipboard"
+                  picture="medicines"
                   title="No medicines recorded yet."
                   action={manager(p) ? newMedicine('Add the first medicine') : undefined}
                 >

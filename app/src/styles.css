@@ -3308,14 +3308,64 @@ fieldset:disabled .phone-box {
 .empty-state p {
   margin: 0;
 }
-.empty-state-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
+/* The drawing on an empty page (ui/EmptyPicture.tsx). */
+.empty-picture {
+  display: block;
+  width: 160px;
+  max-width: 100%;
+  height: auto;
+}
+.empty-picture .pic-disc {
+  fill: var(--color-primary-soft);
+}
+.empty-picture .pic-ring {
+  stroke: var(--color-primary);
+  opacity: 0.45;
+}
+.empty-picture .pic-ink {
+  stroke: var(--color-ink);
+}
+.empty-picture .pic-faint {
+  opacity: 0.35;
+}
+.empty-picture .pic-paper {
+  fill: var(--color-surface);
+}
+.empty-picture .pic-accent,
+.empty-picture .pic-accent-fill,
+.empty-picture .pic-dot {
+  fill: var(--color-primary);
+}
+.empty-picture .pic-dot-faint {
+  opacity: 0.3;
+}
+.empty-picture .pic-accent-line {
+  stroke: var(--color-primary);
+}
+.empty-picture .pic-hole {
+  fill: var(--color-surface);
+}
+.empty-picture .pic-hole-line {
+  stroke: var(--color-surface);
+}
+/* A list that could not be loaded: grey and amber, never the brand's "all is well" teal. */
+.empty-picture-failed .pic-disc {
+  fill: var(--color-warning-soft);
+}
+.empty-picture-failed .pic-ring {
+  stroke: var(--color-warning);
+  opacity: 0.35;
+}
+.empty-picture .pic-warn-line {
+  stroke: var(--color-warning);
+}
+.empty-picture .pic-warn-fill {
+  fill: var(--color-warning);
+}
+@media (max-width: 740px) {
+  .empty-picture {
+    width: 128px;
+  }
 }
 .empty-state-title {
   font-size: var(--text-lg);

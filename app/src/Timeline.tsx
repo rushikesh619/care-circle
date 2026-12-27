@@ -263,7 +263,7 @@ export function CareTimeline(p: Props) {
           !list.items.length &&
           (empty === 'failed' ? (
             <EmptyState
-              icon="alert"
+              picture="failed"
               title="The timeline could not be loaded."
               action={
                 <button
@@ -279,7 +279,7 @@ export function CareTimeline(p: Props) {
             </EmptyState>
           ) : empty === 'filtered' ? (
             <EmptyState
-              icon="filter"
+              picture="no-match"
               title="Nothing matches these filters."
               action={
                 <button type="button" onClick={() => setFilters((f) => ({ ...f, values: {} }))}>
@@ -289,7 +289,7 @@ export function CareTimeline(p: Props) {
             />
           ) : (
             <EmptyState
-              icon="clock"
+              picture="timeline"
               title="Nothing has happened yet."
               action={canAdd ? addNote('Add the first note', false) : undefined}
             >

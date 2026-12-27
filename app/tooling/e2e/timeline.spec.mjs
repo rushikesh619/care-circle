@@ -329,6 +329,10 @@ test('a new circle, a filter with no match and a failed load each say something 
   await open(page, state);
   await expect(page.getByText('Nothing has happened yet.')).toBeVisible();
   await expect(page.getByText(/Completed handovers, medicine changes/)).toBeVisible();
+  // Each kind of empty page has its own drawing, hidden from screen readers.
+  const picture = page.locator('.empty-state svg.empty-picture');
+  await expect(picture).toHaveAttribute('data-picture', 'timeline');
+  await expect(picture).toHaveAttribute('aria-hidden', 'true');
   await expect(page.getByRole('button', { name: 'Add the first note' })).toBeVisible();
   await expect(page.getByText('Nothing matches these filters.')).toHaveCount(0);
 
@@ -337,6 +341,7 @@ test('a new circle, a filter with no match and a failed load each say something 
   await filters(page).getByLabel('Activity type').selectOption('MEDICATION_STOPPED');
   await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
   await expect(page.getByText('Nothing has happened yet.')).toHaveCount(0);
+  await expect(picture).toHaveAttribute('data-picture', 'no-match');
   await closeFilters(page);
   await page.getByRole('button', { name: 'Show everything' }).click();
   await expect(page.getByText('Nothing has happened yet.')).toBeVisible();
@@ -350,6 +355,9 @@ test('a new circle, a filter with no match and a failed load each say something 
   await goTo(page, 'Timeline');
   await expect(page.getByText('The timeline could not be loaded.')).toBeVisible();
   await expect(page.getByText('Nothing has happened yet.')).toHaveCount(0);
+  // A list that could not be loaded is drawn in amber, not the brand's "all is well" teal.
+  await expect(picture).toHaveAttribute('data-picture', 'failed');
+  await expect(picture).toHaveClass(/empty-picture-failed/);
   state.entries = history();
   await page.locator('.empty-state').getByRole('button', { name: 'Try again' }).click();
   await expect(days(page)).toHaveCount(3);

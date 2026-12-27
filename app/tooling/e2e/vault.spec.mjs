@@ -1005,6 +1005,10 @@ test('an empty vault invites the first upload; a caregiver is told what will app
   const state = newState('PRIMARY_ADMIN', []);
   await workspace(page, state);
   await expect(page.getByText('No documents yet.')).toBeVisible();
+  await expect(page.locator('.empty-state svg.empty-picture')).toHaveAttribute(
+    'data-picture',
+    'documents',
+  );
   await page.getByRole('button', { name: 'Upload the first document' }).click();
   await expect(page.getByRole('dialog', { name: 'Upload document' })).toBeVisible();
 });

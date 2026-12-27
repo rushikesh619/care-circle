@@ -336,12 +336,12 @@ export function Vault(p: VaultProps) {
       {list.settled && !list.items.length && (
         <article className="card">
           {list.failed ? (
-            <EmptyState icon="alert" title="Documents could not be loaded.">
+            <EmptyState picture="failed" title="Documents could not be loaded.">
               Check the connection, then select Refresh.
             </EmptyState>
           ) : filtered ? (
             <EmptyState
-              icon="filter"
+              picture="no-match"
               title={
                 archived && !category && !search
                   ? 'No archived documents.'
@@ -354,12 +354,12 @@ export function Vault(p: VaultProps) {
               }
             />
           ) : p.group.role === 'CAREGIVER' ? (
-            <EmptyState icon="file" title="No documents are shared with you yet.">
+            <EmptyState picture="documents" title="No documents are shared with you yet.">
               Documents an admin or family member shares with caregivers appear here.
             </EmptyState>
           ) : (
             <EmptyState
-              icon="file"
+              picture="documents"
               title="No documents yet."
               action={uploadButton('Upload the first document')}
             >

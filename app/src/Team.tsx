@@ -365,7 +365,7 @@ export function Team(
   );
   const listProblem = (what: string) => (
     <EmptyState
-      icon="alert"
+      picture="failed"
       title={what + ' could not be loaded'}
       action={
         <button type="button" disabled={loading} onClick={safeHandler(p.onError, () => load())}>
@@ -460,7 +460,7 @@ export function Team(
         {!roster.length && <p className="muted">No one in the team matches “{search.trim()}”.</p>}
         {admin && p.members.length === 1 && (
           <EmptyState
-            icon="people"
+            picture="team"
             title="It’s just you so far"
             action={inviteButton('Invite someone')}
           >
@@ -514,7 +514,7 @@ export function Team(
               listProblem('Join requests')
             ) : (
               <EmptyState
-                icon="people"
+                picture="team"
                 title={allRequests ? 'No join requests yet' : 'No one is waiting'}
               >
                 People who use a code or link you shared appear here for you to approve.
@@ -559,7 +559,7 @@ export function Team(
               listProblem('Invitations')
             ) : (
               <EmptyState
-                icon="mail"
+                picture="invitations"
                 title={allInvites ? 'No invitations yet' : 'No open invitations'}
                 action={inviteButton('Invite a member')}
               >
