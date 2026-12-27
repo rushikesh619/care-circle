@@ -167,9 +167,6 @@ async function open(page, state) {
 const days = (page) => page.locator('.timeline-day');
 const card = (page, title) => page.locator('.timeline-event', { hasText: title });
 const filters = (page) => page.getByRole('group', { name: 'Filter and sort the care timeline' });
-/** The activity type chips; always on the page. */
-const activity = (page) => page.getByRole('group', { name: 'Activity type' });
-const chip = (page, name) => activity(page).getByRole('button', { name, exact: true });
 /** On a phone the filters are behind a button; on a wide screen they are always there. */
 async function showFilters(page) {
   const toggle = page.getByRole('button', { name: /^Filters/ });
@@ -185,17 +182,6 @@ const noOverflow = (page) =>
       ),
     )
     .toBe(true);
-/** A day on the circle's clock as a date field takes it ("2026-12-25"); -2 is two days back. */
-function circleDay(days) {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(Date.now() + days * day);
-  const part = (type) => parts.find((p) => p.type === type).value;
-  return part('year') + '-' + part('month') + '-' + part('day');
-}
 /** A day five days back, as the page heads it, on the circle's clock. */
 function fullDate(daysBack) {
   const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: zone })
@@ -287,12 +273,12 @@ test('a new circle, a filter with no match and a failed load each say something 
   await expect(page.getByText('Nothing matches these filters.')).toHaveCount(0);
 
   // A filter that leaves nothing says so, and offers the way back.
-  await chip(page, 'Medicine stopped').click();
+  await showFilters(page);
+  await filters(page).getByLabel('Activity type').selectOption('MEDICATION_STOPPED');
   await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
   await expect(page.getByText('Nothing has happened yet.')).toHaveCount(0);
   await page.getByRole('button', { name: 'Show everything' }).click();
-  await expect(chip(page, 'All activity')).toHaveAttribute('aria-pressed', 'true');
-  await expect(chip(page, 'Medicine stopped')).toHaveAttribute('aria-pressed', 'false');
+  await expect(filters(page).getByLabel('Activity type')).toHaveValue('');
   await expect(page.getByText('Nothing has happened yet.')).toBeVisible();
 
   // A list that could not be loaded is not called empty.
@@ -334,7 +320,8 @@ test('entries stay on screen while another filter loads, and placeholders show o
   state.hold = new Promise((resolve) => {
     release = resolve;
   });
-  await chip(page, 'Handover completed').click();
+  await showFilters(page);
+  await filters(page).getByLabel('Activity type').selectOption('TASK_COMPLETED');
   // Until the answer arrives the previous entries are still there, dimmed.
   await expect(page.locator('.timeline-days')).toHaveClass(/refreshing/);
   await expect(page.locator('.timeline-event')).toHaveCount(5);
@@ -379,69 +366,11 @@ test('a note is added in a dialog that closes when it is saved and asks before d
 test('a caregiver reads the timeline and cannot add a note', async ({ page }) => {
   await open(page, circle({ role: 'CAREGIVER' }));
   await expect(days(page)).toHaveCount(3);
-  // (The "Coordination note" chip is a filter, not a way to write one.)
-  await expect(page.getByRole('button', { name: /^Add (a|the first) note$/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /note/i })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Audit trail' })).toHaveCount(0);
 });
 
-test('the activity type is chosen with chips: one line on a phone, wrapped on a wide screen', async ({
-  page,
-}) => {
-  const state = circle();
-  await open(page, state);
-  // Every kind of entry has a chip, after "All activity", which starts chosen.
-  await expect(activity(page).getByRole('button')).toHaveText([
-    'All activity',
-    'Care circle created',
-    'Member joined',
-    'Member removed',
-    'Handover completed',
-    'Handover outcome corrected',
-    'Document uploaded',
-    'Medicine added',
-    'Medicine updated',
-    'Medicine stopped',
-    'Coordination note',
-  ]);
-  await expect(chip(page, 'All activity')).toHaveAttribute('aria-pressed', 'true');
-  // No drop-down list for it any more.
-  await showFilters(page);
-  await expect(filters(page).getByLabel('Activity type')).toHaveCount(0);
-
-  // On a phone the chips are one line that is moved sideways; on a wide screen they wrap.
-  const strip = await activity(page).evaluate((el) => ({
-    sideways: el.scrollWidth > el.clientWidth + 1,
-    rows: new Set([...el.children].map((c) => Math.round(c.getBoundingClientRect().top))).size,
-  }));
-  if (page.viewportSize().width <= 740) expect(strip).toEqual({ sideways: true, rows: 1 });
-  else expect(strip.sideways).toBe(false);
-  await noOverflow(page);
-
-  // A chip narrows the list and says that it is chosen; it stays in sight once pressed.
-  await chip(page, 'Coordination note').click();
-  await expect(chip(page, 'Coordination note')).toHaveAttribute('aria-pressed', 'true');
-  await expect(chip(page, 'Coordination note')).toBeInViewport();
-  await expect(chip(page, 'All activity')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('.timeline-event')).toHaveCount(1);
-  expect(state.asked.at(-1).type).toBe('EMERGENCY_NOTE');
-  // One kind at a time.
-  await chip(page, 'Medicine added').click();
-  await expect(chip(page, 'Coordination note')).toHaveAttribute('aria-pressed', 'false');
-  await expect(card(page, 'Fictional tablet')).toBeVisible();
-  await expect(page.locator('.timeline-event')).toHaveCount(1);
-  // "All activity" shows everything again.
-  await chip(page, 'All activity').click();
-  await expect(page.locator('.timeline-event')).toHaveCount(5);
-  expect(state.asked.at(-1).type).toBe('');
-  // "Clear filters" beside the dates clears the chip too.
-  await chip(page, 'Handover completed').click();
-  await showFilters(page);
-  await filters(page).getByRole('button', { name: 'Clear filters' }).click();
-  await expect(chip(page, 'All activity')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.timeline-event')).toHaveCount(5);
-});
-
-test('sort and dates are always there on a wide screen and behind a counting button on a phone', async ({
+test('filters are always there on a wide screen and behind a counting button on a phone', async ({
   page,
 }) => {
   const state = circle();
@@ -453,22 +382,17 @@ test('sort and dates are always there on a wide screen and behind a counting but
     await expect(filters(page)).toBeVisible();
     return;
   }
-  // Folded away: the list starts right under the chips.
+  // Folded away: the list starts right under the heading.
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(filters(page)).toBeHidden();
-  // A chip is on the page, not behind the button, so the button does not count it.
-  await chip(page, 'Handover completed').click();
-  await expect(page.locator('.timeline-event')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await filters(page).getByLabel('From', { exact: true }).fill(circleDay(-2));
+  await filters(page).getByLabel('Activity type').selectOption('EMERGENCY_NOTE');
   await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
-  await expect.poll(() => state.asked.at(-1).from).not.toBeNull();
-  // Folding them away again keeps the filters and the count.
+  await expect(page.locator('.timeline-event')).toHaveCount(1);
+  // Folding them away again keeps the filter and its count.
   await page.getByRole('button', { name: 'Filters (1)' }).click();
   await expect(filters(page)).toBeHidden();
-  await expect(chip(page, 'Handover completed')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.timeline-event')).toHaveCount(1);
   await noOverflow(page);
 });

@@ -159,17 +159,9 @@ export function timelineEmpty(state: { failed: boolean; filtered: boolean }): Ti
   return state.failed ? 'failed' : state.filtered ? 'filtered' : 'new';
 }
 
-/**
- * How many filters narrow the list (the sort order is not one). `except` names filters that
- * are left out of the count: the "Filters" button counts only what is behind it.
- */
-export function filterCount(
-  values: Readonly<Record<string, string | undefined>>,
-  except: readonly string[] = [],
-): number {
-  return Object.entries(values).filter(
-    ([key, v]) => !except.includes(key) && (v ?? '').trim() !== '',
-  ).length;
+/** How many filters narrow the list (the sort order is not one). */
+export function filterCount(values: Readonly<Record<string, string | undefined>>): number {
+  return Object.values(values).filter((v) => (v ?? '').trim() !== '').length;
 }
 
 /** The longest note the server takes. */

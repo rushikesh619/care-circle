@@ -18,7 +18,6 @@ import {
 import { SearchField } from './ListControls';
 import { dateSortLabels, parseDateSort, type DateSort } from './list-query.mts';
 import { safeHandler } from './safe-handler';
-import { ChipFilter } from './ui/ChipFilter';
 import { useConfirm } from './ui/Dialog';
 import { EmptyState } from './ui/EmptyState';
 import { Icon } from './ui/Icon';
@@ -195,12 +194,27 @@ export function Vault(p: VaultProps) {
             </button>
           </div>
         )}
-        <ChipFilter
-          label="Category"
-          value={category}
-          options={categories.map((c) => ({ value: c, label: categoryFilterLabels[c] }))}
-          onChange={(c) => setCategory(c === '' ? '' : parseCategory(c))}
-        />
+        <div className="category-chips" role="group" aria-label="Category">
+          <button
+            type="button"
+            className={category === '' ? 'chip-toggle selected' : 'chip-toggle'}
+            aria-pressed={category === ''}
+            onClick={() => setCategory('')}
+          >
+            All
+          </button>
+          {categories.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className={category === c ? 'chip-toggle selected' : 'chip-toggle'}
+              aria-pressed={category === c}
+              onClick={() => setCategory(parseCategory(c))}
+            >
+              {categoryFilterLabels[c]}
+            </button>
+          ))}
+        </div>
         <div className="list-toolbar" role="group" aria-label="Search and sort documents">
           <SearchField
             label="Search title"
