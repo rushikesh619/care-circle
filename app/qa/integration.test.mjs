@@ -569,6 +569,14 @@ test('QA-NOTIFY-01 email digests: opt-in, visibility, exactly-once claims, retry
   assert.equal(sent[0].to, mailbox('admin'));
   assert.equal(sent[0].subject, 'Action needed: Dose unconfirmed at deadline');
   assert.doesNotMatch(sent[0].text, /Fictional|Synthetic regimen/);
+  // The line links to the page it is about, by ids read from the stored notification: a dose
+  // opens Medications in its care circle. The dose itself is not identified.
+  const circleAddress = 'https://pilot.example.com/#/c/' + String(f.group);
+  assert.ok(sent[0].text.includes('  Open Medications: ' + circleAddress + '/medications\n'));
+  assert.ok(
+    sent[0].text.includes('See all notifications in Ovi: ' + circleAddress + '/notifications'),
+  );
+  assert.ok(!sent[0].text.includes(String(rows.current.sourceId)));
   const state = async (row) =>
     (await db.collection('notifications').findOne({ _id: row._id })).deliveryState;
   assert.equal(await state(rows.current), 'SENT');

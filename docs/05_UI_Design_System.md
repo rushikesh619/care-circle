@@ -488,7 +488,17 @@ day, filters and sort orders, an open document or PDF preview (every read of a d
 is recorded, so a reload must not repeat it), the handover details panel, the page behind
 Settings (Overview after a reload).
 
-Not in this step: the link in a notification email ("Open Ovi to see details", sent only to
-people who switched email notifications on in Settings) still opens the app's first page. The
-invitation email's link is an invitation link and is unchanged. Timeline entries that open their
-record are step 22, which uses these addresses.
+**Links in the notification email** (owner decision, 27 December 2026). The email that people
+who switched email notifications on receive gives every line its own link, written by the server
+with these addresses (`app/server/notification-links.mts`):
+
+| The email line is about | Link | Opens |
+| ----------------------- | ---- | ----- |
+| A handover (assigned, accepted, note, reminder, overdue …) | "Open this handover" | That handover on its own, on Handovers |
+| A dose (reminder, unconfirmed at deadline) | "Open Medications" | Medications of that care circle |
+| A request to join | "Open Team" | Team of that care circle |
+| The whole email | "See all notifications" | The Notifications page |
+
+Signed out, the person signs in first and then lands on that page. No email is sent about a
+document, so there is no Vault link. The invitation email's link is an invitation link and is
+unchanged. Timeline entries that open their record are step 22, which uses these addresses.

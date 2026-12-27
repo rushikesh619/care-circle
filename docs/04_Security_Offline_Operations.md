@@ -146,7 +146,8 @@ Pilot notification email (17 December 2026): opt-in per account, default off. Th
 reconcile pass sends one digest per user per pass for notifications that are unread and still
 visible under the inbox rules (shared `notification-visibility.mts`), to verified, invited,
 non-fictional addresses only. Emails name event kinds and priority but no recipient, member,
-medication or document names. Delivery state is claimed atomically per notification
+medication or document names. Since 27 December 2026 each line links to the page it is about
+(see "Page addresses" below, "Links in the notification email"). Delivery state is claimed atomically per notification
 (PENDING → SENDING → SENT/FAILED; SKIPPED, EXPIRED, UNKNOWN), abandoned claims are never
 retried so a crash cannot duplicate an email, provider outages are retried at most three times,
 and a quarter of the daily email budget is reserved for identity codes. Logs carry counts only.
@@ -576,6 +577,16 @@ Every page of the signed-in app has an address after "#", for example
 - **Opening a page is not an action.** Following an address only shows a page. Nothing is
   changed, sent or joined by it, and it never opens a document's content by itself: a preview
   is not part of an address, so a reload or a link cannot cause a recorded read.
+- **Links in the notification email** (owner decision, 27 December 2026;
+  `app/server/notification-links.mts`). Each line of the email links to the page it is about: a
+  handover on its own, Medications for a dose, Team for a request to join; the email closes with
+  a link to the Notifications page. A link is the app's origin plus an address of the forms
+  above, so it holds the care circle's id, a page name and, for a handover, its id. A dose, a
+  join request and a member are never identified. The email still names no recipient, member,
+  medicine or document. The ids are read from the stored notification, only for notifications
+  the inbox would still show that person. A link grants nothing: the page is shown to whoever
+  signs in, under the usual checks. If the email provider rewrites links to count clicks, it
+  sees these ids; they identify nothing outside Ovi.
 - **Invitation links are separate.** `#invite=<code>` is still taken out of the address at once
   and handled as described above; the page-address code leaves it alone.
 - **What a holder of the unlocked device can learn** from the history after sign-out: that Ovi
