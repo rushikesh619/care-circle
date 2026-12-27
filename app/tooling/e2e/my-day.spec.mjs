@@ -27,17 +27,6 @@ function circleTime(days, clock) {
   );
   return new Date(day + 'T' + clock + ':00+05:30').toISOString();
 }
-/** "Sunday, 27 December" on the care circle's clock, put together the way the page does. */
-function circleDate() {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: zone,
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  }).formatToParts(new Date());
-  const part = (type) => parts.find((p) => p.type === type).value;
-  return part('weekday') + ', ' + part('day') + ' ' + part('month');
-}
 const task = (n, title, scheduledAt, patch = {}) => ({
   id: id(100 + n),
   groupId,
@@ -119,8 +108,6 @@ const busyDay = (over = {}) => ({
   writes: [],
   ...over,
 });
-const quietDay = (over = {}) =>
-  busyDay({ tasks: [], doses: [], documents: 1, requests: 0, ...over });
 
 async function mock(page, state) {
   const group = () => ({
@@ -315,13 +302,16 @@ test('"Show the full app" switches over and is remembered; "Back to the simple v
   ).toEqual([]);
 });
 
-test('nobody else gets the simple view or its switches', async ({ page }) => {
-  for (const role of ['PRIMARY_ADMIN', 'FAMILY_MEMBER', 'CAREGIVER']) {
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
-    await signIn(page, busyDay({ role }), 'Today');
-    await expect(page.getByRole('button', { name: 'Back to the simple view' })).toHaveCount(0);
-    await expect(full(page)).toHaveCount(0);
-    await expect(page.locator('.simple-view')).toHaveCount(0);
-    await page.evaluate(() => globalThis.location.reload());
-  }
-});
+for (const role of ['PRIMARY_ADMIN', 'FAMILY_MEMBER', 'CAREGIVER'])
+  test(
+    'a member who joined as ' + role + ' gets neither the simple view nor its switches',
+    async ({ page }) => {
+      await signIn(page, busyDay({ role }), 'Today');
+      await expect(menu(page).getByRole('button', { name: 'Handovers', exact: true })).toHaveCount(
+        1,
+      );
+      await expect(page.getByRole('button', { name: 'Back to the simple view' })).toHaveCount(0);
+      await expect(full(page)).toHaveCount(0);
+      await expect(page.locator('.simple-view')).toHaveCount(0);
+    },
+  );
