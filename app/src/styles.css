@@ -3003,17 +3003,21 @@ fieldset:disabled .phone-box {
   padding: 0;
 }
 
-/* Filters: always shown on wide screens; behind a "Filters" button on phones. */
+/* Filters behind a "Filters" button: a sheet on phones, a folded panel on wide screens
+   (ui/FilterPanel.tsx). */
 .filters-toggle {
-  display: none;
   margin-top: var(--space-3);
 }
 @media (max-width: 740px) {
-  .filters-toggle {
-    display: inline-flex;
+  /* As tall as its controls, not most of the screen. */
+  .filter-sheet {
+    height: fit-content;
   }
-  .list-toolbar.collapsible:not(.filters-open) {
-    display: none;
+  .filter-sheet .ui-dialog-body > :first-child {
+    margin-top: 0;
+  }
+  .filter-sheet .ui-dialog-actions {
+    padding-bottom: env(safe-area-inset-bottom);
   }
 }
 
@@ -3506,9 +3510,6 @@ fieldset:disabled .phone-box {
   .start-item > button {
     width: 100%;
   }
-}
-.day-filters-toggle {
-  margin-top: var(--space-4);
 }
 .dose-day,
 .medicine-list {

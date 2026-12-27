@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { goTo } from './shell-actions.mjs';
+import { closeFilters, goTo, openFilters } from './shell-actions.mjs';
 
 // The Timeline page (UI/UX step 18): entries gathered under the day they happened, a note added
 // in a dialog, filters behind a button on phones, three different empty lists, and no Audit
@@ -165,11 +165,9 @@ async function open(page, state) {
 const days = (page) => page.locator('.timeline-day');
 const card = (page, title) => page.locator('.timeline-event', { hasText: title });
 const filters = (page) => page.getByRole('group', { name: 'Filter and sort the care timeline' });
-/** On a phone the filters are behind a button; on a wide screen they are always there. */
+/** On a phone the filters open in a sheet; on a wide screen they are always there. */
 async function showFilters(page) {
-  const toggle = page.getByRole('button', { name: /^Filters/ });
-  if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) === 'false')
-    await toggle.click();
+  await openFilters(page);
   await expect(filters(page)).toBeVisible();
 }
 const noOverflow = (page) =>
@@ -275,9 +273,12 @@ test('a new circle, a filter with no match and a failed load each say something 
   await filters(page).getByLabel('Activity type').selectOption('MEDICATION_STOPPED');
   await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
   await expect(page.getByText('Nothing has happened yet.')).toHaveCount(0);
+  await closeFilters(page);
   await page.getByRole('button', { name: 'Show everything' }).click();
-  await expect(filters(page).getByLabel('Activity type')).toHaveValue('');
   await expect(page.getByText('Nothing has happened yet.')).toBeVisible();
+  await showFilters(page);
+  await expect(filters(page).getByLabel('Activity type')).toHaveValue('');
+  await closeFilters(page);
 
   // A list that could not be loaded is not called empty.
   state.failNext = true;
@@ -362,7 +363,7 @@ test('a caregiver reads the timeline and cannot add a note', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'Audit trail' })).toHaveCount(0);
 });
 
-test('filters are always there on a wide screen and behind a counting button on a phone', async ({
+test('filters are always there on a wide screen and open in a sheet on a phone', async ({
   page,
 }) => {
   const state = circle();
@@ -370,21 +371,24 @@ test('filters are always there on a wide screen and behind a counting button on 
   const toggle = page.getByRole('button', { name: /^Filters/ });
   const phone = page.viewportSize().width <= 740;
   if (!phone) {
-    await expect(toggle).toBeHidden();
+    await expect(toggle).toHaveCount(0);
     await expect(filters(page)).toBeVisible();
     return;
   }
-  // Folded away: the list starts right under the heading.
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(filters(page)).toBeHidden();
+  // The list starts right under the heading; the filters are one button.
+  await expect(filters(page)).toHaveCount(0);
+  await expect(toggle).toHaveAttribute('aria-haspopup', 'dialog');
   await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await filters(page).getByLabel('Activity type').selectOption('EMERGENCY_NOTE');
-  await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
+  const sheet = page.getByRole('dialog', { name: 'Filter the timeline' });
+  await expect(sheet).toBeVisible();
+  await sheet.getByLabel('Activity type').selectOption('EMERGENCY_NOTE');
+  // The list behind follows the choice at once.
   await expect(page.locator('.timeline-event')).toHaveCount(1);
-  // Folding them away again keeps the filter and its count.
-  await page.getByRole('button', { name: 'Filters (1)' }).click();
-  await expect(filters(page)).toBeHidden();
+  // The browser's Back closes the sheet and stays on the page, with the filter kept.
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Care timeline' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
   await expect(page.locator('.timeline-event')).toHaveCount(1);
   await noOverflow(page);
 });

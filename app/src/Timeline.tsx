@@ -1,7 +1,7 @@
 // The Timeline page: what has happened in the care circle, newest first, gathered under the day
 // it happened on the circle's clock. A family member or administrator can add a coordination
 // note, in a dialog. Rules for names, days and empty lists are in timeline-rules.mts.
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import type { Timeline } from './api-types';
 import { pageReader } from './api-response';
 import { useWording } from './app-mode-store';
@@ -24,6 +24,7 @@ import {
   timelineEmpty,
 } from './timeline-rules.mts';
 import { EmptyState } from './ui/EmptyState';
+import { FilterPanel } from './ui/FilterPanel';
 import { Field } from './ui/Field';
 import { FormDialog } from './ui/FormDialog';
 import { Icon } from './ui/Icon';
@@ -161,9 +162,7 @@ function NoteDialog({ p, onClose }: { p: Props; onClose: () => void }) {
 }
 
 export function CareTimeline(p: Props) {
-  const filtersId = useId();
   const [filters, setFilters] = useState<ListFilters>(emptyFilters),
-    [filtersShown, setFiltersShown] = useState(false),
     [adding, setAdding] = useState(false);
   const list = usePage(
     p,
@@ -201,33 +200,23 @@ export function CareTimeline(p: Props) {
           </div>
           {canAdd && addNote('Add a note', true)}
         </div>
-        <button
-          type="button"
-          className="filters-toggle with-icon"
-          aria-expanded={filtersShown}
-          aria-controls={filtersId}
-          onClick={() => setFiltersShown(!filtersShown)}
-        >
-          <Icon name="filter" size={18} />
-          {narrowed ? 'Filters (' + narrowed + ')' : 'Filters'}
-        </button>
-        <ListControls
-          id={filtersId}
-          collapsed={!filtersShown}
-          label="Filter and sort the care timeline"
-          value={filters}
-          onChange={setFilters}
-          fields={[
-            {
-              kind: 'select',
-              key: 'entryType',
-              label: 'Activity type',
-              allLabel: 'All activity',
-              options: Object.entries(eventLabels).map(([value, label]) => ({ value, label })),
-            },
-            ...dateRangeFields(p.group.timezone, filters),
-          ]}
-        />
+        <FilterPanel title="Filter the timeline" count={narrowed}>
+          <ListControls
+            label="Filter and sort the care timeline"
+            value={filters}
+            onChange={setFilters}
+            fields={[
+              {
+                kind: 'select',
+                key: 'entryType',
+                label: 'Activity type',
+                allLabel: 'All activity',
+                options: Object.entries(eventLabels).map(([value, label]) => ({ value, label })),
+              },
+              ...dateRangeFields(p.group.timezone, filters),
+            ]}
+          />
+        </FilterPanel>
         {!list.settled && !list.items.length ? (
           <SkeletonCards label="Loading the care timeline…" />
         ) : (

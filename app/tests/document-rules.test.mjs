@@ -23,6 +23,7 @@ import {
   uploadErrors,
   uploadProgress,
   uploadSteps,
+  vaultFilterCount,
 } from '../src/document-rules.mts';
 
 const zone = 'Asia/Kolkata';
@@ -37,6 +38,13 @@ test('every category has a name for one document and for the filter', () => {
   assert.equal(parseCategory('INSURANCE'), 'INSURANCE');
   assert.equal(parseCategory('insurance'), '');
   assert.equal(parseCategory(''), '');
+});
+
+test('vaultFilterCount: a category and archived records count, the order does not', () => {
+  assert.equal(vaultFilterCount({ category: '', archived: false }), 0);
+  assert.equal(vaultFilterCount({ category: 'LAB_REPORT', archived: false }), 1);
+  assert.equal(vaultFilterCount({ category: '', archived: true }), 1);
+  assert.equal(vaultFilterCount({ category: 'SCAN', archived: true }), 2);
 });
 
 test('typeLabel and isImage', () => {

@@ -20,6 +20,7 @@ import {
   type TaskListFilters,
 } from './task-list-query.mts';
 import { EmptyState } from './ui/EmptyState';
+import { FilterPanel } from './ui/FilterPanel';
 import { Icon } from './ui/Icon';
 import { SkeletonCards } from './ui/Skeleton';
 import { useLatestCallback } from './use-latest-callback';
@@ -72,8 +73,7 @@ export function Handovers(
   },
 ) {
   const [open, setOpen] = useState<Open | null>(p.startCreate ? { kind: 'create' } : null),
-    [filters, setFilters] = useState<TaskListFilters>(defaultTaskFilters),
-    [filtersShown, setFiltersShown] = useState(false);
+    [filters, setFilters] = useState<TaskListFilters>(defaultTaskFilters);
   const list = usePage(
     p,
     '/groups/' + p.group.id + '/tasks' + taskListQuery(filters),
@@ -193,109 +193,96 @@ export function Handovers(
             </button>
           )}
         </div>
-        <button
-          type="button"
-          className="filters-toggle with-icon"
-          aria-expanded={filtersShown}
-          aria-controls="handover-filters"
-          onClick={() => setFiltersShown(!filtersShown)}
-        >
-          <Icon name="filter" size={18} />
-          {activeCount ? 'Filters (' + activeCount + ')' : 'Filters'}
-        </button>
-        <div
-          id="handover-filters"
-          className={'list-toolbar collapsible' + (filtersShown ? ' filters-open' : '')}
-          role="group"
-          aria-label="Filter and sort handovers"
-        >
-          <label>
-            Sort by
-            <select
-              value={filters.sort}
-              onChange={(e) => set('sort', parseTaskSort(e.target.value))}
-            >
-              {Object.entries(taskSortLabels).map(([v, label]) => (
-                <option key={v} value={v}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Status
-            <select
-              value={filters.executionStatus}
-              onChange={(e) => set('executionStatus', e.target.value)}
-            >
-              <option value="">All</option>
-              {['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].map((v) => (
-                <option key={v} value={v}>
-                  {enumLabel(v)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Assignment
-            <select
-              value={filters.assignmentStatus}
-              onChange={(e) => set('assignmentStatus', e.target.value)}
-            >
-              <option value="">All</option>
-              {['UNASSIGNED', 'PENDING_ACCEPTANCE', 'ACCEPTED'].map((v) => (
-                <option key={v} value={v}>
-                  {enumLabel(v)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Type
-            <select value={filters.type} onChange={(e) => set('type', e.target.value)}>
-              <option value="">All</option>
-              {['APPOINTMENT', 'ERRAND', 'LAB_TEST'].map((v) => (
-                <option key={v} value={v}>
-                  {enumLabel(v)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {p.group.role !== 'CAREGIVER' && (
+        <FilterPanel title="Filter handovers" count={activeCount}>
+          <div className="list-toolbar" role="group" aria-label="Filter and sort handovers">
             <label>
-              Assignee
+              Sort by
               <select
-                value={filters.assigneeId}
-                onChange={(e) => set('assigneeId', e.target.value)}
+                value={filters.sort}
+                onChange={(e) => set('sort', parseTaskSort(e.target.value))}
               >
-                <option value="">Anyone</option>
-                {p.members
-                  .filter((m) => m.role !== 'CARE_RECIPIENT')
-                  .map((m) => (
-                    <option key={m.userId} value={m.userId}>
-                      {m.name}
-                    </option>
-                  ))}
+                {Object.entries(taskSortLabels).map(([v, label]) => (
+                  <option key={v} value={v}>
+                    {label}
+                  </option>
+                ))}
               </select>
             </label>
-          )}
-          <label className="inline-check toolbar-check">
-            <input
-              type="checkbox"
-              checked={filters.overdueOnly}
-              onChange={(e) => set('overdueOnly', e.target.checked)}
-            />
-            Overdue only
-          </label>
-          {active && (
-            <button
-              type="button"
-              onClick={() => setFilters((f) => ({ ...defaultTaskFilters, sort: f.sort }))}
-            >
-              Clear filters
-            </button>
-          )}
-        </div>
+            <label>
+              Status
+              <select
+                value={filters.executionStatus}
+                onChange={(e) => set('executionStatus', e.target.value)}
+              >
+                <option value="">All</option>
+                {['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].map((v) => (
+                  <option key={v} value={v}>
+                    {enumLabel(v)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Assignment
+              <select
+                value={filters.assignmentStatus}
+                onChange={(e) => set('assignmentStatus', e.target.value)}
+              >
+                <option value="">All</option>
+                {['UNASSIGNED', 'PENDING_ACCEPTANCE', 'ACCEPTED'].map((v) => (
+                  <option key={v} value={v}>
+                    {enumLabel(v)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Type
+              <select value={filters.type} onChange={(e) => set('type', e.target.value)}>
+                <option value="">All</option>
+                {['APPOINTMENT', 'ERRAND', 'LAB_TEST'].map((v) => (
+                  <option key={v} value={v}>
+                    {enumLabel(v)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {p.group.role !== 'CAREGIVER' && (
+              <label>
+                Assignee
+                <select
+                  value={filters.assigneeId}
+                  onChange={(e) => set('assigneeId', e.target.value)}
+                >
+                  <option value="">Anyone</option>
+                  {p.members
+                    .filter((m) => m.role !== 'CARE_RECIPIENT')
+                    .map((m) => (
+                      <option key={m.userId} value={m.userId}>
+                        {m.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+            <label className="inline-check toolbar-check">
+              <input
+                type="checkbox"
+                checked={filters.overdueOnly}
+                onChange={(e) => set('overdueOnly', e.target.checked)}
+              />
+              Overdue only
+            </label>
+            {active && (
+              <button
+                type="button"
+                onClick={() => setFilters((f) => ({ ...defaultTaskFilters, sort: f.sort }))}
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+        </FilterPanel>
       </article>
       {!list.settled && !list.items.length ? (
         <SkeletonCards label="Loading handovers…" />
