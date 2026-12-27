@@ -1316,8 +1316,8 @@ export function mountGroups(
         );
       await c('invite_redemptions').insertOne(r, opt(s));
       if (!direct) {
-        // A request waiting for approval is brought to every admin's inbox. The applicant is
-        // not a member yet, so the notification names nobody.
+        // A request waiting for approval is brought to every admin's inbox. The stored
+        // notification holds no name; the inbox reads the applicant's from the request.
         for (const m of await c('group_memberships')
           .find({ groupId: g._id, role: admin, removedAt: null }, opt(s))
           .limit(200)

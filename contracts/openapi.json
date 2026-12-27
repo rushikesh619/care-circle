@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.24.0",
+    "version": "2.25.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -8232,6 +8232,169 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DosePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/planned-doses": {
+      "get": {
+        "operationId": "get_groups_groupId_planned_doses",
+        "summary": "List planned doses of a day",
+        "description": "Doses of one day on the circle clock that are not created yet, worked out from active medicines. They have no id and cannot be recorded; doses are created 168 hours ahead.",
+        "x-authorized-roles": "All active group members",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "medicationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedDosePage"
                 }
               }
             }
@@ -17555,7 +17718,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Display name of the member who made the change, while they are still a member of the circle. Absent for system reminders and alerts."
+            "description": "Display name of the member who made the change, while they are still a member of the circle; for a join request, of the person asking to join. Absent for system reminders and alerts."
           },
           "subjectId": {
             "type": "string",
@@ -17926,6 +18089,64 @@
           }
         },
         "required": ["items", "nextCursor"]
+      },
+      "PlannedDose": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "medicationId": {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          "medicationName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "dosage": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "instructions": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "medicationId",
+          "medicationName",
+          "dosage",
+          "instructions",
+          "scheduledAt"
+        ]
+      },
+      "PlannedDosePage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedDose"
+            },
+            "maxItems": 12000
+          },
+          "nextCursor": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
       },
       "DocumentPage": {
         "type": "object",

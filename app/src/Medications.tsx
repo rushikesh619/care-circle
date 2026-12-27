@@ -17,7 +17,7 @@ import {
   type CareProps,
 } from './care-common';
 import { dayBounds } from './date-limits.mts';
-import { DoseCard } from './DoseCard';
+import { DoseCard, PlannedDoseCard } from './DoseCard';
 import { DoseWeek } from './DoseWeek';
 import { CorrectDoseDialog, RecordDoseDialog } from './DoseDialogs';
 import { entryForDose, type DoseAck, type QueuedDose } from './dose-queue-rules.mts';
@@ -90,6 +90,20 @@ export function Medications(
       // Another day or filter keeps the doses on screen, dimmed, until the new ones arrive.
       true,
     ),
+    // Doses are created a week ahead; for a later day the server works out the rest from the
+    // medicines. They have no status yet, so a status filter leaves them out.
+    planned = usePage(
+      p,
+      date > today && !doseFilters.values.status
+        ? withListQuery(base + '/planned-doses?date=' + date, {
+            sort: 'newest',
+            values: doseFilters.values,
+          })
+        : '',
+      pageReader('PlannedDosePage'),
+      true,
+      true,
+    ),
     meds = usePage(
       p,
       withListQuery(base + '/medications', medicineFilters),
@@ -152,7 +166,10 @@ export function Medications(
     filterCount = Object.values(doseFilters.values).filter(Boolean).length,
     progress = dayProgress(logs.items),
     nextId = date === today ? nextDueId(logs.items) : null,
-    groups = groupByDayPart(logs.items, zone);
+    plannedDoses = planned.settled ? planned.items : [],
+    daySettled = logs.settled && planned.settled,
+    dayEmpty = !logs.items.length && !plannedDoses.length,
+    groups = groupByDayPart([...logs.items, ...plannedDoses], zone);
   function doseCard(d: Dose) {
     const queued = entryForDose(p.queue ?? [], d.id),
       waiting = p.disabled || isSettling(d),
@@ -352,7 +369,7 @@ export function Medications(
                 </label>
               </div>
             </div>
-            {progress.total > 0 && !filtered && !logs.cursor && (
+            {progress.total > 0 && !filtered && !logs.cursor && !plannedDoses.length && (
               <div className="day-progress">
                 <progress
                   className="progress-bar"
@@ -391,24 +408,27 @@ export function Medications(
               />
             </FilterPanel>
           </article>
-          {!logs.settled && !logs.items.length ? (
+          {!daySettled && dayEmpty ? (
             <SkeletonCards label="Loading doses…" />
           ) : (
-            <div
-              className={'dose-day' + (logs.settled ? '' : ' refreshing')}
-              aria-busy={!logs.settled}
-            >
+            <div className={'dose-day' + (daySettled ? '' : ' refreshing')} aria-busy={!daySettled}>
               {groups.map((g) => (
                 <section key={g.part} className="dose-group" aria-labelledby={ids + g.part}>
                   <h3 id={ids + g.part}>{g.label}</h3>
-                  {g.doses.map(doseCard)}
+                  {g.doses.map((d) =>
+                    'id' in d ? (
+                      doseCard(d)
+                    ) : (
+                      <PlannedDoseCard key={d.medicationId + d.scheduledAt} d={d} zone={zone} />
+                    ),
+                  )}
                 </section>
               ))}
             </div>
           )}
-          {logs.settled && !logs.items.length && (
+          {daySettled && dayEmpty && (
             <article className="card">
-              {logs.failed ? (
+              {logs.failed || planned.failed ? (
                 <EmptyState picture="failed" title="Doses could not be loaded.">
                   Check the connection, then select Refresh.
                 </EmptyState>

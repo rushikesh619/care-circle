@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.24.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.25.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
@@ -403,6 +403,14 @@ export type TaskPage = { items: Array<Task>; nextCursor: string | null };
 export type TaskNotePage = { items: Array<TaskNote>; nextCursor: string | null };
 export type MedicationPage = { items: Array<Medication>; nextCursor: string | null };
 export type DosePage = { items: Array<Dose>; nextCursor: string | null };
+export type PlannedDose = {
+  medicationId: string;
+  medicationName: string;
+  dosage: string;
+  instructions: string;
+  scheduledAt: string;
+};
+export type PlannedDosePage = { items: Array<PlannedDose>; nextCursor: null };
 export type DocumentPage = { items: Array<Document>; nextCursor: string | null };
 export type TimelinePage = { items: Array<Timeline>; nextCursor: string | null };
 export type AuditPage = { items: Array<Audit>; nextCursor: string | null };
@@ -539,6 +547,8 @@ export interface ApiSchemas {
   TaskNotePage: TaskNotePage;
   MedicationPage: MedicationPage;
   DosePage: DosePage;
+  PlannedDose: PlannedDose;
+  PlannedDosePage: PlannedDosePage;
   DocumentPage: DocumentPage;
   TimelinePage: TimelinePage;
   AuditPage: AuditPage;

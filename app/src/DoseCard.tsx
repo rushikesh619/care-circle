@@ -1,7 +1,7 @@
 // One dose of the day: when, which medicine, how much, and what is known about it. The page
 // passes the buttons that apply; the card itself only shows.
 import { useId, type ReactNode } from 'react';
-import type { Dose, Member } from './api-types';
+import type { Dose, Member, PlannedDose } from './api-types';
 import { overlayLabel, reviewReason, type QueuedDose } from './dose-queue-rules.mts';
 import { enumLabel } from './list-query.mts';
 import { clockIn, doseInstant, doseState, todayIn } from './medication-rules.mts';
@@ -23,6 +23,24 @@ function PendingDose({ q, d, onReview }: { q: QueuedDose; d: Dose; onReview?: ()
         </button>
       )}
     </div>
+  );
+}
+
+/** A dose of a later day that is not created yet: it can be seen, not recorded. */
+export function PlannedDoseCard({ d, zone }: { d: PlannedDose; zone: string }) {
+  const headingId = useId();
+  return (
+    <article className="card dose-card" aria-labelledby={headingId}>
+      <div className="dose-head">
+        <p className="dose-time">{clockIn(d.scheduledAt, zone) || 'No time'}</p>
+        <div className="dose-title">
+          <h4 id={headingId}>{d.medicationName}</h4>
+          <p className="dose-what">{d.dosage}</p>
+        </div>
+        <span className="status tone-neutral">Planned</span>
+      </div>
+      <p className="dose-instructions">{d.instructions}</p>
+    </article>
   );
 }
 

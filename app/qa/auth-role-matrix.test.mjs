@@ -271,6 +271,7 @@ const readMatrix = [
   ['/groups/{groupId}/medications', readers],
   ['/medications/{medId}', readers],
   ['/groups/{groupId}/medication-logs', readers],
+  ['/groups/{groupId}/planned-doses?date=2027-01-15', readers],
   ['/groups/{groupId}/documents', readers],
   ['/groups/{groupId}/timeline', readers],
   ['/groups/{groupId}/audit-logs', ['admin', 'family']],
@@ -298,9 +299,10 @@ test('QA-RBAC-READ role matrix, cross-group isolation and membership revocation'
   const actors = { ...f.actors, recipient };
   const parameters = { groupId: f.group, taskId: f.task, medId: f.med };
   for (const [path, allowed] of readMatrix) {
-    await t.test(rest.paths[path].get.operationId, async () => {
+    await t.test(rest.paths[path.split('?')[0]].get.operationId, async () => {
       const concrete = path.replace(/\{([^}]+)\}/g, (_m, k) => String(parameters[k]));
-      const schema = rest.paths[path].get.responses['200'].content['application/json'].schema;
+      const schema =
+        rest.paths[path.split('?')[0]].get.responses['200'].content['application/json'].schema;
       const validate = ajv.compile({ ...schema, components: rest.components });
       for (const role of readers) {
         const result = await request(concrete, { token: actors[role].token });

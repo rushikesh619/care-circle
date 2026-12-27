@@ -31,9 +31,12 @@ test('resolved, PRN, stopped, superseded and cross-group reminders fail closed',
   assert.equal(currentReminder({ ...dose, doseType: 'PRN' }, regimen), false);
   assert.equal(currentReminder({ ...dose, activeSlot: false }, regimen), false);
   assert.equal(currentReminder(dose, { ...regimen, isActive: false }), false);
-  assert.equal(currentReminder(dose, { ...regimen, scheduleVersion: 2 }), false);
   assert.equal(currentReminder(dose, { ...regimen, groupId: 'other' }), false);
   assert.equal(currentReminder(dose, null), false);
+});
+
+test('a dose an edit left alone is still reminded of', () => {
+  assert.equal(reminderDue(dose, { ...regimen, scheduleVersion: 2 }, at), true);
 });
 
 test('password reset challenge hashes are bound to purpose, account and code', () => {

@@ -51,7 +51,8 @@ const findings = [...new Set(audit.match(/\bCC-\d{3}\b/g) ?? [])].sort();
 // + GET and PUT /account/notification-preferences + the six operations added up to REST 2.19.0
 // + GET /notifications/unread-count and POST /notifications/read-all (REST 2.20.0)
 // + POST /client-logs (REST 2.22.0) + GET /groups/{groupId}/dose-summary (REST 2.24.0).
-assert.equal(operations.length, 92);
+// + GET /groups/{groupId}/planned-doses (REST 2.25.0).
+assert.equal(operations.length, 93);
 assert.equal(findings.length, 78);
 assert.equal(new Set(operations.map((op) => op.id)).size, operations.length);
 const scopedAuditCases = {
