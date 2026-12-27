@@ -44,7 +44,7 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
       page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
     ]);
     expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
-    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
     const nav = page.getByRole('navigation', { name: 'Care workspace' });
     // Capture content without temporary sign-in toasts obscuring the mobile header.
     const dismiss = page.getByRole('button', { name: 'Dismiss notification' });
@@ -62,8 +62,9 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
         );
       await expect(
         page.getByRole('heading', {
-          name: tab === 'Overview' ? 'Care overview' : tab,
+          name: tab === 'Overview' ? 'Today' : tab,
           exact: true,
+          level: 1,
         }),
       ).toBeVisible();
       await accessible(page, tab);
@@ -200,7 +201,7 @@ test('QA-UI-03 real medication acknowledgement persists and survives reload', as
       page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
     ]);
     expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
-    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
     await page.getByRole('button', { name: 'Medications', exact: true }).click();
     // Taken opens one dialog with the reminder; nothing is recorded until it is confirmed.
     await page.getByRole('button', { name: 'Taken', exact: true }).click();
@@ -269,7 +270,7 @@ test('QA-UI-04 live account privacy intake persists with keyboard accessibility'
       page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
     ]);
     expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
-    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
     await openSettings(page, 'Privacy and data');
     await expect(page.getByRole('heading', { name: 'Privacy requests' })).toBeVisible();
     await page.getByLabel('Request type').selectOption('ACCESS');

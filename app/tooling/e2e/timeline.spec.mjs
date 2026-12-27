@@ -158,7 +158,7 @@ async function open(page, state) {
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await goTo(page, 'Timeline');
   await expect(page.getByRole('heading', { name: 'Care timeline' })).toBeVisible();
 }

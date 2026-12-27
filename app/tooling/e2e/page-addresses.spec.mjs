@@ -198,7 +198,7 @@ async function workspace(page, state) {
   await mock(page, state);
   await page.goto('/');
   await fillSignIn(page);
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
 }
 const nav = (page, name) =>
   page
@@ -238,7 +238,7 @@ test('each page has an address; Back and Forward move between pages and circles'
   // A page reached through the browser puts focus on its title.
   await expect(title(page, 'Handovers')).toBeFocused();
   await page.goBack();
-  await expect(title(page, 'Care overview')).toBeVisible();
+  await expect(title(page, 'Today')).toBeVisible();
   await page.goForward();
   await page.goForward();
   await expect(title(page, 'Timeline')).toBeVisible();
@@ -280,7 +280,7 @@ test('a reload comes back to the page that was open, and the history is still th
   await expect(title(page, 'Handovers')).toBeVisible();
   await at(page, home + '/handovers');
   await page.goBack();
-  await expect(title(page, 'Care overview')).toBeVisible();
+  await expect(title(page, 'Today')).toBeVisible();
   await page.goForward();
   await expect(title(page, 'Handovers')).toBeVisible();
 });
@@ -421,7 +421,7 @@ test('an address that names nothing, or a circle of another account, leaves the 
   expect(state.snapshots).toEqual([groupId]);
   // None of those is left in the history: Back is the page before Team.
   await page.goBack();
-  await expect(title(page, 'Care overview')).toBeVisible();
+  await expect(title(page, 'Today')).toBeVisible();
 });
 
 test('a link to a circle of another account says so at sign-in and opens the first circle', async ({
@@ -432,7 +432,7 @@ test('a link to a circle of another account says so at sign-in and opens the fir
   await page.goto('/#/c/' + foreignGroupId + '/handovers');
   await fillSignIn(page);
   await expect(page.getByText('That care circle is not available to this account.')).toBeVisible();
-  await expect(title(page, 'Care overview')).toBeVisible();
+  await expect(title(page, 'Today')).toBeVisible();
   await at(page, home + '/overview');
 });
 
@@ -491,7 +491,7 @@ test('an accepted invitation opens the circle that was joined, not the one that 
   await page.getByRole('button', { name: 'Join circle' }).click();
   // An invitation made for this person's address: a member at once, and that circle opens.
   await expect(page.getByText('Invitation accepted.', { exact: true })).toBeVisible();
-  await expect(title(page, 'Care overview')).toBeVisible();
+  await expect(title(page, 'Today')).toBeVisible();
   await expect(switcher(page)).toContainText('Invited recipient');
   await at(page, '#/c/' + invitedGroupId + '/overview');
   expect(state.accepts).toEqual([{ token: inviteCode }]);
@@ -515,7 +515,7 @@ test('whoever signs in after a session ended starts on Overview, whatever page w
   // The page's address does not outlast the session.
   await at(page, '');
   await fillSignIn(page);
-  await expect(title(page, 'Care overview')).toBeVisible();
+  await expect(title(page, 'Today')).toBeVisible();
   await at(page, home + '/overview');
 });
 
@@ -530,6 +530,6 @@ test('signing out takes the address away; the next sign-in starts on Overview', 
   await expect(page.getByLabel('Email address')).toBeVisible();
   await at(page, '');
   await fillSignIn(page);
-  await expect(title(page, 'Care overview')).toBeVisible();
+  await expect(title(page, 'Today')).toBeVisible();
   await at(page, home + '/overview');
 });

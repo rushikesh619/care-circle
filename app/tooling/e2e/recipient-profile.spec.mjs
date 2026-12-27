@@ -17,6 +17,8 @@ const token =
     JSON.stringify({ sub: userId, sid: userId, exp: Math.floor(Date.now() / 1000) + 900 }),
   ).toString('base64url') +
   '.test';
+/** The three facts on Today's emergency card; the other details are in the Emergency view. */
+const shown = ['Blood group', 'Allergies', 'Conditions'];
 const labels = [
   'Date of birth',
   'Gender',
@@ -89,12 +91,24 @@ test('SOS shows every unrecorded field as Unknown and the profile saves only wha
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
 
-  const rows = page.locator('.sos .details > div');
-  await expect(rows.locator('small')).toHaveText(labels);
-  await expect(rows.locator('strong')).toHaveText(labels.map(() => 'Unknown'));
-  await expect(page.locator('.sos .details > .unknown')).toHaveCount(labels.length);
+  // The card on Today shows three facts; each unrecorded one reads "Unknown", and every
+  // unrecorded detail is named under them.
+  const card = page.locator('.sos'),
+    facts = card.locator('.details > div');
+  await expect(facts.locator('small')).toHaveText(shown);
+  await expect(facts.locator('strong')).toHaveText(shown.map(() => 'Unknown'));
+  await expect(card.locator('.details > .unknown')).toHaveCount(shown.length);
+  await expect(card.locator('.sos-missing')).toContainText(
+    '9 emergency details are missing: ' + [...labels, 'Emergency contacts'].join(', ') + '.',
+  );
+  // The Emergency view has every detail, each unrecorded one as "Unknown".
+  await card.getByRole('button', { name: 'Open emergency view' }).click();
+  const emergency = page.getByRole('dialog', { name: 'Emergency' });
+  await expect(emergency.locator('.emergency-tile.unknown')).toHaveCount(7);
+  await page.keyboard.press('Escape');
+  await expect(emergency).toHaveCount(0);
 
   await page.getByText('Edit recipient and emergency contacts').click();
   await expect(page.getByLabel('Date of birth (fictional)')).toHaveValue('');
@@ -129,15 +143,14 @@ test('SOS shows every unrecorded field as Unknown and the profile saves only wha
     preferredHospital: null,
     insurance: { provider: 'Fictional insurer' },
   });
-  await expect(rows.locator('strong')).toHaveText([
-    /^12 Mar 1950 · \d+ years$/,
-    'Female',
-    'Unknown',
-    'Unknown',
-    'Unknown',
-    'Unknown',
-    'Unknown',
-    'Fictional insurer',
-  ]);
-  await expect(page.locator('.sos .details > .unknown')).toHaveCount(5);
+  // What was entered is on the card or no longer counted as missing; the rest still is.
+  await expect(card.getByText(/^12 Mar 1950 · \d+ years$/)).toBeVisible();
+  await expect(facts.locator('strong')).toHaveText(shown.map(() => 'Unknown'));
+  await expect(card.locator('.sos-missing')).toContainText(
+    '6 emergency details are missing: Blood group, Allergies, Conditions, Preferred hospital, Doctor, Emergency contacts.',
+  );
+  await card.getByRole('button', { name: 'Open emergency view' }).click();
+  await expect(emergency.getByText('Female', { exact: true })).toBeVisible();
+  await expect(emergency.getByText('Fictional insurer')).toBeVisible();
+  await expect(emergency.locator('.emergency-tile.unknown')).toHaveCount(4);
 });

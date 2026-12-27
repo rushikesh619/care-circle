@@ -46,6 +46,7 @@ import { TRIGGER_PATH, triggerEnabled, triggerHandler } from './reconcile-trigge
 import { recipientAtCreation, groupWithHealthEntries } from './recipient-rules.mts';
 import { noteCountsFromGroups, noteSummary } from './note-rules.mts';
 import { sessionState } from './session-state.mts';
+import { snapshotWindow } from './snapshot-window.mts';
 import { consentTerms, consentInput, consentSummary, type ConsentRow } from './consent-rules.mts';
 import { acceptedScanFilter, activeScanner } from './vault-scanner.mts';
 import { runInRequest, setActor, setRequestId } from './request-context.mts';
@@ -652,15 +653,14 @@ api.get(
       { group, member, consent } = await scope(a, g, s);
     const local = DateTime.now().setZone(group.timezone);
     ensure(local.isValid, 503, 'DEPENDENCY_UNAVAILABLE');
-    const day = local.startOf('day'),
-      end = day.plus({ days: 1 }),
-      weekEnd = local.endOf('week');
+    // Today's doses, and the open handovers of today and the six days after (snapshot-window.mts).
+    const held = snapshotWindow(local);
     const tasks = await c<GroupResource>('tasks')
       .find(
         {
           groupId: g,
           executionStatus: { $nin: ['COMPLETED', 'CANCELLED'] },
-          scheduledAt: { $lte: weekEnd.toJSDate() },
+          scheduledAt: { $lt: held.handoversBefore },
           ...(member.role === 'CAREGIVER' ? { assigneeId: a.userId } : {}),
         },
         { session: s },
@@ -677,8 +677,8 @@ api.get(
         {
           groupId: g,
           $or: [
-            { scheduledAt: { $gte: day.toJSDate(), $lt: end.toJSDate() } },
-            { doseType: 'PRN', actedAt: { $gte: day.toJSDate(), $lt: end.toJSDate() } },
+            { scheduledAt: { $gte: held.dayStart, $lt: held.dayEnd } },
+            { doseType: 'PRN', actedAt: { $gte: held.dayStart, $lt: held.dayEnd } },
           ],
         },
         { session: s },

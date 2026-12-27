@@ -141,7 +141,7 @@ test('the real flow shows no synthetic wording and records the care-coordination
   await page.getByLabel('I have read this notice and agree to it.').check();
   await create.click();
 
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   expect(posts).toHaveLength(1);
   expect(posts[0]).toEqual({
     name: 'Sharma family',

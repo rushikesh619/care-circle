@@ -39,3 +39,35 @@ export function contactsProblem(contacts: readonly ContactFields[], real: boolea
   }
   return null;
 }
+
+/**
+ * The list with the contact at `index` moved one place up (`by` -1) or down (+1). The order of
+ * the list is the order contacts are saved in, and so who is called first. A move off either
+ * end, or of a contact that is not there, changes nothing.
+ */
+export function moveContact<T>(contacts: readonly T[], index: number, by: -1 | 1): T[] {
+  const to = index + by,
+    next = [...contacts];
+  if (index < 0 || index >= next.length || to < 0 || to >= next.length) return next;
+  [next[index], next[to]] = [next[to], next[index]];
+  return next;
+}
+
+/**
+ * The contact with one of its extra numbers as the default: the number the Call button uses,
+ * which is the first one. The two numbers change places, so every other number stays where it
+ * was. An extra number that is blank or not there changes nothing.
+ */
+export function withDefaultNumber<T extends { phone: string; otherPhones?: readonly string[] }>(
+  contact: T,
+  extra: number,
+): T {
+  const other = contact.otherPhones ?? [],
+    chosen = other[extra];
+  if (chosen === undefined || phoneBlank(chosen)) return contact;
+  return {
+    ...contact,
+    phone: chosen,
+    otherPhones: other.map((n, i) => (i === extra ? contact.phone : n)),
+  };
+}

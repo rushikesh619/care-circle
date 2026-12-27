@@ -32,6 +32,15 @@ content and reveals nothing about records the user cannot read. Losing access sh
 on the next poll; the client then re-requests the snapshot, is refused, and clears that circle's
 cached data.
 
+**What a snapshot reaches in time** (`app/server/snapshot-window.mts`; no schema change). On the
+care circle's clock, at the moment it is read: the doses of today, and the open handovers
+planned for today and the six days after it (seven calendar days), together with every earlier one that is
+still open (so an overdue handover is never dropped). Completed and cancelled handovers are not
+part of it. The window is worked out on every read, so it moves on at the circle's midnight
+without a job; the client reads a snapshot at least every 30 seconds while online. Until 27
+December 2026 the handovers reached to the end of the calendar week, which on a Sunday meant
+today only.
+
 The two paragraphs below describe the socket protocol and are retained as the design for a later
 release. Their rules that do not depend on a socket apply to polling unchanged: events are
 invalidations and never state patches, there is no replay, the authorized snapshot is the

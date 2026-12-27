@@ -70,6 +70,40 @@ export function callList(contacts: readonly EmergencyContact[] | undefined): Cal
     .filter((entry) => entry.numbers.length > 0);
 }
 
+/** How many contacts the Today page's emergency card shows before "See all". */
+export const FIRST_TO_CALL = 2;
+
+export type FirstCall = {
+  key: string;
+  name: string;
+  kind: string;
+  notes: string;
+  /** The contact's default number: the one saved first. */
+  number: CallNumber;
+  /** How many more numbers the contact has; they are in the Emergency view. */
+  moreNumbers: number;
+};
+
+/**
+ * The first contacts to call, in the Emergency view's order (ambulance contacts, then the others
+ * as saved), each with its default number alone. `total` counts every contact that can be
+ * called, so the card can say how many more the Emergency view lists.
+ */
+export function firstToCall(contacts: readonly EmergencyContact[] | undefined): {
+  first: FirstCall[];
+  total: number;
+} {
+  const all = callList(contacts);
+  return {
+    first: all.slice(0, FIRST_TO_CALL).map(({ numbers, ...entry }) => ({
+      ...entry,
+      number: numbers[0],
+      moreNumbers: numbers.length - 1,
+    })),
+    total: all.length,
+  };
+}
+
 export type Medicine = { name: string; dosage: string; instructions: string; isActive: boolean };
 /** Medicines being taken now, by name, as "name, dose" with the instructions kept apart. */
 export function activeMedicines(

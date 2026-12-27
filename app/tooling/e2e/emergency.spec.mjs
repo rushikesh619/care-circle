@@ -129,7 +129,7 @@ async function workspace(page, group, options = {}) {
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
 }
 
 const sos = (page) => page.getByRole('button', { name: 'SOS: emergency details' });
@@ -355,6 +355,89 @@ test.describe('real flow on an iPhone', () => {
   });
 });
 
+const todayCard = (page) => page.getByRole('article', { name: 'Fictional recipient' });
+
+test('Today’s emergency card: three facts and the first two to call, each with its default number', async ({
+  page,
+}) => {
+  await workspace(page, fullGroup(), { real: true });
+  const card = todayCard(page);
+  await expect(card.getByText(/^4 Mar 1950 · \d+ years$/)).toBeVisible();
+  const facts = card.locator('.details > div');
+  await expect(facts.locator('small')).toHaveText(['Blood group', 'Allergies', 'Conditions']);
+  await expect(facts.nth(0).locator('strong')).toHaveText('B+');
+  await expect(facts.nth(1)).toContainText('Penicillin');
+  await expect(facts.nth(1)).toContainText('Reaction: Rash');
+  await expect(facts.nth(2).locator('strong')).toHaveText('None known');
+
+  // The Emergency view's order: the ambulance contact first although it was saved third, then
+  // the others as saved. A contact that holds only 112 is not a line of its own.
+  const calls = card.getByRole('list', { name: 'First to call' }).getByRole('listitem');
+  await expect(calls).toHaveCount(2);
+  await expect(calls.nth(0)).toContainText('Public ambulance');
+  await expect(
+    calls.nth(0).getByRole('link', { name: 'Call Public ambulance on 108' }),
+  ).toHaveAttribute('href', 'tel:108');
+  // One button per contact: its default number, written on the button.
+  await expect(calls.nth(1)).toContainText('Asha');
+  await expect(calls.nth(1)).toContainText('Family · Daughter');
+  const asha = calls.nth(1).getByRole('link', { name: 'Call Asha on +91 98765 43210' });
+  await expect(asha).toHaveAttribute('href', 'tel:+919876543210');
+  await expect(asha).toHaveText('+91 98765 43210');
+  await expect(calls.nth(1)).toContainText('1 more number in the emergency view');
+  await expect(card.getByRole('link')).toHaveCount(2);
+  // Everything is recorded, so nothing is listed as missing.
+  await expect(card.locator('.sos-missing')).toHaveCount(0);
+
+  // The rest is one press away: every contact and every number.
+  await card.getByRole('button', { name: 'See all 4 contacts' }).click();
+  const emergency = view(page);
+  await expect(emergency.getByRole('link', { name: 'Call Asha on 020 2456 7890' })).toBeVisible();
+  await expect(emergency.getByText('Dr Rao')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(emergency).toHaveCount(0);
+  await card.getByRole('button', { name: 'Open emergency view' }).click();
+  await expect(emergency).toBeVisible();
+  expect(
+    await page.evaluate(() => globalThis.document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(page.viewportSize().width);
+});
+
+test('Today’s emergency card shows numbers as text in the synthetic flow', async ({ page }) => {
+  await workspace(page, fullGroup());
+  const card = todayCard(page);
+  const calls = card.getByRole('list', { name: 'First to call' }).getByRole('listitem');
+  await expect(calls).toHaveCount(2);
+  await expect(calls.nth(0)).toContainText('108');
+  await expect(calls.nth(1)).toContainText('+91 98765 43210');
+  await expect(card.getByRole('link')).toHaveCount(0);
+  await expect(card.locator('a[href^="tel:"]')).toHaveCount(0);
+});
+
+test('Today’s emergency card names what is missing and leads an editor to it', async ({ page }) => {
+  await workspace(page, bareGroup('FAMILY_MEMBER'));
+  const card = todayCard(page);
+  await expect(card.locator('.details > .unknown')).toHaveCount(3);
+  await expect(card.getByText('No emergency contacts are saved.')).toBeVisible();
+  await expect(card.getByRole('list', { name: 'First to call' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: /^See all/ })).toHaveCount(0);
+  await expect(card.locator('.sos-missing')).toContainText(
+    '9 emergency details are missing: Date of birth, Gender, Blood group, Allergies, Conditions, Preferred hospital, Doctor, Insurance, Emergency contacts.',
+  );
+  await card.getByRole('button', { name: 'Add missing details' }).click();
+  const editor = page.locator('details.profile-editor');
+  await expect(editor).toHaveAttribute('open', '');
+  await expect(editor.getByRole('button', { name: 'Save profile' })).toBeVisible();
+});
+
+test('a caregiver’s emergency card says what is missing without an editor', async ({ page }) => {
+  await workspace(page, bareGroup('CAREGIVER'));
+  const card = todayCard(page);
+  await expect(card.locator('.sos-missing')).toContainText('9 emergency details are missing');
+  await expect(card.getByRole('button', { name: 'Add missing details' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Open emergency view' })).toBeVisible();
+});
+
 test('"Add now" opens the profile editor for family; a caregiver is told what is missing only', async ({
   page,
 }) => {
@@ -364,7 +447,7 @@ test('"Add now" opens the profile editor for family; a caregiver is told what is
   await sos(page).click();
   await view(page).getByRole('button', { name: 'Add now' }).click();
   await expect(view(page)).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   const editor = page.locator('details.profile-editor');
   await expect(editor).toHaveAttribute('open', '');
   await expect(editor.locator('summary')).toBeFocused();

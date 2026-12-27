@@ -2,6 +2,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
+import { DateTime } from 'luxon';
 import { output } from '../server/contracts.mts';
 import { tx } from '../server/db.mts';
 import { publishOutbox } from '../server/outbox.mts';
@@ -10,6 +11,7 @@ import { loadKeyring } from '../server/keys.mts';
 import { deliverNotificationEmails } from '../server/notification-email.mts';
 import { EmailDeliveryError } from '../server/email.mts';
 import { parsePilotAllowlist } from '../server/pilot-identifiers.mts';
+import { snapshotWindow } from '../server/snapshot-window.mts';
 import { qaDatabase, fixture, baseUrl } from './fixtures.mjs';
 
 let db;
@@ -67,6 +69,23 @@ test('API health, headers, authentication and cross-group access', async () => {
   const snapshot = success(await api(g + '/snapshot', f.actors.caregiver), 'Snapshot');
   assert.equal(snapshot.group.id, String(f.group));
   assert.equal(snapshot.tasks.length, 1);
+  // The snapshot holds the open handovers planned for today and the six days after it on the
+  // care circle's clock, whatever the weekday. One planned later is not held yet, and a
+  // cancelled one is not held at all.
+  const planned = await db.collection('tasks').findOne({ _id: f.task });
+  const reach = +snapshotWindow(DateTime.now().setZone('Asia/Kolkata')).handoversBefore;
+  const copy = (patch) => ({
+    ...planned,
+    _id: new mongoose.Types.ObjectId(),
+    checklist: [],
+    ...patch,
+  });
+  const inside = copy({ scheduledAt: new Date(reach - 3600000) }),
+    later = copy({ scheduledAt: new Date(reach + 3600000) }),
+    cancelled = copy({ scheduledAt: new Date(reach - 7200000), executionStatus: 'CANCELLED' });
+  await db.collection('tasks').insertMany([inside, later, cancelled]);
+  const held = success(await api(g + '/snapshot', f.actors.caregiver), 'Snapshot');
+  assert.deepEqual(held.tasks.map((t) => t.id).sort(), [String(f.task), String(inside._id)].sort());
   assert.equal((await api(g + '/snapshot', f.actors.outsider)).status, 403);
   assert.equal((await api('/tasks/' + f.task, f.actors.outsider)).status, 403);
   assert.equal((await api(g + '/sync-status', f.actors.outsider)).status, 403);

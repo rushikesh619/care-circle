@@ -166,7 +166,7 @@ async function signIn(page) {
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
 }
 async function workspace(page, state) {
   await serve(page, state);
@@ -271,7 +271,7 @@ test('emergency details are kept encrypted and open at the sign-in screen with n
   // The connection returns: the session is restored without reloading the page.
   state.up = true;
   await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event('online')));
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await expect(savedPanel(page)).toHaveCount(0);
   expect(await circlesStored(page)).toEqual([groupA]);
 });
@@ -424,7 +424,7 @@ test('signing out in one tab ends the session and the saved details in the other
   const other = await context.newPage();
   await serve(other, state);
   await other.goto('/');
-  await expect(other.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(other.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
 
   await signOut(page);
   await expect(page.getByLabel('Email address')).toBeVisible();
@@ -472,7 +472,7 @@ test('leaving a care circle erases that circle’s details and keeps the others'
   // Removed from the first circle: the next time the circles load, its copy goes.
   state.groups = [circle(groupB, 'Second recipient')];
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await expect.poll(() => circlesStored(page)).toEqual([groupB]);
 });
 

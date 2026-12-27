@@ -15,7 +15,7 @@ Responsive web application, not a native mobile design. The consolidated PRD/FSD
 ## Screen patterns
 | Screen | Layout and primary workflow |
 |---|---|
-| Overview | Patient switcher, access context, three summary metrics, SOS card with freshness and unknown data, shortcuts, notification panel. |
+| Overview | Headed "Today" (since UI/UX step 21): what needs attention, today's medicines with the next dose, the week's next handovers, SOS card with freshness and unknown data, links to Vault and Team. |
 | Handovers | Assignment and execution badges, checklist and notes, permitted actions and existing completion modal. |
 | Medications | Two views: Doses (the day, first) and Medicines (what is prescribed). Taken/Skipped pending overlay and review links remain intact. See "Medications (UI/UX step 6)". |
 | Vault | Search authorized titles, archive filter, document cards, privacy status and allowed actions; offline and no-results states. |
@@ -70,7 +70,7 @@ Show a high-contrast black/white QR with a four-module quiet zone during pending
 The guided authenticator setup (two paths, step 13 of the second round) builds on these parts.
 
 ### Getting started list on Overview (UI/UX step 15)
-- **Where and for whom** (`app/src/StartChecklist.tsx`, rules in `app/src/first-run-rules.mts`). The first card on Overview, above the counts, for the circle's administrator while online, until its four items are done. People who join a circle someone else is setting up are not given its to-do list.
+- **Where and for whom** (`app/src/StartChecklist.tsx`, rules in `app/src/first-run-rules.mts`). The first card on Overview, above the day's cards, for the circle's administrator while online, until its four items are done. People who join a circle someone else is setting up are not given its to-do list.
 - **An item** is a row: a round mark (a tick on teal when done), an imperative title, one line on what it gives the circle, and one button named for the action. A done item is muted, has no button and starts with a hidden "Done: ". Under 560px the button takes the row's full width.
 - **Button names must not be a prefix of another button on the same page.** The contacts item says "Set up contacts" because the editor it opens has its own "Add contact".
 - **Buttons lead to the place and open the form**: a screen that can be asked to open on its add form takes `startCreate` and reports back with `onStarted`, so a later visit opens nothing.
@@ -570,3 +570,87 @@ Code: `app/src/ui/FilterPanel.tsx`; the screen width comes from `app/src/ui/use-
   filters on the page, with the same choices.
 - The controls in the sheet are the ones on the page of a wide screen (same names, same group
   names), so a rule or a test written for one holds for the other.
+
+### Today page: Overview answers "what needs me today" (UI/UX step 21; no contract change)
+
+Code: `app/src/Today.tsx`; rules and wording in `app/src/today-rules.mts`. Everything on the page
+is worked out from the records the workspace has already loaded (the snapshot and, for the
+administrator, the count of join requests the menu already reads); the page asks the server for
+nothing of its own. One server change came with it: how far ahead the snapshot holds handovers. The menu item is still "Overview" and the address still ends `/overview`.
+
+| Part | What it shows | Shown |
+| ---- | ------------- | ----- |
+| Title | "Today" and the date on the care circle's clock ("Sunday, 27 December") | Always |
+| Getting started | The list of step 15, unchanged | Administrator, while items are open |
+| Needs attention | Up to five lines, each with a button to its place; then "and 3 more" | Only when there is a line |
+| Today's medicines | Progress bar and line, the next dose, up to three later doses | Always |
+| Handovers next 7 days | The next three open handovers of today and the six days after, each with one status | Always |
+| Emergency / SOS | Three facts, the first two people to call, what is missing | Always |
+| Vault, Team | Two links with their counts ("12 documents", "4 members") | Always |
+
+- **Needs attention**, most pressing first:
+  1. handovers that are overdue ("… is overdue · Was due yesterday, 5:00 PM · Assigned to …");
+  2. handovers assigned to this person that they have not accepted or declined;
+  3. doses of today that nobody marked in time, as one line that names the first two;
+  4. for administrators and family members, handovers due today or tomorrow with nobody
+     assigned;
+  5. for the administrator, people waiting to join ("10 or more" from ten).
+  A handover is listed once, under the first rule it meets. Each button is named with its line
+  ("Open handover: … is overdue"), so two buttons that read the same are told apart.
+- **Today's medicines.** The bar and line are the ones Medications shows for the day. "Next
+  dose" is the earliest scheduled dose nobody has recorded; it has **Taken** and **Skipped**,
+  which open the recording dialog Medications uses (same reminder, same reasons, same request).
+  The page follows the answer: the bar moves and the next dose changes. A missed dose is not
+  offered here; it is in "Needs attention" and is recorded late on Medications. With every dose
+  recorded the card says so; with none scheduled it says that.
+- **Offline.** The page shows the day from the last copy. The next dose reads "Offline: record
+  it on Medications.", where an offline record is kept until it can be sent; a dose with such a
+  record waiting reads "Recorded offline, waiting to be sent." The page's links work like the
+  menu: they wait only while a save runs or a change waits in Sync.
+- **Handovers next 7 days** (title and window: owner decision, 27 December 2026). The card
+  covers today and the six days after it on the care circle's clock, not Monday to Sunday: on
+  a Tuesday it reaches to the end of Monday. The workspace holds the open handovers planned in
+  those seven days, and every overdue one. The server works this out each time the records
+  are read (`app/server/snapshot-window.mts`) and an open screen reads them again at least
+  every 30 seconds, so the list moves on by itself at midnight. A cancelled or completed
+  handover is not held: it leaves the list at the next read, within about five seconds of the
+  change. A caregiver holds only their own ("Your handovers next 7 days"); with none the card
+  reads "No open handover is planned in the next 7 days." Each row has
+  one status, the first that applies: Overdue, Unassigned, Waiting for answer, In progress,
+  Accepted. The title opens that handover on its own (its address, "Opened from a link").
+  Administrators and family members also get "New handover".
+- **Times** are said the way a person would, on the care circle's clock: "Today, 4:30 PM · in 2
+  hours", "Tomorrow, 10:00 AM", "Yesterday, 5:00 PM", otherwise "Tue 29 Dec, 10:00 AM".
+- **Gone**: the three bare counters (Open handovers, Unconfirmed doses, Accessible documents).
+  Their figures are in the cards and links.
+- **Emergency / SOS card** (`app/src/EmergencySummary.tsx`; owner decision, 27 December 2026).
+  The long card with every detail and every contact gives way to a short one:
+  - the recipient's name with date of birth and age when recorded, and "Open emergency view";
+  - three facts: Blood group, Allergies, Conditions. An unrecorded one reads "Unknown";
+  - **First to call**: the first two contacts in the Emergency view's order (ambulance contacts,
+    then the others as saved). Each has **one** button: the contact's default number, written
+    on the button ("+91 98765 43210"), a call link in the real flow and text in the synthetic
+    flow, as in the Emergency view. A contact with more numbers says "2 more numbers in the
+    emergency view";
+  - "See all 6 contacts" when there are more than two; it opens the Emergency view, which lists
+    every contact and every number;
+  - what is missing, by name ("6 emergency details are missing: …"), with "Add missing details"
+    for an administrator or family member who is online; it opens the editor under the card;
+  - the emergency disclaimer and the consent line, as before.
+  The other details (gender, preferred hospital, doctor, insurance) and every contact are in the
+  Emergency view; the confirmation state of a contact is in the editor.
+- **Contact editor** (the "Emergency contacts" form under the card, `GroupProfile` in
+  `app/src/Groups.tsx`; rules in `app/src/contact-rules.mts`).
+  - **Move up / Move down** on each contact when there are two or more. The order of the list is
+    the order contacts are saved in (`priority`), and so the order of calling. Focus stays on
+    the button of the contact that moved (on the other button at the top or bottom), and a
+    screen reader hears "Vikram is now contact 2 of 3." Nothing is sent until "Save contacts".
+    A line above the list says that the Today page shows the first two and that ambulance
+    contacts come first in the Emergency view. Ambulance contacts always come first, on the
+    card and in the Emergency view, whatever the saved order (confirmed by the owner, 27
+    December 2026); the buttons order the contacts within that rule.
+  - **Make default** beside each extra number that is complete. The default is the number saved
+    first: it is the one on the Today card's button and the first button in the Emergency view.
+    Choosing another makes the two numbers change places; the other numbers stay where they are.
+  - Neither a move nor another default ends a contact's confirmation (server rule,
+    `retainContactConfirmation`): the contact and its numbers are the same.

@@ -39,7 +39,7 @@ test('real login, handover mutation, persisted state, reload and logout', async 
       page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
     ]);
     expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
-    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
     await page.getByRole('button', { name: 'Handovers', exact: true }).click();
     const item = page.getByRole('checkbox', { name: 'Review fictional checklist' });
     await expect(item).not.toBeChecked();
@@ -265,7 +265,7 @@ test('QA-ORDER-01 delayed older snapshot cannot replace newer authorized state',
       page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
     ]);
     expect(login.status()).toBe(200);
-    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
     await page.getByRole('button', { name: 'Handovers', exact: true }).click();
     const item = page.getByRole('checkbox', { name: 'Review fictional checklist' });
     await expect(item).not.toBeChecked();

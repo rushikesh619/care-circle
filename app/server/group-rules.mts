@@ -85,15 +85,20 @@ export function contactsInput(contacts: Contact[]) {
   }
 }
 
+const numbersOf = (c: Contact) => [c.phone, ...(c.otherPhones ?? [])].sort().join('|');
+
 // Confirmation is a member attestation for a saved synthetic contact, not OTP or phone ownership proof.
+// It is about who the contact is and which numbers reach them. Which of those numbers is the
+// default (the first) and where the contact stands in the list are not part of it, so choosing
+// another default or moving the contact keeps the confirmation; a number added, removed or
+// changed ends it.
 export function retainContactConfirmation(before: Contact | null | undefined, next: Contact) {
   if (
     before &&
     before.verifiedAt &&
     before.name === next.name &&
     before.category === next.category &&
-    before.phone === next.phone &&
-    (before.otherPhones ?? []).join('|') === (next.otherPhones ?? []).join('|')
+    numbersOf(before) === numbersOf(next)
   )
     return { verifiedAt: before.verifiedAt, verifiedBy: before.verifiedBy ?? null };
   return { verifiedAt: null, verifiedBy: null };

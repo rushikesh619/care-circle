@@ -18,11 +18,14 @@ import { clearAllDrafts } from './checklist-drafts.mts';
 import { Identity } from './Identity';
 import { CreateCircle } from './CreateCircle';
 import { StartChecklist } from './StartChecklist';
+import { Today, TodayLinks } from './Today';
+import { todayLine, type TodayTarget } from './today-rules.mts';
 import { startFacts, type StartItemId } from './first-run-rules.mts';
 import { Settings } from './Settings';
 import { AppHeader } from './AppHeader';
 import { NotificationBell } from './NotificationBell';
 import { EmergencyView, type EmergencySource } from './EmergencyView';
+import { EmergencySummary } from './EmergencySummary';
 import {
   cardFromSnapshot,
   detailsFromSnapshot,
@@ -93,11 +96,10 @@ import type { NotificationTarget } from './notification-text.mts';
 import { RECOVERY_WARNING_AT } from './account-rules.mts';
 import { useLatestCallback } from './use-latest-callback';
 import { syncRevision } from './sync-status.mts';
-import { sosRows, todayIn } from './sos-rules.mts';
+import { todayIn } from './sos-rules.mts';
 import { consentLine } from './onboarding-rules.mts';
 import { checklistCommand, journalIdentity } from './retry-journal-rules.mts';
 import { recoverRetry, saveRetry, removeRetry, markRetryReview } from './retry-journal.mts';
-import { formatContactPhones } from './phone-rules.mts';
 class ApiError extends Error {
   constructor(
     public status: number,
@@ -940,6 +942,14 @@ function App() {
     setFocusTask('');
     setTab('Overview');
     setProfileRequest(true);
+  }
+  /** Goes to the page, or the one handover, that a line of the Today page is about. */
+  function openFromToday(target: TodayTarget) {
+    if (busy || pending || !token) return;
+    const task = target.page === 'Handovers' ? (target.taskId ?? '') : '';
+    setFocusTask(task);
+    setFocusFromLink(!!task);
+    setTab(target.page);
   }
   /** Goes to where an item of the "Getting started" list is done. */
   function startAct(item: StartItemId) {
@@ -2013,7 +2023,8 @@ function App() {
               <small>
                 {name(role)} ACCESS · {snap.group.timezone}
               </small>
-              <h1 tabIndex={-1}>{tab === 'Overview' ? 'Care overview' : tab}</h1>
+              <h1 tabIndex={-1}>{tab === 'Overview' ? 'Today' : tab}</h1>
+              {tab === 'Overview' && <p className="today-date">{todayLine(snap.group.timezone)}</p>}
               {!online && (
                 <div className="offline-banner" role="status">
                   <strong>Offline · read-only</strong>
@@ -2056,63 +2067,41 @@ function App() {
                     disabled={disabled}
                     onAct={startAct}
                   />
-                  <div className="metrics">
-                    {[
-                      ['Open handovers', snap.tasks.length],
-                      [
-                        'Unconfirmed doses',
-                        snap.doseLogs.filter((d) => ['SCHEDULED', 'MISSED'].includes(d.status))
-                          .length,
-                      ],
-                      ['Accessible documents', snap.documentCount ?? 0],
-                    ].map(([label, count]) => (
-                      <article className="card" key={label}>
-                        <small>{label}</small>
-                        <strong className="metric">{count}</strong>
-                      </article>
-                    ))}
-                  </div>
-                  <article className="card sos">
-                    <small>EMERGENCY / SOS</small>
-                    <h2>{snap.group.recipient.name}</h2>
-                    <div className="details">
-                      {sosRows(snap.group, todayIn(snap.group.timezone)).map((row) => (
-                        <div key={row.label} className={row.known ? undefined : 'unknown'}>
-                          <small>{row.label}</small>
-                          {row.entries ? (
-                            <ul className="sos-entries">
-                              {row.entries.map((e, i) => (
-                                <li key={i}>
-                                  <strong>{e.name}</strong>
-                                  {e.details && (
-                                    <span>
-                                      {row.label === 'Allergies' ? 'Reaction: ' : ''}
-                                      {e.details}
-                                    </span>
-                                  )}
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <strong>{row.value}</strong>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                    <h3>Emergency contacts</h3>
-                    {snap.group.emergencyContacts.length ? (
-                      snap.group.emergencyContacts.map((c) => (
-                        <p key={c.id}>
-                          {c.name} · {formatContactPhones(c)} ·{' '}
-                          {c.verifiedAt ? copy.contactConfirmed + fmt(c.verifiedAt) : 'Unverified'}
-                        </p>
-                      ))
-                    ) : (
-                      <p>No recorded contacts.</p>
-                    )}
-                    <p className="muted">{copy.emergencyDisclaimer}</p>
-                    {consentShown ? <p className="muted">{consentShown}</p> : null}
-                  </article>
+                  <Today
+                    p={{
+                      group: snap.group,
+                      members: snap.members,
+                      me,
+                      stamp: snap.serverTime,
+                      disabled,
+                      request,
+                      submit: send,
+                      onError: setError,
+                      fmt,
+                    }}
+                    tasks={snap.tasks}
+                    doses={snap.doseLogs}
+                    waitingRequests={waitingRequests}
+                    online={online}
+                    locked={busy || !!pending}
+                    queue={queue}
+                    onOpen={openFromToday}
+                    onNewHandover={() => startAct('handover')}
+                  />
+                  <EmergencySummary
+                    group={snap.group}
+                    today={todayIn(snap.group.timezone)}
+                    consent={consentShown}
+                    canEdit={online && ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(role)}
+                    onOpen={() => setEmergency(emergencyShown ? emergencyShown.id : '')}
+                    onEdit={() => setProfileRequest(true)}
+                  />
+                  <TodayLinks
+                    documentCount={snap.documentCount ?? 0}
+                    memberCount={snap.members.length}
+                    locked={busy || !!pending}
+                    onOpen={openFromToday}
+                  />
                 </>
               )}
               {online &&

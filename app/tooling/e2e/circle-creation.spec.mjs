@@ -169,7 +169,7 @@ test('a circle is created in three steps with optional details and a consent cho
   expect(posts).toHaveLength(0);
   await create.click();
 
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   expect(posts).toHaveLength(1);
   expect(posts[0].key).toMatch(/^[0-9a-f-]{36}$/);
   // Details left unknown (gender, blood group, conditions) are not in the request at all.
@@ -188,10 +188,13 @@ test('a circle is created in three steps with optional details and a consent cho
       'Consent recorded 9 Dec 2026 by QA user, acting for the recipient with their agreement · notice synthetic-v1',
     ),
   ).toBeVisible();
-  const values = page.locator('.sos .details > div strong');
-  await expect(values.nth(0)).toHaveText(/^12 Mar 1950 · \d+ years$/);
-  await expect(values.nth(3)).toHaveText('None known');
-  await expect(page.locator('.sos .details > .unknown')).toHaveCount(6);
+  // The card on Today: the age under the name, then blood group, allergies and conditions.
+  const card = page.locator('.sos');
+  await expect(card.getByText(/^12 Mar 1950 · \d+ years$/)).toBeVisible();
+  const facts = card.locator('.details > div');
+  await expect(facts.locator('small')).toHaveText(['Blood group', 'Allergies', 'Conditions']);
+  await expect(facts.nth(1).locator('strong')).toHaveText('None known');
+  await expect(card.locator('.details > .unknown')).toHaveCount(2);
 });
 
 test('skipping the health step sends the recipient name only', async ({ page }) => {

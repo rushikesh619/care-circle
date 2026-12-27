@@ -241,7 +241,7 @@ test('a request that needs approval waits on its own screen, survives a reload a
   // again by itself: the circle opens with nothing pressed.
   state.member = true;
   await page.evaluate(() => globalThis.dispatchEvent(new Event('focus')));
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   expect(await page.evaluate(() => globalThis.sessionStorage.getItem('ovi.join-waiting'))).toBe(
     null,
   );
@@ -268,7 +268,7 @@ test('another invitation can be tried while waiting, and one made for the person
   state.answer = 'APPROVED';
   await page.getByLabel('Invitation code').fill(code);
   await page.getByRole('button', { name: 'Join circle' }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   expect(state.accepts).toHaveLength(2);
 });
 

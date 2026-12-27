@@ -255,7 +255,7 @@ async function openTeam(page, state) {
   await mock(page, state);
   await page.goto('/');
   await signIn(page);
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await goTo(page, 'Team');
   await expect(page.getByRole('heading', { name: 'Care team' })).toBeVisible();
 }
@@ -876,7 +876,7 @@ test('an invitation link opened while signed in goes to the join view and, sent 
   // Joined at once: the circle opens on Overview and the join view is gone (which circle opens
   // when the person has several is tested in page-addresses.spec.mjs).
   await expect(page.getByText('Invitation accepted.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Join a care circle' })).toHaveCount(0);
   expect(state.calls[0]).toMatchObject({ path: '/invites/accept', body: { token: linkCode } });
   expect(await keptLink(page)).toBe(null);

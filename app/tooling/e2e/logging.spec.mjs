@@ -95,7 +95,7 @@ async function signIn(page) {
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
 }
 /** Throws in the page the way a bug would: outside any handler of the app. */
 const throwInPage = (page, name, message) =>
@@ -205,5 +205,5 @@ test('when drawing the app fails, a plain screen offers Reload and the problem i
   // The reference of the report itself, so the person can quote it.
   await expect(crash).toContainText('quote reference 0A1B2C3D');
   await crash.getByRole('button', { name: 'Reload Ovi' }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
 });

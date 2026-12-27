@@ -122,7 +122,7 @@ test('setting up the first authenticator hands out recovery codes', async ({ pag
         : route.fulfill({ json: { remaining: enabled ? 10 : 0, createdAt: timestamp } });
     return null;
   });
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await openSettings(page, 'Account security');
   const mfa = page.locator('article', {
     has: page.getByRole('heading', { name: 'Authenticator' }),
@@ -164,7 +164,7 @@ async function startAuthenticatorSetup(page) {
       return route.fulfill({ json: { remaining: 0, createdAt: timestamp } });
     return null;
   });
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await openSettings(page, 'Account security');
   const mfa = page.locator('article', {
     has: page.getByRole('heading', { name: 'Authenticator' }),
@@ -260,7 +260,7 @@ test('"Email me a copy" sends the shown codes only when asked, and explains a re
     }
     return null;
   });
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await openSettings(page, 'Account security');
   await replaceRecoveryCodes(page);
   await expect(page.locator('.recovery-codes li')).toHaveCount(10);
