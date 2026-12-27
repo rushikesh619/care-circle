@@ -35,6 +35,8 @@ import { useConfirm } from './ui/Dialog';
 import { routeError } from './ui/error-sink.mts';
 import { Icon } from './ui/Icon';
 import { headerBlocked, type SettingsSection } from './shell-rules.mts';
+import { SyncChip, SyncDrawer } from './SyncStatus';
+import { describeChange, HELD_TITLE, syncState } from './sync-rules.mts';
 import { enumLabel } from './list-query.mts';
 import { RedeemInvite, GroupProfile, OfflineTeam } from './Groups';
 import { Team } from './Team';
@@ -72,15 +74,12 @@ import {
   withReplayLock,
 } from './dose-queue.mts';
 import {
-  currentRecord,
   doseCommand,
   expiredEntry,
   otherAccountQuestion,
-  overlayLabel,
   replayFailure,
   replayOrder,
   revokedNotice,
-  reviewReason,
   type DoseAck,
   type QueuedDose,
 } from './dose-queue-rules.mts';
@@ -95,7 +94,7 @@ import { checklistCommand, journalIdentity } from './retry-journal-rules.mts';
 import { recoverRetry, saveRetry, removeRetry, markRetryReview } from './retry-journal.mts';
 import { formatContactPhones } from './phone-rules.mts';
 // Sidebar destinations. The Notifications page is not one of them: it opens from the header bell.
-const tabs = ['Overview', 'Handovers', 'Medications', 'Vault', 'Timeline', 'Team', 'Sync'];
+const tabs = ['Overview', 'Handovers', 'Medications', 'Vault', 'Timeline', 'Team'];
 class ApiError extends Error {
   constructor(
     public status: number,
@@ -224,6 +223,14 @@ function App() {
   const replaying = useRef(false);
   const [pending, setPending] = useState<CareCommand | null>(null);
   const [needsReview, setNeedsReview] = useState(false);
+  // Sync is a chip in the header that opens a drawer. `held` is set when a change could not be
+  // confirmed (or was refused): the page is paused and the drawer opens by itself.
+  const [syncOpen, setSyncOpen] = useState(false),
+    [held, setHeld] = useState(false);
+  function holdForSync() {
+    setHeld(true);
+    setSyncOpen(true);
+  }
   const generation = useRef(0),
     lock = useRef(false),
     current = useRef({ token: '', gid: '' }),
@@ -630,7 +637,7 @@ function App() {
       if (restored) {
         setPending(restored);
         setNeedsReview(expired);
-        setTab('Sync');
+        holdForSync();
       }
       if (g) await loadSnapshot(g, false, interactive);
       else {
@@ -828,7 +835,7 @@ function App() {
     setTab('Overview');
   }
   function navigate(t: string) {
-    if (busy || (pending && t !== 'Sync') || !token) return;
+    if (busy || pending || !token) return;
     if (!gid) return;
     closePanels();
     setFocusTask('');
@@ -1112,7 +1119,7 @@ function App() {
         }
         if (!navigator.onLine) {
           setPending(command);
-          setTab('Sync');
+          holdForSync();
           return false;
         }
       }
@@ -1151,11 +1158,12 @@ function App() {
             setError('Unable to persist review state. Do not retry after closing this tab.');
           });
           setNeedsReview(true);
-          setTab('Sync');
+          holdForSync();
         } else setPending(null);
         setError('Action not accepted: ' + name(e.code) + '. Review the current record.');
         await loadSnapshot(command.group);
       } else {
+        holdForSync();
         setError(
           'No confirmation received. Retry the same action from Sync; do not record it again.',
         );
@@ -1335,28 +1343,14 @@ function App() {
   }, [token, queueLatest, snapshotLatest]);
   async function discardQueued(q: QueuedDose) {
     const owner = queueOwner();
-    if (
-      !owner ||
-      !window.confirm(
-        'Discard this offline action? It has not been sent. If the dose really was taken or skipped, record it again.',
-      )
-    )
-      return;
+    if (!owner) return;
     await removeQueued(owner, q.key).catch(() =>
       setError('The offline action could not be removed.'),
     );
     await loadQueue();
   }
   async function discardPending() {
-    if (
-      !pending ||
-      busy ||
-      lock.current ||
-      !window.confirm(
-        'Discard this local request? This does not undo a server action. Review the authoritative record.',
-      )
-    )
-      return;
+    if (!pending || busy || lock.current) return;
     const identity = sessionIdentity(current.current.token);
     lock.current = true;
     setBusy(true);
@@ -1415,6 +1409,17 @@ function App() {
       }
     })();
   const disabled = busy || !!pending || !online;
+  // While a change is held the open page is not drawn, so no form can send it a second time.
+  const paused = held && !!pending,
+    page = paused ? '' : tab;
+  useEffect(() => {
+    if (!pending) setHeld(false);
+  }, [pending]);
+  // The drawer belongs to a signed-in workspace; it does not come back open after sign-out.
+  useEffect(() => {
+    if (!token) setSyncOpen(false);
+  }, [token]);
+  const sync = syncState({ online, held: paused, queue });
   // The waiting screen comes back after a reload, for the account that sent the request.
   useEffect(() => {
     setJoinWaiting(loadJoinWaiting(me));
@@ -1734,6 +1739,7 @@ function App() {
         onSettings={() => openPanel('settings')}
         onSignOut={safeHandler<void>(setError, () => signOut())}
         onEmergency={() => setEmergency(emergencyShown ? emergencyShown.id : '')}
+        sync={<SyncChip state={sync} onOpen={() => setSyncOpen(true)} />}
         bell={
           <NotificationBell
             unread={unread}
@@ -1751,6 +1757,34 @@ function App() {
           />
         }
       />
+      <SyncDrawer
+        state={sync}
+        open={syncOpen}
+        onClose={() => setSyncOpen(false)}
+        online={online}
+        busy={busy}
+        held={
+          paused && pending
+            ? describeChange(pending, snap ?? { tasks: [], medications: [], doseLogs: [] })
+            : ''
+        }
+        refused={needsReview}
+        queue={queue}
+        doses={snap?.doseLogs ?? []}
+        group={gid}
+        nameOf={(id) => snap?.members.find((m) => m.userId === id)?.name}
+        fmt={fmt}
+        updated={view ? fmt(view.serverTime) : ''}
+        partial={!!view?.truncated}
+        onRetry={async () => {
+          if (pending && (await send(pending))) setSyncOpen(false);
+        }}
+        onDiscardHeld={discardPending}
+        onDiscardQueued={discardQueued}
+        onSendNow={() => replayQueue(true)}
+        onRefresh={() => (gid ? refresh() : reloadGroups())}
+        onError={setError}
+      />
       <aside>
         <Brand />
         <nav aria-label="Care workspace">
@@ -1758,7 +1792,7 @@ function App() {
             <button
               key={t}
               aria-current={tab === t ? 'page' : undefined}
-              disabled={busy || (!!pending && t !== 'Sync') || !token}
+              disabled={busy || !!pending || !token}
               onClick={() => navigate(t)}
             >
               {t}
@@ -1863,10 +1897,6 @@ function App() {
                 {name(role)} ACCESS · {snap.group.timezone}
               </small>
               <h1>{tab === 'Overview' ? 'Care overview' : tab}</h1>
-              <p className="muted">
-                Last confirmed snapshot: {fmt(snap.serverTime)}
-                {snap.truncated ? ' · Partial result — full pagination unavailable' : ''}
-              </p>
               {!online && (
                 <div className="offline-banner" role="status">
                   <strong>Offline · read-only</strong>
@@ -1876,16 +1906,28 @@ function App() {
                   </span>
                 </div>
               )}
-              {!online && !offlineTab(tab) && (
+              {paused && (
+                <article className="card sync-paused" role="status">
+                  <h2>{HELD_TITLE}</h2>
+                  <p>
+                    This page is paused until that change is settled, so that nothing is done twice.
+                    Open Sync to try it again or to discard it.
+                  </p>
+                  <button type="button" className="primary" onClick={() => setSyncOpen(true)}>
+                    Open Sync
+                  </button>
+                </article>
+              )}
+              {!online && page && !offlineTab(page) && (
                 <article className="card">
                   <h2>Needs a connection</h2>
                   <p>
-                    {tab} is not kept for offline use. Overview, Medications and Team show the last
+                    {page} is not kept for offline use. Overview, Medications and Team show the last
                     synced records until you reconnect.
                   </p>
                 </article>
               )}
-              {tab === 'Overview' && (
+              {page === 'Overview' && (
                 <>
                   <StartChecklist
                     key={me + ':' + gid}
@@ -1957,7 +1999,7 @@ function App() {
                 </>
               )}
               {online &&
-                tab === 'Overview' &&
+                page === 'Overview' &&
                 ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(role) && (
                   <GroupProfile
                     key={snap.group.id}
@@ -1967,7 +2009,7 @@ function App() {
                     onOpened={() => setProfileRequest(false)}
                   />
                 )}
-              {online && tab === 'Handovers' && (
+              {online && page === 'Handovers' && (
                 <Handovers
                   key={gid + ':' + role}
                   group={snap.group}
@@ -1986,7 +2028,7 @@ function App() {
                   onStarted={() => setStartCreate('')}
                 />
               )}
-              {!online && tab === 'Medications' && (
+              {!online && page === 'Medications' && (
                 <OfflineDoses
                   doses={snap.doseLogs}
                   members={snap.members}
@@ -1997,14 +2039,14 @@ function App() {
                   queue={queue}
                   canRecord={!fixtureMode.current && !busy}
                   onRecord={recordOffline}
-                  onReview={() => setTab('Sync')}
+                  onReview={() => setSyncOpen(true)}
                   onError={setError}
                 />
               )}
-              {online && tab === 'Medications' && (
+              {online && page === 'Medications' && (
                 <Medications
                   queue={queue}
-                  onReview={() => setTab('Sync')}
+                  onReview={() => setSyncOpen(true)}
                   key={gid + ':' + role}
                   group={snap.group}
                   members={snap.members}
@@ -2020,10 +2062,10 @@ function App() {
                   onStarted={() => setStartCreate('')}
                 />
               )}
-              {!online && tab === 'Team' && (
+              {!online && page === 'Team' && (
                 <OfflineTeam members={snap.members} me={me} syncedAt={fmt(snap.serverTime)} />
               )}
-              {online && tab === 'Team' && (
+              {online && page === 'Team' && (
                 <Team
                   key={snap.group.id + ':' + snap.group.role}
                   {...groupProps}
@@ -2037,96 +2079,7 @@ function App() {
                   onStarted={() => setStartCreate('')}
                 />
               )}
-              {tab === 'Sync' && queue.length > 0 && (
-                <article className="card">
-                  <h2>Offline dose actions</h2>
-                  <p>
-                    Saved on this device and sent in the order they were recorded, each with its
-                    original request key, when you are online.
-                  </p>
-                  {queue.map((q) => {
-                    const d = snap.doseLogs.find((x) => x.id === q.doseId);
-                    return (
-                      <div className="sync-entry" key={q.key}>
-                        <strong>
-                          {d ? d.medicationName : 'A dose'} · {overlayLabel(q)}
-                        </strong>
-                        <p>
-                          Recorded {fmt(q.body.actedAt)}
-                          {q.group !== gid ? ' · in another care circle' : ''}
-                        </p>
-                        {q.state === 'NEEDS_REVIEW' && (
-                          <p role="status">
-                            {reviewReason(q.reason)} It will not be sent again. Check the dose, then
-                            discard this action and record it again if needed.
-                          </p>
-                        )}
-                        {q.state === 'NEEDS_REVIEW' && d && (
-                          <p className="current-record">
-                            {currentRecord(
-                              d,
-                              (id) => snap.members.find((m) => m.userId === id)?.name,
-                              fmt,
-                            )}
-                          </p>
-                        )}
-                        <button
-                          disabled={busy}
-                          onClick={safeHandler(setError, () => discardQueued(q))}
-                        >
-                          Discard
-                        </button>
-                      </div>
-                    );
-                  })}
-                  {online && waiting && (
-                    <button
-                      className="primary"
-                      disabled={busy}
-                      onClick={safeHandler(setError, () => replayQueue(true))}
-                    >
-                      Send now
-                    </button>
-                  )}
-                </article>
-              )}
-              {tab === 'Sync' && (
-                <article className="card">
-                  {pending ? (
-                    <>
-                      <h2>Unconfirmed request</h2>
-                      <p>
-                        Retry uses the original idempotency key and original data. It is not a new
-                        action.
-                      </p>
-                      <button
-                        className="primary"
-                        disabled={busy || !online || needsReview}
-                        onClick={safeHandler(setError, () => send(pending))}
-                      >
-                        Retry same request
-                      </button>
-                      {needsReview && (
-                        <p role="status">
-                          Request needs review. It will not be retried. Review the authoritative
-                          record before taking another action.
-                        </p>
-                      )}
-                      <button disabled={busy} onClick={safeHandler(setError, discardPending)}>
-                        Discard local request
-                      </button>
-                    </>
-                  ) : (
-                    <p>No unconfirmed request in this session.</p>
-                  )}
-                  <p>
-                    Unconfirmed checklist requests are saved for the same authenticated session for
-                    up to seven days before review is required. Other actions are held only in this
-                    tab. Offline records and new offline actions remain locked.
-                  </p>
-                </article>
-              )}
-              {online && tab === 'Notifications' && (
+              {online && page === 'Notifications' && (
                 <Inbox
                   key={gid + ':' + role}
                   group={snap.group}
@@ -2143,7 +2096,7 @@ function App() {
                   onRead={() => void loadUnread()}
                 />
               )}
-              {online && tab === 'Timeline' && (
+              {online && page === 'Timeline' && (
                 <History
                   key={gid + ':' + role}
                   group={snap.group}
@@ -2157,7 +2110,7 @@ function App() {
                   fmt={fmt}
                 />
               )}
-              {online && tab === 'Vault' && (
+              {online && page === 'Vault' && (
                 <Vault
                   key={gid + ':' + role}
                   group={snap.group}

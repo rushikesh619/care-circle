@@ -64,7 +64,7 @@ test('real login, handover mutation, persisted state, reload and logout', async 
       .toBe(true);
     await expect(item).toBeChecked();
     // The save bar goes once the page has handled the answer and removed its saved copy of the
-    // request. A reload before that shows the request on Sync as unconfirmed, which is right but
+    // request. A reload before that shows the request in Sync as unconfirmed, which is right but
     // is not this journey (tooling/e2e/unconfirmed-request.spec.mjs covers it).
     await expect(page.getByRole('button', { name: 'Save checklist' })).toBeHidden();
     await page.reload();
@@ -109,7 +109,10 @@ test('real login, handover mutation, persisted state, reload and logout', async 
     expect(stored.checklist[0].isDone).toBe(false);
     // QA-OFFLINE-03: durable journal survives full browser reload; no automatic replay.
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Unconfirmed request' })).toBeVisible();
+    // The Sync drawer opens by itself and names the change that was not confirmed.
+    const sync = page.getByRole('dialog', { name: 'Sync' });
+    await expect(sync.getByRole('heading', { name: 'One change was not confirmed' })).toBeVisible();
+    await expect(sync.getByText(/^Checklist of the handover/)).toBeVisible();
     expect((await db.collection('tasks').findOne({ _id: f.task })).version).toBe(3);
     const journal = await page.evaluate(async () => {
       const db = await new Promise((resolve, reject) => {
@@ -137,7 +140,7 @@ test('real login, handover mutation, persisted state, reload and logout', async 
       encrypted: true,
       nonextractable: true,
     });
-    const retryButton = page.getByRole('button', { name: 'Retry same request' });
+    const retryButton = sync.getByRole('button', { name: 'Try again' });
     await expect(retryButton).toBeEnabled();
     await accessibleRecovery(page, 'unconfirmed request');
     await page.screenshot({
@@ -156,9 +159,9 @@ test('real login, handover mutation, persisted state, reload and logout', async 
     expect(retry.request().headers()['idempotency-key'] === lost.key).toBe(true);
     expect(retry.request().headers()['if-match']).toBe(lost.version);
     expect(retry.request().postData() === lost.body).toBe(true);
-    await expect(
-      page.getByText('No unconfirmed request in this session.', { exact: true }),
-    ).toBeVisible();
+    // Settled: the drawer closes by itself and the chip says everything is saved.
+    await expect(sync).toHaveCount(0);
+    await expect(page.locator('.sync-chip')).toHaveText('Saved');
     expect(
       await page.evaluate(async () => {
         const db = await new Promise((resolve, reject) => {

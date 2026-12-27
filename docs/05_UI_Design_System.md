@@ -326,3 +326,49 @@ the form says an invitation is waiting; after sign-in or registration the join s
 button, "Join circle", and no code field. Signed in with a circle open, the link goes to the same
 screen. "Enter a different code" sets the link aside. A person invited by email joins at once; a
 shared code sends a join request and shows the waiting screen.
+
+### Sync as a header chip and drawer (UI/UX step 17, no API change)
+
+Sync is no longer a page in the left menu (owner decision, 26 December 2026). It is a chip in the
+header, beside SOS, that opens a drawer. Code: `app/src/SyncStatus.tsx` (`SyncChip`, `SyncDrawer`);
+rules and wording in `app/src/sync-rules.mts`.
+
+| Chip | When | Icon |
+| ---- | ---- | ---- |
+| Saved | Online, nothing waiting, nothing held | Tick |
+| Offline, or "Offline · 2 waiting" | No connection | Cloud with a stroke |
+| "2 waiting" | Dose actions recorded offline are waiting to be sent | Clock |
+| Needs you | A change was not confirmed or was refused, or an offline dose action was refused | Warning triangle |
+
+- Always an icon and words; the control's name for a screen reader is "Sync: " plus those words.
+  On a phone the header has no room for the words beside the recipient's name, so the chip is the
+  icon alone there (a different icon and tint per state); the drawer says it in words.
+- The chip stays usable when the menus are locked (offline, saving, a change held).
+- **The drawer** opens with one sentence on where things stand, then, as they apply:
+  - *One change was not confirmed.* The change is named from the record it belongs to ("Checklist
+    of the handover “Cardiology appointment”"), never by its request. "Try again" sends the same
+    change with the same key; "Discard this change" asks first and says that it does not undo
+    what the server may have saved. A change the server refused offers only Discard.
+  - *Dose actions recorded offline.* Each is named ("Metformin: Taken"), with "Waiting to send" or
+    "Needs you", when it was recorded, and for a refused one the reason and the current record.
+    "Send now" when online. Discard asks first.
+  - When the records on screen were last read ("Last updated …"; offline: "Last copy from the
+    server: …"), and "Check for updates". This replaces the "Last confirmed snapshot" line that
+    stood under every page title.
+- **It opens by itself** when a change could not be confirmed or was refused, also after a reload
+  that finds such a change saved on the device.
+- **The page is paused meanwhile.** Where the page was, a card says one change was not confirmed
+  and offers "Open Sync"; the page itself (and any form or dialog on it) is not drawn until the
+  change is settled, so the same thing cannot be sent a second time. The menu stays locked, as
+  before. When it is settled the person is back on the page they were on. Before, the app moved
+  them to the Sync page for the same reason.
+- Three browser pop-ups are gone: discarding an offline action and discarding a held change ask
+  in the app's own dialog.
+- The read-only offline view covers Overview, Medications and Team; the chip and drawer work
+  offline too, so "Review in Sync" on a dose card opens the drawer.
+
+Wording replaced: "Unconfirmed request" → "One change was not confirmed"; "Retry same request" →
+"Try again"; "Discard local request" → "Discard this change"; "Retry uses the original idempotency
+key and original data" → "the same change is sent, so nothing is done twice"; "Review the
+authoritative record" → "check the record"; "Offline dose actions" → "Dose actions recorded
+offline"; "No unconfirmed request in this session." → "Everything is saved.".

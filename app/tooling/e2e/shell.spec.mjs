@@ -292,7 +292,6 @@ test('bell shows the unread count and recent updates, and opens the handover', a
     'Vault',
     'Timeline',
     'Team',
-    'Sync',
   ]);
   await expect(sidebar.locator('[aria-current]')).toHaveCount(0);
   await expect(bell).toHaveClass(/bell-active/);

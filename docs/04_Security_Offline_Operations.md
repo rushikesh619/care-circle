@@ -22,7 +22,7 @@ IndexedDB partition keyed by account and group; schema version; minimal read cac
 | Online / authorized | Render canonical snapshot and last successful sync; allowed writes use API |
 | Offline / valid roster | Show cached authorized team read-only with stale label; no invite, role, remove or leave controls |
 | Offline / no valid cache | Show unavailable/locked state and reconnect guidance; never represent absence as a real empty roster |
-| PENDING/SENDING/RETRY dose | Display local intended status and last confirmed status; disable competing actions; link to Sync |
+| PENDING/SENDING/RETRY dose | Display local intended status and last confirmed status; disable competing actions; link to Sync (since UI/UX step 17 the Sync drawer, opened from the header chip) |
 | ACKNOWLEDGED | Clear overlay only after server confirmation; refresh authoritative dose |
 | REJECTED/NEEDS_REVIEW | Show canonical state and review reason; no silent overwrite or reapplication |
 | Discard | Explicit user confirmation; remove overlay, restore canonical view; cannot undo actual administration |

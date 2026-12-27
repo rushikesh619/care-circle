@@ -7,10 +7,10 @@ import {
   syncAge,
 } from '../src/offline-rules.mts';
 
-test('offline view covers Overview, Medications, Team and Sync only', () => {
-  for (const tab of ['Overview', 'Medications', 'Team', 'Sync'])
-    assert.equal(offlineTab(tab), true);
-  for (const tab of ['Handovers', 'Vault', 'Timeline', 'Notifications', 'team'])
+test('offline view covers Overview, Medications and Team only', () => {
+  for (const tab of ['Overview', 'Medications', 'Team']) assert.equal(offlineTab(tab), true);
+  // Sync is no page any more: its chip and drawer are in the header, online and offline.
+  for (const tab of ['Handovers', 'Vault', 'Timeline', 'Notifications', 'Sync', 'team', ''])
     assert.equal(offlineTab(tab), false, tab);
 });
 

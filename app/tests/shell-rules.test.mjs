@@ -36,7 +36,6 @@ test('settings sections: no section shares a name with a workspace page', () => 
     'Timeline',
     'Team',
     'Notifications',
-    'Sync',
   ];
   for (const section of settingsSections) assert.equal(tabs.includes(section), false);
 });

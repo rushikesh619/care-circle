@@ -19,7 +19,7 @@ The primary outcome is fewer coordination gaps between geographically separated 
 | Care recipient | View and participate in own care | Read care context and SOS, acknowledge doses, upload records |
 | Caregiver | Perform assigned responsibilities | View assigned tasks, accept/decline, record checklist and outcome, log doses |
 
-The initial responsive web release covers identity/onboarding, multi-patient group switching, Overview/SOS, Handovers, Medications, Vault, Team, Timeline/Audit and Sync. Notification inbox and privacy requests are part of the production scope; no new capabilities are implied by visual mockups. Success measures are proposed service and QA gates in §8, rather than invented business KPI targets.
+The initial responsive web release covers identity/onboarding, multi-patient group switching, Overview/SOS, Handovers, Medications, Vault, Team, Timeline/Audit and Sync (since UI/UX step 17 a status chip in the header with a drawer, not a page). Notification inbox and privacy requests are part of the production scope; no new capabilities are implied by visual mockups. Success measures are proposed service and QA gates in §8, rather than invented business KPI targets.
 
 ## 2. Permission matrix (deny by default)
 A = PRIMARY_ADMIN; F = FAMILY_MEMBER; R = CARE_RECIPIENT; C = CAREGIVER. Role is per group, never global. All operations require active membership and authorized session unless explicitly public. All links require same group. Roles listed below are exhaustive; server applies predicates before projection, count, search, event, download and write.
