@@ -2,8 +2,8 @@
 // time a snapshot is read, so it moves on by itself at the circle's midnight: no job keeps it.
 import type { DateTime } from 'luxon';
 
-/** Open handovers are held up to the end of this many days after today. */
-export const HANDOVER_DAYS_AHEAD = 7;
+/** Open handovers are held for this many calendar days, today included: today and the six after. */
+export const HANDOVER_DAYS = 7;
 
 export type SnapshotWindow = {
   /** Today on the care circle's clock: the day whose doses the snapshot holds. */
@@ -11,7 +11,7 @@ export type SnapshotWindow = {
   /** The first instant of tomorrow; doses from here on are not held. */
   dayEnd: Date;
   /**
-   * The first instant the handovers do not reach: the start of the eighth day after today.
+   * The first instant the handovers do not reach: the start of the seventh day after today.
    * Earlier open handovers are all held, however far back, so an overdue one is never lost.
    */
   handoversBefore: Date;
@@ -26,6 +26,6 @@ export function snapshotWindow(local: DateTime): SnapshotWindow {
   return {
     dayStart: day.toJSDate(),
     dayEnd: day.plus({ days: 1 }).toJSDate(),
-    handoversBefore: day.plus({ days: HANDOVER_DAYS_AHEAD + 1 }).toJSDate(),
+    handoversBefore: day.plus({ days: HANDOVER_DAYS }).toJSDate(),
   };
 }

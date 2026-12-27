@@ -100,7 +100,7 @@ export type HandoverLine = {
 
 /**
  * The next open handovers, soonest first (an overdue one is the soonest of all). The workspace
- * holds the open handovers planned up to seven days after today (the server's
+ * holds the open handovers planned for today and the six days after it (the server's
  * snapshot-window.mts), and for a caregiver only their own; a cancelled or completed one is
  * not among them.
  */

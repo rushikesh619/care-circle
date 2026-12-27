@@ -279,7 +279,7 @@ test('with nothing to attend to the card is not shown, and empty days say so', a
   await expect(attention(page)).toHaveCount(0);
   await expect(medicines(page).getByText('No doses are scheduled for today.')).toBeVisible();
   await expect(medicines(page).getByRole('progressbar')).toHaveCount(0);
-  const handovers = card(page, 'Handovers this week');
+  const handovers = card(page, 'Handovers next 7 days');
   await expect(
     handovers.getByText('No open handover is planned in the next 7 days.'),
   ).toBeVisible();
@@ -352,11 +352,11 @@ test('when every dose of the day is recorded the card says so', async ({ page })
   await expect(today.getByRole('button', { name: 'Taken', exact: true })).toHaveCount(0);
 });
 
-test('the next handovers of the week, each with one status, open their handover', async ({
+test('the next handovers of the next 7 days, each with one status, open their handover', async ({
   page,
 }) => {
   await signIn(page, busyDay());
-  const handovers = card(page, 'Handovers this week');
+  const handovers = card(page, 'Handovers next 7 days');
   await expect(handovers.getByRole('heading', { level: 2 })).toContainText('4 open');
   const rows = handovers.getByRole('listitem');
   // Soonest first; the fourth is behind "See all handovers".
@@ -382,7 +382,7 @@ test('a caregiver sees their own week and nothing only an administrator can act 
   page,
 }) => {
   await signIn(page, busyDay({ role: 'CAREGIVER' }));
-  const handovers = card(page, 'Your handovers this week');
+  const handovers = card(page, 'Your handovers next 7 days');
   await expect(handovers).toBeVisible();
   await expect(handovers.getByRole('button', { name: 'New handover' })).toHaveCount(0);
   await expect(attention(page).getByRole('listitem').locator('strong')).toHaveText([

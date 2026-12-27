@@ -653,7 +653,7 @@ api.get(
       { group, member, consent } = await scope(a, g, s);
     const local = DateTime.now().setZone(group.timezone);
     ensure(local.isValid, 503, 'DEPENDENCY_UNAVAILABLE');
-    // Today's doses, and the open handovers up to seven days after today (snapshot-window.mts).
+    // Today's doses, and the open handovers of today and the six days after (snapshot-window.mts).
     const held = snapshotWindow(local);
     const tasks = await c<GroupResource>('tasks')
       .find(

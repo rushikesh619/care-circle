@@ -69,9 +69,9 @@ test('API health, headers, authentication and cross-group access', async () => {
   const snapshot = success(await api(g + '/snapshot', f.actors.caregiver), 'Snapshot');
   assert.equal(snapshot.group.id, String(f.group));
   assert.equal(snapshot.tasks.length, 1);
-  // The snapshot holds the open handovers planned up to seven days after today on the care
-  // circle's clock, whatever the weekday. One planned later is not held yet, and a cancelled
-  // one is not held at all.
+  // The snapshot holds the open handovers planned for today and the six days after it on the
+  // care circle's clock, whatever the weekday. One planned later is not held yet, and a
+  // cancelled one is not held at all.
   const planned = await db.collection('tasks').findOne({ _id: f.task });
   const reach = +snapshotWindow(DateTime.now().setZone('Asia/Kolkata')).handoversBefore;
   const copy = (patch) => ({

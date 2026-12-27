@@ -191,7 +191,7 @@ export function Today({
         </article>
         <article className="card today-card" aria-labelledby={ids + 'handovers'}>
           <h2 id={ids + 'handovers'}>
-            {role === 'CAREGIVER' ? 'Your handovers this week' : 'Handovers this week'}
+            {role === 'CAREGIVER' ? 'Your handovers next 7 days' : 'Handovers next 7 days'}
             {handovers.total > 0 && <span className="today-count">{handovers.total} open</span>}
           </h2>
           {handovers.lines.length ? (

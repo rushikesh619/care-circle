@@ -34,7 +34,7 @@ cached data.
 
 **What a snapshot reaches in time** (`app/server/snapshot-window.mts`; no schema change). On the
 care circle's clock, at the moment it is read: the doses of today, and the open handovers
-planned up to the end of the seventh day after today, together with every earlier one that is
+planned for today and the six days after it (seven calendar days), together with every earlier one that is
 still open (so an overdue handover is never dropped). Completed and cancelled handovers are not
 part of it. The window is worked out on every read, so it moves on at the circle's midnight
 without a job; the client reads a snapshot at least every 30 seconds while online. Until 27
