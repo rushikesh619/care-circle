@@ -434,3 +434,55 @@ Activity type stays a drop-down list (owner decision, 27 December 2026). The aud
 chips; a row of chips for the ten kinds was built and shown to the owner, who found it too
 crowded, and it was taken out again. Not changed in this step: an entry does not open the
 record it is about (v1.2 step 22).
+
+### Page addresses (UI/UX step 19, no API change)
+
+Every page of the signed-in app has an address in the part of the URL after "#". Rules:
+`app/src/route-rules.mts`; the browser side: `app/src/use-page-address.ts`. What is on screen
+stays the single source: the app writes the address of the page it shows, and turns a move in
+the browser's history, or an address typed or followed from a link, into "show that page".
+
+| Address | Shows |
+| ------- | ----- |
+| `#/c/<circle id>/overview` (also `handovers`, `medications`, `vault`, `timeline`, `team`, `notifications`) | That page of that care circle |
+| `#/c/<circle id>/handovers/<handover id>` | Handovers with that handover first, in a panel headed "Opened from a link" |
+| `#/settings/profile` (also `security`, `notifications`, `privacy`) | That section of Settings |
+| `#/create`, `#/join` | "Create a care circle" and "Join a care circle", opened from the circle switcher |
+
+- **Reload** comes back to the page that was open. Before, it always went to Overview.
+- **Back and Forward** move between the pages visited, care circles included. Before, Back
+  left the app.
+- **A link** opens its page. Signed out, the address is left as it is; after sign-in the link's
+  care circle is opened directly (the first circle's records are not fetched on the way).
+- **Tab title**: the page, then the product ("Handovers · Ovi"); "Settings", "Create a care
+  circle", "Join a care circle" for those views. Never a person's or a circle's name.
+- **Focus**: a page reached through the browser (Back, Forward, a link) starts at the top with
+  focus on its title, so the change is announced. A page chosen from the menu keeps focus on the
+  menu, as before.
+- **Back with something open**: an open dialog, side panel or the Emergency view takes Back as
+  "close", exactly like Escape: a form with typed text asks "Discard changes?" first. The page
+  stays and the history is left whole, so the next Back goes to the page before.
+- **Back while the page is locked**: while a save is running, or a change is waiting in Sync
+  (the paused page), Back, Forward and links do not leave the page; the address is put back.
+- **An address that cannot be shown**:
+
+| Address | What happens |
+| ------- | ------------ |
+| Names nothing (mistyped, an old form) | Ignored; the page stays and the entry is not kept in the history |
+| A care circle this account is not in | "That care circle is not available to this account."; the page stays |
+| A handover that cannot be read | "That handover is no longer available to you."; the list is shown and the address is not kept in the history |
+| Settings, create or join while offline | Ignored; the page stays |
+
+- **Signing out** takes the address out of the address bar, and the next sign-in starts on
+  Overview. A session that ran out keeps the address, so signing in again returns to the page.
+- **Getting started and the signed-out screens have no address**; the address bar is left alone
+  there, which is also what keeps an invitation link's handling unchanged.
+
+Not part of an address (after a reload these start as usual): the Doses / Medicines view and its
+day, filters and sort orders, an open document or PDF preview (every read of a document's content
+is recorded, so a reload must not repeat it), the handover details panel, the page behind
+Settings (Overview after a reload).
+
+Not in this step: links in emails still open the app's first page. Pointing them at the exact
+record needs a small server change to the email text (owner to decide). Timeline entries that
+open their record are step 22, which uses these addresses.

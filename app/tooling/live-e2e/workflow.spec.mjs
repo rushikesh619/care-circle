@@ -67,9 +67,10 @@ test('real login, handover mutation, persisted state, reload and logout', async 
     // request. A reload before that shows the request in Sync as unconfirmed, which is right but
     // is not this journey (tooling/e2e/unconfirmed-request.spec.mjs covers it).
     await expect(page.getByRole('button', { name: 'Save checklist' })).toBeHidden();
+    // The reload comes back to the page that was open, by its address (UI/UX step 19).
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-    await page.getByRole('button', { name: 'Handovers', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Handovers' })).toBeVisible();
+    expect(new URL(page.url()).hash).toMatch(/^#\/c\/[0-9a-f]{24}\/handovers$/);
     const reloaded = page.getByRole('checkbox', { name: 'Review fictional checklist' });
     await expect(reloaded).toBeChecked();
     // QA-OFFLINE-01: server commits but the browser loses the response.

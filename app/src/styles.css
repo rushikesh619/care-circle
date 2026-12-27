@@ -2489,10 +2489,13 @@ fieldset:disabled .phone-box {
 .settings-section {
   max-width: 760px;
 }
+/* A page reached by Back, Forward or a link puts focus on its title (UI/UX step 19). */
+.content > h1:focus,
 .settings > h1:focus,
 .settings-section > h2:focus {
   outline: none;
 }
+.content > h1:focus-visible,
 .settings > h1:focus-visible,
 .settings-section > h2:focus-visible {
   outline: 3px solid var(--color-primary);

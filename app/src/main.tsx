@@ -36,6 +36,8 @@ import { useConfirm } from './ui/Dialog';
 import { routeError } from './ui/error-sink.mts';
 import { Icon } from './ui/Icon';
 import { headerBlocked, type SettingsSection } from './shell-rules.mts';
+import { pageTitle, routeFor, type Route } from './route-rules.mts';
+import { usePageAddress } from './use-page-address';
 import { SyncChip, SyncDrawer } from './SyncStatus';
 import { describeChange, HELD_TITLE, syncState } from './sync-rules.mts';
 import { enumLabel } from './list-query.mts';
@@ -159,6 +161,8 @@ async function api(token: string, path: string, options: RequestInit = {}): Prom
   return value;
 }
 const name = human;
+/** Said when an address names a care circle this account is not in (any more). */
+const CIRCLE_NOT_AVAILABLE = 'That care circle is not available to this account.';
 /** Changes made on the Team page: members, invitations, join requests, admin transfer, leaving. */
 const teamChange = /^\/groups\/[^/]+\/(members|invites|redemptions|transfer-admin|leave)(\/|$)/;
 /**
@@ -214,6 +218,8 @@ function App() {
     // Unread notifications for the header bell, and a handover opened from a notification.
     [unread, setUnread] = useState(0),
     [focusTask, setFocusTask] = useState(''),
+    // That handover was opened by its address (a link, Back or a reload), not from the bell.
+    [focusFromLink, setFocusFromLink] = useState(false),
     [toasts, setToasts] = useState<Toast[]>([]),
     [stepUpOpen, setStepUpOpen] = useState(false),
     [busy, setBusy] = useState(false),
@@ -247,6 +253,23 @@ function App() {
     // first one (the window gains focus, another tab signals a change) must not skip it, or the
     // unconfirmed request would stay on the device with nothing on screen about it.
     retryLookupDue = useRef(false);
+  // The open page has an address: a reload, Back and a link come back to it (route-rules.mts).
+  const route = routeFor({
+    signedIn: !!token,
+    circle: gid,
+    settings,
+    section,
+    creating: onboard,
+    joining,
+    page: tab,
+    handover: focusTask,
+  });
+  const address = usePageAddress({
+    route,
+    title: pageTitle(route, copy.documentTitle),
+    blocked: () => lock.current || busy || !!pending,
+    show: showRoute,
+  });
   // Emergency details kept on this device (docs/04, "Emergency details kept on this device").
   // If another tab erased them all, this tab asks the server whether its own session still
   // stands: a refusal ends it here too, and a session that stands stores its copy again.
@@ -312,6 +335,8 @@ function App() {
     setNeedsReview(false);
     setUnread(0);
     setFocusTask('');
+    // The next session starts on Overview, unless an address says otherwise (route-rules.mts).
+    setTab('Overview');
     setAccount(null);
     setOnboard(false);
     setJoining(false);
@@ -616,7 +641,13 @@ function App() {
         return;
       // This load shows the saved request, if there is one: later loads have nothing to look up.
       retryLookupDue.current = false;
-      const g = selectGroup(items, restored?.group ?? old);
+      // The address the app was opened with names a circle: that one opens first.
+      const linked = address.wantedCircle();
+      if (linked && !items.some((x) => x.id === linked)) {
+        address.dropWanted();
+        toast('info', CIRCLE_NOT_AVAILABLE);
+      }
+      const g = selectGroup(items, restored?.group ?? (old || linked));
       setGroups(items);
       // Emergency details of circles this account no longer belongs to leave the device. Only
       // when the whole list is known: a longer list must not erase the circles of its later pages.
@@ -701,6 +732,7 @@ function App() {
       // The session ends locally either way; the server session expires on its own.
     }
     clear();
+    address.clear();
     toast('info', 'Signed out. The other account can now sign in and send its offline actions.');
     return false;
   }
@@ -804,6 +836,7 @@ function App() {
         for (const q of await listQueued(owner).catch(() => [])) await removeQueued(owner, q.key);
       clearAllDrafts();
       clear();
+      address.clear();
       toast('success', all ? 'All sessions signed out.' : 'Signed out successfully.');
     } catch (e) {
       if (!isSessionError(e)) setError('Server logout was not confirmed. Reconnect and retry.');
@@ -811,6 +844,7 @@ function App() {
         // The session had already ended. Signing out still leaves nothing on this device, even
         // when the server would have let the saved emergency details stay.
         setSessionRanOut(false);
+        address.clear();
         await deviceCards.eraseAll();
       }
     } finally {
@@ -841,6 +875,37 @@ function App() {
     closePanels();
     setFocusTask('');
     setTab(t);
+  }
+  /**
+   * Shows the page an address names: the one the app was opened with, a link, or an entry of
+   * the browser's history. It declines what cannot be shown now; the address then follows the
+   * page that is on screen.
+   */
+  function showRoute(to: Route): boolean {
+    if (!current.current.token) return false;
+    // While a change is held only its own circle can be shown (after a reload, the page the
+    // change was made on); the browser's Back and links are refused before they get here.
+    if (pending && (to.view !== 'page' || to.circle !== current.current.gid)) return false;
+    if (to.view !== 'page') {
+      // Settings and the create and join views need a connection and a signed-in account.
+      if (!online || !account) return false;
+      openPanel(to.view);
+      if (to.view === 'settings') setSection(to.section);
+      return true;
+    }
+    if (to.circle !== current.current.gid) {
+      // Another circle's records cannot be fetched offline.
+      if (!online) return false;
+      if (!groups.some((g) => g.id === to.circle)) {
+        toast('info', CIRCLE_NOT_AVAILABLE);
+        return false;
+      }
+      enterGroup(to.circle);
+    } else closePanels();
+    setFocusTask(to.record ?? '');
+    setFocusFromLink(!!to.record);
+    setTab(to.page);
+    return true;
   }
   /** Leaves Settings and the create or join views and shows the care workspace again. */
   function closePanels() {
@@ -894,6 +959,7 @@ function App() {
     setOnboard(false);
     setSettings(false);
     setFocusTask(target.taskId ?? '');
+    setFocusFromLink(false);
     setTab(target.tab);
   }
   // Unread notifications for the header bell. Best effort: on failure the last count stays.
@@ -1897,7 +1963,7 @@ function App() {
               <small>
                 {name(role)} ACCESS · {snap.group.timezone}
               </small>
-              <h1>{tab === 'Overview' ? 'Care overview' : tab}</h1>
+              <h1 tabIndex={-1}>{tab === 'Overview' ? 'Care overview' : tab}</h1>
               {!online && (
                 <div className="offline-banner" role="status">
                   <strong>Offline · read-only</strong>
@@ -2024,7 +2090,13 @@ function App() {
                   fmt={fmt}
                   setTransferBusy={setBusy}
                   focusTaskId={focusTask || undefined}
-                  onFocusClosed={() => setFocusTask('')}
+                  focusFromLink={focusFromLink}
+                  onFocusClosed={(gone) => {
+                    // A handover that cannot be read is not left in the browser's history:
+                    // going back would only land on it again.
+                    if (gone) address.replaceNext();
+                    setFocusTask('');
+                  }}
                   startCreate={startCreate === 'handover'}
                   onStarted={() => setStartCreate('')}
                 />
@@ -2149,8 +2221,7 @@ function App() {
 }
 /** Finds out which flow the server runs before anything flow-specific is shown. */
 function Root() {
-  const mode = useDataMode(),
-    copy = useWording();
+  const mode = useDataMode();
   useEffect(() => {
     void loadDataMode();
     // A tab left open across a deployment would keep the old flow (and send its consent terms);
@@ -2161,9 +2232,6 @@ function Root() {
     document.addEventListener('visibilitychange', refresh);
     return () => document.removeEventListener('visibilitychange', refresh);
   }, []);
-  useEffect(() => {
-    if (mode) document.title = copy.documentTitle;
-  }, [mode, copy]);
   if (!mode)
     return (
       <main className="auth-main">

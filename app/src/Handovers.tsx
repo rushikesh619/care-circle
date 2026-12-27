@@ -27,7 +27,7 @@ import { useLatestCallback } from './use-latest-callback';
 type Open = { kind: 'create' } | { kind: HandoverAction | 'details'; task: Task };
 
 /**
- * The handover a notification pointed at. It is read again whenever the records change, and
+ * The handover a notification or an address pointed at. It is read again whenever the records change, and
  * `gone` runs with a message when it can no longer be read.
  */
 function useFocusedTask(p: CareProps, taskId: string | undefined, gone: () => void) {
@@ -59,9 +59,12 @@ function useFocusedTask(p: CareProps, taskId: string | undefined, gone: () => vo
 
 export function Handovers(
   p: CareProps & {
-    /** A handover to show first, opened from a notification. */
+    /** A handover to show first, opened from a notification or by its address. */
     focusTaskId?: string;
-    onFocusClosed?: () => void;
+    /** It was opened by its address (a link, Back or a reload), not from a notification. */
+    focusFromLink?: boolean;
+    /** `gone`: it could not be read (deleted, or no longer this person's to see). */
+    onFocusClosed?: (gone?: boolean) => void;
     /** Open on the "New handover" form (asked for from Overview's getting-started list). */
     startCreate?: boolean;
     /** Called once that has been done, so it is not repeated on a later visit. */
@@ -84,7 +87,7 @@ export function Handovers(
   useEffect(() => {
     if (p.startCreate) started();
   }, [p.startCreate, started]);
-  const focused = useFocusedTask(p, p.focusTaskId, () => p.onFocusClosed?.());
+  const focused = useFocusedTask(p, p.focusTaskId, () => p.onFocusClosed?.(true));
   const set = <K extends keyof TaskListFilters>(k: K, v: TaskListFilters[K]) =>
     setFilters((f) => ({ ...f, [k]: v }));
   const others = p.focusTaskId ? list.items.filter((t) => t.id !== p.focusTaskId) : list.items;
@@ -160,9 +163,14 @@ export function Handovers(
   return (
     <div className="stack">
       {p.focusTaskId && (
-        <section className="focus-panel" aria-label="Handover opened from a notification">
+        <section
+          className="focus-panel"
+          aria-label={
+            p.focusFromLink ? 'Handover opened from a link' : 'Handover opened from a notification'
+          }
+        >
           <div className="section-head">
-            <h2>From your notification</h2>
+            <h2>{p.focusFromLink ? 'Opened from a link' : 'From your notification'}</h2>
             <button type="button" onClick={() => p.onFocusClosed?.()}>
               Show all handovers
             </button>

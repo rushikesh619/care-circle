@@ -194,8 +194,9 @@ test('a confirmed checklist save leaves nothing to review after a reload', async
   // The save bar goes once the answer has been handled and the saved request removed.
   await expect(saveButton(page)).toBeHidden();
   await expect(checklistLine(page)).toBeChecked();
+  // The reload comes back to the page that was open (UI/UX step 19).
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Care handovers' })).toBeVisible();
   await expect(chip(page)).toHaveText('Saved');
   await page.getByRole('button', { name: 'Sync: Saved' }).click();
   await expect(drawer(page).getByText('Everything is saved.')).toBeVisible();
@@ -217,7 +218,10 @@ test('a checklist save with a lost answer is shown for review after a reload', a
   await expect(drawer(page)).toHaveCount(0);
   await expect(chip(page)).toHaveText('Saved');
   await expect(page.locator('.sync-paused')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  // The reload came back to the page the change was made on (UI/UX step 19), so that is where
+  // the person is once it is settled.
+  await expect(page.getByRole('heading', { name: 'Care handovers' })).toBeVisible();
+  await expect(checklistLine(page)).toBeChecked();
   expect(state.writes).toHaveLength(2);
   expect(state.writes[1]).toEqual(state.writes[0]);
 });
@@ -314,6 +318,13 @@ test('a lost answer pauses the page; the change can be discarded after a questio
     await expect(button).toBeDisabled();
   await expect(page.getByRole('heading', { name: 'One change was not confirmed' })).toBeVisible();
   await expect(checklistLine(page)).toHaveCount(0);
+  // The browser's Back does not leave the paused page either, and the address stays.
+  const paused = new URL(page.url()).hash;
+  expect(paused).toMatch(/^#\/c\/[0-9a-f]{24}\/handovers$/);
+  await page.goBack();
+  await expect(page.locator('.sync-paused')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Handovers' })).toBeVisible();
+  await expect.poll(() => new URL(page.url()).hash).toBe(paused);
   await page.getByRole('button', { name: 'Open Sync' }).click();
   await expect(drawer(page)).toBeVisible();
 
@@ -335,7 +346,7 @@ test('a lost answer pauses the page; the change can be discarded after a questio
   expect(state.writes).toHaveLength(1);
   // Nothing comes back after a reload.
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Care handovers' })).toBeVisible();
   await expect(chip(page)).toHaveText('Saved');
   await expect(drawer(page)).toHaveCount(0);
 });

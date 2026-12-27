@@ -544,3 +544,35 @@ reaches no access log; this section says what the screen does with it.
 - **What a holder of the unlocked device can do.** With the tab still open and the code not yet
   used, they could join as whoever signs in. For an emailed invitation that is only the invited
   account; for a shared code it is a request an administrator still has to approve.
+
+## Page addresses (UI/UX step 19, 27 December 2026)
+
+Every page of the signed-in app has an address after "#", for example
+`#/c/<circle id>/handovers/<handover id>` (`app/src/route-rules.mts`; the list is in `docs/05`,
+"Page addresses").
+
+- **Sent to no server.** The part of a URL after "#" is not part of any request: it reaches no
+  access log, no log line of ours and no `Referer` header. The problem report the screen sends
+  (`POST /client-logs`) carries the name of the open view, as before, and never the address.
+- **Ids and page names only.** An address holds the care circle's id, a page name and, for one
+  handover, its id. Ids are the server's opaque 24-character ids. It never holds a recipient's or
+  a member's name, a handover's title, a medicine, a date or any other care content. Anything in
+  the place of an id that is not 24 hexadecimal characters is not an address.
+- **An address is not access.** Every record is still read from the server with the person's
+  session, under the same checks as before. Someone given a link to a circle they are not in is
+  told "That care circle is not available to this account." and sees nothing of it; a handover
+  they may not read is answered the same way as one that does not exist.
+- **Where it stays on the device.** In the address bar, and in the browser's history and its
+  suggestions, together with the tab title. The title is the page and the product only
+  ("Handovers · Ovi"), never a person's or a circle's name. Each history entry also carries a
+  small number that this app writes to tell which way Back and Forward moved; nothing else.
+- **Signing out** removes the address from the address bar. The browser's history of the tab
+  is the browser's own and is not erased: it holds the ids and page titles described above.
+  A session that ran out keeps the address, so that signing in again returns to the page.
+- **Opening a page is not an action.** Following an address only shows a page. Nothing is
+  changed, sent or joined by it, and it never opens a document's content by itself: a preview
+  is not part of an address, so a reload or a link cannot cause a recorded read.
+- **Invitation links are separate.** `#invite=<code>` is still taken out of the address at once
+  and handled as described above; the page-address code leaves it alone.
+- **What a holder of the unlocked device can learn** from the history after sign-out: that Ovi
+  was used, which kinds of pages were opened, and opaque ids. To read anything they must sign in.

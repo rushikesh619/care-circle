@@ -497,9 +497,9 @@ test('Settings: switching the copy off erases it and stops saving; switching on 
   await expect(page.getByText('Nothing is kept on this device.')).toBeVisible();
   await expect.poll(() => circlesStored(page)).toEqual([]);
   // The choice belongs to the device: it holds after a reload, and nothing is saved again.
+  // (The reload comes back to the Settings section that was open: UI/UX step 19.)
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  await openSettings(page, 'Privacy and data');
+  await expect(page.getByRole('heading', { name: 'Privacy and data' })).toBeVisible();
   await expect(keep).not.toBeChecked();
   expect(await circlesStored(page)).toEqual([]);
 
