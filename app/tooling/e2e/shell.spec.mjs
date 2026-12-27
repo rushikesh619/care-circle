@@ -543,6 +543,12 @@ test('the menu has an icon for every page; on a phone it is a bar of four pages 
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
   await expect(more).toBeFocused();
+  // The browser's Back closes the sheet too, and stays on the page (UI/UX step 19).
+  await more.click();
+  await expect(sheet).toBeVisible();
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Timeline' })).toBeVisible();
   // A page on the bar takes the mark back.
   await goTo(page, 'Vault');
   await expect(more).not.toHaveAttribute('aria-current');
