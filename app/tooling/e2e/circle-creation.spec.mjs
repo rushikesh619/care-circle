@@ -169,7 +169,7 @@ test('a circle is created in three steps with optional details and a consent cho
   expect(posts).toHaveLength(0);
   await create.click();
 
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   expect(posts).toHaveLength(1);
   expect(posts[0].key).toMatch(/^[0-9a-f-]{36}$/);
   // Details left unknown (gender, blood group, conditions) are not in the request at all.

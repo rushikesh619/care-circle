@@ -172,7 +172,7 @@ async function workspace(page, state) {
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
 }
 
 const newState = (notifications = []) => ({
@@ -232,7 +232,7 @@ test('circle switcher lists the care circles, switches between them and offers c
   await menu.getByRole('menuitem', { name: 'Create a care circle' }).click();
   await expect(page.getByRole('heading', { name: 'Create a care circle' })).toBeVisible();
   await page.getByRole('button', { name: 'Back to workspace' }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await switcher.click();
   await menu.getByRole('menuitem', { name: 'Join with an invitation' }).click();
   await expect(page.getByRole('heading', { name: 'Join a care circle' })).toBeVisible();
@@ -250,7 +250,7 @@ test('circle switcher lists the care circles, switches between them and offers c
   await expect(
     page.getByRole('button', { name: /^Select care recipient: Second recipient/ }),
   ).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Second recipient', exact: true })).toBeVisible();
   expect(state.snapshots).toEqual([groupId, otherGroupId]);
 
@@ -402,7 +402,7 @@ test('account menu opens Settings by section and signs out', async ({ page }) =>
 
   // Back to the workspace, then an ordinary sign-out from the menu.
   await page.getByRole('button', { name: 'Back to workspace' }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await signOut(page);
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   expect(state.calls).toEqual(['POST /api/v2/auth/login', 'POST /api/v2/auth/logout']);

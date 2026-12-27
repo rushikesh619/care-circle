@@ -298,7 +298,7 @@ test('handover inbox presents reminder and escalation labels with priority', asy
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await openNotifications(page);
   for (const name of [
     'Handover awaiting acceptance',
@@ -434,7 +434,7 @@ test('inbox says who did what, counts unread and opens the handover', async ({ p
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   // The unread count sits on the header bell, as its description; the sidebar has no item.
   await expect(page.locator('.bell-badge')).toHaveText('3');
   await expect(page.locator('#bell-unread')).toHaveText('3 unread notifications');
@@ -539,7 +539,7 @@ test('caregivers have no relationship field in the roster, role dialog or invite
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await goTo(page, 'Team');
   const row = (name) => page.locator('.team-row', { hasText: name }).locator('.team-row-meta');
   await expect(row('QA helper')).toHaveText('Caregiver');
@@ -822,7 +822,7 @@ test('authorized vault preview draws raster content and fails closed on access d
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await page.getByRole('button', { name: 'Vault', exact: true }).click();
   await page.getByRole('button', { name: 'Preview image', exact: true }).click();
   const canvas = page.getByRole('img', { name: 'Preview of the selected document' });
@@ -893,7 +893,7 @@ test('changed opaque sync revision refreshes the authorized workspace', async ({
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await expect.poll(() => snapshots, { timeout: 15000 }).toBeGreaterThanOrEqual(2);
   const before = snapshots;
   revision = '22222222-2222-4222-8222-222222222222';
@@ -968,7 +968,7 @@ test('account email notification settings load, explain delivery and save one PU
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await openSettings(page, 'Notification settings');
   const card = page.locator('article', {
     has: page.getByRole('heading', { name: 'Email notifications' }),
@@ -1093,7 +1093,7 @@ test('account security: rename, recovery codes, password change and deletion req
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await openSettings(page);
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   const card = (name) => page.locator('article', { has: page.getByRole('heading', { name }) });
@@ -1351,7 +1351,7 @@ test('offline: last snapshot stays read-only with freshness; reconnect replaces 
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
 
   await context.setOffline(true);
   const banner = page.locator('.offline-banner');
@@ -1359,6 +1359,13 @@ test('offline: last snapshot stays read-only with freshness; reconnect replaces 
   await expect(banner).toContainText('Last synced just now');
   await expect(page.getByText('Fictional recipient · Offline')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Fictional recipient' })).toBeVisible();
+  // Today still shows the day from the last copy. A dose is recorded on Medications, where an
+  // offline record is kept until it can be sent; the page's own links work like the menu.
+  const medicines = page.getByRole('article', { name: 'Today’s medicines' });
+  await expect(medicines.getByText('Next dose')).toBeVisible();
+  await expect(medicines.getByText('Offline: record it on Medications.')).toBeVisible();
+  await expect(medicines.getByRole('button', { name: 'Taken', exact: true })).toHaveCount(0);
+  await expect(medicines.getByRole('button', { name: 'See all of today’s doses' })).toBeEnabled();
 
   await goTo(page, 'Team');
   await expect(page.getByText('Offline copy from')).toBeVisible();
@@ -1448,7 +1455,7 @@ test('offline: a dropped connection the browser still calls online is detected a
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
 
   down = true;
   // The 5-second sync check fails to reach the server: offline view, snapshot kept.
@@ -1630,7 +1637,7 @@ async function doseWorkspace(
   }
   if (signIn) {
     await signInDoses(page);
-    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   }
   return state;
 }
@@ -1890,7 +1897,7 @@ test('another account never sends stored actions; the user deletes them or signs
   // Signing in again and accepting deletes it; nothing was sent by the second account.
   answers.push((d) => d.accept());
   await signInDoses(page);
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await expect.poll(() => storedQueue(page)).toHaveLength(0);
   expect(second.acks).toHaveLength(0);
   await expect(page.getByText('Taken — pending sync')).toHaveCount(0);
@@ -1906,7 +1913,7 @@ test('two tabs share the queue: the other tab shows the pending action and only 
   await other.goto('/');
   await expect(other.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   await signInDoses(other);
-  await expect(other.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(other.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   await other.getByRole('button', { name: 'Medications', exact: true }).click();
 
   await context.setOffline(true);

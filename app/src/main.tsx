@@ -18,6 +18,8 @@ import { clearAllDrafts } from './checklist-drafts.mts';
 import { Identity } from './Identity';
 import { CreateCircle } from './CreateCircle';
 import { StartChecklist } from './StartChecklist';
+import { Today, TodayLinks } from './Today';
+import { todayLine, type TodayTarget } from './today-rules.mts';
 import { startFacts, type StartItemId } from './first-run-rules.mts';
 import { Settings } from './Settings';
 import { AppHeader } from './AppHeader';
@@ -940,6 +942,14 @@ function App() {
     setFocusTask('');
     setTab('Overview');
     setProfileRequest(true);
+  }
+  /** Goes to the page, or the one handover, that a line of the Today page is about. */
+  function openFromToday(target: TodayTarget) {
+    if (busy || pending || !token) return;
+    const task = target.page === 'Handovers' ? (target.taskId ?? '') : '';
+    setFocusTask(task);
+    setFocusFromLink(!!task);
+    setTab(target.page);
   }
   /** Goes to where an item of the "Getting started" list is done. */
   function startAct(item: StartItemId) {
@@ -2013,7 +2023,8 @@ function App() {
               <small>
                 {name(role)} ACCESS · {snap.group.timezone}
               </small>
-              <h1 tabIndex={-1}>{tab === 'Overview' ? 'Care overview' : tab}</h1>
+              <h1 tabIndex={-1}>{tab === 'Overview' ? 'Today' : tab}</h1>
+              {tab === 'Overview' && <p className="today-date">{todayLine(snap.group.timezone)}</p>}
               {!online && (
                 <div className="offline-banner" role="status">
                   <strong>Offline · read-only</strong>
@@ -2056,22 +2067,27 @@ function App() {
                     disabled={disabled}
                     onAct={startAct}
                   />
-                  <div className="metrics">
-                    {[
-                      ['Open handovers', snap.tasks.length],
-                      [
-                        'Unconfirmed doses',
-                        snap.doseLogs.filter((d) => ['SCHEDULED', 'MISSED'].includes(d.status))
-                          .length,
-                      ],
-                      ['Accessible documents', snap.documentCount ?? 0],
-                    ].map(([label, count]) => (
-                      <article className="card" key={label}>
-                        <small>{label}</small>
-                        <strong className="metric">{count}</strong>
-                      </article>
-                    ))}
-                  </div>
+                  <Today
+                    p={{
+                      group: snap.group,
+                      members: snap.members,
+                      me,
+                      stamp: snap.serverTime,
+                      disabled,
+                      request,
+                      submit: send,
+                      onError: setError,
+                      fmt,
+                    }}
+                    tasks={snap.tasks}
+                    doses={snap.doseLogs}
+                    waitingRequests={waitingRequests}
+                    online={online}
+                    locked={busy || !!pending}
+                    queue={queue}
+                    onOpen={openFromToday}
+                    onNewHandover={() => startAct('handover')}
+                  />
                   <article className="card sos">
                     <small>EMERGENCY / SOS</small>
                     <h2>{snap.group.recipient.name}</h2>
@@ -2113,6 +2129,12 @@ function App() {
                     <p className="muted">{copy.emergencyDisclaimer}</p>
                     {consentShown ? <p className="muted">{consentShown}</p> : null}
                   </article>
+                  <TodayLinks
+                    documentCount={snap.documentCount ?? 0}
+                    memberCount={snap.members.length}
+                    locked={busy || !!pending}
+                    onOpen={openFromToday}
+                  />
                 </>
               )}
               {online &&

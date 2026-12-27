@@ -69,7 +69,7 @@ test('QA-UI-05 with no connection the app opens and shows the emergency details 
       page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click(),
     ]);
     expect(login.status(), 'Real login HTTP status (including rate limiting)').toBe(200);
-    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
     await expect.poll(() => cardsStored(page)).toBe(1);
 
     // No connection: the page still opens, from the stored shell, without a session.
@@ -112,7 +112,7 @@ test('QA-UI-05 with no connection the app opens and shows the emergency details 
     // removes the saved details from the device.
     await context.setOffline(false);
     await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event('online')));
-    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible({
       timeout: 20000,
     });
     await signOut(page);

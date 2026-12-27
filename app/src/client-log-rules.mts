@@ -67,7 +67,7 @@ export function screenReport(
 ): ScreenReport {
   const frames = framesOf(error instanceof Error ? error.stack : undefined, origin);
   const requestId = (error as { requestId?: unknown } | null)?.requestId;
-  // A view is named by its tab ("Vault", "Care overview"): written as one lower-case word.
+  // A view is named by its tab ("Vault", "Account security"): written as one lower-case word.
   const joined = view.toLowerCase().replace(/[^a-z0-9]+/g, '_');
   const word = joined.replace(/^_+|_+$/g, '');
   return {

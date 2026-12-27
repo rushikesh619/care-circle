@@ -94,7 +94,7 @@ async function signIn(page) {
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
 }
 const list = (page) => page.getByRole('region', { name: 'Getting started' });
 const overview = (page) =>
@@ -116,9 +116,9 @@ test('the administrator of a new circle is shown four things to do, each leading
     'Invite family or a caregiver',
     'Plan a handover',
   ]);
-  // It is the first thing on Overview, above the counts.
+  // It is the first thing on Overview, above the day's cards.
   const listBox = await start.boundingBox(),
-    counts = await page.locator('.metrics').boundingBox();
+    counts = await page.locator('.today').boundingBox();
   expect(listBox.y + listBox.height).toBeLessThanOrEqual(counts.y);
 
   // Contacts are edited on Overview itself: the editor opens.
@@ -224,7 +224,7 @@ test('the list can be folded away and brought back, and goes when all four are d
   );
   await page.reload();
   await signIn(page);
-  await expect(page.locator('.metrics')).toBeVisible();
+  await expect(page.locator('.today')).toBeVisible();
   await expect(list(page)).toHaveCount(0);
 });
 
@@ -240,7 +240,7 @@ for (const role of ['FAMILY_MEMBER', 'CAREGIVER'])
         }),
       );
       await signIn(page);
-      await expect(page.locator('.metrics')).toBeVisible();
+      await expect(page.locator('.today')).toBeVisible();
       await expect(list(page)).toHaveCount(0);
       await expect(page.getByText('Getting started')).toHaveCount(0);
     },

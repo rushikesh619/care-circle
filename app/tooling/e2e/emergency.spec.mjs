@@ -129,7 +129,7 @@ async function workspace(page, group, options = {}) {
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
 }
 
 const sos = (page) => page.getByRole('button', { name: 'SOS: emergency details' });
@@ -364,7 +364,7 @@ test('"Add now" opens the profile editor for family; a caregiver is told what is
   await sos(page).click();
   await view(page).getByRole('button', { name: 'Add now' }).click();
   await expect(view(page)).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today', exact: true, level: 1 })).toBeVisible();
   const editor = page.locator('details.profile-editor');
   await expect(editor).toHaveAttribute('open', '');
   await expect(editor.locator('summary')).toBeFocused();

@@ -15,7 +15,7 @@ Responsive web application, not a native mobile design. The consolidated PRD/FSD
 ## Screen patterns
 | Screen | Layout and primary workflow |
 |---|---|
-| Overview | Patient switcher, access context, three summary metrics, SOS card with freshness and unknown data, shortcuts, notification panel. |
+| Overview | Headed "Today" (since UI/UX step 21): what needs attention, today's medicines with the next dose, the week's next handovers, SOS card with freshness and unknown data, links to Vault and Team. |
 | Handovers | Assignment and execution badges, checklist and notes, permitted actions and existing completion modal. |
 | Medications | Two views: Doses (the day, first) and Medicines (what is prescribed). Taken/Skipped pending overlay and review links remain intact. See "Medications (UI/UX step 6)". |
 | Vault | Search authorized titles, archive filter, document cards, privacy status and allowed actions; offline and no-results states. |
@@ -70,7 +70,7 @@ Show a high-contrast black/white QR with a four-module quiet zone during pending
 The guided authenticator setup (two paths, step 13 of the second round) builds on these parts.
 
 ### Getting started list on Overview (UI/UX step 15)
-- **Where and for whom** (`app/src/StartChecklist.tsx`, rules in `app/src/first-run-rules.mts`). The first card on Overview, above the counts, for the circle's administrator while online, until its four items are done. People who join a circle someone else is setting up are not given its to-do list.
+- **Where and for whom** (`app/src/StartChecklist.tsx`, rules in `app/src/first-run-rules.mts`). The first card on Overview, above the day's cards, for the circle's administrator while online, until its four items are done. People who join a circle someone else is setting up are not given its to-do list.
 - **An item** is a row: a round mark (a tick on teal when done), an imperative title, one line on what it gives the circle, and one button named for the action. A done item is muted, has no button and starts with a hidden "Done: ". Under 560px the button takes the row's full width.
 - **Button names must not be a prefix of another button on the same page.** The contacts item says "Set up contacts" because the editor it opens has its own "Add contact".
 - **Buttons lead to the place and open the form**: a screen that can be asked to open on its add form takes `startCreate` and reports back with `onStarted`, so a later visit opens nothing.
@@ -570,3 +570,51 @@ Code: `app/src/ui/FilterPanel.tsx`; the screen width comes from `app/src/ui/use-
   filters on the page, with the same choices.
 - The controls in the sheet are the ones on the page of a wide screen (same names, same group
   names), so a rule or a test written for one holds for the other.
+
+### Today page: Overview answers "what needs me today" (UI/UX step 21; no API change)
+
+Code: `app/src/Today.tsx`; rules and wording in `app/src/today-rules.mts`. Everything on the page
+is worked out from the records the workspace has already loaded (the snapshot and, for the
+administrator, the count of join requests the menu already reads); the page asks the server for
+nothing of its own. The menu item is still "Overview" and the address still ends `/overview`.
+
+| Part | What it shows | Shown |
+| ---- | ------------- | ----- |
+| Title | "Today" and the date on the care circle's clock ("Sunday, 27 December") | Always |
+| Getting started | The list of step 15, unchanged | Administrator, while items are open |
+| Needs attention | Up to five lines, each with a button to its place; then "and 3 more" | Only when there is a line |
+| Today's medicines | Progress bar and line, the next dose, up to three later doses | Always |
+| Handovers this week | The next three open handovers, each with one status | Always |
+| Emergency / SOS | As before this step | Always |
+| Vault, Team | Two links with their counts ("12 documents", "4 members") | Always |
+
+- **Needs attention**, most pressing first:
+  1. handovers that are overdue ("… is overdue · Was due yesterday, 5:00 PM · Assigned to …");
+  2. handovers assigned to this person that they have not accepted or declined;
+  3. doses of today that nobody marked in time, as one line that names the first two;
+  4. for administrators and family members, handovers due today or tomorrow with nobody
+     assigned;
+  5. for the administrator, people waiting to join ("10 or more" from ten).
+  A handover is listed once, under the first rule it meets. Each button is named with its line
+  ("Open handover: … is overdue"), so two buttons that read the same are told apart.
+- **Today's medicines.** The bar and line are the ones Medications shows for the day. "Next
+  dose" is the earliest scheduled dose nobody has recorded; it has **Taken** and **Skipped**,
+  which open the recording dialog Medications uses (same reminder, same reasons, same request).
+  The page follows the answer: the bar moves and the next dose changes. A missed dose is not
+  offered here; it is in "Needs attention" and is recorded late on Medications. With every dose
+  recorded the card says so; with none scheduled it says that.
+- **Offline.** The page shows the day from the last copy. The next dose reads "Offline: record
+  it on Medications.", where an offline record is kept until it can be sent; a dose with such a
+  record waiting reads "Recorded offline, waiting to be sent." The page's links work like the
+  menu: they wait only while a save runs or a change waits in Sync.
+- **Handovers this week.** The workspace holds the open handovers planned up to the end of the
+  week (Sunday), and for a caregiver only their own ("Your handovers this week"). Each row has
+  one status, the first that applies: Overdue, Unassigned, Waiting for answer, In progress,
+  Accepted. The title opens that handover on its own (its address, "Opened from a link").
+  Administrators and family members also get "New handover".
+- **Times** are said the way a person would, on the care circle's clock: "Today, 4:30 PM · in 2
+  hours", "Tomorrow, 10:00 AM", "Yesterday, 5:00 PM", otherwise "Tue 29 Dec, 10:00 AM".
+- **Gone**: the three bare counters (Open handovers, Unconfirmed doses, Accessible documents).
+  Their figures are in the cards and links.
+- **Not changed in this step**: the Emergency / SOS card (its short form is still to be decided
+  with the owner) and the profile editor under it.
