@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test';
 
 // A checklist save is written to the device before it is sent, and removed once the server's
 // answer has been handled. If the page closes in between, the next start of the same session
-// must show it on Sync as "Unconfirmed request" and never hide it. Every API call is mocked.
+// must show it in the Sync drawer as a change that was not confirmed, and never hide it. Every
+// API call is mocked.
 
 const me = '000000000000000000000001',
   groupId = '000000000000000000000002',
@@ -32,7 +33,10 @@ async function workspace(page) {
     version: 1,
     // The next checklist save reaches the server, but its answer never reaches the browser.
     loseNextAnswer: false,
+    // The next checklist save is refused with this error code.
+    refuseNext: '',
     writes: [],
+    snapshots: 0,
     circleLoads: 0,
     // While set, a circle list is answered only after this promise settles.
     holdCircles: null,
@@ -104,7 +108,8 @@ async function workspace(page) {
       if (state.holdCircles) await state.holdCircles;
       return json({ items: [group], nextCursor: null });
     }
-    if (path === '/groups/' + groupId + '/snapshot')
+    if (path === '/groups/' + groupId + '/snapshot') {
+      state.snapshots++;
       return json({
         snapshotId: '11111111-1111-4111-8111-111111111111',
         serverTime: new Date().toISOString(),
@@ -115,6 +120,7 @@ async function workspace(page) {
         truncated: false,
         members: [{ userId: me, name: 'QA user', role: 'CAREGIVER', version: 1 }],
       });
+    }
     if (path === '/groups/' + groupId + '/sync-status')
       return json({ membershipVersion: 1, revision: null });
     if (path === '/notifications/unread-count') return json({ count: 0, capped: false });
@@ -123,6 +129,11 @@ async function workspace(page) {
     if (path === '/tasks/' + taskId + '/checklist' && method === 'PATCH') {
       const body = request.postDataJSON();
       state.writes.push({ key: request.headers()['idempotency-key'], items: body.items });
+      if (state.refuseNext) {
+        const code = state.refuseNext;
+        state.refuseNext = '';
+        return error(route, 409, code);
+      }
       state.done = body.items[0].isDone;
       state.version++;
       if (state.loseNextAnswer) {
@@ -153,13 +164,27 @@ async function saveWithLostAnswer(page, state) {
   await saveButton(page).click();
   await expect(page.getByText(LOST, { exact: true })).toBeVisible();
   expect(state.writes).toHaveLength(1);
+  // Sync is no page to go to: its drawer opens by itself, and the handover page is paused so
+  // that the checklist cannot be saved a second time.
+  await expectUnconfirmedRequest(page);
+  await expect(saveButton(page)).toHaveCount(0);
 }
 
+const drawer = (page) => page.getByRole('dialog', { name: 'Sync' });
+const chip = (page) => page.locator('.sync-chip');
+
+/** The Sync drawer has opened by itself, names the change, and the page behind it is paused. */
 async function expectUnconfirmedRequest(page) {
-  await expect(page.getByRole('heading', { name: 'Sync', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Unconfirmed request' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Retry same request' })).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'Discard local request' })).toBeEnabled();
+  await expect(
+    drawer(page).getByRole('heading', { name: 'One change was not confirmed' }),
+  ).toBeVisible();
+  await expect(
+    drawer(page).getByText('Checklist of the handover “Synthetic QA handover”'),
+  ).toBeVisible();
+  await expect(drawer(page).getByRole('button', { name: 'Try again' })).toBeEnabled();
+  await expect(drawer(page).getByRole('button', { name: 'Discard this change' })).toBeEnabled();
+  await expect(chip(page)).toHaveText('Needs you');
+  await expect(page.locator('.sync-paused')).toBeVisible();
 }
 
 test('a confirmed checklist save leaves nothing to review after a reload', async ({ page }) => {
@@ -171,8 +196,11 @@ test('a confirmed checklist save leaves nothing to review after a reload', async
   await expect(checklistLine(page)).toBeChecked();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  await page.getByRole('button', { name: 'Sync', exact: true }).click();
-  await expect(page.getByText('No unconfirmed request in this session.')).toBeVisible();
+  await expect(chip(page)).toHaveText('Saved');
+  await page.getByRole('button', { name: 'Sync: Saved' }).click();
+  await expect(drawer(page).getByText('Everything is saved.')).toBeVisible();
+  await expect(drawer(page).getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await expect(page.locator('.sync-paused')).toHaveCount(0);
   expect(state.writes).toHaveLength(1);
 });
 
@@ -184,8 +212,12 @@ test('a checklist save with a lost answer is shown for review after a reload', a
   // Nothing was sent again on its own.
   expect(state.writes).toHaveLength(1);
   // Retrying sends the same request under the same key, and the request is settled.
-  await page.getByRole('button', { name: 'Retry same request' }).click();
-  await expect(page.getByText('No unconfirmed request in this session.')).toBeVisible();
+  await drawer(page).getByRole('button', { name: 'Try again' }).click();
+  // Settled: the drawer closes, the chip says so and the page is back.
+  await expect(drawer(page)).toHaveCount(0);
+  await expect(chip(page)).toHaveText('Saved');
+  await expect(page.locator('.sync-paused')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
   expect(state.writes).toHaveLength(2);
   expect(state.writes[1]).toEqual(state.writes[0]);
 });
@@ -224,4 +256,128 @@ test('it is still shown when the first load of the circles fails', async ({ page
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expectUnconfirmedRequest(page);
   expect(state.writes).toHaveLength(1);
+});
+
+// ---- The Sync chip and drawer (UI/UX step 17) ----
+
+const nav = (page) => page.getByRole('navigation', { name: 'Care workspace' });
+const noOverflow = (page) =>
+  expect
+    .poll(() =>
+      page.evaluate(
+        () => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth + 1,
+      ),
+    )
+    .toBe(true);
+
+test('Sync is a chip in the header: it says Saved, and its drawer says when the records were read', async ({
+  page,
+}) => {
+  const state = await workspace(page);
+  // No page of its own in the menu, and no "snapshot" line on the pages.
+  await expect(nav(page).getByRole('button', { name: 'Sync', exact: true })).toHaveCount(0);
+  await expect(page.getByText(/Last confirmed snapshot/)).toHaveCount(0);
+  await expect(chip(page)).toHaveText('Saved');
+  await noOverflow(page);
+
+  const open = page.getByRole('button', { name: 'Sync: Saved' });
+  await open.focus();
+  await page.keyboard.press('Enter');
+  await expect(drawer(page).getByRole('status')).toHaveText('Everything is saved.');
+  await expect(drawer(page).getByText(/^Last updated .+\.$/)).toBeVisible();
+  // Nothing is held or waiting, so there is nothing to try again, send or discard.
+  for (const name of ['Try again', 'Discard this change', 'Send now'])
+    await expect(drawer(page).getByRole('button', { name })).toHaveCount(0);
+  const before = state.snapshots;
+  await drawer(page).getByRole('button', { name: 'Check for updates' }).click();
+  await expect.poll(() => state.snapshots).toBeGreaterThan(before);
+  await noOverflow(page);
+  // Escape closes the drawer and hands focus back to the chip.
+  await page.keyboard.press('Escape');
+  await expect(drawer(page)).toHaveCount(0);
+  await expect(open).toBeFocused();
+  expect(state.writes).toEqual([]);
+});
+
+test('a lost answer pauses the page; the change can be discarded after a question, and nothing is sent twice', async ({
+  page,
+}) => {
+  const state = await workspace(page);
+  await saveWithLostAnswer(page, state);
+  // The summary counts it, and the menu cannot be used until it is settled.
+  await expect(drawer(page).getByRole('status').first()).toHaveText('1 change needs you.');
+  await expect(drawer(page).getByText('nothing is done twice')).toBeVisible();
+  // The drawer can be closed to look at the page; the paused page offers the way back in.
+  await drawer(page).getByRole('button', { name: 'Close' }).click();
+  await expect(drawer(page)).toHaveCount(0);
+  for (const button of await nav(page).getByRole('button').all())
+    await expect(button).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'One change was not confirmed' })).toBeVisible();
+  await expect(checklistLine(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Open Sync' }).click();
+  await expect(drawer(page)).toBeVisible();
+
+  // Discarding asks first and says what it does not undo.
+  await drawer(page).getByRole('button', { name: 'Discard this change' }).click();
+  const question = page.getByRole('dialog', { name: 'Discard this change?' });
+  await expect(question).toContainText('If the server already saved it, it stays saved');
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(drawer(page).getByRole('button', { name: 'Try again' })).toBeEnabled();
+  await drawer(page).getByRole('button', { name: 'Discard this change' }).click();
+  await question.getByRole('button', { name: 'Discard this change' }).click();
+  await expect(drawer(page).getByRole('status').first()).toHaveText('Everything is saved.');
+  await expect(chip(page)).toHaveText('Saved');
+  await drawer(page).getByRole('button', { name: 'Close' }).click();
+  // The page is back where the person was, showing what the server has.
+  await expect(page.locator('.sync-paused')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Care handovers' })).toBeVisible();
+  await expect(checklistLine(page)).toBeChecked();
+  expect(state.writes).toHaveLength(1);
+  // Nothing comes back after a reload.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(chip(page)).toHaveText('Saved');
+  await expect(drawer(page)).toHaveCount(0);
+});
+
+test('a change the server refuses is not offered again: it can only be discarded', async ({
+  page,
+}) => {
+  const state = await workspace(page);
+  await checklistLine(page).click();
+  state.refuseNext = 'VERSION_CONFLICT';
+  await saveButton(page).click();
+  await expect(
+    drawer(page).getByRole('heading', { name: 'One change was not confirmed' }),
+  ).toBeVisible();
+  await expect(drawer(page).getByText('The server did not accept this change')).toBeVisible();
+  await expect(drawer(page).getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await expect(chip(page)).toHaveText('Needs you');
+  // It is still refused, and still not offered again, after a reload.
+  await page.reload();
+  await expect(drawer(page).getByText('The server did not accept this change')).toBeVisible();
+  await expect(drawer(page).getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await drawer(page).getByRole('button', { name: 'Discard this change' }).click();
+  await page
+    .getByRole('dialog', { name: 'Discard this change?' })
+    .getByRole('button', { name: 'Discard this change' })
+    .click();
+  await expect(chip(page)).toHaveText('Saved');
+  expect(state.writes).toHaveLength(1);
+});
+
+test('offline, the chip says so and the drawer says what the copy on screen is', async ({
+  page,
+  context,
+}) => {
+  await workspace(page);
+  await context.setOffline(true);
+  await expect(chip(page)).toHaveText('Offline');
+  await page.getByRole('button', { name: 'Sync: Offline' }).click();
+  await expect(drawer(page).getByRole('status')).toContainText('You are offline.');
+  await expect(drawer(page).getByText(/^Last copy from the server: .+\.$/)).toBeVisible();
+  await expect(drawer(page).getByRole('button', { name: 'Check for updates' })).toHaveCount(0);
+  await drawer(page).getByRole('button', { name: 'Close' }).click();
+  await context.setOffline(false);
+  await expect(chip(page)).toHaveText('Saved');
 });

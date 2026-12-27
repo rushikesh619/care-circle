@@ -22,6 +22,8 @@ type Props = {
   /** Why the menus cannot be used right now; '' when they can. */
   blocked: string;
   sosAvailable: boolean;
+  /** The Sync chip: whether everything is saved. It stays usable when the menus are not. */
+  sync: ReactNode;
   bell: ReactNode;
   onSwitch: (groupId: string) => void;
   onCreate: () => void;
@@ -97,6 +99,7 @@ export function AppHeader(p: Props) {
         )}
       </div>
       <div className="app-header-actions">
+        {p.sync}
         <button
           type="button"
           className="sos-button"

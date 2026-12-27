@@ -1634,9 +1634,18 @@ test('offline Taken is saved encrypted, shown as pending, never twice, and sent 
   expect(stored[0].plain).not.toContain('TAKEN');
   expect(stored[0].keyExtractable).toBe(false);
 
+  // The header chip counts what is waiting; the card's button opens the Sync drawer.
+  const chip = page.locator('.sync-chip');
+  await expect(chip).toHaveText('Offline · 1 waiting');
   await card.getByRole('button', { name: 'Review in Sync' }).click();
-  await expect(page.getByRole('heading', { name: 'Offline dose actions' })).toBeVisible();
-  await expect(page.getByText('Fictional tablet · Taken — pending sync')).toBeVisible();
+  const drawer = page.getByRole('dialog', { name: 'Sync' });
+  await expect(
+    drawer.getByRole('heading', { name: 'Dose actions recorded offline' }),
+  ).toBeVisible();
+  const queued = drawer.getByRole('listitem').filter({ hasText: 'Fictional tablet: Taken' });
+  await expect(queued).toContainText('Waiting to send');
+  // Offline there is nothing to send to.
+  await expect(drawer.getByRole('button', { name: 'Send now' })).toHaveCount(0);
   expect(state.acks).toHaveLength(0);
 
   await context.setOffline(false);
@@ -1645,8 +1654,13 @@ test('offline Taken is saved encrypted, shown as pending, never twice, and sent 
   expect(state.acks[0].match).toBe('"1"');
   expect(state.acks[0].key).toMatch(/^[0-9a-f-]{36}$/);
   expect(state.acks[0].body.status).toBe('TAKEN');
-  await expect(page.getByRole('heading', { name: 'Offline dose actions' })).toHaveCount(0);
+  await expect(drawer.getByRole('heading', { name: 'Dose actions recorded offline' })).toHaveCount(
+    0,
+  );
+  await expect(drawer.getByText('Everything is saved.')).toBeVisible();
+  await expect(chip).toHaveText('Saved');
   expect(await storedQueue(page)).toHaveLength(0);
+  await drawer.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Medications', exact: true }).click();
   await expect(page.getByText('Taken — pending sync')).toHaveCount(0);
 });
@@ -1680,9 +1694,6 @@ test('a refused offline action needs review, is not resent, and is discarded onl
   });
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Medications', exact: true }).click();
-  // The discard prompts on Sync are still browser dialogs, answered in order further down.
-  const answers = [];
-  page.on('dialog', (d) => (answers.shift() ?? ((x) => x.dismiss()))(d));
   await recordDose(page, 'Skipped', { reason: 'Felt unwell' });
   await expect(page.getByText('Skipped — pending sync')).toBeVisible();
 
@@ -1697,18 +1708,31 @@ test('a refused offline action needs review, is not resent, and is discarded onl
   await expect(card.getByText('Someone already recorded this dose.')).toBeVisible();
   await expect(card.getByRole('button', { name: 'Taken' })).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Sync', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Send now' })).toHaveCount(0);
+  // The chip in the header says the person is needed, and opens the drawer.
+  await page.getByRole('button', { name: 'Sync: Needs you' }).click();
+  const drawer = page.getByRole('dialog', { name: 'Sync' });
+  await expect(drawer.getByRole('status').first()).toHaveText('1 change needs you.');
+  await expect(drawer.getByRole('button', { name: 'Send now' })).toHaveCount(0);
+  const refused = drawer.getByRole('listitem').filter({ hasText: 'Fictional tablet: Skipped' });
+  await expect(refused).toContainText('Needs you');
+  await expect(refused).toContainText('Someone already recorded this dose.');
   // The canonical record is shown next to the refused action (Phase 4c).
-  await expect(page.locator('.current-record')).toHaveText(
+  await expect(drawer.locator('.current-record')).toHaveText(
     /^Current record: Taken at .+ by QA carer\.$/,
   );
-  answers.push((d) => d.dismiss());
-  await page.getByRole('button', { name: 'Discard' }).click();
-  await expect(page.getByText('Fictional tablet · Skipped — needs review')).toBeVisible();
-  answers.push((d) => d.accept());
-  await page.getByRole('button', { name: 'Discard' }).click();
-  await expect(page.getByRole('heading', { name: 'Offline dose actions' })).toHaveCount(0);
+  // Discarding asks first, in a dialog of the app, and says what it does and does not do.
+  await refused.getByRole('button', { name: 'Discard: Fictional tablet: Skipped' }).click();
+  const question = page.getByRole('dialog', { name: 'Discard this dose action?' });
+  await expect(question).toContainText('It has not been sent.');
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(refused).toBeVisible();
+  expect(await storedQueue(page)).toHaveLength(1);
+  await refused.getByRole('button', { name: 'Discard: Fictional tablet: Skipped' }).click();
+  await question.getByRole('button', { name: 'Discard', exact: true }).click();
+  await expect(drawer.getByRole('heading', { name: 'Dose actions recorded offline' })).toHaveCount(
+    0,
+  );
+  await expect(drawer.getByText('Everything is saved.')).toBeVisible();
   expect(await storedQueue(page)).toHaveLength(0);
   expect(state.acks).toHaveLength(1);
 });
@@ -1761,7 +1785,8 @@ test('after losing access, queued actions are removed unrecorded and the circle 
   // The revoked circle's records are gone; nothing of the dose is shown.
   await expect(page.getByText('Fictional tablet')).toHaveCount(0);
   await expect(page.getByText('Synthetic QA circle')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Offline dose actions' })).toHaveCount(0);
+  // Nothing is left waiting or asking for the person, wherever the account lands.
+  await expect(page.locator('.sync-chip.sync-waiting, .sync-chip.sync-attention')).toHaveCount(0);
 });
 
 test('another account never sends stored actions; the user deletes them or signs out', async ({

@@ -119,6 +119,19 @@ const paths = {
     </>
   ),
   forward: <path d="M9 6l6 6-6 6" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 8v4l3 2" />
+    </>
+  ),
+  offline: (
+    <>
+      <path d="M8 18h9a4 4 0 0 0 1.5-7.7A6 6 0 0 0 9.5 7" />
+      <path d="M6.5 9.5A4.5 4.5 0 0 0 8 18" />
+      <path d="M4 4l16 16" />
+    </>
+  ),
   help: (
     <>
       <circle cx="12" cy="12" r="9" />

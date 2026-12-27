@@ -50,15 +50,7 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
     const dismiss = page.getByRole('button', { name: 'Dismiss notification' });
     if (await dismiss.count()) await dismiss.first().click();
     await expect(dismiss).toHaveCount(0);
-    for (const tab of [
-      'Overview',
-      'Handovers',
-      'Medications',
-      'Vault',
-      'Timeline',
-      'Team',
-      'Sync',
-    ]) {
+    for (const tab of ['Overview', 'Handovers', 'Medications', 'Vault', 'Timeline', 'Team']) {
       const button = nav.getByRole('button', { name: tab, exact: true });
       await button.click();
       await expect(button).toHaveAttribute('aria-current', 'page');
@@ -79,6 +71,15 @@ test('QA-UI-02 real caregiver workspace journeys, accessibility and responsive l
         fullPage: true,
       });
     }
+    // Sync is a chip in the header that opens a drawer, not a page in the menu.
+    await expect(nav.getByRole('button', { name: 'Sync', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Sync: Saved' }).click();
+    const sync = page.getByRole('dialog', { name: 'Sync' });
+    await expect(sync.getByText('Everything is saved.')).toBeVisible();
+    await accessible(page, 'Sync drawer');
+    await page.screenshot({ path: testInfo.outputPath('Sync.png'), animations: 'disabled' });
+    await page.keyboard.press('Escape');
+    await expect(sync).toHaveCount(0);
     // The Emergency view behind the SOS button.
     await page.getByRole('button', { name: 'SOS: emergency details' }).click();
     const emergency = page.getByRole('dialog', { name: 'Emergency' });

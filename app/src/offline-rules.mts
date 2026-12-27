@@ -2,7 +2,7 @@
 // after the connection drops; nothing here is written to storage.
 
 /** Sections that work from the in-memory snapshot. Every other section needs a connection. */
-export const OFFLINE_TABS: readonly string[] = ['Overview', 'Team', 'Medications', 'Sync'];
+export const OFFLINE_TABS: readonly string[] = ['Overview', 'Team', 'Medications'];
 
 /** Cached records are shown for at most 24 hours after the last confirmed snapshot (doc 04). */
 export const OFFLINE_CACHE_LIFETIME_MS = 24 * 3600000;
