@@ -32,7 +32,8 @@ export type TodayDose = {
 };
 /** Where a line of the page leads. */
 export type TodayTarget =
-  { page: 'Handovers'; taskId?: string } | { page: 'Medications' | 'Vault' | 'Team' };
+  | { page: 'Handovers'; taskId?: string }
+  | { page: 'Medications' | 'Vault' | 'Team' };
 
 const dayNumber = (day: string): number | null => {
   const at = Date.parse(day + 'T00:00:00Z');
