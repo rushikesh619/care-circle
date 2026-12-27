@@ -80,7 +80,7 @@ export type DoseSummaryBody = {
   end: string;
   today: string;
   days: DayCounts[];
-  medications: Array<SummaryMedicine & { days: MedicineDay[] }>;
+  medications: Array<Omit<SummaryMedicine, 'id'> & { medicationId: string; days: MedicineDay[] }>;
   truncated: boolean;
 };
 
@@ -169,7 +169,10 @@ export function summarize(
     end: window.dates[SUMMARY_DAYS - 1],
     today: window.today,
     days: totals,
-    medications: listed.slice(0, MAX_SUMMARY_MEDICINES),
+    // The contract names a medicine's id `medicationId`; the response shaper fills only `id` itself.
+    medications: listed
+      .slice(0, MAX_SUMMARY_MEDICINES)
+      .map(({ id, ...medicine }) => ({ medicationId: id, ...medicine })),
     truncated,
   };
 }
