@@ -443,6 +443,12 @@ provider for longer retention (checked 26 December 2026).
 
 ## Getting started list: what the device keeps (UI/UX step 15, 26 December 2026)
 
+Light or dark colours (Settings → Appearance, UI/UX step 25) are kept per device and browser in
+`localStorage` under `ovi.theme.v1`: one of `device`, `light` or `dark`, nothing else. The value
+is read strictly (`readChoice` in `app/src/theme-rules.mts`; anything else means "Same as device"),
+is never sent to the server and is not removed at sign-out, because it describes the device, not
+the person. If the browser refuses storage the choice applies until the page is closed.
+
 The "Getting started" card on Overview makes no request of its own: it counts emergency contacts,
 medicines, members and open handovers in the records the page already holds.
 

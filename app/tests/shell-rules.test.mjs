@@ -8,9 +8,10 @@ import {
   settingsSections,
 } from '../src/shell-rules.mts';
 
-test('settings sections: four, each with a summary and a distinct element id', () => {
+test('settings sections: five, each with a summary and a distinct element id', () => {
   assert.deepEqual(settingsSections, [
     'Profile',
+    'Appearance',
     'Account security',
     'Notification settings',
     'Privacy and data',
@@ -19,6 +20,7 @@ test('settings sections: four, each with a summary and a distinct element id', (
   const ids = settingsSections.map(sectionId);
   assert.deepEqual(ids, [
     'settings-profile',
+    'settings-appearance',
     'settings-account-security',
     'settings-notification-settings',
     'settings-privacy-and-data',

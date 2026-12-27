@@ -16,6 +16,43 @@
   min-height: 100vh;
   background: #f5f7fa;
 }
+/* The Care ring in the loader and the brand block. */
+.ovi-mark-ring {
+  stroke: #087b70;
+}
+.ovi-mark-dot {
+  fill: #172d35;
+}
+/*
+ * Dark mode. Before the app script runs, the device's own setting is all that is known; once it
+ * runs, theme.ts sets data-theme on <html> from the choice in Settings → Appearance.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ovi-loader {
+    color: #a3b3ba;
+  }
+  :root:not([data-theme='light']) .ovi-loader-boot {
+    background: #060a0c;
+  }
+  :root:not([data-theme='light']) .ovi-mark-ring {
+    stroke: #3fb3a6;
+  }
+  :root:not([data-theme='light']) .ovi-mark-dot {
+    fill: #e6edf0;
+  }
+}
+:root[data-theme='dark'] .ovi-loader {
+  color: #a3b3ba;
+}
+:root[data-theme='dark'] .ovi-loader-boot {
+  background: #060a0c;
+}
+:root[data-theme='dark'] .ovi-mark-ring {
+  stroke: #3fb3a6;
+}
+:root[data-theme='dark'] .ovi-mark-dot {
+  fill: #e6edf0;
+}
 .ovi-loader-mark {
   width: 72px;
   height: 72px;

@@ -368,6 +368,7 @@ test('account menu opens Settings by section and signs out', async ({ page }) =>
   const sections = page.getByRole('navigation', { name: 'Settings sections' });
   await expect(sections.getByRole('button')).toHaveText([
     'Profile',
+    'Appearance',
     'Account security',
     'Notification settings',
     'Privacy and data',

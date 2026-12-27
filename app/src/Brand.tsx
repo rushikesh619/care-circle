@@ -1,12 +1,35 @@
 // Ovi brand block and loading screen. Styles for the loader live in public/boot.css so the same
 // spinner shows before the app script loads (index.html) and while the app is loading data.
 
+/**
+ * The Care ring mark, decorative. Drawn here rather than from /ovi-mark.svg, so its colours come
+ * from boot.css and follow light and dark mode.
+ */
+export function OviMark({ className }: { className: string }) {
+  return (
+    <svg className={className} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <circle
+        className="ovi-mark-ring"
+        cx="32"
+        cy="32"
+        r="22"
+        fill="none"
+        strokeWidth="7"
+        strokeLinecap="round"
+        strokeDasharray="10.4 12.64"
+        transform="rotate(-13.5 32 32)"
+      />
+      <circle className="ovi-mark-dot" cx="32" cy="32" r="7.5" />
+    </svg>
+  );
+}
+
 /** Sidebar and auth-header brand: Care ring mark, lower-case wordmark and descriptor. */
 export function Brand() {
   return (
     <div className="brand">
       {/* Decorative: the name is in the text next to it. */}
-      <img className="brand-logo" src="/ovi-mark.svg" alt="" />
+      <OviMark className="brand-logo" />
       <div>
         <strong>ovi</strong>
         <small>CARE COORDINATION</small>
@@ -25,15 +48,15 @@ export function Loader({ label }: { label: string }) {
             cx="32"
             cy="32"
             r="22"
+            className="ovi-mark-ring"
             fill="none"
-            stroke="#087B70"
             strokeWidth="7"
             strokeLinecap="round"
             strokeDasharray="10.4 12.64"
             transform="rotate(-13.5 32 32)"
           />
         </g>
-        <circle cx="32" cy="32" r="7.5" fill="#172D35" />
+        <circle className="ovi-mark-dot" cx="32" cy="32" r="7.5" />
       </svg>
       <p className="ovi-loader-label">{label}</p>
     </div>

@@ -42,6 +42,7 @@ const hasRecords = (page: WorkspacePage): boolean => recordPages.includes(page);
 
 const sectionSlugs: Record<SettingsSection, string> = {
   Profile: 'profile',
+  Appearance: 'appearance',
   'Account security': 'security',
   'Notification settings': 'notifications',
   'Privacy and data': 'privacy',
