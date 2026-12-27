@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.23.1",
+    "version": "2.24.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -8232,6 +8232,159 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DosePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or purged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/groups/{groupId}/dose-summary": {
+      "get": {
+        "operationId": "get_groups_groupId_dose_summary",
+        "summary": "Seven days of doses per medicine",
+        "description": "Counts and marks of the doses of seven calendar days on the care circle's clock, ending on `end` (today when omitted): per day for the circle, and per medicine and day. Scheduled doses are marks in time order (TAKEN, SKIPPED, MISSED, SCHEDULED for not yet marked); cancelled doses and as-needed doses taken are counted. A medicine is listed when it was current during the window or has a dose in it. Same visibility as the dose list: every active member. `truncated` is true when more records exist than one answer reads.",
+        "x-authorized-roles": "All active group members",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "description": "The last of the seven days (YYYY-MM-DD on the care circle's clock). Defaults to today.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoseSummary"
                 }
               }
             }
@@ -18288,6 +18441,197 @@
           }
         },
         "required": ["name"]
+      },
+      "DoseSummaryDay": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "taken": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "missed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "notYet": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "cancelled": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "asNeeded": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          }
+        },
+        "required": [
+          "date",
+          "taken",
+          "skipped",
+          "missed",
+          "notYet",
+          "cancelled",
+          "asNeeded"
+        ]
+      },
+      "DoseSummaryMedicineDay": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "marks": {
+            "type": "array",
+            "maxItems": 48,
+            "items": {
+              "type": "string",
+              "enum": [
+                "TAKEN",
+                "SKIPPED",
+                "MISSED",
+                "SCHEDULED"
+              ]
+            }
+          },
+          "cancelled": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "asNeeded": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          }
+        },
+        "required": [
+          "date",
+          "marks",
+          "cancelled",
+          "asNeeded"
+        ]
+      },
+      "DoseSummaryMedicine": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "medicationId": {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "dosage": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "instructions": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "days": {
+            "type": "array",
+            "minItems": 7,
+            "maxItems": 7,
+            "items": {
+              "$ref": "#/components/schemas/DoseSummaryMedicineDay"
+            }
+          }
+        },
+        "required": [
+          "medicationId",
+          "name",
+          "dosage",
+          "instructions",
+          "isActive",
+          "days"
+        ]
+      },
+      "DoseSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "groupId": {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          "timezone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          },
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "days": {
+            "type": "array",
+            "minItems": 7,
+            "maxItems": 7,
+            "items": {
+              "$ref": "#/components/schemas/DoseSummaryDay"
+            }
+          },
+          "medications": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/DoseSummaryMedicine"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "groupId",
+          "timezone",
+          "start",
+          "end",
+          "today",
+          "days",
+          "medications",
+          "truncated"
+        ]
       }
     }
   }

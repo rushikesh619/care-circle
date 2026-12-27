@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.23.1). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.24.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
@@ -462,6 +462,39 @@ export type ConsentSummary = {
   recordedBy?: string | null;
 };
 export type HealthEntry = { name: string; details?: string };
+export type DoseSummaryDay = {
+  date: string;
+  taken: number;
+  skipped: number;
+  missed: number;
+  notYet: number;
+  cancelled: number;
+  asNeeded: number;
+};
+export type DoseSummaryMedicineDay = {
+  date: string;
+  marks: Array<'TAKEN' | 'SKIPPED' | 'MISSED' | 'SCHEDULED'>;
+  cancelled: number;
+  asNeeded: number;
+};
+export type DoseSummaryMedicine = {
+  medicationId: string;
+  name: string;
+  dosage: string;
+  instructions: string;
+  isActive: boolean;
+  days: Array<DoseSummaryMedicineDay>;
+};
+export type DoseSummary = {
+  groupId: string;
+  timezone: string;
+  start: string;
+  end: string;
+  today: string;
+  days: Array<DoseSummaryDay>;
+  medications: Array<DoseSummaryMedicine>;
+  truncated: boolean;
+};
 export type VaultStatus = { enabled: boolean; virusScanning?: boolean };
 export interface ApiSchemas {
   Error: ApiErrorBody;
@@ -520,5 +553,9 @@ export interface ApiSchemas {
   NotificationPreferences: NotificationPreferences;
   ConsentSummary: ConsentSummary;
   HealthEntry: HealthEntry;
+  DoseSummaryDay: DoseSummaryDay;
+  DoseSummaryMedicineDay: DoseSummaryMedicineDay;
+  DoseSummaryMedicine: DoseSummaryMedicine;
+  DoseSummary: DoseSummary;
   VaultStatus: VaultStatus;
 }

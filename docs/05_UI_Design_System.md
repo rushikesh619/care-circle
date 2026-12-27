@@ -739,3 +739,29 @@ the choice says what is in use now ("Follows this device, which is set to dark n
 - Checked by `tooling/e2e/appearance.spec.mjs` and the live QA-UI-06
   (`tooling/live-e2e/dark-mode.spec.mjs`), which runs the axe checks, colour contrast included,
   on the sign-in screen, the six pages, the Emergency view and Settings in dark mode.
+
+### Week view on Medications (UI/UX step 26; REST 2.24.0)
+
+Medications has three views: **Doses** (one day), **Week** (new) and **Medicines**. Owner decisions
+27 December 2026: the last seven days ending today, with "Earlier" and "Later"; one summary request
+on the server (`GET /groups/{groupId}/dose-summary`, `docs/03`).
+
+- Heading: "Last 7 days · 21–27 December" for the week that ends today, otherwise the dates
+  ("28 November – 4 December", with the year when it is not this year). "Earlier" and "Later" move
+  by seven days; "Later" is disabled on the week that ends today.
+- The line under it, with the progress bar: "23 of 28 doses taken · 2 missed · 1 skipped · 2 still
+  to come today · 3 as needed" (cancelled doses are left out; "not marked yet" for an earlier week).
+- A legend: Taken (tick), Missed (!), Skipped (dash), Not yet (empty circle), and "+1 As needed" when
+  the week has any. A mark is never colour alone: each has its sign, and the legend and the box's
+  name say it in words.
+- One card per medicine in name order: name and dose, its instructions, "Stopped" for a medicine
+  no longer given, then seven day boxes (weekday, day, marks in time order, "+N" for as-needed).
+  Today's box has a teal frame and `aria-current="date"`. Each box is a button named in words
+  ("Open Wednesday 23 December for Amlodipine: 1 taken, 1 missed") and opens that day on Doses.
+- On a phone the boxes stay in one row of seven and the marks stack.
+- Loading placeholders on the first load; another week keeps the one on screen, dimmed. A failed
+  load says "The week could not be loaded." with "Try again"; a week with no medicine says so.
+- The week is read again with every fresh set of records, so a dose recorded on Doses or Today
+  shows here at once.
+- Code: `app/src/DoseWeek.tsx`, `app/src/dose-week-rules.mts`; styles under "Medications → Week".
+

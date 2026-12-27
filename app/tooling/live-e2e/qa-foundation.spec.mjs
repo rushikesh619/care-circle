@@ -236,6 +236,21 @@ test('QA-UI-03 real medication acknowledgement persists and survives reload', as
     await expect(recorded).toBeVisible();
     await expect(recorded.getByRole('button', { name: 'Taken', exact: true })).toHaveCount(0);
     await accessible(page, 'medication acknowledged');
+    // The Week view reads the real seven-day summary: the dose just recorded shows as taken today.
+    await page
+      .getByRole('navigation', { name: 'Medication views' })
+      .getByRole('button', { name: 'Week', exact: true })
+      .click();
+    await expect(page.getByRole('heading', { name: /^Last 7 days · / })).toBeVisible();
+    await expect(page.getByText(/^1 of \d+ doses? taken/)).toBeVisible();
+    await expect(page.locator('.week-day[aria-current="date"] .mark-taken').first()).toBeVisible();
+    await accessible(page, 'week view');
+    expect(
+      await page.evaluate(
+        () => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth + 1,
+      ),
+      'week view fits the screen',
+    ).toBe(true);
     // The other view of the page: what is prescribed.
     await page
       .getByRole('navigation', { name: 'Medication views' })
