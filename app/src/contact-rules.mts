@@ -49,7 +49,7 @@ export function moveContact<T>(contacts: readonly T[], index: number, by: -1 | 1
   const to = index + by,
     next = [...contacts];
   if (index < 0 || index >= next.length || to < 0 || to >= next.length) return next;
-  [next[index], next[to]] = [next[to] as T, next[index] as T];
+  [next[index], next[to]] = [next[to], next[index]];
   return next;
 }
 

@@ -97,7 +97,7 @@ export function firstToCall(contacts: readonly EmergencyContact[] | undefined): 
   return {
     first: all.slice(0, FIRST_TO_CALL).map(({ numbers, ...entry }) => ({
       ...entry,
-      number: numbers[0] as CallNumber,
+      number: numbers[0],
       moreNumbers: numbers.length - 1,
     })),
     total: all.length,
