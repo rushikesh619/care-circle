@@ -1,7 +1,8 @@
 // The workspace menu (UI/UX step 20): an icon and a name for every page, and a count where
 // something is waiting. On a wide screen it is the list in the sidebar. On a phone it is a bar
 // at the bottom of the screen with four pages and "More", which opens a sheet with the rest.
-// Rules in nav-rules.mts.
+// Rules in nav-rules.mts. The simple view of a care recipient (UI/UX step 28) passes its own three
+// pages and their names: all of them fit on the bar, so there is no "More".
 import { Fragment, useId, useState } from 'react';
 import {
   behindMore,
@@ -23,13 +24,21 @@ export function WorkspaceNav({
   disabled,
   counts,
   onGo,
+  pages,
+  labels,
 }: {
   /** The open page; '' while Settings or another full view is in front. */
   current: string;
   disabled: boolean;
   counts: MenuCounts;
   onGo: (page: MenuPage) => void;
+  /** The pages to offer, when not the full menu. */
+  pages?: readonly MenuPage[];
+  /** Other names for pages, shown in place of theirs. */
+  labels?: Partial<Record<MenuPage, string>>;
 }) {
+  const shown = pages ?? menuPages,
+    few = !!pages;
   const [more, setMore] = useState(false);
   const ids = useId();
   const item = (page: MenuPage, place: 'menu' | 'sheet') => {
@@ -43,7 +52,9 @@ export function WorkspaceNav({
         <button
           type="button"
           // A page behind "More" is in the sidebar on a wide screen, and in the sheet on a phone.
-          className={'nav-item' + (place === 'menu' && !onBar(page) ? ' nav-item-wide' : '')}
+          className={
+            'nav-item' + (place === 'menu' && !few && !onBar(page) ? ' nav-item-wide' : '')
+          }
           aria-current={current === page ? 'page' : undefined}
           aria-describedby={describedBy}
           disabled={disabled}
@@ -53,7 +64,7 @@ export function WorkspaceNav({
           }}
         >
           <Icon name={pageIcons[page]} size={20} />
-          <span className="nav-label">{page}</span>
+          <span className="nav-label">{labels?.[page] ?? page}</span>
           {badge && (
             <span className="nav-count" aria-hidden="true">
               {badge}
@@ -73,25 +84,27 @@ export function WorkspaceNav({
   return (
     <>
       <nav aria-label="Care workspace">
-        {menuPages.map((page) => item(page, 'menu'))}
-        <button
-          type="button"
-          className="nav-item nav-more"
-          aria-haspopup="dialog"
-          aria-current={behindMore(current) ? 'true' : undefined}
-          aria-describedby={moreBadge ? ids + 'more' : undefined}
-          disabled={disabled}
-          onClick={() => setMore(true)}
-        >
-          <Icon name="more" size={20} />
-          <span className="nav-label">More</span>
-          {moreBadge && (
-            <span className="nav-count" aria-hidden="true">
-              {moreBadge}
-            </span>
-          )}
-        </button>
-        {moreBadge && (
+        {shown.map((page) => item(page, 'menu'))}
+        {!few && (
+          <button
+            type="button"
+            className="nav-item nav-more"
+            aria-haspopup="dialog"
+            aria-current={behindMore(current) ? 'true' : undefined}
+            aria-describedby={moreBadge ? ids + 'more' : undefined}
+            disabled={disabled}
+            onClick={() => setMore(true)}
+          >
+            <Icon name="more" size={20} />
+            <span className="nav-label">More</span>
+            {moreBadge && (
+              <span className="nav-count" aria-hidden="true">
+                {moreBadge}
+              </span>
+            )}
+          </button>
+        )}
+        {!few && moreBadge && (
           <span id={ids + 'more'} className="visually-hidden">
             {countWords('Team', waiting)}
           </span>

@@ -765,3 +765,25 @@ on the server (`GET /groups/{groupId}/dose-summary`, `docs/03`).
   shows here at once.
 - Code: `app/src/DoseWeek.tsx`, `app/src/dose-week-rules.mts`; styles under "Medications → Week".
 
+### Simple view for the care recipient (UI/UX step 28; no API change)
+
+Owner decisions 27 December 2026: only members whose role in the open circle is care recipient get
+it; their menu has three pages, **My day**, **Medicines** and **Family**, with "Show the full app".
+
+- Menu: My day (Overview), Medicines (Medications), Family (Team), with the same icons; the page
+  title follows the menu name. On a phone the bottom bar holds the three, without "More". A page
+  outside the menu that a link or the bell opens keeps its own name.
+- Body text is 18 px on every page of the simple view (`.simple-view`).
+- My day (`app/src/MyDay.tsx`), under the title and date: "Good afternoon, Sunita" (the hour on the
+  circle's clock, the first name); **Your medicines**: the next dose large ("Next · 2:00 PM",
+  name and dose, instructions) with "I took it" (primary, full width, 60 px) and "I did not take
+  it", which open the recording dialog used everywhere; then the rest of today's doses; with
+  nothing left, "Nothing more today: every medicine of today has been recorded." **Coming up**: the
+  next open handovers of the next 7 days, read only; an overdue one is left out. **Call family**:
+  the first two contacts in the emergency view's order, ambulance first, each with its call
+  button (`app/src/CallList.tsx`, shared with the emergency card). **Open my emergency details**:
+  a full-width button with a red border that opens the Emergency view.
+- "Show the full app" (a link under every page) switches to the full workspace; "Back to the simple
+  view" (a link under Today's date) returns. The choice is kept per person, circle and device.
+- Offline, My day shows the last copy and says to record a dose on Medicines.
+
