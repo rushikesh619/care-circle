@@ -188,13 +188,16 @@ function fullDate(daysBack) {
     .format(Date.now() - daysBack * day)
     .split('-')
     .map(Number);
-  return new Intl.DateTimeFormat('en-GB', {
+  // Put together from its parts: Node and the browsers do not agree on the comma.
+  const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'UTC',
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
-  }).format(Date.UTC(y, m - 1, d));
+  }).formatToParts(Date.UTC(y, m - 1, d));
+  const part = (type) => parts.find((p) => p.type === type).value;
+  return part('weekday') + ', ' + part('day') + ' ' + part('month') + ' ' + part('year');
 }
 
 test('entries are gathered under the day they happened, with the time on each card', async ({

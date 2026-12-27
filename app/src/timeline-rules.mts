@@ -59,12 +59,15 @@ export function dayIn(iso: string, zone: string): string {
   const at = new Date(iso);
   if (Number.isNaN(+at)) return '';
   try {
-    return new Intl.DateTimeFormat('en-CA', {
+    const parts = new Intl.DateTimeFormat('en-GB', {
       timeZone: zone,
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
-    }).format(at);
+    }).formatToParts(at);
+    const part = (type: Intl.DateTimeFormatPartTypes) =>
+      parts.find((p) => p.type === type)?.value ?? '';
+    return part('year') + '-' + part('month') + '-' + part('day');
   } catch {
     return '';
   }
@@ -75,20 +78,26 @@ const dayNumber = (day: string): number | null => {
   return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000 : null;
 };
 
-/** "Today", "Yesterday", or the date in full ("Saturday, 12 December 2026"). */
+/**
+ * "Today", "Yesterday", or the date in full ("Saturday, 12 December 2026"). The date is put
+ * together from its parts, because browsers do not agree on the comma after the weekday.
+ */
 export function dayHeading(day: string, today: string): string {
   const at = dayNumber(day),
     now = dayNumber(today);
   if (at === null) return 'Earlier';
   if (now !== null && at === now) return 'Today';
   if (now !== null && at === now - 1) return 'Yesterday';
-  return new Intl.DateTimeFormat('en-GB', {
+  const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'UTC',
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
-  }).format(at * 86_400_000);
+  }).formatToParts(at * 86_400_000);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? '';
+  return part('weekday') + ', ' + part('day') + ' ' + part('month') + ' ' + part('year');
 }
 
 export type DayGroup<T> = { day: string; heading: string; entries: T[] };
