@@ -7,6 +7,19 @@ const paths = {
     </>
   ),
   'chevron-down': <path d="M6 9l6 6 6-6" />,
+  home: (
+    <>
+      <path d="M4 11l8-7 8 7" />
+      <path d="M6 10v10h12V10" />
+      <path d="M10 20v-5h4v5" />
+    </>
+  ),
+  pill: (
+    <>
+      <path d="M5 19a5 5 0 0 1 0-7l7-7a5 5 0 0 1 7 7l-7 7a5 5 0 0 1-7 0z" />
+      <path d="M8.5 8.5l7 7" />
+    </>
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
   join: <path d="M15 7h2a5 5 0 0 1 0 10h-2M9 17H7A5 5 0 0 1 7 7h2M8 12h8" />,
   settings: (

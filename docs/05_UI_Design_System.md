@@ -502,3 +502,43 @@ with these addresses (`app/server/notification-links.mts`):
 Signed out, the person signs in first and then lands on that page. No email is sent about a
 document, so there is no Vault link. The invitation email's link is an invitation link and is
 unchanged. Timeline entries that open their record are step 22, which uses these addresses.
+
+### Workspace menu: icons, counts, bottom bar on phones (UI/UX step 20, part 1; no API change)
+
+Code: `app/src/WorkspaceNav.tsx`; rules in `app/src/nav-rules.mts`. One landmark, "Care
+workspace", on every screen size.
+
+| Page | Icon | On a phone |
+| ---- | ---- | ---------- |
+| Overview | House | On the bar |
+| Handovers | Clipboard | On the bar |
+| Medications | Pill | On the bar |
+| Vault | Page | On the bar |
+| Timeline | Clock | Behind "More" |
+| Team | People | Behind "More" |
+
+- **Wide screen** (from 741 px): the list in the sidebar, icon then name, as before with icons.
+- **Phone**: a bar fixed to the bottom of the screen with five places: Overview, Handovers,
+  Medications, Vault and "More" (icon above name, each at least 44 px). The page ends above the
+  bar, also on phones with a home indicator. Before, the menu was two rows of buttons above every
+  page.
+- **"More"** opens a sheet from the bottom with the pages that are not on the bar. Choosing one
+  closes the sheet; Escape, the close button and the browser's Back close it too, and focus
+  returns to "More". While Timeline or Team is open, "More" is the marked item
+  (`aria-current="true"`) and the page is marked inside the sheet.
+- **Icons are decoration.** The name is always shown; nothing is told by an icon alone.
+- **Count on Team.** The administrator of the open circle sees how many join requests are
+  waiting: a figure up to 9, then "9+". On a phone the same figure is also on "More". The
+  figure is hidden from screen readers; its meaning is read after the item's name ("Team, 2 join
+  requests are waiting"), so the item is still called "Team". It is counted again with every
+  fresh set of records and whenever the unread count moves; a failed count shows nothing (Team
+  itself still lists the requests). Family members, caregivers and the care recipient have no
+  count, and their screens do not ask for one.
+- **What is marked.** The open page; none while Settings or the create or join view is in
+  front, and none on the Notifications page (the bell is marked there).
+- **Disabled** while a save runs, while a change waits in Sync, and until a care circle is open.
+
+Unread notifications stay on the header bell, and waiting offline actions on the Sync chip, so
+neither is repeated in the menu.
+
+Part 2 of this step: filters open as a sheet on phones.

@@ -1,4 +1,39 @@
-// Steps through the workspace header that several browser tests share.
+// Steps through the workspace header and menu that several browser tests share.
+
+/**
+ * Opens a page from the workspace menu. On a phone the menu is a bar at the bottom of the
+ * screen and Timeline and Team are behind "More" (UI/UX step 20); on a wide screen every page
+ * is in the sidebar.
+ */
+export async function goTo(page, name) {
+  const menu = page.getByRole('navigation', { name: 'Care workspace' });
+  await menu.waitFor();
+  const direct = menu.getByRole('button', { name, exact: true });
+  if (await direct.isVisible()) return direct.click();
+  await menu.getByRole('button', { name: 'More', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'More' })
+    .getByRole('button', { name, exact: true })
+    .click();
+}
+
+/**
+ * Reloads the page the way the browser's reload button does. Use it where a test looks at the
+ * address or the browser's history afterwards. Found with a diagnostic run in three engines
+ * (27 December 2026):
+ * - Firefox under Playwright: `page.reload()` on an address with a "#" part is a new navigation,
+ *   not a reload. It adds a history entry and loses the entry's state. `location.reload()` is a
+ *   true reload, like the button.
+ * - WebKit under Playwright: any reload after the history was moved back or forward hangs or
+ *   crashes the page, also on a page with no app code. So a test reloads before it uses Back
+ *   or Forward, never after.
+ */
+export async function reload(page) {
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.evaluate(() => globalThis.location.reload()).catch(() => {}),
+  ]);
+}
 
 /** Opens Settings from the account menu, then one of its sections when `section` is given. */
 export async function openSettings(page, section) {

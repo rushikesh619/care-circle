@@ -38,6 +38,8 @@ import { Icon } from './ui/Icon';
 import { headerBlocked, type SettingsSection } from './shell-rules.mts';
 import { pageTitle, routeFor, type Route } from './route-rules.mts';
 import { usePageAddress } from './use-page-address';
+import { WorkspaceNav } from './WorkspaceNav';
+import { WAITING_LIMIT } from './nav-rules.mts';
 import { SyncChip, SyncDrawer } from './SyncStatus';
 import { describeChange, HELD_TITLE, syncState } from './sync-rules.mts';
 import { enumLabel } from './list-query.mts';
@@ -96,8 +98,6 @@ import { consentLine } from './onboarding-rules.mts';
 import { checklistCommand, journalIdentity } from './retry-journal-rules.mts';
 import { recoverRetry, saveRetry, removeRetry, markRetryReview } from './retry-journal.mts';
 import { formatContactPhones } from './phone-rules.mts';
-// Sidebar destinations. The Notifications page is not one of them: it opens from the header bell.
-const tabs = ['Overview', 'Handovers', 'Medications', 'Vault', 'Timeline', 'Team'];
 class ApiError extends Error {
   constructor(
     public status: number,
@@ -217,6 +217,8 @@ function App() {
     [tab, setTab] = useState('Overview'),
     // Unread notifications for the header bell, and a handover opened from a notification.
     [unread, setUnread] = useState(0),
+    // Join requests waiting for this administrator's answer, for the count on Team in the menu.
+    [waitingRequests, setWaitingRequests] = useState(0),
     [focusTask, setFocusTask] = useState(''),
     // That handover was opened by its address (a link, Back or a reload), not from the bell.
     [focusFromLink, setFocusFromLink] = useState(false),
@@ -987,6 +989,33 @@ function App() {
   useEffect(() => {
     if (token && online && snapshotTime) void loadUnread();
   }, [token, online, snapshotTime, loadUnread]);
+  // Join requests waiting in the open circle, for its administrator. Best effort, like the
+  // unread count: on failure the menu shows no count and Team itself still lists them.
+  const loadWaitingRequests = useLatestCallback(async (group: string) => {
+    const identity = sessionIdentity(current.current.token);
+    if (!identity || offlineRef.current || !navigator.onLine) return;
+    try {
+      const page = parseResponse(
+        'AdminRedemptionPage',
+        await request(
+          '/groups/' + group + '/redemptions?limit=' + WAITING_LIMIT + '&status=PENDING_APPROVAL',
+          {},
+          false,
+        ),
+      );
+      if (sessionIdentity(current.current.token) === identity && current.current.gid === group)
+        setWaitingRequests(page.items.length);
+    } catch {
+      if (current.current.gid === group) setWaitingRequests(0);
+    }
+  });
+  // Counted with every fresh snapshot and whenever the unread count moves: a new request
+  // arrives as a notification, and an answer given on Team reloads the circle.
+  const administers = snap?.group.id === gid && snap?.group.role === 'PRIMARY_ADMIN';
+  useEffect(() => {
+    if (token && online && gid && administers && snapshotTime) void loadWaitingRequests(gid);
+    else setWaitingRequests(0);
+  }, [token, online, gid, administers, snapshotTime, unread, loadWaitingRequests]);
   const reloadLatest = useLatestCallback(reloadGroups);
   const snapshotLatest = useLatestCallback(loadSnapshot);
   const errorLatest = useLatestCallback(setError);
@@ -1879,18 +1908,13 @@ function App() {
       />
       <aside>
         <Brand />
-        <nav aria-label="Care workspace">
-          {tabs.map((t) => (
-            <button
-              key={t}
-              aria-current={tab === t ? 'page' : undefined}
-              disabled={busy || !!pending || !token}
-              onClick={() => navigate(t)}
-            >
-              {t}
-            </button>
-          ))}
-        </nav>
+        <WorkspaceNav
+          // Settings and the create and join views stand in front of the pages: none is marked.
+          current={settings || joining || onboard ? '' : tab}
+          disabled={busy || !!pending || !token || !gid}
+          counts={{ Team: waitingRequests }}
+          onGo={navigate}
+        />
         <p className="muted">
           Private care workspace
           <br />

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { goTo } from './shell-actions.mjs';
 
 // The Team page (UI/UX step 16): people, join requests and invitations on one page, with every
 // form in a dialog; inviting with a code to share or by email; one care recipient per circle;
@@ -255,10 +256,7 @@ async function openTeam(page, state) {
   await page.goto('/');
   await signIn(page);
   await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-  await page
-    .getByRole('navigation', { name: 'Care workspace' })
-    .getByRole('button', { name: 'Team', exact: true })
-    .click();
+  await goTo(page, 'Team');
   await expect(page.getByRole('heading', { name: 'Care team' })).toBeVisible();
 }
 const section = (page, name) => page.getByRole('region', { name });
@@ -578,10 +576,7 @@ test('a role is changed in a dialog; removing and making an administrator ask fi
   );
   await page.reload();
   await signIn(page);
-  await page
-    .getByRole('navigation', { name: 'Care workspace' })
-    .getByRole('button', { name: 'Team', exact: true })
-    .click();
+  await goTo(page, 'Team');
   await page.getByRole('button', { name: 'Actions for Asha' }).click();
   await page.getByRole('menuitem', { name: 'Make administrator' }).click();
   const promote = page.getByRole('dialog', { name: 'Make Asha an administrator?' });
