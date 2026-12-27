@@ -10,6 +10,8 @@ const userId = '000000000000000000000001',
   groupId = '000000000000000000000002',
   otherGroupId = '000000000000000000000012',
   foreignGroupId = '0000000000000000000000ff',
+  invitedGroupId = '000000000000000000000022',
+  inviteCode = 'Ab3-_'.repeat(8) + 'xyz',
   taskId = '000000000000000000000003',
   missingTaskId = '0000000000000000000000aa',
   timestamp = '2026-12-09T12:00:00Z';
@@ -80,6 +82,9 @@ const newState = () => ({
   snapshots: [],
   notes: [],
   notifications: [notification],
+  // The circles of the account; accepting the invitation adds one.
+  groups: [...groups],
+  accepts: [],
 });
 
 /** Mocks the server for an account in two care circles. */
@@ -106,10 +111,25 @@ async function mock(page, state) {
       state.session = false;
       return route.fulfill({ status: 204 });
     }
-    if (path === '/groups') return json({ items: groups, nextCursor: null });
+    if (path === '/groups') return json({ items: state.groups, nextCursor: null });
+    if (path === '/invites/accept' && method === 'POST') {
+      state.accepts.push(request.postDataJSON());
+      state.loadedBeforeJoining = state.snapshots.length;
+      state.groups = [...state.groups, circle(invitedGroupId, 'Invited recipient', 'CAREGIVER')];
+      return route.fulfill({
+        status: 202,
+        json: {
+          id: '000000000000000000000041',
+          groupId: invitedGroupId,
+          version: 1,
+          userId,
+          status: 'APPROVED',
+        },
+      });
+    }
     const circleOf = /^\/groups\/([0-9a-f]{24})\/(.+)$/.exec(path);
     if (circleOf) {
-      const group = groups.find((g) => g.id === circleOf[1]);
+      const group = state.groups.find((g) => g.id === circleOf[1]);
       if (!group) return error(route, 404, 'RESOURCE_NOT_FOUND');
       if (circleOf[2] === 'snapshot') {
         state.snapshots.push(group.id);
@@ -439,6 +459,46 @@ test('Back closes an open dialog first, asks before unsaved text is lost, and ke
   await at(page, home + '/timeline');
 });
 
+test('an accepted invitation opens the circle that was joined, not the one that was open', async ({
+  page,
+}) => {
+  const state = newState();
+  await workspace(page, state);
+  await nav(page, 'Handovers').click();
+  await switcher(page).click();
+  await page.getByRole('menuitem', { name: 'Join with an invitation' }).click();
+  await page.getByLabel('Invitation code').fill(inviteCode);
+  await page.getByRole('button', { name: 'Join circle' }).click();
+  // An invitation made for this person's address: a member at once, and that circle opens.
+  await expect(page.getByText('Invitation accepted.', { exact: true })).toBeVisible();
+  await expect(title(page, 'Care overview')).toBeVisible();
+  await expect(switcher(page)).toContainText('Invited recipient');
+  await at(page, '#/c/' + invitedGroupId + '/overview');
+  expect(state.accepts).toEqual([{ token: inviteCode }]);
+  // After joining only the new circle's records are fetched: the one that was open is not
+  // loaded again on the way.
+  expect(state.snapshots.slice(state.loadedBeforeJoining)).toEqual([invitedGroupId]);
+  await expect(page.getByRole('heading', { name: 'Join a care circle' })).toHaveCount(0);
+});
+
+test('whoever signs in after a session ended starts on Overview, whatever page was open', async ({
+  page,
+}) => {
+  const state = newState();
+  await workspace(page, state);
+  await nav(page, 'Timeline').click();
+  await at(page, home + '/timeline');
+  // The session ends without a sign-out (withdrawn, or run out): the reload finds none.
+  state.session = false;
+  await page.reload();
+  await expect(page.getByLabel('Email address')).toBeVisible();
+  // The page's address does not outlast the session.
+  await at(page, '');
+  await fillSignIn(page);
+  await expect(title(page, 'Care overview')).toBeVisible();
+  await at(page, home + '/overview');
+});
+
 test('signing out takes the address away; the next sign-in starts on Overview', async ({
   page,
 }) => {
@@ -448,7 +508,7 @@ test('signing out takes the address away; the next sign-in starts on Overview', 
   await at(page, home + '/vault');
   await signOut(page);
   await expect(page.getByLabel('Email address')).toBeVisible();
-  expect(hash(page)).toBe('');
+  await at(page, '');
   await fillSignIn(page);
   await expect(title(page, 'Care overview')).toBeVisible();
   await at(page, home + '/overview');

@@ -566,9 +566,13 @@ Every page of the signed-in app has an address after "#", for example
   suggestions, together with the tab title. The title is the page and the product only
   ("Handovers · Ovi"), never a person's or a circle's name. Each history entry also carries a
   small number that this app writes to tell which way Back and Forward moved; nothing else.
-- **Signing out** removes the address from the address bar. The browser's history of the tab
-  is the browser's own and is not erased: it holds the ids and page titles described above.
-  A session that ran out keeps the address, so that signing in again returns to the page.
+- **The address does not outlast the session.** When nobody is signed in any more (signed out,
+  session withdrawn or run out, also found out at the next start), an address this app wrote is
+  taken out of the address bar, and whoever signs in next starts on Overview. The app tells its
+  own addresses from a link the person opened by the number it writes on its history entries; a
+  link opened while signed out carries none and is kept through sign-in. The browser's history
+  of the tab is the browser's own and is not erased: it holds the ids and page titles described
+  above.
 - **Opening a page is not an action.** Following an address only shows a page. Nothing is
   changed, sent or joined by it, and it never opens a document's content by itself: a preview
   is not part of an address, so a reload or a link cannot cause a recorded read.

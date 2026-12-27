@@ -100,6 +100,11 @@ export function useCommand(p: GroupProps) {
 export function RedeemInvite(
   p: GroupProps & {
     onWaiting?: (() => void) | undefined;
+    /**
+     * The invitation made the person a member at once: called with the circle they joined, in
+     * place of the notice on this form, by a page that then opens that circle.
+     */
+    onJoined?: ((groupId: string) => Promise<void>) | undefined;
     linkCode?: string | undefined;
     /** The link's code was used or set aside; it should not be offered again. */
     onLinkDone?: (() => void) | undefined;
@@ -120,6 +125,10 @@ export function RedeemInvite(
     setPasteNote('');
     setFromLink(false);
     p.onLinkDone?.();
+    if (redemption.status === 'APPROVED' && p.onJoined) {
+      await p.onJoined(redemption.groupId);
+      return;
+    }
     if (redemption.status === 'PENDING_APPROVAL' && p.onWaiting) p.onWaiting();
     else
       setNotice(

@@ -30,12 +30,15 @@ const routeAt = (hash: string) => (inviteLink(hash) ? null : parseRoute(hash));
 
 export function usePageAddress({
   route,
+  signedOut,
   title,
   blocked,
   show,
 }: {
   /** What is on screen; null while there is no care workspace (route-rules.mts, routeFor). */
   route: Route | null;
+  /** Nobody is signed in, and that is known (not: still starting, or the server unreachable). */
+  signedOut: boolean;
   /** The browser tab's title for what is on screen. */
   title: string;
   /** A save is running or a change is held: the page must not be left by Back or a link. */
@@ -66,6 +69,22 @@ export function usePageAddress({
   useEffect(() => {
     document.title = title;
   }, [title]);
+
+  // Whoever signs in after a sign-out starts on Overview, whichever way the session ended and
+  // whatever page was open: an address this app wrote (its entry carries the app's number) does
+  // not outlast the session. A link the person opened while signed out was written by the
+  // browser, carries no number, and is kept for after sign-in. This effect stands before the
+  // next one, which remembers whatever address is left.
+  useEffect(() => {
+    if (!signedOut || typeof entryNumber() !== 'number') return;
+    wanted.current = null;
+    if (window.location.hash && !inviteLink(window.location.hash))
+      window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname + window.location.search,
+      );
+  }, [signedOut]);
 
   useEffect(() => {
     if (!ready) {
@@ -182,16 +201,6 @@ export function usePageAddress({
     /** The next change of page rewrites the current history entry instead of adding one. */
     replaceNext: () => {
       next.current = 'replaceState';
-    },
-    /** Signing out: the address of the page that was open does not stay in the address bar. */
-    clear: () => {
-      wanted.current = null;
-      if (window.location.hash && !inviteLink(window.location.hash))
-        window.history.replaceState(
-          window.history.state,
-          '',
-          window.location.pathname + window.location.search,
-        );
     },
   };
 }

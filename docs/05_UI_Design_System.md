@@ -325,7 +325,9 @@ takes access away asks first. Code: `app/src/Team.tsx` (page), `MemberCard.tsx`,
 the form says an invitation is waiting; after sign-in or registration the join screen shows one
 button, "Join circle", and no code field. Signed in with a circle open, the link goes to the same
 screen. "Enter a different code" sets the link aside. A person invited by email joins at once; a
-shared code sends a join request and shows the waiting screen.
+shared code sends a join request and shows the waiting screen. **Joining at once opens the circle
+that was joined**, on Overview, also when another of the person's circles was open (owner
+decision, 27 December 2026; before, the person stayed on the join form in the old circle).
 
 ### Sync as a header chip and drawer (UI/UX step 17, no API change)
 
@@ -473,8 +475,11 @@ the browser's history, or an address typed or followed from a link, into "show t
 | A handover that cannot be read | "That handover is no longer available to you."; the list is shown and the address is not kept in the history |
 | Settings, create or join while offline | Ignored; the page stays |
 
-- **Signing out** takes the address out of the address bar, and the next sign-in starts on
-  Overview. A session that ran out keeps the address, so signing in again returns to the page.
+- **After a sign-out the next sign-in starts on Overview** (owner decision, 27 December 2026),
+  whichever way the session ended (signed out, withdrawn, run out) and whatever page was open:
+  the page's address leaves the address bar with the session. A reload while still signed in
+  comes back to the open page as above. A link that the person opened while signed out is not
+  the page of an earlier session, and is kept through sign-in.
 - **Getting started and the signed-out screens have no address**; the address bar is left alone
   there, which is also what keeps an invitation link's handling unchanged.
 
@@ -483,6 +488,7 @@ day, filters and sort orders, an open document or PDF preview (every read of a d
 is recorded, so a reload must not repeat it), the handover details panel, the page behind
 Settings (Overview after a reload).
 
-Not in this step: links in emails still open the app's first page. Pointing them at the exact
-record needs a small server change to the email text (owner to decide). Timeline entries that
-open their record are step 22, which uses these addresses.
+Not in this step: the link in a notification email ("Open Ovi to see details", sent only to
+people who switched email notifications on in Settings) still opens the app's first page. The
+invitation email's link is an invitation link and is unchanged. Timeline entries that open their
+record are step 22, which uses these addresses.
