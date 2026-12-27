@@ -443,6 +443,12 @@ provider for longer retention (checked 26 December 2026).
 
 ## Getting started list: what the device keeps (UI/UX step 15, 26 December 2026)
 
+The simple view of a care recipient (UI/UX step 28) keeps one value per person and circle in
+`localStorage` under `ovi.simple-view.v1:<user id>:<circle id>`: `full` once the person has chosen
+"Show the full app"; the key is removed again by "Back to the simple view". It is built only from
+two 24-character record ids, holds nothing else and is not sent to the server. It changes only what
+the screen shows: every request is still decided by the person's role on the server.
+
 Light or dark colours (Settings → Appearance, UI/UX step 25) are kept per device and browser in
 `localStorage` under `ovi.theme.v1`: one of `device`, `light` or `dark`, nothing else. The value
 is read strictly (`readChoice` in `app/src/theme-rules.mts`; anything else means "Same as device"),

@@ -82,8 +82,12 @@ const circle = (over = {}) => ({
   ...over,
 });
 
-async function signIn(page) {
-  await page.goto('/');
+/**
+ * Signs in. `here`: on the sign-in screen already on screen, without loading the page again
+ * (WebKit under Playwright can crash on a page load straight after a reload).
+ */
+async function signIn(page, here = false) {
+  if (!here) await page.goto('/');
   await page.getByLabel('Email address').fill('qa@example.test');
   await page.getByLabel('Password').fill('fictional-qa-password');
   await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -152,7 +156,7 @@ test('Light or Dark wins over the device, applies at once and is kept after a re
   await page.evaluate(() => globalThis.location.reload());
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   expect(await theme(page)).toBe('dark');
-  await signIn(page);
+  await signIn(page, true);
   await openSettings(page, 'Appearance');
   await expect(choice(page, 'Dark')).toBeChecked();
   await openSection(page, 'Profile');

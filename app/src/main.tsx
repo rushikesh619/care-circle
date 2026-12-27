@@ -37,6 +37,9 @@ import {
 import { useEmergencyCards } from './use-emergency-cards';
 import { registerOfflineShell } from './offline-shell';
 import { startTheme } from './theme';
+import { MyDay } from './MyDay';
+import { pageHeading, simpleLabels, simplePages } from './simple-view-rules.mts';
+import { useSimpleView } from './use-simple-view';
 import { useConfirm } from './ui/Dialog';
 import { routeError } from './ui/error-sink.mts';
 import { Icon } from './ui/Icon';
@@ -1537,6 +1540,8 @@ function App() {
       }
     })();
   const disabled = busy || !!pending || !online;
+  // A care recipient's simple view (UI/UX step 28): three pages, My day, larger type.
+  const simple = useSimpleView(me, gid, role);
   // While a change is held the open page is not drawn, so no form can send it a second time.
   const paused = held && !!pending,
     page = paused ? '' : tab;
@@ -1940,6 +1945,8 @@ function App() {
           disabled={busy || !!pending || !token || !gid}
           counts={{ Team: waitingRequests }}
           onGo={navigate}
+          pages={simple.on ? simplePages : undefined}
+          labels={simple.on ? simpleLabels : undefined}
         />
         <p className="muted">
           Private care workspace
@@ -1948,7 +1955,7 @@ function App() {
         </p>
       </aside>
       <main>
-        <section className="content">
+        <section className={simple.on ? 'content simple-view' : 'content'}>
           <div className="notice">{copy.workspaceNotice}</div>
           {online && settings && account ? (
             <Settings
@@ -2039,8 +2046,19 @@ function App() {
               <small>
                 {name(role)} ACCESS · {snap.group.timezone}
               </small>
-              <h1 tabIndex={-1}>{tab === 'Overview' ? 'Today' : tab}</h1>
+              <h1 tabIndex={-1}>{pageHeading(tab, simple.on)}</h1>
               {tab === 'Overview' && <p className="today-date">{todayLine(snap.group.timezone)}</p>}
+              {tab === 'Overview' && simple.eligible && !simple.on && (
+                <p className="simple-switch">
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => simple.showFullApp(false)}
+                  >
+                    Back to the simple view
+                  </button>
+                </p>
+              )}
               {!online && (
                 <div className="offline-banner" role="status">
                   <strong>Offline · read-only</strong>
@@ -2071,7 +2089,28 @@ function App() {
                   </p>
                 </article>
               )}
-              {page === 'Overview' && (
+              {page === 'Overview' && simple.on && (
+                <MyDay
+                  p={{
+                    group: snap.group,
+                    members: snap.members,
+                    me,
+                    stamp: snap.serverTime,
+                    disabled,
+                    request,
+                    submit: send,
+                    onError: setError,
+                    fmt,
+                  }}
+                  name={account?.name ?? snap.members.find((m) => m.userId === me)?.name ?? ''}
+                  tasks={snap.tasks}
+                  doses={snap.doseLogs}
+                  online={online}
+                  queue={queue}
+                  onEmergency={() => setEmergency(emergencyShown ? emergencyShown.id : '')}
+                />
+              )}
+              {page === 'Overview' && !simple.on && (
                 <>
                   <StartChecklist
                     key={me + ':' + gid}
@@ -2253,6 +2292,17 @@ function App() {
                   focusDocumentId={focusRecord || undefined}
                   onFocusClosed={closeFocus}
                 />
+              )}
+              {simple.on && (
+                <p className="simple-switch">
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => simple.showFullApp(true)}
+                  >
+                    Show the full app
+                  </button>
+                </p>
               )}
             </>
           )}

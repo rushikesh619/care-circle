@@ -2,8 +2,8 @@
 // two people to call, and the way to everything else. The full details, every contact and
 // every number are in the Emergency view, which this card and the SOS button both open.
 import { useId } from 'react';
-import { dialLinksEnabled } from './app-mode.mts';
-import { useDataMode, useWording } from './app-mode-store';
+import { useWording } from './app-mode-store';
+import { CallList } from './CallList';
 import { emergencyRows, firstToCall, missingDetails, missingSummary } from './emergency-rules.mts';
 import type { SosGroup, SosRow } from './sos-rules.mts';
 import { Icon } from './ui/Icon';
@@ -57,8 +57,7 @@ export function EmergencySummary({
   onEdit: () => void;
 }) {
   const ids = useId();
-  const copy = useWording(),
-    dial = dialLinksEnabled(useDataMode() ?? 'synthetic');
+  const copy = useWording();
   const rows = emergencyRows(group, today),
     born = rows['Date of birth'],
     calls = firstToCall(group.emergencyContacts),
@@ -84,37 +83,7 @@ export function EmergencySummary({
       </div>
       <h3 id={ids + 'calls'}>First to call</h3>
       {calls.first.length ? (
-        <ul className="emergency-calls" aria-labelledby={ids + 'calls'}>
-          {calls.first.map((entry) => (
-            <li key={entry.key}>
-              <div className="emergency-call-who">
-                <strong>{entry.name}</strong>
-                <small>{entry.notes ? entry.kind + ' · ' + entry.notes : entry.kind}</small>
-                {entry.moreNumbers > 0 && (
-                  <small>
-                    {entry.moreNumbers === 1
-                      ? '1 more number in the emergency view'
-                      : entry.moreNumbers + ' more numbers in the emergency view'}
-                  </small>
-                )}
-              </div>
-              <div className="emergency-call-numbers">
-                {dial && entry.number.href ? (
-                  <a
-                    className="call-button"
-                    href={entry.number.href}
-                    aria-label={'Call ' + entry.name + ' on ' + entry.number.display}
-                  >
-                    <Icon name="phone" size={18} />
-                    {entry.number.display}
-                  </a>
-                ) : (
-                  <span className="call-text">{entry.number.display}</span>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <CallList calls={calls.first} labelledBy={ids + 'calls'} />
       ) : (
         <p>No emergency contacts are saved.</p>
       )}
