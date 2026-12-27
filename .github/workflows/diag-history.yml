@@ -1,0 +1,39 @@
+# Diagnostic only (branch qa/diag-*; not for merge): what Firefox and WebKit do with the
+# browser history around a reload, which the page-address tests of UI/UX step 19 depend on.
+name: Diagnostic history engines
+on:
+  push:
+    branches: ['qa/diag-*']
+permissions:
+  contents: read
+jobs:
+  diag:
+    name: History facts in three engines
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    env:
+      HUSKY: '0'
+      CI: 'true'
+      QA_CROSS_BROWSER: 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            app/tooling/package-lock.json
+      - name: Install application dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install development tooling
+        run: npm run setup:dev
+      - name: Install three engines
+        run: cd tooling && npx playwright install --with-deps chromium firefox webkit
+      - name: History facts
+        run: cd tooling && npx playwright test e2e/zz-diag.spec.mjs --project desktop-chromium --project desktop-firefox --project desktop-webkit --reporter=line --retries=0 --workers=1
