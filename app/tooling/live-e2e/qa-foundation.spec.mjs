@@ -218,9 +218,9 @@ test('QA-UI-03 real medication acknowledgement persists and survives reload', as
     await expect
       .poll(async () => (await db.collection('medication_logs').findOne({ _id: f.dose }))?.status)
       .toBe('TAKEN');
+    // The reload comes back to Medications, by its address (UI/UX step 19).
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
-    await page.getByRole('button', { name: 'Medications', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Medications' })).toBeVisible();
     const recorded = page
       .getByRole('article')
       .filter({ has: page.getByRole('heading', { name: 'Synthetic regimen', exact: true }) })

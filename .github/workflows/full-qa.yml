@@ -19,7 +19,8 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.infrastructure == 'local' }}
     name: Explicit offline regression
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # The four-browser stage alone may take 75 minutes (app/qa/run.mjs).
+    timeout-minutes: 110
     defaults:
       run:
         working-directory: app

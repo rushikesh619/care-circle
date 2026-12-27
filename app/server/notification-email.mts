@@ -1,7 +1,8 @@
 // Email delivery for in-app notifications (dose reminders and alerts, handover reminders,
 // escalations and assignment changes). Opt-in per user, at most one digest email per user per
 // pass, only for notifications the inbox would still show, and never with names or health
-// details: the email says what kind of event happened and links to the app.
+// details: the email says what kind of event happened and links each line to the page it is
+// about (notification-links.mts; the links hold ids and page names only).
 //
 // Delivery states on a notification: PENDING (created) -> SENDING (claimed by one pass) ->
 // SENT | FAILED; or SKIPPED (not opted in, read already, no longer current, not deliverable)
@@ -26,12 +27,15 @@ import {
   type IdentifierPolicy,
 } from './pilot-identifiers.mts';
 import { notificationVisible } from './notification-visibility.mts';
+import { inboxLink, notificationLink } from './notification-links.mts';
 
 export const EMAIL_WINDOW_MS = 3 * 3600000;
 export const CLAIM_STALE_MS = 15 * 60000;
 export const MAX_ATTEMPTS = 3;
 const MAX_USERS_PER_PASS = 200;
 const MAX_ITEMS_PER_USER = 50;
+/** Lines one email lists; whatever is beyond them is counted in one closing line. */
+export const MAX_DIGEST_LINES = 20;
 
 export const emailScopes = ['ALL', 'HIGH_PRIORITY'] as const;
 export type EmailScope = (typeof emailScopes)[number];
@@ -107,10 +111,22 @@ const escapeHtml = (value: string) =>
     (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch,
   );
 
-/** One digest email for a user's new notifications. Contains no names or health details. */
+/** What the digest needs of a notification: its kind, and the ids its link is made of. */
+export type DigestItem = {
+  type: string;
+  priority: string;
+  groupId?: Id | string;
+  sourceId?: Id | string;
+};
+
+/**
+ * One digest email for a user's new notifications. Contains no names or health details. Each
+ * line links to the page it is about (a handover on its own, Medications, Team), and the email
+ * closes with a link to the notifications page; without an app origin there are no links.
+ */
 export function notificationDigest(
   to: string,
-  items: readonly { type: string; priority: string }[],
+  items: readonly DigestItem[],
   appOrigin: string | null,
 ): EmailMessage {
   if (!items.length) throw new Error('A digest needs at least one notification.');
@@ -118,20 +134,34 @@ export function notificationDigest(
   const subject =
     (high ? 'Action needed: ' : '') +
     (items.length === 1 ? label(items[0].type) : items.length + ' new Ovi notifications');
-  // Same type listed once with a count, high priority first.
-  const counts = new Map<string, { text: string; high: boolean; n: number }>();
+  const origin = appOrigin ? appOrigin.replace(/\/+$/, '') + '/' : null;
+  // The same kind of event about the same page is listed once with a count, high priority first.
+  type Row = { text: string; high: boolean; n: number; url: string | null; words: string };
+  const counts = new Map<string, Row>();
   for (const i of items) {
-    const key = i.type + ':' + i.priority;
-    const row = counts.get(key) ?? { text: label(i.type), high: i.priority === 'HIGH', n: 0 };
+    const link = origin ? notificationLink(i) : null;
+    const key = i.type + ':' + i.priority + ':' + (link?.fragment ?? '');
+    const row = counts.get(key) ?? {
+      text: label(i.type),
+      high: i.priority === 'HIGH',
+      n: 0,
+      url: link && origin ? origin + link.fragment : null,
+      words: link?.words ?? '',
+    };
     row.n++;
     counts.set(key, row);
   }
-  const rows = [...counts.values()].sort((a, b) => Number(b.high) - Number(a.high));
-  const line = (r: { text: string; high: boolean; n: number }) =>
+  const sorted = [...counts.values()].sort((a, b) => Number(b.high) - Number(a.high)),
+    rows = sorted.slice(0, MAX_DIGEST_LINES),
+    more = sorted.slice(MAX_DIGEST_LINES).reduce((sum, r) => sum + r.n, 0);
+  const line = (r: Row) =>
     (r.high ? 'High priority: ' : '') + r.text + (r.n > 1 ? ' (' + r.n + ')' : '');
-  const link = appOrigin ? appOrigin.replace(/\/+$/, '') + '/' : null;
-  const open = link
-    ? 'Open Ovi to see details: ' + link
+  const moreLine = more ? 'And ' + more + ' more in your notification inbox.' : '';
+  // The notifications page, in the circle of the first line that names one.
+  const inbox = origin ? inboxLink(items.find((i) => inboxLink(i.groupId))?.groupId) : null;
+  const all = origin ? origin + (inbox?.fragment ?? '') : null;
+  const open = all
+    ? 'See all notifications in Ovi: ' + all
     : 'Open Ovi to see details in your notification inbox.';
   const settings =
     'You receive these emails because you turned on email notifications in Ovi. ' +
@@ -144,7 +174,8 @@ export function notificationDigest(
   const text = [
     'You have new notifications in your Ovi inbox:',
     '',
-    ...rows.map((r) => '- ' + line(r)),
+    ...rows.flatMap((r) => ['- ' + line(r), ...(r.url ? ['  ' + r.words + ': ' + r.url] : [])]),
+    ...(moreLine ? [moreLine] : []),
     '',
     open,
     '',
@@ -161,11 +192,16 @@ export function notificationDigest(
           (r.high ? '<strong>' : '') +
           escapeHtml(line(r)) +
           (r.high ? '</strong>' : '') +
+          (r.url ? ' <a href="' + escapeHtml(r.url) + '">' + escapeHtml(r.words) + '</a>' : '') +
           '</li>',
       )
       .join('') +
-    '</ul><p>' +
-    (link ? '<a href="' + escapeHtml(link) + '">Open Ovi</a> to see details.' : escapeHtml(open)) +
+    '</ul>' +
+    (moreLine ? '<p>' + escapeHtml(moreLine) + '</p>' : '') +
+    '<p>' +
+    (all
+      ? '<a href="' + escapeHtml(all) + '">See all notifications</a> in Ovi.'
+      : escapeHtml(open)) +
     '</p><p style="color:#52606d;font-size:13px">' +
     escapeHtml(settings) +
     '</p><p style="color:#52606d;font-size:13px">' +
@@ -344,9 +380,19 @@ export async function deliverNotificationEmails(deps: {
     );
     const claimed = await notifications
       .find({ deliveryClaim: claim, deliveryState: 'SENDING' })
-      .project<{ _id: Id; type: string; priority: string; deliveryAttempts?: number }>({
+      .project<{
+        _id: Id;
+        type: string;
+        priority: string;
+        groupId: Id;
+        sourceId: Id;
+        deliveryAttempts?: number;
+      }>({
         type: 1,
         priority: 1,
+        // The ids each line's link is made of (notification-links.mts).
+        groupId: 1,
+        sourceId: 1,
         deliveryAttempts: 1,
       })
       .toArray();

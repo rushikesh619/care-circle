@@ -325,7 +325,9 @@ takes access away asks first. Code: `app/src/Team.tsx` (page), `MemberCard.tsx`,
 the form says an invitation is waiting; after sign-in or registration the join screen shows one
 button, "Join circle", and no code field. Signed in with a circle open, the link goes to the same
 screen. "Enter a different code" sets the link aside. A person invited by email joins at once; a
-shared code sends a join request and shows the waiting screen.
+shared code sends a join request and shows the waiting screen. **Joining at once opens the circle
+that was joined**, on Overview, also when another of the person's circles was open (owner
+decision, 27 December 2026; before, the person stayed on the join form in the old circle).
 
 ### Sync as a header chip and drawer (UI/UX step 17, no API change)
 
@@ -430,6 +432,73 @@ of the activity type); the button "Add emergency note" → "Add a note"; "Review
 activity for …" → "What has happened for …, newest first."; one line for an empty list → the
 three empty states above.
 
-Not changed in this step: Activity type is still a drop-down list (the audit suggested chips;
-the list has ten kinds, which would take three or four rows of chips on a phone, so it waits for
-the owner's word); an entry does not open the record it is about (v1.2 step 22).
+Activity type stays a drop-down list (owner decision, 27 December 2026). The audit suggested
+chips; a row of chips for the ten kinds was built and shown to the owner, who found it too
+crowded, and it was taken out again. Not changed in this step: an entry does not open the
+record it is about (v1.2 step 22).
+
+### Page addresses (UI/UX step 19, no API change)
+
+Every page of the signed-in app has an address in the part of the URL after "#". Rules:
+`app/src/route-rules.mts`; the browser side: `app/src/use-page-address.ts`. What is on screen
+stays the single source: the app writes the address of the page it shows, and turns a move in
+the browser's history, or an address typed or followed from a link, into "show that page".
+
+| Address | Shows |
+| ------- | ----- |
+| `#/c/<circle id>/overview` (also `handovers`, `medications`, `vault`, `timeline`, `team`, `notifications`) | That page of that care circle |
+| `#/c/<circle id>/handovers/<handover id>` | Handovers with that handover first, in a panel headed "Opened from a link" |
+| `#/settings/profile` (also `security`, `notifications`, `privacy`) | That section of Settings |
+| `#/create`, `#/join` | "Create a care circle" and "Join a care circle", opened from the circle switcher |
+
+- **Reload** comes back to the page that was open. Before, it always went to Overview.
+- **Back and Forward** move between the pages visited, care circles included. Before, Back
+  left the app.
+- **A link** opens its page. Signed out, the address is left as it is; after sign-in the link's
+  care circle is opened directly (the first circle's records are not fetched on the way).
+- **Tab title**: the page, then the product ("Handovers · Ovi"); "Settings", "Create a care
+  circle", "Join a care circle" for those views. Never a person's or a circle's name.
+- **Focus**: a page reached through the browser (Back, Forward, a link) starts at the top with
+  focus on its title, so the change is announced. A page chosen from the menu keeps focus on the
+  menu, as before.
+- **Back with something open**: an open dialog, side panel or the Emergency view takes Back as
+  "close", exactly like Escape: a form with typed text asks "Discard changes?" first. The page
+  stays and the history is left whole, so the next Back goes to the page before.
+- **Back while the page is locked**: while a save is running, or a change is waiting in Sync
+  (the paused page), Back, Forward and links do not leave the page; the address is put back.
+- **An address that cannot be shown**:
+
+| Address | What happens |
+| ------- | ------------ |
+| Names nothing (mistyped, an old form) | Ignored; the page stays and the entry is not kept in the history |
+| A care circle this account is not in | "That care circle is not available to this account."; the page stays |
+| A handover that cannot be read | "That handover is no longer available to you."; the list is shown and the address is not kept in the history |
+| Settings, create or join while offline | Ignored; the page stays |
+
+- **After a sign-out the next sign-in starts on Overview** (owner decision, 27 December 2026),
+  whichever way the session ended (signed out, withdrawn, run out) and whatever page was open:
+  the page's address leaves the address bar with the session. A reload while still signed in
+  comes back to the open page as above. A link that the person opened while signed out is not
+  the page of an earlier session, and is kept through sign-in.
+- **Getting started and the signed-out screens have no address**; the address bar is left alone
+  there, which is also what keeps an invitation link's handling unchanged.
+
+Not part of an address (after a reload these start as usual): the Doses / Medicines view and its
+day, filters and sort orders, an open document or PDF preview (every read of a document's content
+is recorded, so a reload must not repeat it), the handover details panel, the page behind
+Settings (Overview after a reload).
+
+**Links in the notification email** (owner decision, 27 December 2026). The email that people
+who switched email notifications on receive gives every line its own link, written by the server
+with these addresses (`app/server/notification-links.mts`):
+
+| The email line is about | Link | Opens |
+| ----------------------- | ---- | ----- |
+| A handover (assigned, accepted, note, reminder, overdue …) | "Open this handover" | That handover on its own, on Handovers |
+| A dose (reminder, unconfirmed at deadline) | "Open Medications" | Medications of that care circle |
+| A request to join | "Open Team" | Team of that care circle |
+| The whole email | "See all notifications" | The Notifications page |
+
+Signed out, the person signs in first and then lands on that page. No email is sent about a
+document, so there is no Vault link. The invitation email's link is an invitation link and is
+unchanged. Timeline entries that open their record are step 22, which uses these addresses.

@@ -874,15 +874,17 @@ test('an invitation link opened while signed in goes to the join view and, sent 
     globalThis.location.hash = '#invite=' + code;
   }, linkCode);
   await expect(page.getByRole('heading', { name: 'Join a care circle' })).toBeVisible();
-  expect(new URL(page.url()).hash).toBe('');
+  // The code leaves the address; what stays is the join view's own address (UI/UX step 19).
+  await expect.poll(() => new URL(page.url()).hash).toBe('#/join');
   await expect(page.getByLabel('Invitation code')).toHaveCount(0);
   await page.getByRole('button', { name: 'Join circle' }).click();
-  await expect(page.getByText('Invitation accepted. Your care circle is available.')).toBeVisible();
+  // Joined at once: the circle opens on Overview and the join view is gone (which circle opens
+  // when the person has several is tested in page-addresses.spec.mjs).
+  await expect(page.getByText('Invitation accepted.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Care overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Join a care circle' })).toHaveCount(0);
   expect(state.calls[0]).toMatchObject({ path: '/invites/accept', body: { token: linkCode } });
   expect(await keptLink(page)).toBe(null);
-  // Going back does not offer the used link again.
-  await page.getByRole('button', { name: 'Back to workspace' }).click();
-  await expect(page.getByRole('heading', { name: 'Join a care circle' })).toHaveCount(0);
 });
 
 test('a link that does not work for this account says why; another code can be typed, or the link set aside', async ({
