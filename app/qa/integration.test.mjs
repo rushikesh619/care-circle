@@ -98,6 +98,104 @@ test('API health, headers, authentication and cross-group access', async () => {
   assert.equal((await api(g + '/snapshot', f.actors.caregiver)).status, 403);
 });
 
+test('QA-WEEK-01 seven days of doses: marks per medicine and day, window, visibility', async () => {
+  const f = await fixture(db);
+  const g = '/groups/' + f.group,
+    zone = 'Asia/Kolkata',
+    today = DateTime.now().setZone(zone).startOf('day');
+  const at = (days, hour) => today.minus({ days }).set({ hour }).toJSDate();
+  const fixtureMed = await db.collection('medications').findOne({ _id: f.med });
+  const medicine = (name, patch = {}) => ({
+    ...fixtureMed,
+    _id: new mongoose.Types.ObjectId(),
+    name,
+    startAt: at(20, 8),
+    ...patch,
+  });
+  // Current through the window; stopped before it began; started after today.
+  const amlo = medicine('Amlodipine'),
+    old = medicine('Old syrup', { isActive: false, stoppedAt: at(10, 9) }),
+    future = medicine('Future tablet', { startAt: at(-3, 8) });
+  await db.collection('medications').insertMany([amlo, old, future]);
+  const base = await db.collection('medication_logs').findOne({ _id: f.dose });
+  const dose = (medId, name, when, status, patch = {}) => ({
+    ...base,
+    _id: new mongoose.Types.ObjectId(),
+    medicationId: medId,
+    medicationName: name,
+    slotKey: randomUUID(),
+    scheduledAt: when,
+    status,
+    ...patch,
+  });
+  await db.collection('medication_logs').insertMany([
+    dose(amlo._id, 'Amlodipine', at(3, 20), 'MISSED'),
+    dose(amlo._id, 'Amlodipine', at(3, 8), 'TAKEN'),
+    dose(amlo._id, 'Amlodipine', at(2, 8), 'SKIPPED'),
+    dose(amlo._id, 'Amlodipine', at(1, 8), 'CANCELLED'),
+    dose(amlo._id, 'Amlodipine', at(8, 8), 'TAKEN'),
+    dose(amlo._id, 'Amlodipine', at(1, 15), 'TAKEN', {
+      doseType: 'PRN',
+      scheduledAt: null,
+      actedAt: at(1, 15),
+      activeSlot: false,
+    }),
+  ]);
+  const week = success(await api(g + '/dose-summary', f.actors.caregiver), 'DoseSummary');
+  assert.equal(week.timezone, zone);
+  assert.equal(week.today, today.toISODate());
+  assert.equal(week.end, today.toISODate());
+  assert.equal(week.start, today.minus({ days: 6 }).toISODate());
+  assert.deepEqual(
+    week.days.map((d) => d.date),
+    [6, 5, 4, 3, 2, 1, 0].map((n) => today.minus({ days: n }).toISODate()),
+  );
+  assert.deepEqual(
+    week.medications.map((m) => m.name),
+    ['Amlodipine', 'Synthetic regimen'],
+  );
+  const a = week.medications[0];
+  assert.equal(a.medicationId, String(amlo._id));
+  assert.equal(a.isActive, true);
+  assert.deepEqual(a.days[3].marks, ['TAKEN', 'MISSED']);
+  assert.deepEqual(a.days[4].marks, ['SKIPPED']);
+  assert.deepEqual(a.days[5], {
+    date: today.minus({ days: 1 }).toISODate(),
+    marks: [],
+    cancelled: 1,
+    asNeeded: 1,
+  });
+  assert.deepEqual(week.days[3], {
+    date: today.minus({ days: 3 }).toISODate(),
+    taken: 1,
+    skipped: 0,
+    missed: 1,
+    notYet: 0,
+    cancelled: 0,
+    asNeeded: 0,
+  });
+  // The fixture's dose today is not marked yet.
+  assert.equal(week.days[6].notYet, 1);
+  assert.equal(week.truncated, false);
+
+  // Earlier: the week ending eight days ago holds the older dose and the stopped medicine.
+  const earlier = success(
+    await api(g + '/dose-summary?end=' + today.minus({ days: 8 }).toISODate(), f.actors.admin),
+    'DoseSummary',
+  );
+  assert.deepEqual(
+    earlier.medications.map((m) => m.name),
+    ['Amlodipine', 'Old syrup'],
+  );
+  assert.deepEqual(earlier.medications[0].days[6].marks, ['TAKEN']);
+  assert.equal(earlier.medications[1].isActive, false);
+
+  for (const bad of ['2026-02-30', 'yesterday', '1899-12-31', '2026-1-5'])
+    assert.equal((await api(g + '/dose-summary?end=' + bad, f.actors.admin)).status, 400);
+  assert.equal((await api(g + '/dose-summary', f.actors.outsider)).status, 403);
+  assert.equal((await api(g + '/dose-summary')).status, 401);
+});
+
 test('application and not-found responses enforce restrictive browser security headers', async () => {
   for (const path of ['/', '/health/live', '/robots.txt', '/sitemap.xml']) {
     const response = await fetch(baseUrl() + path);

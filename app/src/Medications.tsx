@@ -1,5 +1,6 @@
 // The Medications page. "Doses" is the day: what is due, by part of the day, with how far along
-// it is. "Medicines" is what has been prescribed. The one dialog or panel that is open lives
+// it is. "Week" is the last seven days, a box a day for each medicine (DoseWeek.tsx). "Medicines"
+// is what has been prescribed. The one dialog or panel that is open lives
 // here, so a refresh of the lists never throws away what someone is typing. `OfflineDoses` is
 // the same day from the last synced records, for when there is no connection.
 import { useEffect, useId, useState } from 'react';
@@ -17,6 +18,7 @@ import {
 } from './care-common';
 import { dayBounds } from './date-limits.mts';
 import { DoseCard } from './DoseCard';
+import { DoseWeek } from './DoseWeek';
 import { CorrectDoseDialog, RecordDoseDialog } from './DoseDialogs';
 import { entryForDose, type DoseAck, type QueuedDose } from './dose-queue-rules.mts';
 import { ListControls } from './ListControls';
@@ -39,8 +41,8 @@ import { FilterPanel } from './ui/FilterPanel';
 import { Icon } from './ui/Icon';
 import { SkeletonCards } from './ui/Skeleton';
 
-type View = 'doses' | 'medicines';
-const viewLabels: Record<View, string> = { doses: 'Doses', medicines: 'Medicines' };
+type View = 'doses' | 'week' | 'medicines';
+const viewLabels: Record<View, string> = { doses: 'Doses', week: 'Week', medicines: 'Medicines' };
 type Open =
   | { kind: 'record'; dose: Dose; next: 'TAKEN' | 'SKIPPED' }
   | { kind: 'correct'; dose: Dose }
@@ -305,7 +307,7 @@ export function Medications(
   return (
     <div className="stack medications">
       <nav className="view-tabs" aria-label="Medication views">
-        {(['doses', 'medicines'] as const).map((v) => (
+        {(['doses', 'week', 'medicines'] as const).map((v) => (
           <button
             key={v}
             type="button"
@@ -433,6 +435,14 @@ export function Medications(
           )}
           <PageMore data={logs} disabled={p.disabled} />
         </>
+      ) : view === 'week' ? (
+        <DoseWeek
+          p={p}
+          onOpenDay={(day) => {
+            setDate(day);
+            setView('doses');
+          }}
+        />
       ) : (
         <>
           {p.focusMedicineId && (

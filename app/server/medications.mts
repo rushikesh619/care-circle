@@ -19,6 +19,14 @@ import {
 } from './care-service.mts';
 import { generateSlots, type StoredRegimen, type Schedule } from './schedules.mts';
 import { canReadDocument } from './vault-rules.mts';
+import {
+  MAX_SUMMARY_DOSES,
+  MAX_SUMMARY_MEDICINES,
+  summarize,
+  summaryWindow,
+  type SummaryDose,
+  type SummaryMedicine,
+} from './dose-summary-rules.mts';
 type Body = Record<string, unknown>;
 type MedicationRow = VersionedResource &
   StoredRegimen & {
@@ -145,6 +153,63 @@ function doseRow(r: GroupResource | null): DoseRow {
     claim,
     actedAt: r.actedAt instanceof Date ? r.actedAt : undefined,
     actedBy: optionalId(r.actedBy),
+  };
+}
+type SummaryDoseRow = {
+  medicationId?: unknown;
+  doseType?: unknown;
+  status?: unknown;
+  scheduledAt?: unknown;
+  actedAt?: unknown;
+  medicationName?: unknown;
+  dosage?: unknown;
+  instructions?: unknown;
+};
+function summaryDose(r: SummaryDoseRow): SummaryDose {
+  const at = r.doseType === 'PRN' ? r.actedAt : r.scheduledAt;
+  ensure(
+    r.medicationId instanceof mongoose.Types.ObjectId &&
+      typeof r.doseType === 'string' &&
+      typeof r.status === 'string' &&
+      at instanceof Date &&
+      typeof r.medicationName === 'string' &&
+      typeof r.dosage === 'string' &&
+      typeof r.instructions === 'string',
+    503,
+    'DEPENDENCY_UNAVAILABLE',
+  );
+  return {
+    medicationId: r.medicationId.toHexString(),
+    doseType: r.doseType,
+    status: r.status,
+    at,
+    medicationName: r.medicationName,
+    dosage: r.dosage,
+    instructions: r.instructions,
+  };
+}
+type SummaryMedicineRow = {
+  _id: Id;
+  name?: unknown;
+  dosage?: unknown;
+  instructions?: unknown;
+  isActive?: unknown;
+};
+function summaryMedicine(r: SummaryMedicineRow): SummaryMedicine {
+  ensure(
+    typeof r.name === 'string' &&
+      typeof r.dosage === 'string' &&
+      typeof r.instructions === 'string' &&
+      typeof r.isActive === 'boolean',
+    503,
+    'DEPENDENCY_UNAVAILABLE',
+  );
+  return {
+    id: r._id.toHexString(),
+    name: r.name,
+    dosage: r.dosage,
+    instructions: r.instructions,
+    isActive: r.isActive,
   };
 }
 export function mountMedications(api: Router, db: Database, auth: Auth, scope: Scope) {
@@ -505,6 +570,72 @@ export function mountMedications(api: Router, db: Database, auth: Auth, scope: S
     ensure(m, 404, 'RESOURCE_NOT_FOUND');
     const { member } = await scope(a, m.groupId, s);
     return med(m, { a, g: m.groupId, s, member, req });
+  });
+  // Seven days of doses per medicine, for the Week view (UI/UX step 26). Every member may read
+  // the doses of their circle, so the summary has no role rule of its own.
+  read('/groups/:groupId/dose-summary', async (req, a, s) => {
+    const g = oid(req.params.groupId),
+      { group } = await scope(a, g, s),
+      window = summaryWindow(req.query.end, group.timezone, new Date()),
+      span = { $gte: window.from, $lt: window.to };
+    const rows = await c<SummaryDoseRow & { _id: Id }>('medication_logs')
+      .find(
+        {
+          groupId: g,
+          $or: [
+            { doseType: 'SCHEDULED', scheduledAt: span },
+            { doseType: 'PRN', actedAt: span },
+          ],
+        },
+        {
+          ...opt(s),
+          projection: {
+            medicationId: 1,
+            doseType: 1,
+            status: 1,
+            scheduledAt: 1,
+            actedAt: 1,
+            medicationName: 1,
+            dosage: 1,
+            instructions: 1,
+          },
+        },
+      )
+      .limit(MAX_SUMMARY_DOSES + 1)
+      .toArray();
+    const doses = rows.slice(0, MAX_SUMMARY_DOSES).map(summaryDose),
+      named = [...new Set(doses.map((d) => d.medicationId))].map((x) => oid(x));
+    // Medicines current at some point in the window, and any that has a dose in it.
+    const medicines = await c<SummaryMedicineRow>('medications')
+      .find(
+        {
+          groupId: g,
+          $or: [
+            { _id: { $in: named } },
+            {
+              startAt: { $lt: window.to },
+              $and: [
+                { $or: [{ stoppedAt: null }, { stoppedAt: { $gte: window.from } }] },
+                { $or: [{ endAt: null }, { endAt: { $gte: window.from } }] },
+              ],
+            },
+          ],
+        },
+        { ...opt(s), projection: { name: 1, dosage: 1, instructions: 1, isActive: 1 } },
+      )
+      .limit(MAX_SUMMARY_MEDICINES + named.length + 1)
+      .toArray();
+    return dto('DoseSummary', {
+      groupId: g,
+      timezone: group.timezone,
+      ...summarize(
+        window,
+        group.timezone,
+        doses,
+        medicines.map(summaryMedicine),
+        rows.length <= MAX_SUMMARY_DOSES,
+      ),
+    });
   });
   read('/groups/:groupId/medication-logs', async (req, a, s) => {
     const g = oid(req.params.groupId),

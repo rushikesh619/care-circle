@@ -13,7 +13,7 @@ OpenAPI lists methods, paths, DTOs and status families. FSD §2 controls resourc
 | Groups | GET/POST groups; GET/PATCH groups/{groupId}; GET/PUT groups/{groupId}/emergency-contacts; GET groups/{groupId}/members | list only own; create policy; A/F edits; contact replacement versioned |
 | Membership | GET/POST groups/{groupId}/invites; DELETE groups/{groupId}/invites/{inviteId}; POST invites/accept; GET groups/{groupId}/redemptions; POST groups/{groupId}/redemptions/{redemptionId}/decision; PATCH/DELETE groups/{groupId}/members/{userId}; POST groups/{groupId}/leave; POST groups/{groupId}/transfer-admin | A manage, leave self, atomic last-admin and use count; token once, listing never secret |
 | Tasks | GET/POST groups/{groupId}/tasks; GET/PATCH tasks/{taskId}; PATCH tasks/{taskId}/assign; POST tasks/{taskId}/respond, complete, cancel, correct; PATCH tasks/{taskId}/checklist/{itemId}; GET/POST tasks/{taskId}/notes | FSD §2, version + assignment guard; conditional completion, valid links |
-| Medication | GET/POST groups/{groupId}/medications; GET/PATCH medications/{medId}; PATCH medications/{medId}/stop; POST medications/{medId}/prn-logs; GET groups/{groupId}/medication-logs; POST medication-logs/{logId}/claim, release, ack, correct | schedule revision, slot CAS, PRN warning acknowledgement, late/skip reasons |
+| Medication | GET/POST groups/{groupId}/medications; GET/PATCH medications/{medId}; PATCH medications/{medId}/stop; POST medications/{medId}/prn-logs; GET groups/{groupId}/medication-logs; GET groups/{groupId}/dose-summary; POST medication-logs/{logId}/claim, release, ack, correct | schedule revision, slot CAS, PRN warning acknowledgement, late/skip reasons |
 | Vault | POST groups/{groupId}/documents/presign-upload; GET upload-sessions/{uploadId}; POST upload-sessions/{uploadId}/validate; POST groups/{groupId}/documents; GET groups/{groupId}/documents; GET documents/{docId}; GET documents/{docId}/content; PATCH documents/{docId}/sharing; DELETE documents/{docId}; POST documents/{docId}/restore | uploader session + validated object; metadata commit; gateway streams authorized bytes; no v2 direct presigned GET |
 | History/SOS | GET groups/{groupId}/timeline, audit-logs; POST groups/{groupId}/emergency-notes | source-filtered timeline; audit A/F; manual note by A/F |
 | Notifications | GET notifications; GET notifications/unread-count; POST notifications/{notificationId}/read; POST notifications/read-all; POST devices; DELETE devices/{deviceId} | current user only; current source authorization; revoke device on logout |
@@ -170,6 +170,21 @@ limit yet on how many people a circle invites. `POST /groups/{groupId}/invites` 
 a day; both checks of 2.23.0 are gone. `emails` and `InviteCreated.invites` take up to 50 entries
 (before: 10); 50 is the size of one request, and more people take more requests. Nothing else
 changes.
+
+REST 2.24.0 (27 December 2026), seven days of doses for the Week view on Medications (UI/UX step
+26; owner decision: one summary request on the server). New `GET /groups/{groupId}/dose-summary`
+with an optional `end` (YYYY-MM-DD on the care circle's clock, year 1900–2100; default today;
+anything else 400 `INVALID_REQUEST`). It answers `DoseSummary` for the seven calendar days ending
+on `end`: `days` (seven entries, oldest first: taken, skipped, missed, notYet, cancelled and
+asNeeded counts for the circle) and `medications` (name order; at most 200): each with
+`medicationId`, `name`, `dosage`, `instructions`, `isActive` and seven `days`, each with the
+scheduled doses as `marks` in time order (`TAKEN`, `SKIPPED`, `MISSED`, `SCHEDULED` for not yet
+marked; at most 48 a day), the `cancelled` count and the `asNeeded` count (as-needed doses taken).
+A medicine is listed when it was current at some point in the window (started before its end, not
+stopped or ended before its start) or has a dose in it; one whose record is gone is named from its
+doses. At most 5,000 dose records are read; `truncated` is true when there were more, or more than
+200 medicines or 48 marks. Visibility is the dose list's: every active member, 403 for anyone else.
+Read-only: nothing is recorded or audited. No other operation changes.
 
 REST 2.23.0 (26 December 2026), invitation rules. No new operation.
 `POST /groups/{groupId}/invites`: `intendedIdentifier` is no longer required when `maxUses` is 1.

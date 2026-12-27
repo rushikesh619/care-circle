@@ -107,6 +107,72 @@ function newState(role, doses, medicines = []) {
     // The next write is answered with this error once, then cleared.
     refuseNext: null,
     dosesFail: false,
+    weekQueries: [],
+    weekFail: false,
+  };
+}
+
+/** The seven days ending on `end`, oldest first. */
+const weekDates = (end) =>
+  [6, 5, 4, 3, 2, 1, 0].map((n) =>
+    new Date(Date.parse(end) - n * 86400000).toISOString().slice(0, 10),
+  );
+/**
+ * The Week view's answer: two medicines in the week that ends on the test day (one of them
+ * stopped), nothing in earlier weeks.
+ */
+function weekFor(end) {
+  const dates = weekDates(end);
+  const cell = (date, marks, asNeeded = 0) => ({ date, marks, cancelled: 0, asNeeded });
+  const medications =
+    end === day
+      ? [
+          {
+            medicationId: id(51),
+            name: 'Metformin',
+            dosage: '500 mg',
+            instructions: 'After breakfast and after dinner',
+            isActive: true,
+            days: dates.map((date, i) =>
+              cell(
+                date,
+                i === 2
+                  ? ['TAKEN', 'MISSED']
+                  : i === 6
+                    ? ['TAKEN', 'SCHEDULED']
+                    : ['TAKEN', 'TAKEN'],
+              ),
+            ),
+          },
+          {
+            medicationId: id(52),
+            name: 'Old syrup',
+            dosage: '10 ml',
+            instructions: 'At night',
+            isActive: false,
+            days: dates.map((date, i) => cell(date, i === 0 ? ['SKIPPED'] : [], i === 1 ? 1 : 0)),
+          },
+        ]
+      : [];
+  const count = (i, mark) =>
+    medications.reduce((n, m) => n + m.days[i].marks.filter((x) => x === mark).length, 0);
+  return {
+    groupId,
+    timezone: zone,
+    start: dates[0],
+    end,
+    today: day,
+    days: dates.map((date, i) => ({
+      date,
+      taken: count(i, 'TAKEN'),
+      skipped: count(i, 'SKIPPED'),
+      missed: count(i, 'MISSED'),
+      notYet: count(i, 'SCHEDULED'),
+      cancelled: 0,
+      asNeeded: medications.reduce((n, m) => n + m.days[i].asNeeded, 0),
+    })),
+    medications,
+    truncated: false,
   };
 }
 
@@ -164,6 +230,11 @@ async function workspace(page, state) {
     if (path === '/notifications/unread-count') return json({ count: 0, capped: false });
     if (path === '/groups/' + groupId + '/documents') return json({ items: [], nextCursor: null });
     if (method === 'GET') {
+      if (path === '/groups/' + groupId + '/dose-summary') {
+        state.weekQueries.push(Object.fromEntries(url.searchParams));
+        if (state.weekFail) return error(route, 503, 'DEPENDENCY_UNAVAILABLE');
+        return json(weekFor(url.searchParams.get('end') ?? day));
+      }
       if (path === '/groups/' + groupId + '/medication-logs') {
         state.doseQueries.push(Object.fromEntries(url.searchParams));
         if (state.dosesFail) return error(route, 503, 'DEPENDENCY_UNAVAILABLE');
@@ -895,4 +966,96 @@ test('nothing is wider than a phone screen, on either view or in the form', asyn
       return body.scrollWidth <= body.clientWidth + 1;
     }),
   ).toBe(true);
+});
+
+const openWeek = (page) =>
+  page
+    .getByRole('navigation', { name: 'Medication views' })
+    .getByRole('button', { name: 'Week', exact: true })
+    .click();
+
+test('Week shows the last seven days, a box a day for each medicine, and moves a week at a time', async ({
+  page,
+}) => {
+  const state = newState('PRIMARY_ADMIN', fullDay());
+  await workspace(page, state);
+  await expect(
+    page.getByRole('navigation', { name: 'Medication views' }).getByRole('button'),
+  ).toHaveText(['Doses', 'Week', 'Medicines']);
+  await openWeek(page);
+  await expect(page.getByRole('heading', { name: 'Last 7 days · 3–9 December' })).toBeVisible();
+  expect(state.weekQueries.at(-1)).toEqual({ end: day });
+  await expect(
+    page.getByText(
+      '12 of 15 doses taken · 1 missed · 1 skipped · 1 still to come today · 1 as needed',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('list', { name: 'What the marks mean' }).getByRole('listitem'),
+  ).toHaveText(['Taken', 'Missed', 'Skipped', 'Not yet', /As needed$/]);
+  // One card per medicine, a box per day named in words; today's box is marked.
+  const metformin = page.locator('.week-medicine').filter({ hasText: 'Metformin 500 mg' });
+  await expect(metformin.getByText('After breakfast and after dinner')).toBeVisible();
+  await expect(metformin.getByRole('button')).toHaveCount(7);
+  await expect(
+    metformin.getByRole('button', {
+      name: 'Open Saturday 5 December for Metformin: 1 taken, 1 missed',
+    }),
+  ).toBeVisible();
+  const today = metformin.getByRole('button', {
+    name: 'Open Wednesday 9 December for Metformin: 1 taken, 1 not yet marked',
+  });
+  await expect(today).toHaveAttribute('aria-current', 'date');
+  await expect(today.locator('.week-mark')).toHaveCount(2);
+  const syrup = page.locator('.week-medicine').filter({ hasText: 'Old syrup 10 ml' });
+  await expect(syrup.getByText('Stopped', { exact: true })).toBeVisible();
+  await expect(
+    syrup.getByRole('button', { name: 'Open Friday 4 December for Old syrup: 1 as needed' }),
+  ).toBeVisible();
+
+  // Later stops at the week that ends today; Earlier goes back seven days.
+  const later = page.getByRole('button', { name: 'Later', exact: true });
+  await expect(later).toBeDisabled();
+  await page.getByRole('button', { name: 'Earlier', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '26 November – 2 December' })).toBeVisible();
+  expect(state.weekQueries.at(-1)).toEqual({ end: '2026-12-02' });
+  await expect(page.getByText('No medicines in these seven days.')).toBeVisible();
+  await expect(
+    page.getByText('No doses were planned in these seven days', { exact: true }),
+  ).toBeVisible();
+  await expect(later).toBeEnabled();
+  await later.click();
+  await expect(page.getByRole('heading', { name: 'Last 7 days · 3–9 December' })).toBeVisible();
+});
+
+test('pressing a day in Week opens that day on the Doses view', async ({ page }) => {
+  const state = newState('CAREGIVER', fullDay());
+  await workspace(page, state);
+  await openWeek(page);
+  await page
+    .locator('.week-medicine')
+    .filter({ hasText: 'Metformin 500 mg' })
+    .getByRole('button', { name: /^Open Saturday 5 December/ })
+    .click();
+  const views = page.getByRole('navigation', { name: 'Medication views' });
+  await expect(views.getByRole('button', { name: 'Doses', exact: true })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(page.getByRole('heading', { name: 'Sat, 5 Dec 2026' })).toBeVisible();
+  await expect.poll(() => state.doseQueries.at(-1)?.date).toBe('2026-12-05');
+});
+
+test('a week that could not be loaded says so and can be tried again', async ({ page }) => {
+  const state = newState('PRIMARY_ADMIN', fullDay());
+  state.weekFail = true;
+  await workspace(page, state);
+  await openWeek(page);
+  await expect(page.getByText('The week could not be loaded.')).toBeVisible();
+  await expect(page.locator('.empty-picture[data-picture="failed"]')).toBeVisible();
+  state.weekFail = false;
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Last 7 days · 3–9 December' })).toBeVisible();
+  await expect(page.locator('.week-medicine')).toHaveCount(2);
 });
