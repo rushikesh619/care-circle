@@ -8,7 +8,8 @@ import { REFERENCE_WINDOW_MS, shortReference } from './client-log-rules.mts';
 import { installCrashCapture, setReportedView } from './logger';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { Vault } from './Vault';
-import { History, Inbox } from './CareModules';
+import { Inbox } from './CareModules';
+import { CareTimeline } from './Timeline';
 import { Medications, OfflineDoses } from './Medications';
 import type { CareCommand } from './care-common';
 import { Handovers } from './Handovers';
@@ -2097,7 +2098,7 @@ function App() {
                 />
               )}
               {online && page === 'Timeline' && (
-                <History
+                <CareTimeline
                   key={gid + ':' + role}
                   group={snap.group}
                   members={snap.members}

@@ -89,7 +89,7 @@ Notification inbox is now available in the sidebar for authorized assignment eve
 
 ### Timeline and short-viewport navigation
 
-Timeline restores the prototype's Care timeline and separate Audit trail panels. Event cards include authorized source title, actor, date/time and relevant historical details from task outcomes or medication revisions. Legacy records without sufficient history explicitly show partial details; no current regimen is substituted. Filter by activity type. Desktop sidebar scrolls independently at reduced viewport height; mobile navigation remains wrapped and scrollable. Restart API and frontend; no dependency or database reset required.
+Timeline restores the prototype's Care timeline and separate Audit trail panels (the Audit trail panel was removed from the app in UI/UX step 18; the server still records it). Event cards include authorized source title, actor, date/time and relevant historical details from task outcomes or medication revisions. Legacy records without sufficient history explicitly show partial details; no current regimen is substituted. Filter by activity type. Desktop sidebar scrolls independently at reduced viewport height; mobile navigation remains wrapped and scrollable. Restart API and frontend; no dependency or database reset required.
 
 ## Document vault staging increment
 
