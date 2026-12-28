@@ -146,12 +146,14 @@ test('medicines: current ones with no dose, gone ones named from their doses, in
     true,
   );
   assert.deepEqual(
-    out.medications.map((m) => [m.name, m.isActive, m.days.length]),
+    out.medications.map((m) => [m.medicationId, m.name, m.isActive, m.days.length]),
     [
-      ['amlodipine', true, 7],
-      ['Zinc', false, 7],
+      [A, 'amlodipine', true, 7],
+      [B, 'Zinc', false, 7],
     ],
   );
+  // The contract's field is medicationId; no other id is sent.
+  assert.equal(Object.hasOwn(out.medications[0], 'id'), false);
   assert.deepEqual(out.medications[0].days[0], {
     date: '2026-12-21',
     marks: [],
