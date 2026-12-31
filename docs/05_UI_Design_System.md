@@ -720,7 +720,7 @@ the choice says what is in use now ("Follows this device, which is set to dark n
 
 - `app/src/theme.ts` sets `data-theme="light"` or `"dark"` on `<html>` before the app is first
   drawn, follows the device's `prefers-color-scheme` and the `storage` event of other tabs, and
-  sets the browser bar colour (`meta theme-color`: teal on light, `#060a0c` on dark). Rules in
+  sets the browser bar colour (`meta theme-color`: teal on light, `#0a0d12` on dark). Rules in
   `app/src/theme-rules.mts`; the card is `app/src/ThemeSetting.tsx`.
 - `styles.css`: every colour is a token. New tokens in this step: warning and danger borders,
   a warning accent, the emergency red (`--color-emergency`, `--color-emergency-pressed`,
@@ -729,8 +729,7 @@ the choice says what is in use now ("Follows this device, which is set to dark n
   `--color-border-hover`, `--color-primary-faint`, `--color-primary-border`, `--color-focus-ring`,
   `--color-backdrop`, and `--color-paper` for what is always drawn on white (QR codes, PDF pages).
   Near-identical literal colours were merged into one token; the light page looks the same.
-- Dark values (made darker on the owner's request, 27 December 2026): canvas `#060a0c`, surface `#0d1316`, text `#e6edf0`, secondary text `#a3b3ba`,
-  primary `#3fb3a6` (the brand kit's teal on dark) with dark text on filled buttons. Every text
+- Dark values (third set, 31 December 2026: the owner found the second set dull and named GitHub's dark theme as the look to aim for): blue-black neutral layers that can be told apart, canvas `#0a0d12`, surface `#151b23`, muted surface `#1c232d`, borders `#2d3540` and `#3d4652`; text `#f0f6fc`, secondary text `#9aa4b0`; a brighter teal `#2fc7b6` as primary (the brand kit's teal on dark is `#3fb3a6`; the logo files keep it) with dark text on filled buttons; status colours with more colour in them: green `#56d364`, amber `#e3b341`, red `#ff7b72`, blue `#79c0ff`, purple `#d2a8ff`, orange `#ffa657`, each on its own dark tint. "Success" is green in dark mode, no longer the teal of the buttons. The second set (27 December, made darker on the owner's request) was canvas `#060a0c`, surface `#0d1316`. Every text
   colour is at least 4.5:1 against the surfaces it is used on. Emergency buttons stay red
   (`#d63a30`) with white text. Status pills keep their words and their hue.
 - The Care ring mark is drawn inline (`OviMark` in `src/Brand.tsx`) in the brand block, the

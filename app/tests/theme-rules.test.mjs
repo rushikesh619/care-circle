@@ -46,5 +46,5 @@ test('the line under the choice says what is in use now', () => {
 });
 
 test('the browser bar takes the brand teal on light and the page colour on dark', () => {
-  assert.deepEqual(barColour, { light: '#087b70', dark: '#060a0c' });
+  assert.deepEqual(barColour, { light: '#087b70', dark: '#0a0d12' });
 });
