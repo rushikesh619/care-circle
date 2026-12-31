@@ -2421,6 +2421,13 @@ fieldset:disabled .phone-box {
 }
 
 /* ---- Dialog and drawer (ui/Dialog.tsx) ---- */
+/* While a dialog is open the page behind it stays where it is (ui/scroll-lock.mts). */
+html.scroll-locked {
+  overflow: hidden;
+}
+html.scroll-locked-gutter {
+  scrollbar-gutter: stable;
+}
 .ui-dialog {
   width: min(460px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
@@ -2460,6 +2467,8 @@ fieldset:disabled .phone-box {
 .ui-dialog-body {
   min-height: 0;
   overflow-y: auto;
+  /* Reaching the end of a long dialog does not pass the scroll on to the page. */
+  overscroll-behavior: contain;
   padding: 4px 24px 24px;
 }
 .ui-dialog-actions {

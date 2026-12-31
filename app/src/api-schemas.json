@@ -2746,7 +2746,7 @@
         "type": "integer",
         "minimum": 0,
         "maximum": 50,
-        "description": "Unread notifications the account can still see, among its 50 newest unread ones."
+        "description": "Unread inbox entries among the account's 50 newest unread notifications it can still see. Notifications about the same handover count once."
       },
       "capped": {
         "type": "boolean",

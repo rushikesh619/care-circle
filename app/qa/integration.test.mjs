@@ -567,17 +567,21 @@ test('QA-NOTIFY-02 handover notifications: recipients by role, who did it, unrea
     'TASK_ACCEPTED',
     'TASK_CREATED',
   ]);
-  // The count equals what the inbox lists as unread, and reading one handover's updates
-  // lowers it by exactly those rows without touching anyone else's.
+  // The count is the number of unread entries the inbox shows: the two updates on this handover
+  // make one entry and count once. Reading them lowers the count by that one entry without
+  // touching anyone else's rows.
   const before = await unread(admin);
   assert.equal(before.capped, false);
+  const unreadRows = success(
+    await api('/notifications?state=UNREAD&limit=50', { token: admin.token }),
+    'NotificationPage',
+  ).items;
+  assert.equal(unreadRows.filter((n) => n.sourceId === created.id).length, 2);
   assert.equal(
     before.count,
-    success(
-      await api('/notifications?state=UNREAD&limit=50', { token: admin.token }),
-      'NotificationPage',
-    ).items.length,
+    new Set(unreadRows.map((n) => (n.sourceType === 'TASK' ? n.sourceId : n.id))).size,
   );
+  assert.ok(before.count < unreadRows.length);
   assert.equal(
     success(
       await api('/notifications/read-all?sourceId=' + created.id, {
@@ -588,7 +592,7 @@ test('QA-NOTIFY-02 handover notifications: recipients by role, who did it, unrea
     ).updated,
     2,
   );
-  assert.equal((await unread(admin)).count, before.count - 2);
+  assert.equal((await unread(admin)).count, before.count - 1);
   assert.equal(
     await rows.countDocuments({ sourceId: oid(created.id), userId: admin.userId, state: 'READ' }),
     2,

@@ -5,7 +5,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { careService } from '../server/care-service.mts';
-import { notificationSource, notificationVisible } from '../server/notification-visibility.mts';
+import {
+  inboxEntries,
+  notificationSource,
+  notificationVisible,
+} from '../server/notification-visibility.mts';
+import { groupNotifications } from '../src/notification-text.mts';
 
 const id = () => new mongoose.Types.ObjectId();
 const same = (a, b) => String(a) === String(b);
@@ -296,4 +301,46 @@ test('dose notifications are never identified, and unknown types stay hidden', a
   assert.deepEqual(await about('admin', 'DOSE_MISSED_ALERT'), { type: 'DOSE' });
   assert.equal(await about('caregiver', 'DOSE_MISSED_ALERT'), null);
   assert.equal(await about('admin', 'SOMETHING_NEW'), null);
+});
+
+test('the unread count is the number of inbox entries: updates on one handover count once', () => {
+  const visit = id(),
+    errand = id(),
+    row = (type, sourceId = id()) => ({ n: { sourceId }, source: { type } });
+  assert.equal(inboxEntries([]), 0);
+  // Four dose alerts and two updates on one handover are five entries, as the list shows them.
+  const rows = [
+    row('DOSE'),
+    row('DOSE'),
+    row('DOSE'),
+    row('DOSE'),
+    row('TASK', visit),
+    row('TASK', visit),
+  ];
+  assert.equal(inboxEntries(rows), 5);
+  // Another handover is another entry; doses and join requests are never merged, even when two
+  // rows point at the same record.
+  const dose = id(),
+    request = id();
+  assert.equal(
+    inboxEntries([
+      ...rows,
+      row('TASK', errand),
+      row('DOSE', dose),
+      row('DOSE', dose),
+      row('JOIN_REQUEST', request),
+      row('JOIN_REQUEST', request),
+    ]),
+    10,
+  );
+  // The same answer as the grouping the bell and the Notifications page draw.
+  const listed = rows.map(({ n, source }, i) => ({
+    id: String(i),
+    type: source.type === 'TASK' ? 'TASK_NOTE_ADDED' : 'DOSE_MISSED_ALERT',
+    state: 'UNREAD',
+    createdAt: new Date().toISOString(),
+    sourceType: source.type,
+    ...(source.type === 'TASK' ? { sourceId: String(n.sourceId) } : {}),
+  }));
+  assert.equal(groupNotifications(listed).length, inboxEntries(rows));
 });
