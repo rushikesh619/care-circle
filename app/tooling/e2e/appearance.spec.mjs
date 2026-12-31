@@ -102,7 +102,7 @@ const background = (page, selector) =>
 const barColour = (page) => page.locator('meta[name="theme-color"]').getAttribute('content');
 const choice = (page, name) => page.getByRole('radio', { name, exact: true });
 const LIGHT_CANVAS = 'rgb(245, 247, 250)',
-  DARK_CANVAS = 'rgb(6, 10, 12)';
+  DARK_CANVAS = 'rgb(10, 13, 18)';
 
 test('"Same as device" is the default and follows the device when it changes', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -119,7 +119,7 @@ test('"Same as device" is the default and follows the device when it changes', a
   await expect(
     page.getByText('Follows this device, which is set to dark now.', { exact: true }),
   ).toBeVisible();
-  expect(await barColour(page)).toBe('#060a0c');
+  expect(await barColour(page)).toBe('#0a0d12');
   const darkCard = await background(page, '.card');
 
   // The device switches to light, for example in the morning: the page follows at once.

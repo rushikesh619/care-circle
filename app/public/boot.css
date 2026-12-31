@@ -29,29 +29,29 @@
  */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .ovi-loader {
-    color: #a3b3ba;
+    color: #9aa4b0;
   }
   :root:not([data-theme='light']) .ovi-loader-boot {
-    background: #060a0c;
+    background: #0a0d12;
   }
   :root:not([data-theme='light']) .ovi-mark-ring {
-    stroke: #3fb3a6;
+    stroke: #2fc7b6;
   }
   :root:not([data-theme='light']) .ovi-mark-dot {
-    fill: #e6edf0;
+    fill: #f0f6fc;
   }
 }
 :root[data-theme='dark'] .ovi-loader {
-  color: #a3b3ba;
+  color: #9aa4b0;
 }
 :root[data-theme='dark'] .ovi-loader-boot {
-  background: #060a0c;
+  background: #0a0d12;
 }
 :root[data-theme='dark'] .ovi-mark-ring {
-  stroke: #3fb3a6;
+  stroke: #2fc7b6;
 }
 :root[data-theme='dark'] .ovi-mark-dot {
-  fill: #e6edf0;
+  fill: #f0f6fc;
 }
 .ovi-loader-mark {
   width: 72px;
