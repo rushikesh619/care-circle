@@ -106,7 +106,12 @@ async function workspace(page, state) {
     if (path === '/api/v2/notifications/unread-count')
       return route.fulfill({
         json: {
-          count: state.notifications.filter((n) => n.state === 'UNREAD').length,
+          // As the server counts: unread updates about the same handover are one entry.
+          count: new Set(
+            state.notifications
+              .filter((n) => n.state === 'UNREAD')
+              .map((n) => (n.sourceType === 'TASK' ? n.sourceId : n.id)),
+          ).size,
           capped: false,
         },
       });
@@ -282,14 +287,17 @@ test('bell shows the unread count and recent updates, and opens the handover', a
   );
   await workspace(page, state);
   const bell = page.getByRole('button', { name: 'Recent notifications' });
-  await expect(page.locator('.bell-badge')).toHaveText('3');
-  await expect(page.locator('#bell-unread')).toHaveText('3 unread notifications');
+  // Two updates on one handover and a dose reminder: two entries, so the badge says 2.
+  await expect(page.locator('.bell-badge')).toHaveText('2');
+  await expect(page.locator('#bell-unread')).toHaveText('2 unread notifications');
   await expect(bell).toHaveAttribute('aria-describedby', 'bell-unread');
 
   // The panel asks for the latest ten only, groups updates per handover and closes on Escape.
+  // It lists as many unread entries as the badge counted.
   await bell.click();
   const panel = page.getByRole('dialog', { name: 'Recent notifications' });
   await expect(panel.getByRole('listitem')).toHaveCount(2);
+  await expect(panel.locator('.recent-unread')).toHaveCount(2);
   expect(state.lists).toEqual(['?limit=10']);
   const entry = panel.getByRole('button', { name: /Sunita accepted “Fictional clinic visit”/ });
   await expect(entry).toContainText('Unread');
@@ -326,6 +334,76 @@ test('bell shows the unread count and recent updates, and opens the handover', a
   await expect(bell).toHaveClass(/bell-active/);
   await sidebar.getByRole('button', { name: 'Overview', exact: true }).click();
   await expect(bell).not.toHaveClass(/bell-active/);
+});
+
+test('the page behind an open panel does not scroll, and scrolls again once it is closed', async ({
+  page,
+  browserName,
+  isMobile,
+}) => {
+  await workspace(page, newState());
+  // Short enough that the page behind has somewhere to scroll to.
+  await page.setViewportSize({ width: page.viewportSize().width, height: 420 });
+  const root = page.locator('html'),
+    scrolled = () => page.evaluate(() => Math.round(globalThis.scrollY)),
+    // Waits until the page has stopped moving: a finger's drag glides on after it is lifted.
+    settle = () =>
+      page.evaluate(
+        () =>
+          new Promise((done) => {
+            let last = globalThis.scrollY,
+              still = 0;
+            const look = () => {
+              still = globalThis.scrollY === last ? still + 1 : 0;
+              last = globalThis.scrollY;
+              if (still >= 12) done();
+              else globalThis.requestAnimationFrame(look);
+            };
+            globalThis.requestAnimationFrame(look);
+          }),
+      );
+  // A finger's drag on the phone-sized run, the wheel elsewhere. The fault was reported from a
+  // real phone; among the browsers of this suite it is the wheel that shows it.
+  const touch =
+    isMobile && browserName === 'chromium' ? await page.context().newCDPSession(page) : null;
+  const scrollAt = async (x, y) => {
+    if (touch) {
+      const at = (dy) => [{ x: Math.round(x), y: Math.round(y - dy) }];
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+      for (let dy = 20; dy <= 160; dy += 20)
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(dy) });
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else {
+      await page.mouse.move(x, y);
+      await page.mouse.wheel(0, 160);
+    }
+    await settle();
+  };
+  const scrollOver = async (target) => {
+    const box = await target.boundingBox();
+    await scrollAt(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  await scrollOver(page.getByRole('heading', { name: 'Today', exact: true, level: 1 }));
+  await expect.poll(scrolled).toBeGreaterThan(0);
+  const before = await scrolled();
+
+  await page.getByRole('button', { name: 'Recent notifications' }).click();
+  const panel = page.getByRole('dialog', { name: 'Recent notifications' });
+  await expect(panel.getByText('You have no notifications yet.')).toBeVisible();
+  await expect(root).toHaveClass(/scroll-locked/);
+  await expect(root).toHaveCSS('overflow-y', 'hidden');
+  // The panel has nothing of its own to scroll, which is when the page behind used to move.
+  await scrollOver(panel.getByRole('heading', { name: 'Recent notifications' }));
+  await scrollOver(panel.getByText('You have no notifications yet.'));
+  expect(await scrolled()).toBe(before);
+
+  // Closing the panel leaves the page where it was and lets it scroll again.
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(root).not.toHaveClass(/scroll-locked/);
+  expect(await scrolled()).toBe(before);
+  await scrollAt(page.viewportSize().width / 2, 300);
+  await expect.poll(scrolled).toBeGreaterThan(before);
 });
 
 test('bell panel explains a failed load and can try again', async ({ page }) => {

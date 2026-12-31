@@ -1,7 +1,7 @@
-// Shared modal built on the browser's own <dialog>: the page behind is inert, focus stays inside,
-// Escape closes it and focus returns to the control that opened it. `variant="drawer"` slides in
-// from the right on wide screens and rises from the bottom on phones; `variant="fullscreen"`
-// covers the whole window.
+// Shared modal built on the browser's own <dialog>: the page behind is inert and does not scroll,
+// focus stays inside, Escape closes it and focus returns to the control that opened it.
+// `variant="drawer"` slides in from the right on wide screens and rises from the bottom on
+// phones; `variant="fullscreen"` covers the whole window.
 import {
   useCallback,
   useEffect,
@@ -15,6 +15,7 @@ import { createPortal } from 'react-dom';
 import { addErrorSink } from './error-sink.mts';
 import { Icon } from './Icon';
 import { restoreFocus } from './restore-focus';
+import { lockScroll } from './scroll-lock.mts';
 import { useLatestCallback } from '../use-latest-callback';
 
 type DialogProps = {
@@ -66,6 +67,8 @@ export function Dialog({
     if (!el) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     el.showModal();
+    // The page behind must not move under a finger or a wheel while the dialog is open.
+    const unlock = lockScroll(document.documentElement, window.innerWidth);
     // The dialog has no padding of its own, so a click that lands on it is on the backdrop.
     const backdrop = (e: MouseEvent) => {
       if (e.target === el) close();
@@ -74,6 +77,7 @@ export function Dialog({
     return () => {
       el.removeEventListener('click', backdrop);
       el.close();
+      unlock();
       restoreFocus(opener);
     };
   }, [close]);
