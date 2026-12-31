@@ -3,6 +3,7 @@
 import type { Member } from './api-types';
 import { needsRelationship } from './relationship.mts';
 import { rolePill, type MemberAction } from './team-rules.mts';
+import { Avatar } from './ui/Avatar';
 import { Icon } from './ui/Icon';
 import { Menu, type MenuItem } from './ui/Menu';
 
@@ -42,9 +43,12 @@ export function MemberCard({
   });
   return (
     <li className={'team-row' + (changed ? ' team-row-changed' : '')}>
-      <span className={'avatar avatar-' + pill.tone} aria-hidden="true">
-        {member.name.trim().slice(0, 1).toUpperCase() || '?'}
-      </span>
+      <Avatar
+        className={'avatar-' + pill.tone}
+        name={member.name}
+        userId={member.userId}
+        pictureVersion={member.pictureVersion}
+      />
       <div className="team-row-main">
         <p className="team-row-name">
           <strong>{member.name}</strong>

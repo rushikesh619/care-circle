@@ -11,6 +11,7 @@ import type { Group } from './api-types';
 import { DeviceCardSetting } from './DeviceCardSetting';
 import { NotificationSettings } from './NotificationSettings';
 import { Privacy } from './Privacy';
+import { ProfilePictureCard } from './ProfilePicture';
 import { safeHandler } from './safe-handler';
 import {
   sectionId,
@@ -71,6 +72,7 @@ export function Settings(p: Props) {
   const sections: Record<SettingsSection, ReactNode> = {
     Profile: (
       <>
+        <ProfilePictureCard {...account} />
         <ProfileCard {...account} />
         <article className="card">
           <h2>Time zone</h2>

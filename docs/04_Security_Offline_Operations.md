@@ -566,6 +566,16 @@ reaches no access log; this section says what the screen does with it.
   used, they could join as whoever signs in. For an emailed invitation that is only the invited
   account; for a shared code it is a request an administrator still has to approve.
 
+## Profile pictures (31 December 2026, REST 2.26.0)
+- **Who may see one** (owner decision): the person; the active members of a care circle the person is an active member of; the primary admin of a circle the person has asked to join, while that request waits. Leaving or being removed from a circle, and a request that is approved, rejected or withdrawn, end that access at the next request. "No picture" and "not allowed" answer alike (404), so the answer does not say whether someone has a picture. The rule is `pictureVisible` in `app/server/picture-rules.mts`.
+- **What the server keeps**: a square JPEG of 64 to 512 pixels a side and at most 60,000 bytes, with its metadata removed: of a JPEG's segments only the JFIF header, the tables, the frame and the scans are kept, so Exif (camera, time, location), colour profiles, embedded thumbnails and comments never reach the database, also when a request is written by hand instead of by the app. Anything that is not such a JPEG is refused; the bytes are never decoded or run on the server.
+- **What leaves the device**: only the framed square, shrunk to 256 by 256 pixels and drawn again on a canvas. The chosen photo is opened in the browser and never uploaded.
+- **Where it is kept**: in the database, collection `profile_pictures` (one row per account, keyed by the account's id), apart from the account so that no other read of the account carries the bytes. Removing the picture unsets the bytes; deleting the account unsets them and then deletes the row like every other record; a privacy export includes the picture as base64 text.
+- **On the device**: pictures are held in memory only, by person and version, and forgotten at sign-out. Nothing is written to storage, and the offline emergency details carry no pictures.
+- **How it is served**: as base64 text inside an authenticated JSON answer, never from an address of its own, so a picture cannot be opened or linked to without a session. The page shows it as a `data:` image, which the content security policy already allowed.
+- Setting and removing a picture write `ACCOUNT_PICTURE_SET` and `ACCOUNT_PICTURE_REMOVED` to the audit log, without the picture.
+- No limits are set on how often a picture may be changed (owner rule: no restrictions in the app yet).
+
 ## Page addresses (UI/UX step 19, 27 December 2026)
 
 Every page of the signed-in app has an address after "#", for example

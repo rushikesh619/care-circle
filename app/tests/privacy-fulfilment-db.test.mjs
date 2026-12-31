@@ -199,7 +199,8 @@ test('soft delete disables the account, ends memberships, releases tasks and sig
   const req = request(memberId, 'DELETE');
   const db = fakeDatabase({
     ...c,
-    users: [user(memberId), user(adminId)],
+    users: [user(memberId, { pictureVersion: 2 }), user(adminId)],
+    profile_pictures: [{ _id: memberId, data: Buffer.from([0xff, 0xd8]), version: 2 }],
     tasks: [task, { ...task, _id: id(), executionStatus: 'COMPLETED' }],
     sessions: [{ _id: id(), userId: memberId, revokedAt: null }],
     refresh_tokens: [{ _id: id(), userId: memberId, revokedAt: null }],
@@ -244,6 +245,10 @@ test('soft delete disables the account, ends memberships, releases tasks and sig
   assert.equal(account.mfaEnabled, false);
   assert.ok(!('mfaSecretEncrypted' in account));
   assert.ok(!('notificationPreferences' in account));
+  // The profile picture's bytes are gone for good, not only hidden.
+  assert.ok(!('pictureVersion' in account));
+  assert.equal(db.rows('profile_pictures').length, 0);
+  assert.ok(!('data' in db.all('profile_pictures')[0]));
   assert.equal(account.name, 'Synthetic person', 'soft delete keeps the record');
   assert.equal(db.rows('users').find((u) => u._id === adminId).disabledAt, null);
   assert.ok(db.rows('sessions')[0].revokedAt instanceof Date);

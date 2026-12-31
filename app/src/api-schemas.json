@@ -53,6 +53,12 @@
       },
       "mfaEnabled": {
         "type": "boolean"
+      },
+      "pictureVersion": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483647,
+        "description": "Present while the account has a profile picture; changes with every new picture."
       }
     },
     "required": ["id", "name", "timezone"]
@@ -131,6 +137,45 @@
     },
     "required": ["name"]
   },
+  "ProfilePictureUpdate": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "image": {
+        "type": "string",
+        "minLength": 4,
+        "maxLength": 100000,
+        "pattern": "^[A-Za-z0-9+/]+={0,2}$",
+        "description": "A square JPEG of 64 to 512 pixels a side, as base64 text."
+      }
+    },
+    "required": ["image"]
+  },
+  "ProfilePicture": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "userId": {
+        "type": "string",
+        "minLength": 24,
+        "maxLength": 24,
+        "pattern": "^[a-fA-F0-9]{24}$"
+      },
+      "version": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483647
+      },
+      "image": {
+        "type": "string",
+        "minLength": 4,
+        "maxLength": 80000,
+        "pattern": "^[A-Za-z0-9+/]+={0,2}$",
+        "description": "The JPEG as base64 text, without metadata."
+      }
+    },
+    "required": ["userId", "version", "image"]
+  },
   "Auth": {
     "type": "object",
     "additionalProperties": false,
@@ -178,6 +223,12 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 2147483647
+      },
+      "pictureVersion": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483647,
+        "description": "Present while the member has a profile picture; read it with GET /users/{userId}/picture."
       }
     },
     "required": ["userId", "name", "role", "version"]
@@ -3003,6 +3054,12 @@
             "type": "null"
           }
         ]
+      },
+      "pictureVersion": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483647,
+        "description": "Present while a person waiting for an answer has a profile picture."
       }
     },
     "required": ["id", "groupId", "version", "userId", "status", "name", "email"]

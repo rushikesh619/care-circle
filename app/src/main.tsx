@@ -36,6 +36,7 @@ import {
 } from './emergency-card-rules.mts';
 import { useEmergencyCards } from './use-emergency-cards';
 import { registerOfflineShell } from './offline-shell';
+import { clearPictures, setPictureLoader } from './picture-store';
 import { startTheme } from './theme';
 import { MyDay } from './MyDay';
 import { pageHeading, simpleLabels, simplePages } from './simple-view-rules.mts';
@@ -531,13 +532,17 @@ function App() {
                       ? 'Password changed.'
                       : path === '/account/profile'
                         ? 'Name updated.'
-                        : path === '/auth/mfa/recovery-codes'
-                          ? 'New recovery codes generated. Save them now.'
-                          : path === '/auth/mfa/recovery-codes/email'
-                            ? 'Recovery codes sent to your email.'
-                            : o.method === 'DELETE'
-                              ? 'Removed successfully.'
-                              : 'Changes saved successfully.';
+                        : path === '/account/picture'
+                          ? o.method === 'DELETE'
+                            ? 'Profile picture removed.'
+                            : 'Profile picture saved.'
+                          : path === '/auth/mfa/recovery-codes'
+                            ? 'New recovery codes generated. Save them now.'
+                            : path === '/auth/mfa/recovery-codes/email'
+                              ? 'Recovery codes sent to your email.'
+                              : o.method === 'DELETE'
+                                ? 'Removed successfully.'
+                                : 'Changes saved successfully.';
       toast(
         'success',
         path === '/notifications/read-all' ? 'All notifications marked as read.' : msg,
@@ -1018,6 +1023,23 @@ function App() {
   useEffect(() => {
     if (token && online && snapshotTime) void loadUnread();
   }, [token, online, snapshotTime, loadUnread]);
+  // Profile pictures are asked for by the person signed in and forgotten when they sign out.
+  const loadPicture = useLatestCallback(async (userId: string) => {
+    if (offlineRef.current || !navigator.onLine) throw new Error('OFFLINE');
+    return parseResponse(
+      'ProfilePicture',
+      await request('/users/' + userId + '/picture', {}, false),
+    );
+  });
+  const pictureViewer = token ? (account?.id ?? '') : '';
+  useEffect(() => {
+    if (!pictureViewer) return;
+    setPictureLoader(loadPicture);
+    return () => {
+      setPictureLoader(null);
+      clearPictures();
+    };
+  }, [pictureViewer, loadPicture]);
   // Join requests waiting in the open circle, for its administrator. Best effort, like the
   // unread count: on failure the menu shows no count and Team itself still lists them.
   const loadWaitingRequests = useLatestCallback(async (group: string) => {
@@ -1980,7 +2002,11 @@ function App() {
               busy={disabled}
               setBusy={setBusy}
               onError={setError}
-              onAccount={setAccount}
+              onAccount={(user) => {
+                setAccount(user);
+                // The list of members carries each person's picture version: read it again.
+                if (user.pictureVersion !== account?.pictureVersion) void loadSnapshot(gid);
+              }}
               onSession={sessionRenewed}
               onMfaConfirmed={mfaConfirmed}
               onPrivacyChanged={() => setPrivacyRevision((n) => n + 1)}

@@ -13,6 +13,7 @@ import { EmailDeliveryError } from '../server/email.mts';
 import { parsePilotAllowlist } from '../server/pilot-identifiers.mts';
 import { snapshotWindow } from '../server/snapshot-window.mts';
 import { qaDatabase, fixture, baseUrl } from './fixtures.mjs';
+import { SAMPLE_PICTURE, WIDE_PICTURE } from './sample-picture.mjs';
 
 let db;
 before(async () => {
@@ -628,6 +629,127 @@ test('QA-NOTIFY-02 handover notifications: recipients by role, who did it, unrea
   );
   assert.equal((await api(all, { method: 'POST' })).status, 401);
   assert.equal((await api('/notifications/unread-count')).status, 401);
+});
+
+test('QA-PICTURE-01 profile picture: save without metadata, who may see it, replace and remove', async () => {
+  const f = await fixture(db);
+  const other = await fixture(db);
+  const { admin, family, caregiver, outsider } = f.actors;
+  const save = (actor, image) =>
+    api('/account/picture', { token: actor.token, method: 'PUT', body: { image } });
+  const picture = (actor, owner) =>
+    api('/users/' + String(owner.userId) + '/picture', { token: actor.token });
+  const roster = async (actor) =>
+    success(await api('/groups/' + f.group + '/members', { token: actor.token }), 'MemberPage')
+      .items;
+  const versionOf = (members, who) =>
+    members.find((m) => m.userId === String(who.userId)).pictureVersion;
+
+  // Nobody has a picture: reading one answers 404 and no member carries a version.
+  assert.equal((await picture(family, family)).status, 404);
+  assert.equal(versionOf(await roster(admin), family), undefined);
+
+  // What is not a small square JPEG is refused and nothing is stored.
+  assert.equal((await save(family, WIDE_PICTURE)).status, 422);
+  assert.equal((await save(family, Buffer.from('not a picture').toString('base64'))).status, 422);
+  assert.equal((await save(family, 'not base64!')).status, 400);
+  assert.equal((await save(family, 'A'.repeat(100004))).status, 400);
+  assert.equal(
+    (await api('/account/picture', { token: family.token, method: 'PUT', body: {} })).status,
+    400,
+  );
+  assert.equal(await db.collection('profile_pictures').countDocuments({ _id: family.userId }), 0);
+
+  // Saved: the account carries version 1 and the stored picture has lost its colour profile.
+  const saved = success(await save(family, SAMPLE_PICTURE), 'User');
+  assert.equal(saved.pictureVersion, 1);
+  const mine = success(await picture(family, family), 'ProfilePicture');
+  assert.equal(mine.userId, String(family.userId));
+  assert.equal(mine.version, 1);
+  const sent = Buffer.from(SAMPLE_PICTURE, 'base64'),
+    stored = Buffer.from(mine.image, 'base64');
+  assert.equal(sent.includes('ICC_PROFILE'), true);
+  assert.equal(stored.includes('ICC_PROFILE'), false);
+  assert.ok(stored.length < sent.length);
+  assert.deepEqual([stored[0], stored[1], stored.at(-2), stored.at(-1)], [0xff, 0xd8, 0xff, 0xd9]);
+
+  // Members of the same circle see it, and the list of members says who has a picture.
+  for (const member of [admin, caregiver])
+    assert.equal(success(await picture(member, family), 'ProfilePicture').image, mine.image);
+  const members = await roster(caregiver);
+  assert.equal(versionOf(members, family), 1);
+  assert.equal(versionOf(members, admin), undefined);
+  const snapshot = success(
+    await api('/groups/' + f.group + '/snapshot', { token: admin.token }),
+    'Snapshot',
+  );
+  assert.equal(versionOf(snapshot.members, family), 1);
+
+  // Nobody outside the circle: not someone without a circle, not another circle's admin.
+  assert.equal((await picture(outsider, family)).status, 404);
+  assert.equal((await picture(other.actors.admin, family)).status, 404);
+  assert.equal((await picture(family, { userId: 'not-an-id' })).status, 400);
+  assert.equal((await api('/users/' + String(family.userId) + '/picture')).status, 401);
+
+  // Someone waiting to join is seen by that circle's administrator only, while they wait.
+  success(await save(outsider, SAMPLE_PICTURE), 'User');
+  assert.equal((await picture(admin, outsider)).status, 404);
+  const now = new Date();
+  const asked = await db.collection('invite_redemptions').insertOne({
+    groupId: f.group,
+    inviteId: new mongoose.Types.ObjectId(),
+    userId: outsider.userId,
+    status: 'PENDING_APPROVAL',
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+  success(await picture(admin, outsider), 'ProfilePicture');
+  assert.equal((await picture(family, outsider)).status, 404);
+  assert.equal((await picture(other.actors.admin, outsider)).status, 404);
+  const waiting = success(
+    await api('/groups/' + f.group + '/redemptions?status=PENDING_APPROVAL', {
+      token: admin.token,
+    }),
+    'AdminRedemptionPage',
+  ).items.find((r) => r.userId === String(outsider.userId));
+  assert.equal(waiting.pictureVersion, 1);
+  await db
+    .collection('invite_redemptions')
+    .updateOne({ _id: asked.insertedId }, { $set: { status: 'REJECTED' } });
+  assert.equal((await picture(admin, outsider)).status, 404);
+
+  // A new picture has a new version; removing it removes the bytes, and versions never repeat.
+  assert.equal(success(await save(family, SAMPLE_PICTURE), 'User').pictureVersion, 2);
+  assert.equal(success(await picture(admin, family), 'ProfilePicture').version, 2);
+  const removed = success(
+    await api('/account/picture', { token: family.token, method: 'DELETE' }),
+    'User',
+  );
+  assert.equal(removed.pictureVersion, undefined);
+  assert.equal((await picture(family, family)).status, 404);
+  assert.equal((await picture(admin, family)).status, 404);
+  assert.equal(versionOf(await roster(admin), family), undefined);
+  const row = await db.collection('profile_pictures').findOne({ _id: family.userId });
+  assert.equal(row.data, undefined);
+  success(await api('/account/picture', { token: family.token, method: 'DELETE' }), 'User');
+  assert.equal(success(await save(family, SAMPLE_PICTURE), 'User').pictureVersion, 3);
+  assert.deepEqual(
+    (
+      await db
+        .collection('audit_logs')
+        .find({ actorId: family.userId, action: /^ACCOUNT_PICTURE_/ })
+        .sort({ occurredAt: 1, _id: 1 })
+        .toArray()
+    ).map((a) => a.action),
+    [
+      'ACCOUNT_PICTURE_SET',
+      'ACCOUNT_PICTURE_SET',
+      'ACCOUNT_PICTURE_REMOVED',
+      'ACCOUNT_PICTURE_SET',
+    ],
+  );
+  assert.equal((await api('/account/picture', { method: 'DELETE' })).status, 401);
 });
 
 test('QA-NOTIFY-01 email digests: opt-in, visibility, exactly-once claims, retry and budget', async () => {

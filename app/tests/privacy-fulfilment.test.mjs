@@ -118,6 +118,8 @@ test('export projection never carries credential or integrity material', () => {
     big: 10n,
     text: 'hello',
     missing: undefined,
+    data: Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
+    stored: new mongoose.mongo.Binary(Buffer.from([0xff, 0xd8, 0xff, 0xd9])),
   };
   assert.deepEqual(exportRecord(row), {
     id: oid.toHexString(),
@@ -125,12 +127,16 @@ test('export projection never carries credential or integrity material', () => {
     nested: { keep: [when.toISOString(), oid.toHexString(), { inner: 'ok' }] },
     big: '10',
     text: 'hello',
+    // Stored bytes, such as a profile picture, leave as base64 text.
+    data: '/9j/2Q==',
+    stored: '/9j/2Q==',
   });
   const user = id(),
     filters = ownedRecordFilters(user);
   for (const forbidden of ['users', 'refresh_tokens', 'mfa_enrollments', 'identity_challenges'])
     assert.ok(!(forbidden in filters), forbidden + ' must not be exported wholesale');
   assert.deepEqual(filters.privacy_requests, { userId: user });
+  assert.deepEqual(filters.profile_pictures, { _id: user });
   assert.deepEqual(filters.tasks, { $or: [{ createdBy: user }, { assigneeId: user }] });
 });
 
