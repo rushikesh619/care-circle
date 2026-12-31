@@ -16,7 +16,11 @@ import { idText, isRecord } from './domain-types.mts';
 import { oid, tx, type Database } from './db.mts';
 import { Fault, ensure } from './rules.mts';
 import { syntheticOnly } from './app-env.mts';
-import { notificationSource, type NotificationSource } from './notification-visibility.mts';
+import {
+  inboxEntries,
+  notificationSource,
+  type NotificationSource,
+} from './notification-visibility.mts';
 import { dto, output } from './contracts.mts';
 import {
   dateOrders,
@@ -247,8 +251,9 @@ export function mountNotifications(
       }),
     );
   });
-  // How many unread notifications the account can still see, for the navigation badge. Looks
-  // at the newest UNREAD_SCAN unread rows; `capped` says older unread rows were not counted.
+  // How many unread entries the account finds in its inbox, for the header badge: unread updates
+  // about the same handover are one entry there and count once. Looks at the newest UNREAD_SCAN
+  // unread rows; `capped` says older unread rows were not counted.
   api.get('/notifications/unread-count', async (req, res) => {
     const a = await auth(req);
     res.json(
@@ -263,7 +268,7 @@ export function mountNotifications(
           .limit(UNREAD_SCAN + 1)
           .toArray();
         return output('NotificationUnreadCount', {
-          count: (await visibleRows(a, s, rows.slice(0, UNREAD_SCAN))).length,
+          count: inboxEntries(await visibleRows(a, s, rows.slice(0, UNREAD_SCAN))),
           capped: rows.length > UNREAD_SCAN,
         });
       }),

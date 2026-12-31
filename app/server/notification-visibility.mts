@@ -5,7 +5,7 @@
 // may read that record.
 import type { Database } from './db.mts';
 import type { Id, Session } from './http-types.mts';
-import { sameId, type TaskAccess } from './domain-types.mts';
+import { idText, sameId, type TaskAccess } from './domain-types.mts';
 import { syntheticOnly } from './app-env.mts';
 import { taskReadable } from './rules.mts';
 import { alertVisible, isHandoverAlert, type AlertTask } from './handover-alerts.mts';
@@ -128,6 +128,23 @@ export async function notificationSource(
     };
   }
   return null;
+}
+
+/**
+ * How many entries the inbox shows for these notifications. Updates about the same handover
+ * make one entry there ("2 earlier updates"), so they count once; a dose reminder or a request
+ * to join is an entry of its own. The header badge uses this, so its number is the number of
+ * unread entries the person finds when they open the list.
+ */
+export function inboxEntries(
+  rows: ReadonlyArray<{ n: { sourceId: Id }; source: Pick<NotificationSource, 'type'> }>,
+): number {
+  const handovers = new Set<string>();
+  let others = 0;
+  for (const { n, source } of rows)
+    if (source.type === 'TASK') handovers.add(idText(n.sourceId));
+    else others++;
+  return handovers.size + others;
 }
 
 export async function notificationVisible(

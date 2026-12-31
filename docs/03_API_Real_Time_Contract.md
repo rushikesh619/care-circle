@@ -170,6 +170,13 @@ circle's administrators see it, only while the request is pending, and only for 
 that is not disabled, as in `GET /groups/{groupId}/redemptions`. The email is unchanged and names
 nobody.
 
+REST 2.25.1 (31 December 2026), unread count. `GET /notifications/unread-count` counts inbox
+entries, not stored notifications: unread notifications about the same handover are one entry in
+the inbox and count once; every other unread notification counts on its own. The response shape
+and the limit of the 50 newest unread notifications are unchanged. Marking one handover's updates
+read (`POST /notifications/read-all?sourceId=`) therefore lowers the count by one, whatever
+`updated` says.
+
 REST 2.25.0 (27 December 2026), planned doses. New `GET /groups/{groupId}/planned-doses?date=`
 (optional `medicationId`), for every active member: the doses of one day on the circle's clock that
 are not created yet, worked out from the active medicines. They have no id and no status and cannot
@@ -248,8 +255,8 @@ only and only for a record the caller may read: `sourceType` (`TASK`, `DOSE`, `J
 made the change, while still a member of the circle; absent for system reminders and alerts),
 `subjectId` and `subjectName` (for an assignment, the member who now holds the handover).
 `GET /notifications/unread-count` returns `{count, capped}`: the unread notifications the caller
-can still see among their 50 newest unread ones, with `capped` true when older unread ones were
-not counted. `POST /notifications/read-all` marks every unread notification of the caller read
+can still see among their 50 newest unread ones (since REST 2.25.1, with those about the same
+handover counted once), with `capped` true when older unread ones were not counted. `POST /notifications/read-all` marks every unread notification of the caller read
 (optionally only those about one record, `?sourceId=`), returns `{updated}`, takes no body and no
 Idempotency-Key, and is idempotent. Notification types written by handover changes:
 `TASK_CREATED`, `TASK_ASSIGNED`, `TASK_UNASSIGNED`, `TASK_ACCEPTED`, `TASK_DECLINED`,

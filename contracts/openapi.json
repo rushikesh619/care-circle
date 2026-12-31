@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.25.0",
+    "version": "2.25.1",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -12081,7 +12081,7 @@
       "get": {
         "operationId": "get_notifications_unread_count",
         "summary": "Count own unread notifications",
-        "description": "Unread notifications the account can still see, for the navigation badge. Applies the same visibility rules as the inbox list to the 50 newest unread notifications.",
+        "description": "Unread inbox entries the account can still see, for the header badge. Applies the same visibility rules as the inbox list to the 50 newest unread notifications; unread notifications about the same handover are one entry and count once.",
         "x-authorized-roles": "Authenticated",
         "responses": {
           "200": {
@@ -18260,7 +18260,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 50,
-            "description": "Unread notifications the account can still see, among its 50 newest unread ones."
+            "description": "Unread inbox entries among the account's 50 newest unread notifications it can still see. Notifications about the same handover count once."
           },
           "capped": {
             "type": "boolean",
