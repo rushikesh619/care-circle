@@ -5,6 +5,7 @@ import type { Group } from './api-types';
 import type { User } from './auth-types';
 import { OviMark } from './Brand';
 import { initials } from './shell-rules.mts';
+import { Avatar } from './ui/Avatar';
 import { Icon } from './ui/Icon';
 import { Menu } from './ui/Menu';
 
@@ -119,9 +120,11 @@ export function AppHeader(p: Props) {
           disabled={p.disabled}
           title={p.blocked || undefined}
           trigger={
-            <span className="avatar" aria-hidden="true">
-              {mine || <Icon name="settings" size={18} />}
-            </span>
+            <Avatar
+              userId={p.account?.id}
+              pictureVersion={p.account?.pictureVersion}
+              fallback={mine || <Icon name="settings" size={18} />}
+            />
           }
           header={
             p.account && (

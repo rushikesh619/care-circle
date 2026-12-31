@@ -154,7 +154,7 @@ The five header buttons are replaced by a header that stays at the top of the sc
 - **SOS**: always enabled while records are on screen, including while a save is running, a request is unconfirmed or the device is offline. Since UI/UX step 3 it opens the Emergency view (below); in step 2 it scrolled to the emergency card on Overview.
 - **Bell** (`app/src/NotificationBell.tsx`): shows the unread count ("9+" past nine), exposed as the button's description. The count is the number of unread entries as the list draws them: unread updates on one handover are one entry and count once (since 31 Dec 2026; before, they were counted one by one and the badge could say more than the list showed). It opens a drawer with the ten latest notifications grouped per handover; opening an entry marks it read and goes to the record, as on the Notifications page. "Mark all as read" and "See all notifications" sit at the bottom. A failed load is explained inside the drawer with "Try again". The sidebar has no Notifications item (owner decision, 25 Dec): the full list with its filters opens from "See all notifications", and while that page is open the bell is highlighted.
 - **Account menu**: the user's initials; shows the name and the role in the open circle, then Settings and Sign out.
-- **Settings** (`app/src/Settings.tsx`): one page with four sections shown one at a time, Profile, Account security, Notification settings and Privacy and data. Choosing a section moves focus to its heading. "Sign out of all devices" lives in Account security. After a recovery-code sign-in Settings opens on Account security with the authenticator replacement started.
+- **Settings** (`app/src/Settings.tsx`): one page with four sections shown one at a time, Profile (since 31 Dec 2026 with the profile picture, below), Account security, Notification settings and Privacy and data. Choosing a section moves focus to its heading. "Sign out of all devices" lives in Account security. After a recovery-code sign-in Settings opens on Account security with the authenticator replacement started.
 - **Shared components** (`app/src/ui/`): `Menu` (menu-button keyboard pattern: arrows, Home, End, Escape, click outside), `Dialog` (native `<dialog>`; `variant="drawer"` slides in from the right and rises from the bottom under 740px; closing returns focus to the control that opened it; while one is open the page behind does not scroll, `ui/scroll-lock.mts`, since 31 Dec 2026), `useConfirm()` (replaces `window.confirm`; Cancel has focus first and the confirming button names the action) and `Icon` (inline line icons, no dependency). Errors that belong to a dialog are shown inside it, because the page behind a modal is inert.
 - Browser prompts replaced in this step: sign out of all devices, sign out with unsent offline dose actions, and generating a new set of recovery codes. The remaining `window.confirm` and `window.prompt` calls are replaced with the screens they belong to.
 - Toast messages appear below the header so they never cover SOS, the bell or the account menu.
@@ -786,4 +786,31 @@ it; their menu has three pages, **My day**, **Medicines** and **Family**, with "
 - "Show the full app" (a link under every page) switches to the full workspace; "Back to the simple
   view" (a link under Today's date) returns. The choice is kept per person, circle and device.
 - Offline, My day shows the last copy and says to record a dose on Medicines.
+
+### Profile pictures (31 December 2026; REST 2.26.0)
+Owner decisions: each member's own picture; seen by the members of their care circles and by the
+administrator of a circle they have asked to join; fitted by moving and zooming.
+
+- **Settings → Profile** opens with the card "Your picture" (`app/src/ProfilePicture.tsx`), above
+  "Your name": the picture or the first letter at 88 pixels, a line on who sees it, and the
+  buttons "Choose a picture" (then "Change picture"), "Take a photo" (only where the main pointer
+  is a finger, as in the Vault) and "Remove picture" (asks first: "Remove your picture?").
+- **"Position your picture"** is a `FormDialog`: the photo in a round frame, a line of help, a
+  Zoom slider from 1 to 4, "Back" and "Save picture". The photo is dragged with a finger or the
+  mouse, pinched with two fingers, or moved with the arrow keys once the frame has focus (Shift
+  for larger steps); the frame never leaves the photo. Closing with a photo chosen asks first. A
+  refusal is said inside the dialog, which stays open. Crop rules: `app/src/picture-rules.mts`.
+- A file that is not a picture, or one smaller than 64 pixels, is explained under the buttons and
+  no dialog opens.
+- **`Avatar`** (`app/src/ui/Avatar.tsx`) draws a person's round mark everywhere: the picture when
+  the list says they have one and it could be loaded, otherwise the initial as before. It is
+  decoration (hidden from assistive technology); the name is always written beside it. Used by
+  the account button in the header, the member and join-request rows on Team and the assignee on
+  a handover card. Notifications and the timeline still show initials.
+- Pictures are asked for once per person and version and kept in memory
+  (`app/src/picture-store.ts`); a failed or refused request is not repeated for a minute. After a
+  save the person's own picture is shown from what was sent, and the list of members is read
+  again so their own row on Team shows it.
+- Checked by `tooling/e2e/profile-picture.spec.mjs`, which reads the saved picture's size and
+  colours back, and by `tests/picture-crop-rules.test.mjs`.
 

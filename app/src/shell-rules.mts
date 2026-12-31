@@ -11,7 +11,7 @@ export type SettingsSection = (typeof settingsSections)[number];
 
 /** What each Settings section holds, shown under its title. */
 export const sectionSummary: Record<SettingsSection, string> = {
-  Profile: 'The name your care circles see.',
+  Profile: 'Your picture and the name your care circles see.',
   Appearance: 'Light or dark colours on this device.',
   'Account security': 'Password, two-step sign-in and the devices you are signed in on.',
   'Notification settings': 'Which updates reach you, and whether they are also emailed.',

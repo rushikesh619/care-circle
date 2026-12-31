@@ -4,6 +4,8 @@ export interface User {
   name: string;
   timezone: string;
   mfaEnabled?: boolean;
+  /** Set while the account has a profile picture; changes with every new picture. */
+  pictureVersion?: number;
 }
 
 export interface AuthSession {
@@ -40,7 +42,9 @@ export function parseAuthSession(value: unknown): AuthSession {
     !objectId(user.id) ||
     !nonEmpty(user.name, 200) ||
     !nonEmpty(user.timezone, 100) ||
-    (user.mfaEnabled !== undefined && typeof user.mfaEnabled !== 'boolean')
+    (user.mfaEnabled !== undefined && typeof user.mfaEnabled !== 'boolean') ||
+    (user.pictureVersion !== undefined &&
+      !(Number.isInteger(user.pictureVersion) && Number(user.pictureVersion) >= 1))
   ) {
     throw new Error('INVALID_AUTH_RESPONSE');
   }
@@ -52,6 +56,7 @@ export function parseAuthSession(value: unknown): AuthSession {
       name: user.name,
       timezone: user.timezone,
       ...(typeof user.mfaEnabled === 'boolean' ? { mfaEnabled: user.mfaEnabled } : {}),
+      ...(typeof user.pictureVersion === 'number' ? { pictureVersion: user.pictureVersion } : {}),
     },
   };
 }

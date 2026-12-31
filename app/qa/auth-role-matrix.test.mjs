@@ -68,6 +68,7 @@ const mutationBodies = {
     action: 'ACCEPT',
   },
   put_account_notification_preferences: { emailEnabled: true, emailScope: 'ALL' },
+  put_account_picture: { image: 'AAAA' },
   patch_tasks_taskId_checklist: {
     assignmentVersion: 1,
     items: [{ id: '000000000000000000000001', isDone: true }],
@@ -225,8 +226,9 @@ for (const [path, methods] of Object.entries(rest.paths)) {
 }
 test('QA-AUTH-INVENTORY every protected mutation has an explicit authentication case', () => {
   // 48 + PATCH /tasks/{taskId}/checklist (batch save) + PUT /account/notification-preferences
-  // + the four writes added up to REST 2.19.0 + POST /notifications/read-all (REST 2.20.0).
-  assert.equal(protectedWrites.length, 55);
+  // + the four writes added up to REST 2.19.0 + POST /notifications/read-all (REST 2.20.0)
+  // + PUT and DELETE /account/picture (REST 2.26.0).
+  assert.equal(protectedWrites.length, 57);
   for (const id of Object.keys(mutationBodies)) assert.ok(protectedWrites.includes(id));
 });
 test('QA-AUTH-PENDING devices remain unavailable until delivery integration is implemented', async () => {

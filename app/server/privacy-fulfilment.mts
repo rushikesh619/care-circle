@@ -95,6 +95,9 @@ const secretKey = /hash|secret|encrypted|token|fence|^isDeleted$|^__v$/i;
 export function exportRecord(value: unknown): unknown {
   if (value instanceof Date) return value.toISOString();
   if (value instanceof mongoose.Types.ObjectId) return value.toHexString();
+  // Stored bytes (a profile picture) leave as base64 text.
+  if (Buffer.isBuffer(value)) return value.toString('base64');
+  if (value instanceof mongoose.mongo.Binary) return Buffer.from(value.buffer).toString('base64');
   if (Array.isArray(value)) return value.map(exportRecord);
   if (typeof value === 'object' && value !== null) {
     const out: Record<string, unknown> = {};
@@ -126,6 +129,8 @@ export function ownedRecordFilters(user: Id): Record<string, Record<string, unkn
     audit_logs: { actorId: user },
     group_invites: { invitedBy: user },
     invite_redemptions: { userId: user },
+    // The profile picture, exported as base64 text of its JPEG.
+    profile_pictures: { _id: user },
   };
 }
 
@@ -381,12 +386,16 @@ export async function softDeleteAccount(db: Db, s: ClientSession, user: Id, requ
         mfaRecoveryHashes: '',
         mfaRecoveryCreatedAt: '',
         notificationPreferences: '',
+        pictureVersion: '',
       },
       $inc: { version: 1, sessionEpoch: 1, authFence: 1 },
     },
     o,
   );
   ensure(account.matchedCount === 1, 422, 'INVALID_TRANSITION');
+  // The profile picture's bytes go for good; its row is then deleted like every other record.
+  await c(db, 'profile_pictures').updateOne({ _id: user }, { $unset: { data: '' } }, o);
+  await c(db, 'profile_pictures').deleteOne({ _id: user }, o);
   // The audited delete: isDeleted and deletedAt. Reads and unique indexes skip the row from here.
   await c<UserRow>(db, 'users').deleteOne({ _id: user }, o);
   await c(db, 'sessions').updateMany(

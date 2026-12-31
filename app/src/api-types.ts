@@ -1,12 +1,20 @@
-// Derived from contracts/openapi.json (REST 2.25.1). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.26.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
-export type User = { id: string; name: string; timezone: string; mfaEnabled?: boolean };
+export type User = {
+  id: string;
+  name: string;
+  timezone: string;
+  mfaEnabled?: boolean;
+  pictureVersion?: number;
+};
 export type MfaRecoveryCodes = { codes: Array<string>; createdAt: string };
 export type MfaRecoveryStatus = { remaining: number; createdAt: string | null };
 export type PasswordChange = { currentPassword: string; newPassword: string };
 export type ProfileUpdate = { name: string };
+export type ProfilePictureUpdate = { image: string };
+export type ProfilePicture = { userId: string; version: number; image: string };
 export type Auth = { accessToken: string; user: User; expiresIn: 900 };
 export type Member = {
   userId: string;
@@ -14,6 +22,7 @@ export type Member = {
   role: 'PRIMARY_ADMIN' | 'FAMILY_MEMBER' | 'CARE_RECIPIENT' | 'CAREGIVER';
   relationLabel?: string;
   version: number;
+  pictureVersion?: number;
 };
 export type Recipient = {
   name: string;
@@ -450,6 +459,7 @@ export type AdminRedemption = {
   status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
   name: string | null;
   email: string | null;
+  pictureVersion?: number;
 };
 export type AdminRedemptionPage = { items: Array<AdminRedemption>; nextCursor: string | null };
 export type NotificationPreferencesUpdate = {
@@ -511,6 +521,8 @@ export interface ApiSchemas {
   MfaRecoveryStatus: MfaRecoveryStatus;
   PasswordChange: PasswordChange;
   ProfileUpdate: ProfileUpdate;
+  ProfilePictureUpdate: ProfilePictureUpdate;
+  ProfilePicture: ProfilePicture;
   Auth: Auth;
   Member: Member;
   Recipient: Recipient;

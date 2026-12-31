@@ -2,6 +2,7 @@
 // answer. Approve acts at once; Reject asks first (the page owns that question).
 import type { AdminRedemption } from './api-types';
 import { requestName, requestPill } from './team-rules.mts';
+import { Avatar } from './ui/Avatar';
 
 export function JoinRequestCard({
   request,
@@ -16,9 +17,12 @@ export function JoinRequestCard({
     name = requestName(request);
   return (
     <li className="team-row request-row">
-      <span className="avatar avatar-warning" aria-hidden="true">
-        {name.trim().slice(0, 1).toUpperCase()}
-      </span>
+      <Avatar
+        className="avatar-warning"
+        userId={request.userId}
+        pictureVersion={request.pictureVersion}
+        fallback={name.trim().slice(0, 1).toUpperCase()}
+      />
       <div className="team-row-main">
         <p className="team-row-name">
           <strong>{request.name || 'Name not available'}</strong>

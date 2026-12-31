@@ -7,6 +7,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { output } from '../server/contracts.mts';
 import { baseUrl, fixture, qaDatabase } from './fixtures.mjs';
+import { SAMPLE_PICTURE } from './sample-picture.mjs';
 
 const rest = JSON.parse(readFileSync(new URL('../../contracts/openapi.json', import.meta.url)));
 let db;
@@ -218,7 +219,18 @@ test('QA-API-03 live GET response schemas for seeded and empty collections', asy
   const other = await fixture(db);
   const ajv = new Ajv2020({ strict: false });
   addFormats(ajv);
-  const parameters = { groupId: f.group, taskId: f.task, medId: f.med };
+  // The administrator has a profile picture, so reading it answers 200 like every other read.
+  const pictured = await request('/account/picture', f.actors.admin.token, {
+    method: 'PUT',
+    body: { image: SAMPLE_PICTURE },
+  });
+  assert.equal(pictured.status, 200);
+  const parameters = {
+    groupId: f.group,
+    taskId: f.task,
+    medId: f.med,
+    userId: f.actors.admin.userId,
+  };
   for (const [path, methods] of Object.entries(rest.paths)) {
     const schema = methods.get?.responses?.['200']?.content?.['application/json']?.schema;
     if (!schema || /\{(?:uploadId|docId|requestId)\}/.test(path)) continue;

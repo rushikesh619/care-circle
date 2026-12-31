@@ -31,6 +31,8 @@ export type UserRow = {
   emailVerifiedAt?: Date | null;
   phoneVerifiedAt?: Date | null;
   disabledAt?: Date | null;
+  /** Set while the account has a profile picture (account.mts). */
+  pictureVersion?: number;
   isDeleted?: boolean;
   authFence?: number;
   challengeFence?: number;

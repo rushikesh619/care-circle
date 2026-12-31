@@ -51,8 +51,9 @@ const findings = [...new Set(audit.match(/\bCC-\d{3}\b/g) ?? [])].sort();
 // + GET and PUT /account/notification-preferences + the six operations added up to REST 2.19.0
 // + GET /notifications/unread-count and POST /notifications/read-all (REST 2.20.0)
 // + POST /client-logs (REST 2.22.0) + GET /groups/{groupId}/dose-summary (REST 2.24.0).
-// + GET /groups/{groupId}/planned-doses (REST 2.25.0).
-assert.equal(operations.length, 93);
+// + GET /groups/{groupId}/planned-doses (REST 2.25.0)
+// + PUT and DELETE /account/picture and GET /users/{userId}/picture (REST 2.26.0).
+assert.equal(operations.length, 96);
 assert.equal(findings.length, 78);
 assert.equal(new Set(operations.map((op) => op.id)).size, operations.length);
 const scopedAuditCases = {
@@ -192,6 +193,8 @@ const implementedMutationCases = {
   patch_tasks_taskId_checklist: ['QA-EXIST-11'],
   put_account_notification_preferences: ['QA-EXIST-12'],
   post_notifications_read_all: ['QA-NOTIFY-02'],
+  put_account_picture: ['QA-PICTURE-01'],
+  delete_account_picture: ['QA-PICTURE-01'],
   patch_medications_medId_stop: ['QA-EXIST-07'],
   post_medication_logs_logId_correct: ['QA-EXIST-08'],
   post_medication_logs_logId_ack: ['QA-EXIST-09'],

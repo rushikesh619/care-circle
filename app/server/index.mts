@@ -207,6 +207,8 @@ app.use((req, res, next) => {
 // One line per request once its answer has been sent (request-log.mts).
 app.use(requestLog(log));
 mountSwagger(app);
+// A profile picture is the one body larger than the general limit (picture-rules.mts).
+app.use('/api/v2/account/picture', express.json({ limit: '128kb', strict: true }));
 app.use(express.json({ limit: '32kb', strict: true }));
 app.get('/health/live', (_req, res) => {
   if (process.env.CARE_CIRCLE_STAGE === 'synthetic-qa')
@@ -513,15 +515,22 @@ async function roster(g: Id, s: Session) {
   const users = await c<UserRow>('users')
     .find(
       { _id: { $in: members.map((m) => m.userId) }, ...syntheticOnly(), disabledAt: null },
-      { session: s, projection: { name: 1 } },
+      { session: s, projection: { name: 1, pictureVersion: 1 } },
     )
     .toArray();
-  const names = new Map(users.map((u) => [idText(u._id), u.name]));
+  const people = new Map(users.map((u) => [idText(u._id), u]));
   return members
-    .filter((m) => names.has(idText(m.userId)))
-    .map((m) =>
-      dto('Member', { ...m, relationLabel: relationShown(m), name: names.get(idText(m.userId)) }),
-    );
+    .filter((m) => people.has(idText(m.userId)))
+    .map((m) => {
+      const person = people.get(idText(m.userId));
+      return dto('Member', {
+        ...m,
+        relationLabel: relationShown(m),
+        name: person?.name,
+        // Set while the member has a profile picture; the picture itself is asked for apart.
+        pictureVersion: person?.pictureVersion,
+      });
+    });
 }
 async function taskDto(t: GroupResource, role: string, s: Session) {
   const prerequisites = idList(t.prerequisiteDocIds);

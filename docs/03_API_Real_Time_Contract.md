@@ -170,6 +170,21 @@ circle's administrators see it, only while the request is pending, and only for 
 that is not disabled, as in `GET /groups/{groupId}/redemptions`. The email is unchanged and names
 nobody.
 
+REST 2.26.0 (31 December 2026), profile pictures. `PUT /account/picture` takes `{image}`: a
+square JPEG of 64 to 512 pixels a side as canonical base64 text (at most 100,000 characters; this
+one request accepts a body of 128 kB, every other 32 kB). The server removes the picture's
+metadata (every application segment except JFIF, and comments) and keeps at most 60,000 bytes:
+413 `FILE_TOO_LARGE` beyond that, 422 `VALIDATION_FAILED` for anything that is not such a JPEG,
+400 `INVALID_REQUEST` for a body of another shape. It returns the `User` with a new
+`pictureVersion` (versions never repeat for an account). `DELETE /account/picture` removes the
+picture and its bytes and returns the `User` without `pictureVersion`; repeating it changes
+nothing. Neither takes an Idempotency-Key or If-Match. `GET /users/{userId}/picture` returns
+`{userId, version, image}` (base64 JPEG) to the person, to an active member of a care circle the
+person is an active member of, and to the primary admin of a circle where the person's join
+request is `PENDING_APPROVAL`; otherwise, and when the person has no picture, 404
+`RESOURCE_NOT_FOUND`. `User`, `Member` (snapshot and member list) and `AdminRedemption` (a
+waiting request only) gain the optional `pictureVersion`.
+
 REST 2.25.1 (31 December 2026), unread count. `GET /notifications/unread-count` counts inbox
 entries, not stored notifications: unread notifications about the same handover are one entry in
 the inbox and count once; every other unread notification counts on its own. The response shape

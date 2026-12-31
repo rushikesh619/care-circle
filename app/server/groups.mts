@@ -837,7 +837,7 @@ export function mountGroups(
                 emailVerifiedAt: { $type: 'date' },
                 disabledAt: null,
               },
-              { ...opt(s), projection: { name: 1, emailNormalized: 1 } },
+              { ...opt(s), projection: { name: 1, emailNormalized: 1, pictureVersion: 1 } },
             )
             .toArray();
           const byId = new Map(users.map((u) => [idText(u._id), u]));
@@ -845,7 +845,15 @@ export function mountGroups(
             const projected = dto('Redemption', r);
             ensure(isRecord(projected), 503, 'DEPENDENCY_UNAVAILABLE');
             const u = r.status === 'PENDING_APPROVAL' ? byId.get(idText(r.userId)) : null;
-            return { ...projected, name: u?.name ?? null, email: u?.emailNormalized ?? null };
+            return {
+              ...projected,
+              name: u?.name ?? null,
+              email: u?.emailNormalized ?? null,
+              // The administrator sees the picture of someone waiting for an answer.
+              ...(typeof u?.pictureVersion === 'number'
+                ? { pictureVersion: u.pictureVersion }
+                : {}),
+            };
           });
           return output('AdminRedemptionPage', {
             items,

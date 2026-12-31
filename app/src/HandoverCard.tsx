@@ -24,6 +24,7 @@ import { enumLabel } from './list-query.mts';
 import { isAppleDevice, placeLink } from './map-links.mts';
 import { safeHandler } from './safe-handler';
 import { initials } from './shell-rules.mts';
+import { Avatar } from './ui/Avatar';
 import { Icon, type IconName } from './ui/Icon';
 import { Menu, type MenuItem } from './ui/Menu';
 
@@ -95,7 +96,8 @@ export function HandoverCard({ p, t, settling, onAction }: Props) {
         : i.isDone,
     progress = checklistProgress(t.checklist.map((i) => ({ isDone: ticked(i) }))),
     until = timeUntil(t.scheduledAt),
-    assignee = p.members.find((m) => m.userId === t.assigneeId)?.name,
+    holder = p.members.find((m) => m.userId === t.assigneeId),
+    assignee = holder?.name,
     notes = t.noteSummary;
   // Completing with unsaved ticks would record an outcome against a checklist nobody saved.
   const blocked = (action: HandoverAction) => action === 'complete' && changes.length > 0;
@@ -152,9 +154,12 @@ export function HandoverCard({ p, t, settling, onAction }: Props) {
       )}
       <p className="handover-assignee">
         {assignee && (
-          <span className="avatar handover-avatar" aria-hidden="true">
-            {initials(assignee)}
-          </span>
+          <Avatar
+            className="handover-avatar"
+            userId={holder?.userId}
+            pictureVersion={holder?.pictureVersion}
+            fallback={initials(assignee)}
+          />
         )}
         <span>Assigned to: {assignee || 'Unassigned'}</span>
         <span className={'status tone-' + statusTone(t.assignmentStatus)}>
