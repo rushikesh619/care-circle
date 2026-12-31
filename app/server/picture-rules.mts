@@ -12,9 +12,15 @@ export const PICTURE_MAX_BYTES = 60_000;
 export const PICTURE_MAX_BASE64 = 100_000;
 
 export type PictureProblem =
-  'NOT_BASE64' | 'TOO_LARGE' | 'NOT_JPEG' | 'UNSUPPORTED_JPEG' | 'NOT_SQUARE' | 'WRONG_SIZE';
+  | 'NOT_BASE64'
+  | 'TOO_LARGE'
+  | 'NOT_JPEG'
+  | 'UNSUPPORTED_JPEG'
+  | 'NOT_SQUARE'
+  | 'WRONG_SIZE';
 export type CheckedPicture =
-  { ok: true; data: Buffer; side: number } | { ok: false; problem: PictureProblem };
+  | { ok: true; data: Buffer; side: number }
+  | { ok: false; problem: PictureProblem };
 
 const SOI = 0xd8,
   EOI = 0xd9,
