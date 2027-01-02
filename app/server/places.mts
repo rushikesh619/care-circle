@@ -1,6 +1,6 @@
 // Place search for the place picker (REST 2.27.0). Three requests, all for active members of
 // the care circle named in the path:
-//   GET  /groups/{groupId}/place-search/status        is search switched on here?
+//   GET  /groups/{groupId}/place-search/status        is search switched on here, and the map?
 //   POST /groups/{groupId}/place-search/suggestions   places that match what was typed
 //   POST /groups/{groupId}/place-search/details       one chosen place: address and position
 // The two searches are POSTs so that what a person types, and the place they choose, travel in
@@ -38,6 +38,8 @@ export function mountPlaceSearch(
   member: PlaceSearcher,
   search: PlaceSearch | null,
   limits: PlaceLimits = placeLimits(),
+  /** Whether the picker's map frame is available (place-frame.mts). */
+  map = false,
 ) {
   /** The steps every search shares; returns the service once the caller may use it. */
   async function allowed(req: Request, path: string): Promise<PlaceSearch> {
@@ -52,7 +54,7 @@ export function mountPlaceSearch(
   }
   api.get(BASE + '/status', async (req, res) => {
     await member(req);
-    res.json(output('PlaceSearchStatus', { enabled: search !== null }));
+    res.json(output('PlaceSearchStatus', { enabled: search !== null, map }));
   });
   api.post(BASE + '/suggestions', async (req, res) => {
     const service = await allowed(req, '/suggestions'),

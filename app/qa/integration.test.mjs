@@ -766,7 +766,7 @@ test('QA-PLACE-01 place search without a server key: off for members, closed to 
   for (const actor of [admin, caregiver]) {
     assert.deepEqual(
       success(await api(base + '/status', { token: actor.token }), 'PlaceSearchStatus'),
-      { enabled: false },
+      { enabled: false, map: false },
     );
     for (const [path, body] of [
       ['/suggestions', search],

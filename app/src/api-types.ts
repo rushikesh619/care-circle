@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.29.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.30.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
@@ -516,7 +516,7 @@ export type DoseSummary = {
   medications: Array<DoseSummaryMedicine>;
   truncated: boolean;
 };
-export type PlaceSearchStatus = { enabled: boolean };
+export type PlaceSearchStatus = { enabled: boolean; map: boolean };
 export type PlaceSuggestionsRequest = { query: string; sessionToken: string };
 export type PlaceSuggestion = { placeId: string; name: string; detail?: string };
 export type PlaceSuggestions = { suggestions: Array<PlaceSuggestion> };

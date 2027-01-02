@@ -229,6 +229,11 @@ change to the list changes nothing already planned. Each change writes one audit
 care circle (`SAVED_PLACE_CREATED`, `SAVED_PLACE_UPDATED`, `SAVED_PLACE_REMOVED`, with the saved
 place's id and no name) and signals the circle's devices.
 
+REST 2.30.0 (2 January 2027), the picker's map. `GET /groups/{groupId}/place-search/status`
+also returns `map`: whether this deployment has a browser key, so the picker can show its map.
+The map is not part of the API: it is the page `/place-frame`, which the app shows in a
+sandboxed frame and talks to by `postMessage` (`docs/04`, "Place search and the map frame").
+
 REST 2.25.1 (31 December 2026), unread count. `GET /notifications/unread-count` counts inbox
 entries, not stored notifications: unread notifications about the same handover are one entry in
 the inbox and count once; every other unread notification counts on its own. The response shape

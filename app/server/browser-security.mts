@@ -1,4 +1,5 @@
 import type { HelmetOptions } from 'helmet';
+import { browserKey } from './place-frame.mts';
 
 // Only the configured private bucket's HTTPS endpoints may receive browser uploads.
 export function browserSecurity(env: NodeJS.ProcessEnv): HelmetOptions {
@@ -25,7 +26,9 @@ export function browserSecurity(env: NodeJS.ProcessEnv): HelmetOptions {
         defaultSrc: ["'self'"],
         baseUri: ["'none'"],
         frameAncestors: ["'none'"],
-        frameSrc: ["'none'"],
+        // The place picker's map is a page of this server in a closed-off frame
+        // (place-frame.mts); without a key for it no frame is allowed at all.
+        frameSrc: [browserKey(env) ? "'self'" : "'none'"],
         formAction: ["'self'"],
         objectSrc: ["'none'"],
         scriptSrc: ["'self'"],

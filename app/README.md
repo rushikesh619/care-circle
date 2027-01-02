@@ -206,8 +206,10 @@ Without the key below, search is off: `GET /groups/{groupId}/place-search/status
 2. Set it as `GOOGLE_MAPS_SERVER_KEY` (a secret, like `JWT_SECRET`) and deploy. The log shows
    `"event":"startup","step":"place_search","outcome":"on"`.
 3. `GOOGLE_MAPS_BROWSER_KEY` is the other key: limited to this site's address, Maps JavaScript
-   API only. It is for the map in the picker's closed-off frame, which the next step adds;
-   nothing reads it yet.
+   API only. It is for the picker's map, which this server serves at `/place-frame` for a
+   closed-off frame. With it the log shows `"step":"place_map","outcome":"on"`, the status
+   request says `"map":true`, and the app's own policy allows frames of its own pages
+   (`frame-src 'self'`); without it no frame is allowed and the picker works without a map.
 
 Each person may make 40 searches a minute and 500 a day (`server/places.mts`); the counts are
 kept in memory and start again when the server restarts. A failed call to Google is logged as

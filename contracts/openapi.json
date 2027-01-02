@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.29.0",
+    "version": "2.30.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -15827,7 +15827,7 @@
       "get": {
         "operationId": "get_groups_groupId_place_search_status",
         "summary": "Whether place search is switched on",
-        "description": "Configuration flag only: true when this deployment has a server key for Google's Places API. When false the two search requests answer 503 PLACE_SEARCH_UNAVAILABLE and the screen takes a place as typed text. Google's own availability is checked per search.",
+        "description": "Configuration flags only. `enabled`: this deployment has a server key for Google's Places API. `map`: it has a browser key, so the picker can show its map (the page `/place-frame`, in a sandboxed frame). When false the two search requests answer 503 PLACE_SEARCH_UNAVAILABLE and the screen takes a place as typed text. Google's own availability is checked per search.",
         "x-authorized-roles": "All active group members",
         "parameters": [
           {
@@ -20067,10 +20067,15 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "map": {
+            "type": "boolean",
+            "description": "Whether the picker's map is available: this deployment has a browser key, and the map's page can be shown in a frame."
           }
         },
         "required": [
-          "enabled"
+          "enabled",
+          "map"
         ]
       },
       "PlaceSuggestionsRequest": {

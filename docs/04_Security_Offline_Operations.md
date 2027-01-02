@@ -617,9 +617,10 @@ map runs in a closed-off frame; the search runs through this server.
   position, and for Google Maps the place id; otherwise the place's name and address as before.
   The link opens the device's maps app; nothing is sent from Ovi's servers.
 
-**The closed-off map frame, as proved on 2 January 2027** (test pages of pull request #44, since
-removed; Chrome on Windows step by step, Firefox and Safari reported working by the owner). The
-picker's frame is to be built exactly this way:
+**The closed-off map frame** (`server/place-frame.mts`, served at `/place-frame` when
+`GOOGLE_MAPS_BROWSER_KEY` is set), built as proved on 2 January 2027 (test pages of pull
+request #44, since removed; Chrome on Windows step by step, Firefox and Safari reported working
+by the owner):
 
 - The app's page keeps its policy with one change, `frame-src 'self'`, and keeps
   `Cross-Origin-Embedder-Policy: require-corp`. Google's code is not allowed on it.
@@ -639,7 +640,13 @@ picker's frame is to be built exactly this way:
 - It sends `Cross-Origin-Embedder-Policy: require-corp` itself, and `Referrer-Policy:
   strict-origin-when-cross-origin` so that Google can check the browser key against the site.
 - The two pages talk only by `postMessage`. The app's page accepts a message only from that
-  frame's window with origin `null`, and reads only fields it knows.
+  frame's window with origin `null`, and reads only fields it knows. The frame accepts a message
+  only from the window that holds it, at this site's own address. The frame says `loaded` (its
+  code runs), `ready` (the map has drawn), `moved` with a position (the person moved the map
+  under the pin, or tapped a spot) and `failed` with a reason; the app says `show` with a
+  position. Because a closed-off frame has no address, the app's `show` cannot be addressed to
+  one: it carries a position and nothing else. The frame does no searching and holds no care
+  data; a position the app asked it to show is never reported back as moved.
 - **The limit that was found.** Inside that frame the map works with the website-limited
   browser key, but Google refuses Places requests ("Permission denied on the service"), because
   a frame with no address of its own cannot be matched against the key's website limit. With
