@@ -4,6 +4,7 @@ import {
   canUse,
   chosenPlace,
   frameMessage,
+  hospitalPlaceBody,
   isMapLink,
   locationProblem,
   pinFields,
@@ -92,21 +93,49 @@ test('a moved pin is the person’s own and the place stays the same place', () 
   assert.equal(pinLine(undefined), 'No pin yet');
 });
 
-test('a position from a link or the device drops an earlier place id and keeps the person’s words', () => {
-  const place = {
+test('a position from a link or the device drops an earlier place id', () => {
+  const chosen = {
     name: 'Apollo Hospitals',
     address: 'Nashik',
     placeId: 'ChIJ1',
     pin: { ...at, source: 'GOOGLE' },
   };
-  assert.deepEqual(withOwnPosition(place, { latitude: 18.52, longitude: 73.85 }, 'Ruby Hall'), {
+  const there = { latitude: 18.52, longitude: 73.85 };
+  // A link that names its place replaces the words of the suggestion chosen before it.
+  assert.deepEqual(withOwnPosition(chosen, there, 'Ruby Hall'), {
+    name: 'Ruby Hall',
+    address: '',
+    pin: { ...there, source: 'PERSON' },
+  });
+  // A link without a name, and the device's position, change no words.
+  assert.deepEqual(withOwnPosition(chosen, there), {
     name: 'Apollo Hospitals',
     address: 'Nashik',
-    pin: { latitude: 18.52, longitude: 73.85, source: 'PERSON' },
+    pin: { ...there, source: 'PERSON' },
   });
-  // A name from the link fills an empty name only.
+  // Words the person typed (no place id) are never replaced; an empty name is filled.
+  assert.equal(
+    withOwnPosition({ name: 'Dr Mehta clinic', address: 'Camp Road' }, at, 'Ruby Hall').name,
+    'Dr Mehta clinic',
+  );
   assert.equal(withOwnPosition({ name: '  ', address: '' }, at, 'Ruby Hall').name, 'Ruby Hall');
   assert.equal(withOwnPosition({ name: '', address: '' }, at).name, '');
+});
+
+test('the hospital’s place is sent with its address and pin, or as null when it has neither', () => {
+  const google = { ...at, source: 'GOOGLE' };
+  assert.deepEqual(hospitalPlaceBody({ placeId: 'ChIJ1', pin: google }, ' Nashik '), {
+    address: 'Nashik',
+    placeId: 'ChIJ1',
+    pin: google,
+  });
+  assert.deepEqual(hospitalPlaceBody({}, 'Nashik'), { address: 'Nashik' });
+  assert.deepEqual(hospitalPlaceBody({ pin: { ...at, source: 'PERSON' } }, ''), {
+    pin: { ...at, source: 'PERSON' },
+  });
+  assert.equal(hospitalPlaceBody({}, '  '), null);
+  // A place id without a pin is not sent on its own.
+  assert.equal(hospitalPlaceBody({ placeId: 'ChIJ1' }, ''), null);
 });
 
 test('there is something to use once there is a pin or a name', () => {

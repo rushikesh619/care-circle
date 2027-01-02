@@ -428,14 +428,15 @@ test('place: found by search or a pasted link, pinned on the map, saved with the
   await expect(page.getByText('Changes saved successfully.')).toHaveCount(0);
   expect(state.writes).toEqual([]);
 
-  // Back in the picker, which opens on the pin: a pasted link moves the pin to its place and
-  // leaves the name the person already has.
+  // Back in the picker, which opens on the pin: a pasted link moves the pin to its place. The
+  // link names that place, so its name replaces the words of the suggestion chosen before.
   await form.getByRole('button', { name: 'Change the place or its pin' }).click();
   await expect(map).toHaveText('18.6,73.9');
   await box.fill('https://maps.app.goo.gl/Fictional123');
   await expect(picker.getByText('Pin placed from the link.')).toBeVisible();
   await expect(map).toHaveText('18.5335,73.877');
-  await expect(picker.getByLabel('Fictional facility')).toHaveValue('Fictional City Lab');
+  await expect(picker.getByLabel('Fictional facility')).toHaveValue('Fictional Clinic');
+  await expect(picker.getByLabel('Address', { exact: true })).toHaveValue('');
   expect(state.searches.at(-1)).toEqual({
     kind: 'link',
     body: { url: 'https://maps.app.goo.gl/Fictional123' },
@@ -450,10 +451,10 @@ test('place: found by search or a pasted link, pinned on the map, saved with the
   await form.getByRole('button', { name: 'Create handover' }).click();
   await expect(form).toHaveCount(0);
   expect(state.writes).toHaveLength(1);
-  // A pin from a link is the person's own, so the place id of the earlier choice is not sent.
+  // A pin from a link is the person's own: neither the place id nor the address of the
+  // earlier choice is sent with it.
   expect(state.writes[0].body.location).toEqual({
-    facilityName: 'Fictional City Lab',
-    address: '12 Fictional Road, Pune',
+    facilityName: 'Fictional Clinic',
     pin: { latitude: 18.5335, longitude: 73.877, source: 'PERSON' },
   });
 });

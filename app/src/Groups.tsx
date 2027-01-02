@@ -21,6 +21,9 @@ import { cleanInviteCode, inviteCodeState } from './join-rules.mts';
 import { MemberCard } from './MemberCard';
 import { sortMembers, teamProblem } from './team-rules.mts';
 import { Field } from './ui/Field';
+import { Icon } from './ui/Icon';
+import { PlacePicker } from './PlacePicker';
+import { hospitalPlaceBody, pinLine, savedPick, type PickedPlace } from './place-picker-rules.mts';
 type ContactDraft = Omit<Contact, 'category'> & { category: string };
 export type GroupProps = {
   request: ApiRequest;
@@ -293,7 +296,10 @@ export function GroupProfile(
     opened();
   }, [p.openRequest, opened]);
   const g = p.group,
-    base = '/groups/' + g.id;
+    base = '/groups/' + g.id,
+    // With place search or the map set up here, the hospital is found on the map.
+    places = g.places,
+    onMap = !!places && (places.search || places.map);
   const [allergyMode, setAllergyMode] = useState(
       g.recipient.allergies === null || g.recipient.allergies === undefined
         ? 'unknown'
@@ -316,6 +322,10 @@ export function GroupProfile(
     [gender, setGender] = useState<string>(g.recipient.gender || 'UNKNOWN'),
     [blood, setBlood] = useState<string>(g.recipient.bloodGroup || 'UNKNOWN'),
     [hospital, setHospital] = useState(g.preferredHospital || ''),
+    // Where the hospital is: its address as text, and its place id and pin from the picker.
+    [hospitalAddress, setHospitalAddress] = useState(g.preferredHospitalPlace?.address || ''),
+    [hospitalPick, setHospitalPick] = useState(() => savedPick(g.preferredHospitalPlace)),
+    [picking, setPicking] = useState(false),
     [insurer, setInsurer] = useState(g.insurance?.provider || ''),
     [policy, setPolicy] = useState(g.insurance?.policyNumber || ''),
     [tpaPhone, setTpaPhone] = useState(g.insurance?.tpaPhone || ''),
@@ -387,6 +397,15 @@ export function GroupProfile(
     tpaGiven = real ? !phoneBlank(tpaPhone) : !!tpaPhone.trim();
   if (tpaGiven) insurance.tpaPhone = tpaPhone.trim();
   const contactsDirty = JSON.stringify(contacts) !== JSON.stringify(g.emergencyContacts || []);
+  function takeHospital(place: PickedPlace) {
+    setNotice('');
+    setHospital(place.name);
+    setHospitalAddress(place.address);
+    setHospitalPick({
+      ...(place.placeId ? { placeId: place.placeId } : {}),
+      ...(place.pin ? { pin: place.pin } : {}),
+    });
+  }
   return (
     <details
       className="card profile-editor"
@@ -398,6 +417,18 @@ export function GroupProfile(
         Edit recipient and emergency contacts
       </summary>
       <p className="muted">{copy.profileHint}</p>
+      {picking && places && (
+        <PlacePicker
+          request={p.request}
+          groupId={g.id}
+          features={places}
+          initial={{ name: hospital, address: hospitalAddress, ...hospitalPick }}
+          nameLabel={copy.hospital}
+          onError={p.onError}
+          use={takeHospital}
+          close={() => setPicking(false)}
+        />
+      )}
       <form
         className="group-form"
         onSubmit={(e) => {
@@ -419,6 +450,11 @@ export function GroupProfile(
             p.onError(copy.tpaPhone + ': ' + tpaError);
             return;
           }
+          // The API keeps a hospital's place only with its name.
+          if (onMap && !hospital.trim() && hospitalPlaceBody(hospitalPick, hospitalAddress)) {
+            p.onError('Add the hospital’s name to save its address or pin.');
+            return;
+          }
           void save(
             base,
             'PATCH',
@@ -433,10 +469,17 @@ export function GroupProfile(
                 chronicConditions: healthList(conditionMode, conditions),
               },
               preferredHospital: hospital.trim() || null,
-              // Where the hospital is was saved for the name it had: a new name clears it.
-              ...(g.preferredHospitalPlace && hospital.trim() !== (g.preferredHospital ?? '')
-                ? { preferredHospitalPlace: null }
-                : {}),
+              ...(onMap
+                ? {
+                    preferredHospitalPlace: hospital.trim()
+                      ? hospitalPlaceBody(hospitalPick, hospitalAddress)
+                      : null,
+                  }
+                : // Without the picker the form cannot show or change where the hospital is:
+                  // that was saved for the name it had, and a new name clears it.
+                  g.preferredHospitalPlace && hospital.trim() !== (g.preferredHospital ?? '')
+                  ? { preferredHospitalPlace: null }
+                  : {}),
               insurance: Object.keys(insurance).length ? insurance : null,
             },
             g.version,
@@ -522,6 +565,45 @@ export function GroupProfile(
             onChange={(e) => setHospital(e.target.value)}
           />
         </label>
+        {onMap && (
+          <div className="place-field">
+            <button
+              type="button"
+              className="place-find"
+              disabled={disabled}
+              onClick={() => setPicking(true)}
+            >
+              <Icon name="pin" size={18} />
+              {hospitalPick.pin ? 'Change the place or its pin' : 'Find on map'}
+            </button>
+            <p className="place-pin-line">
+              <span>
+                {hospitalPick.pin
+                  ? pinLine(hospitalPick.pin) + '. The Emergency view gives directions to it.'
+                  : 'Search for the hospital, paste a map link, or use where you are now.'}
+              </span>
+              {hospitalPick.pin && (
+                <button
+                  type="button"
+                  className="link-action"
+                  disabled={disabled}
+                  onClick={() => setHospitalPick({})}
+                >
+                  Remove pin
+                </button>
+              )}
+            </p>
+            <label>
+              Hospital address
+              <input
+                maxLength={500}
+                value={hospitalAddress}
+                disabled={disabled}
+                onChange={(e) => setHospitalAddress(e.target.value)}
+              />
+            </label>
+          </div>
+        )}
         <fieldset disabled={disabled}>
           <legend>{copy.insurance}</legend>
           <p className="muted">Optional. Blank fields stay unknown.</p>

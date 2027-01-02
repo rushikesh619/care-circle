@@ -25,7 +25,15 @@ export type EmergencyGroup = {
   };
   emergencyContacts: CardContact[];
   preferredHospital?: string | null;
+  /** Where the preferred hospital is, for directions. */
+  preferredHospitalPlace?: HospitalSpot | null;
   insurance?: { provider?: string; policyNumber?: string; tpaPhone?: string } | null;
+};
+/** The hospital's address, its Google place id and its pin. */
+export type HospitalSpot = {
+  address?: string;
+  placeId?: string;
+  pin?: { latitude: number; longitude: number; source: 'PERSON' | 'GOOGLE' };
 };
 export type CardMedicine = { name: string; dosage: string; instructions: string };
 /** Everything the Emergency view shows, from live records or from a card. */
@@ -43,6 +51,31 @@ type SnapshotLike = {
   group: EmergencyGroup & { id: string };
   medications: readonly (CardMedicine & { isActive: boolean })[];
 };
+
+/** The hospital's place, field by field; undefined when it holds nothing to go by. */
+function spot(place: HospitalSpot | null | undefined): HospitalSpot | undefined {
+  if (!place) return undefined;
+  const { address, placeId, pin } = place;
+  const copy: HospitalSpot = {
+    ...(address ? { address } : {}),
+    ...(placeId ? { placeId } : {}),
+    ...(pin
+      ? { pin: { latitude: pin.latitude, longitude: pin.longitude, source: pin.source } }
+      : {}),
+  };
+  return Object.keys(copy).length ? copy : undefined;
+}
+
+/**
+ * The hospital's place as a device may keep it. A pin that came from Google may be kept for
+ * 30 days only (docs/04), and a card has no end date, so such a pin stays off the device: the
+ * place id, which may be kept, still lets the maps app find the place by name.
+ */
+function spotForDevice(place: HospitalSpot | null | undefined): HospitalSpot | undefined {
+  if (!place || place.pin?.source !== 'GOOGLE') return spot(place);
+  const { pin: _pin, ...rest } = place;
+  return spot(rest);
+}
 
 const entries = (list: HealthEntry[] | null | undefined): HealthEntry[] | null | undefined =>
   Array.isArray(list)
@@ -76,6 +109,10 @@ export function detailsFromSnapshot(snap: SnapshotLike): EmergencyDetails {
         priority: c.priority,
       })),
       preferredHospital: g.preferredHospital ?? null,
+      // Only when there is one, so a card without it stays as it was written.
+      ...(spot(g.preferredHospitalPlace)
+        ? { preferredHospitalPlace: spot(g.preferredHospitalPlace) }
+        : {}),
       insurance: g.insurance
         ? {
             ...(g.insurance.provider ? { provider: g.insurance.provider } : {}),
@@ -94,7 +131,16 @@ const ID = /^[a-f0-9]{24}$/i;
 /** The card for one account and circle, built from that circle's snapshot. */
 export function cardFromSnapshot(userId: string, snap: SnapshotLike): EmergencyCard | null {
   if (!ID.test(userId) || !ID.test(snap.group.id)) return null;
-  return { v: 1, userId, groupId: snap.group.id, ...detailsFromSnapshot(snap) };
+  const details = detailsFromSnapshot(snap),
+    { preferredHospitalPlace: place, ...group } = details.group,
+    kept = spotForDevice(place);
+  return {
+    v: 1,
+    userId,
+    groupId: snap.group.id,
+    ...details,
+    group: kept ? { ...group, preferredHospitalPlace: kept } : group,
+  };
 }
 
 const isRecord = (x: unknown): x is Record<string, unknown> =>
@@ -124,6 +170,22 @@ const contact = (c: unknown) =>
   typeof c.priority === 'number' &&
   Number.isFinite(c.priority);
 
+const PLACE_ID = /^[A-Za-z0-9_-]{1,300}$/;
+const coordinate = (x: unknown, limit: number) =>
+  typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= limit;
+/** The hospital's place on a card: absent, or an address, a place id and the person's own pin. */
+const hospitalSpot = (x: unknown) =>
+  x === undefined ||
+  x === null ||
+  (isRecord(x) &&
+    optionalText(x.address, 500) &&
+    (x.placeId === undefined || (text(x.placeId, 300) && PLACE_ID.test(x.placeId))) &&
+    (x.pin === undefined ||
+      (isRecord(x.pin) &&
+        coordinate(x.pin.latitude, 90) &&
+        coordinate(x.pin.longitude, 180) &&
+        x.pin.source === 'PERSON')));
+
 /**
  * A stored card, checked field by field before anything is shown from it. Device storage can
  * be edited by anyone with the browser's tools, so a record of any other shape is refused whole.
@@ -149,6 +211,7 @@ export function parseCard(raw: unknown): EmergencyCard | null {
   )
     return null;
   if (!nullableText(g.preferredHospital, 500)) return null;
+  if (!hospitalSpot(g.preferredHospitalPlace)) return null;
   const i = g.insurance;
   if (
     !(i === null || i === undefined) &&

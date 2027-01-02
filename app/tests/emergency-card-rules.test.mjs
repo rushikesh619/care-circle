@@ -301,3 +301,61 @@ test('signedOutNotice: says why the person is not signed in, and that the saved 
   // No connection is the more useful thing to say when both are true.
   assert.equal(signedOutNotice(true, true), offline);
 });
+
+test('the hospital’s place travels with the details; a pin from Google stays off the device', () => {
+  const at = { latitude: 20.0122, longitude: 73.81604 };
+  const withPlace = (place) => {
+    const snap = snapshot();
+    snap.group.preferredHospitalPlace = place;
+    return snap;
+  };
+  // Live details carry the place as served, without the moment the server stamped on the pin.
+  const served = {
+    address: 'Nashik 422003',
+    placeId: 'ChIJ_fictional-1',
+    pin: { ...at, source: 'GOOGLE', setAt: '2027-01-01T00:00:00Z' },
+  };
+  assert.deepEqual(detailsFromSnapshot(withPlace(served)).group.preferredHospitalPlace, {
+    address: 'Nashik 422003',
+    placeId: 'ChIJ_fictional-1',
+    pin: { ...at, source: 'GOOGLE' },
+  });
+  // The card keeps the address and the place id, which may be kept, and not Google's pin.
+  const fromGoogle = cardFromSnapshot(userId, withPlace(served));
+  assert.deepEqual(fromGoogle.group.preferredHospitalPlace, {
+    address: 'Nashik 422003',
+    placeId: 'ChIJ_fictional-1',
+  });
+  assert.deepEqual(parseCard(JSON.parse(JSON.stringify(fromGoogle))), fromGoogle);
+  // A pin the person placed is theirs and is kept.
+  const own = cardFromSnapshot(userId, withPlace({ pin: { ...at, source: 'PERSON' } }));
+  assert.deepEqual(own.group.preferredHospitalPlace, { pin: { ...at, source: 'PERSON' } });
+  assert.deepEqual(parseCard(JSON.parse(JSON.stringify(own))), own);
+  // Google's pin alone leaves nothing to keep, and no place leaves the card as it always was.
+  for (const place of [{ pin: { ...at, source: 'GOOGLE' } }, null, undefined, {}]) {
+    const card = cardFromSnapshot(userId, withPlace(place));
+    assert.equal('preferredHospitalPlace' in card.group, false);
+    assert.equal('preferredHospitalPlace' in detailsFromSnapshot(withPlace(null)).group, false);
+  }
+  // A card whose place was changed by hand to another shape is refused whole.
+  const good = () => JSON.parse(JSON.stringify(own));
+  const place = (value) => ({
+    ...good(),
+    group: { ...good().group, preferredHospitalPlace: value },
+  });
+  for (const value of [
+    'Nashik',
+    { address: 9 },
+    { address: 'a'.repeat(501) },
+    { placeId: 'a/b' },
+    { pin: { latitude: 91, longitude: 0, source: 'PERSON' } },
+    { pin: { latitude: 20, longitude: 'x', source: 'PERSON' } },
+    { pin: { ...at, source: 'GOOGLE' } },
+    { pin: at },
+  ])
+    assert.equal(parseCard(place(value)), null, JSON.stringify(value));
+  assert.ok(parseCard(place(null)));
+  assert.ok(
+    parseCard(place({ address: 'Nashik', placeId: 'ChIJ1', pin: { ...at, source: 'PERSON' } })),
+  );
+});
