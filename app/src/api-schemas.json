@@ -3369,9 +3369,13 @@
     "properties": {
       "enabled": {
         "type": "boolean"
+      },
+      "map": {
+        "type": "boolean",
+        "description": "Whether the picker's map is available: this deployment has a browser key, and the map's page can be shown in a frame."
       }
     },
-    "required": ["enabled"]
+    "required": ["enabled", "map"]
   },
   "PlaceSuggestionsRequest": {
     "type": "object",

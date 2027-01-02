@@ -24,6 +24,18 @@ test('browser policy denies remote styles and only enables configured S3 upload 
   assert.deepEqual(rules.styleSrc, ["'self'"]);
   assert.deepEqual(rules.fontSrc, ["'self'"]);
   assert.deepEqual(rules.frameAncestors, ["'none'"]);
+  // No frame at all, unless the place picker's map has its key: then the app's own map page.
+  assert.deepEqual(rules.frameSrc, ["'none'"]);
+  const mapped = browserSecurity({
+    GOOGLE_MAPS_BROWSER_KEY: 'fictional-browser-key-for-tests-0123456789',
+  }).contentSecurityPolicy.directives;
+  assert.deepEqual(mapped.frameSrc, ["'self'"]);
+  assert.deepEqual(mapped.scriptSrc, ["'self'"]);
+  assert.deepEqual(mapped.connectSrc, ["'self'"]);
+  assert.deepEqual(
+    browserSecurity({ GOOGLE_MAPS_BROWSER_KEY: 'x' }).contentSecurityPolicy.directives.frameSrc,
+    ["'none'"],
+  );
   assert.deepEqual(rules.connectSrc, ["'self'"]);
   const vault = browserSecurity({
     VAULT_ENABLED: 'true',

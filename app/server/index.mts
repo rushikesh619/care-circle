@@ -61,6 +61,7 @@ import { mountPrivacy } from './privacy.mts';
 import { mountVault } from './vault.mts';
 import { mountSwagger } from './swagger.mts';
 import { mountPlaceSearch } from './places.mts';
+import { mountPlaceFrame } from './place-frame.mts';
 import { mountSavedPlaces } from './saved-places.mts';
 import { servedPlace, withServedHospital } from './place-rules.mts';
 import { createPlaceSearch, serverKey } from './place-search.mts';
@@ -211,6 +212,9 @@ app.use((req, res, next) => {
 // One line per request once its answer has been sent (request-log.mts).
 app.use(requestLog(log));
 mountSwagger(app);
+// The place picker's map, in a closed-off frame with a policy of its own (place-frame.mts).
+const placeMap = mountPlaceFrame(app);
+log.info('startup', { step: 'place_map', outcome: placeMap ? 'on' : 'off' });
 // A profile picture is the one body larger than the general limit (picture-rules.mts).
 app.use('/api/v2/account/picture', express.json({ limit: '128kb', strict: true }));
 app.use(express.json({ limit: '32kb', strict: true }));
@@ -617,6 +621,8 @@ mountPlaceSearch(
     return idText(a.userId);
   },
   placeKey ? createPlaceSearch(placeKey) : null,
+  undefined,
+  placeMap,
 );
 log.info('startup', { step: 'place_search', outcome: placeKey ? 'on' : 'off' });
 const read =

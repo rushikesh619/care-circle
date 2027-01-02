@@ -148,11 +148,11 @@ test('a place Google does not know, or has no position for, is not found', async
 });
 
 /** The requests on a test server. `member` stands in for sign-in and the circle check. */
-async function withApi({ search, member = async () => USER, limits }, run) {
+async function withApi({ search, member = async () => USER, limits, map }, run) {
   const app = express();
   app.use(express.json({ limit: '32kb', strict: true }));
   const api = express.Router();
-  mountPlaceSearch(api, member, search, limits);
+  mountPlaceSearch(api, member, search, limits, map);
   app.use('/api/v2', api);
   app.use(errorHandler());
   const server = app.listen(0, '127.0.0.1');
@@ -192,10 +192,14 @@ function fakeSearch() {
 
 test('the status says whether search is on, to members only', async () => {
   await withApi({ search: fakeSearch() }, async (call) => {
-    assert.deepEqual(await call('/status'), { status: 200, data: { enabled: true } });
+    assert.deepEqual(await call('/status'), { status: 200, data: { enabled: true, map: false } });
+  });
+  // Search and the map are switched on separately: each has its own key.
+  await withApi({ search: null, map: true }, async (call) => {
+    assert.deepEqual(await call('/status'), { status: 200, data: { enabled: false, map: true } });
   });
   await withApi({ search: null }, async (call) => {
-    assert.deepEqual(await call('/status'), { status: 200, data: { enabled: false } });
+    assert.deepEqual(await call('/status'), { status: 200, data: { enabled: false, map: false } });
     const off = await call('/suggestions', { query: QUERY, sessionToken: TOKEN });
     assert.equal(off.status, 503);
     assert.equal(off.data.error.code, 'PLACE_SEARCH_UNAVAILABLE');
