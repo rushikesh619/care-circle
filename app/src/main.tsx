@@ -471,19 +471,21 @@ function App() {
         if (await serverAnswers()) throw new SlowServerError();
         goOffline();
       }
-      if (!(
-        interactive &&
-        e instanceof ApiError &&
-        e.status === 403 &&
-        e.code === 'MFA_REQUIRED' &&
-        (path.startsWith('/groups') ||
-          path.startsWith('/documents/') ||
-          path.startsWith('/upload-sessions/') ||
-          path === '/auth/password' ||
-          path === '/auth/mfa/recovery-codes' ||
-          path === '/auth/mfa/enroll' ||
-          path === '/auth/mfa/confirm')
-      ))
+      if (
+        !(
+          interactive &&
+          e instanceof ApiError &&
+          e.status === 403 &&
+          e.code === 'MFA_REQUIRED' &&
+          (path.startsWith('/groups') ||
+            path.startsWith('/documents/') ||
+            path.startsWith('/upload-sessions/') ||
+            path === '/auth/password' ||
+            path === '/auth/mfa/recovery-codes' ||
+            path === '/auth/mfa/enroll' ||
+            path === '/auth/mfa/confirm')
+        )
+      )
         throw e;
       await requireStepUp();
       if (sessionIdentity(current.current.token) !== identity)
