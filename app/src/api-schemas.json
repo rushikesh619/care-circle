@@ -520,6 +520,9 @@
           }
         ]
       },
+      "places": {
+        "$ref": "#/components/schemas/PlaceFeatures"
+      },
       "insurance": {
         "anyOf": [
           {
@@ -3626,6 +3629,68 @@
       }
     },
     "required": ["items", "truncated"]
+  },
+  "PlaceLinkRequest": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "url": {
+        "type": "string",
+        "minLength": 10,
+        "maxLength": 2000,
+        "pattern": "^https?://\\S+$",
+        "description": "The pasted link."
+      }
+    },
+    "required": ["url"]
+  },
+  "PlaceLink": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "Either a position, or words to search for.",
+    "properties": {
+      "position": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          }
+        },
+        "required": ["latitude", "longitude"]
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "query": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    }
+  },
+  "PlaceFeatures": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "What the place picker can use on this deployment: `search` (suggestions through the server) and `map` (the map frame).",
+    "properties": {
+      "search": {
+        "type": "boolean"
+      },
+      "map": {
+        "type": "boolean"
+      }
+    },
+    "required": ["search", "map"]
   },
   "VaultStatus": {
     "type": "object",

@@ -4,6 +4,7 @@
 // place-search-rules.mts.
 import { log, type Logger } from './log.mts';
 import { Fault } from './rules.mts';
+import { readMapLink } from './map-link-rules.mts';
 import {
   DETAIL_FIELDS,
   SUGGESTIONS_URL,
@@ -97,5 +98,59 @@ export function createPlaceSearch(
       if (!place) throw new Fault(404, 'RESOURCE_NOT_FOUND');
       return place;
     },
+  };
+}
+
+/** What a pasted maps link gave: a position (with the place's name when the link has one), or
+ * words to search for. */
+export type MapLinkAnswer = {
+  position?: { latitude: number; longitude: number };
+  name?: string;
+  query?: string;
+};
+/** A short link may lead to another before it leads to a place. */
+export const MAX_LINK_HOPS = 4;
+
+/**
+ * Reads a pasted maps link (map-link-rules.mts). A short link is asked where it redirects, and
+ * only that: the answer's body is never read, and the next address is followed only if it is
+ * again a maps link this server knows. 422 when the link names no place.
+ */
+export async function resolveMapLink(
+  text: string,
+  fetcher: Fetcher = fetch,
+  logger: Logger = log,
+): Promise<MapLinkAnswer> {
+  let reading = readMapLink(text);
+  for (let hop = 0; reading?.kind === 'follow'; hop++) {
+    if (hop === MAX_LINK_HOPS) throw new Fault(422, 'VALIDATION_FAILED');
+    let response: Response;
+    try {
+      response = await fetcher(reading.url, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
+      });
+    } catch {
+      logger.warn('place_search', { step: 'link', outcome: 'unreachable' });
+      throw new Fault(503, 'PLACE_SEARCH_UNAVAILABLE');
+    }
+    const next = response.headers.get('location');
+    await response.body?.cancel().catch(() => undefined);
+    if (response.status < 300 || response.status >= 400 || !next)
+      throw new Fault(422, 'VALIDATION_FAILED');
+    let target: string;
+    try {
+      target = new URL(next, reading.url).href;
+    } catch {
+      throw new Fault(422, 'VALIDATION_FAILED');
+    }
+    reading = readMapLink(target);
+  }
+  if (!reading) throw new Fault(422, 'VALIDATION_FAILED');
+  if (reading.kind === 'query') return { query: reading.query };
+  return {
+    position: { latitude: reading.latitude, longitude: reading.longitude },
+    ...(reading.name ? { name: reading.name } : {}),
   };
 }

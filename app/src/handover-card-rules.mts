@@ -130,6 +130,8 @@ type FormInput = {
   doctor: string;
   address: string;
   map: string;
+  /** The place has a pin on the map (the place picker put it there). */
+  pinned?: boolean;
   checklist: string;
   /** The clock to check the time against, and the time the handover already had (if any). */
   now?: Date;
@@ -157,7 +159,7 @@ export function formErrors(input: FormInput): FormErrors {
     const late = whenProblem('todayOrFuture', input.when, input.now, input.keptWhen);
     if (late) errors.when = late;
   }
-  const extras = [input.doctor, input.address, input.map].some((v) => v.trim());
+  const extras = !!input.pinned || [input.doctor, input.address, input.map].some((v) => v.trim());
   // The API stores a location only with the place's name; without it the rest would be dropped.
   if (extras && !input.facility.trim())
     errors.facility = 'Add the name of the place to save its other details.';

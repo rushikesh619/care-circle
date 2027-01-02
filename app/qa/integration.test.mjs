@@ -778,8 +778,35 @@ test('QA-PLACE-01 place search without a server key: off for members, closed to 
     }
   }
 
+  // A pasted maps link needs no key: a long link is read on the server without asking
+  // anyone, and every member may ask. What is no maps link is refused as unreadable.
+  const link =
+    'https://www.google.com/maps/place/Apollo+Hospitals/@20.0135,73.8142,17z/data=!3d20.0121955!4d73.8160368';
+  for (const actor of [admin, caregiver])
+    assert.deepEqual(success(await post('/link', { url: link }, actor.token), 'PlaceLink'), {
+      position: { latitude: 20.0121955, longitude: 73.8160368 },
+      name: 'Apollo Hospitals',
+    });
+  assert.deepEqual(
+    success(
+      await post('/link', { url: 'https://maps.google.com/?q=Apollo+Hospitals' }, admin.token),
+      'PlaceLink',
+    ),
+    { query: 'Apollo Hospitals' },
+  );
+  for (const url of ['https://example.com/maps/@20,73,17z', 'https://www.google.com/search?q=x'])
+    assert.equal((await post('/link', { url }, admin.token)).status, 422, url);
+  // The group that every care circle answer carries says the same as the status request.
+  assert.deepEqual(
+    success(await api('/groups/' + f.group, { token: admin.token }), 'Group').places,
+    { search: false, map: false },
+  );
+
   // A body outside the contract is refused as such.
   for (const [path, body] of [
+    ['/link', { url: 'Apollo Hospital' }],
+    ['/link', { url: 'ftp://maps.google.com/x' }],
+    ['/link', {}],
     ['/suggestions', { query: 'ab', sessionToken: search.sessionToken }],
     ['/suggestions', { query: search.query, sessionToken: 'not-a-uuid' }],
     ['/suggestions', { ...search, near: 'me' }],
@@ -793,6 +820,7 @@ test('QA-PLACE-01 place search without a server key: off for members, closed to 
   for (const [path, body] of [
     ['/suggestions', search],
     ['/details', chosen],
+    ['/link', { url: link }],
     ['/suggestions', { nonsense: true }],
   ]) {
     assert.equal((await post(path, body, other.actors.admin.token)).status, 403);
@@ -804,7 +832,7 @@ test('QA-PLACE-01 place search without a server key: off for members, closed to 
 
 test('QA-PLACE-02 places with a pin: stored by the server rules, served while they may be', async () => {
   const f = await fixture(db);
-  const { admin, caregiver } = f.actors;
+  const { admin, family, caregiver } = f.actors;
   const at = { latitude: 20.0122, longitude: 73.81604 };
   const when = new Date(Date.now() + 86400000).toISOString();
   const create = (location) =>
@@ -877,8 +905,10 @@ test('QA-PLACE-02 places with a pin: stored by the server rules, served while th
   );
   assert.equal(google.location.placeId, 'ChIJ_fictional-1');
   assert.equal(google.location.pin.source, 'GOOGLE');
-  // Every member who may read the handover reads the same place.
-  assert.deepEqual((await read(caregiver, google.id)).location, google.location);
+  // Another member who may read the handover reads the same place. A caregiver it is not
+  // assigned to is told nothing about it, as for any handover.
+  assert.deepEqual((await read(family, google.id)).location, google.location);
+  assert.equal((await api('/tasks/' + google.id, { token: caregiver.token })).status, 404);
 
   // Saving the same pin again keeps its moment; the words around it may change.
   const edited = success(

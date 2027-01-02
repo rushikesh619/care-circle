@@ -505,6 +505,8 @@ function App() {
       !path.endsWith('/mfa/enroll') &&
       !path.endsWith('/presign-upload') &&
       !path.endsWith('/validate') &&
+      // Searching for a place saves nothing.
+      !path.includes('/place-search/') &&
       // Marking one notification, or one handover's updates, as read needs no message.
       !(path.startsWith('/notifications/') && path !== '/notifications/read-all') &&
       // The Team page says what happened itself, naming the person.

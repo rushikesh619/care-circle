@@ -176,6 +176,9 @@ test('formErrors: each problem is named at its own field', () => {
   assert.deepEqual(Object.keys(formErrors({ ...good, map: 'https://maps.example/x' })), [
     'facility',
   ]);
+  // A pin alone (from "Use where I am now") needs the place's name too.
+  assert.deepEqual(Object.keys(formErrors({ ...good, pinned: true })), ['facility']);
+  assert.deepEqual(formErrors({ ...good, pinned: true, facility: 'Home' }), {});
   for (const map of [
     'http://maps.example/x',
     'maps.example/x',

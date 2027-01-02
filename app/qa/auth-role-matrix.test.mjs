@@ -171,6 +171,9 @@ const mutationBodies = {
     placeId: 'a',
     sessionToken: '6f9619ff-8b86-4d11-b42d-00c04fc964ff',
   },
+  post_groups_groupId_place_search_link: {
+    url: 'https://maps.google.com/?q=20,73',
+  },
   post_groups_groupId_saved_places: {
     name: 'a',
   },
@@ -243,8 +246,9 @@ test('QA-AUTH-INVENTORY every protected mutation has an explicit authentication 
   // + the four writes added up to REST 2.19.0 + POST /notifications/read-all (REST 2.20.0)
   // + PUT and DELETE /account/picture (REST 2.26.0)
   // + POST place-search/suggestions and /details (REST 2.27.0)
-  // + POST saved-places, PATCH /saved-places/{id} and POST …/remove (REST 2.29.0).
-  assert.equal(protectedWrites.length, 62);
+  // + POST saved-places, PATCH /saved-places/{id} and POST …/remove (REST 2.29.0)
+  // + POST place-search/link (REST 2.31.0).
+  assert.equal(protectedWrites.length, 63);
   for (const id of Object.keys(mutationBodies)) assert.ok(protectedWrites.includes(id));
 });
 test('QA-AUTH-PENDING devices remain unavailable until delivery integration is implemented', async () => {

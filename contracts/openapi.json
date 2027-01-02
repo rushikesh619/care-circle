@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.30.0",
+    "version": "2.31.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -16531,6 +16531,109 @@
           }
         }
       }
+    },
+    "/groups/{groupId}/place-search/link": {
+      "post": {
+        "operationId": "post_groups_groupId_place_search_link",
+        "summary": "The place a pasted maps link names",
+        "description": "Reads a Google Maps or Apple Maps link that a person pasted into the place picker. Returns `position` (with `name` when the link carries one) or, when the link names a place without a position, `query`: words to search for. A short link (maps.app.goo.gl, goo.gl/maps) is asked where it redirects, and only that; no other address in a link is ever fetched. Needs no Google key. A POST so that the link travels in the body; nothing is stored; no Idempotency-Key. 422 when the link is not a maps link or names no place; 429 over the per-person search limit; 503 PLACE_SEARCH_UNAVAILABLE when a short link cannot be followed.",
+        "x-authorized-roles": "All active group members",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 24,
+              "maxLength": 24,
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceLinkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Business validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -17082,6 +17185,9 @@
                 "type": "null"
               }
             ]
+          },
+          "places": {
+            "$ref": "#/components/schemas/PlaceFeatures"
           },
           "insurance": {
             "anyOf": [
@@ -20358,6 +20464,76 @@
         "required": [
           "items",
           "truncated"
+        ]
+      },
+      "PlaceLinkRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 2000,
+            "pattern": "^https?://\\S+$",
+            "description": "The pasted link."
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "PlaceLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Either a position, or words to search for.",
+        "properties": {
+          "position": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "latitude": {
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90
+              },
+              "longitude": {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              }
+            },
+            "required": [
+              "latitude",
+              "longitude"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "PlaceFeatures": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "What the place picker can use on this deployment: `search` (suggestions through the server) and `map` (the map frame).",
+        "properties": {
+          "search": {
+            "type": "boolean"
+          },
+          "map": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "search",
+          "map"
         ]
       }
     }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import { errorHandler } from '../server/http-errors.mts';
-import { createPlaceSearch, serverKey } from '../server/place-search.mts';
+import { createPlaceSearch, resolveMapLink, serverKey } from '../server/place-search.mts';
 import { SUGGESTIONS_URL } from '../server/place-search-rules.mts';
 import { SEARCHES_PER_MINUTE, mountPlaceSearch, placeLimits } from '../server/places.mts';
 import { Fault } from '../server/rules.mts';
@@ -148,11 +148,11 @@ test('a place Google does not know, or has no position for, is not found', async
 });
 
 /** The requests on a test server. `member` stands in for sign-in and the circle check. */
-async function withApi({ search, member = async () => USER, limits, map }, run) {
+async function withApi({ search, member = async () => USER, limits, map, link }, run) {
   const app = express();
   app.use(express.json({ limit: '32kb', strict: true }));
   const api = express.Router();
-  mountPlaceSearch(api, member, search, limits, map);
+  mountPlaceSearch(api, member, { search, limits, map, link });
   app.use('/api/v2', api);
   app.use(errorHandler());
   const server = app.listen(0, '127.0.0.1');
@@ -283,5 +283,114 @@ test('each person has a limit a minute and a day, counted over both kinds of sea
     assert.equal((await suggest()).status, 429);
     who = '0000000000000000000000bb';
     assert.equal((await suggest()).status, 200);
+  });
+});
+
+test('a pasted link is read without a key; a short link is only asked where it leads', async () => {
+  const long =
+    'https://www.google.com/maps/place/Apollo+Hospitals/@20.0135,73.8142,17z/data=!3d20.0121955!4d73.8160368';
+  const none = async () => assert.fail('a long link needs no request');
+  assert.deepEqual(await resolveMapLink(long, none), {
+    position: { latitude: 20.0121955, longitude: 73.8160368 },
+    name: 'Apollo Hospitals',
+  });
+  assert.deepEqual(await resolveMapLink('https://maps.google.com/?q=Apollo+Hospitals', none), {
+    query: 'Apollo Hospitals',
+  });
+  // A short link: one request that follows nothing by itself and reads no body.
+  const calls = [];
+  const redirect = (to) => async (url, init) => {
+    calls.push({ url, init });
+    return new Response(null, { status: 302, headers: { Location: to } });
+  };
+  assert.deepEqual(await resolveMapLink('https://maps.app.goo.gl/AbC123', redirect(long)), {
+    position: { latitude: 20.0121955, longitude: 73.8160368 },
+    name: 'Apollo Hospitals',
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://maps.app.goo.gl/AbC123');
+  assert.equal(calls[0].init.redirect, 'manual');
+  assert.equal(calls[0].init.method, 'GET');
+  // Where it leads must again be a maps link: anything else ends it without another request.
+  for (const to of [
+    'https://consent.google.com/m?continue=https://www.google.com/maps/@20,73,1z',
+    'https://evil.example/maps/@20,73,1z',
+    'http://169.254.169.254/latest/meta-data',
+    'https://www.google.com/maps',
+  ]) {
+    calls.length = 0;
+    await assert.rejects(
+      resolveMapLink('https://maps.app.goo.gl/AbC123', redirect(to)),
+      fault(422, 'VALIDATION_FAILED'),
+    );
+    assert.equal(calls.length, 1, to);
+  }
+  // No redirect, a chain without end, and what is no maps link at all.
+  await assert.rejects(
+    resolveMapLink(
+      'https://maps.app.goo.gl/AbC123',
+      async () => new Response('<html>', { status: 200 }),
+    ),
+    fault(422, 'VALIDATION_FAILED'),
+  );
+  calls.length = 0;
+  await assert.rejects(
+    resolveMapLink('https://maps.app.goo.gl/AbC123', redirect('https://maps.app.goo.gl/AbC123')),
+    fault(422, 'VALIDATION_FAILED'),
+  );
+  assert.equal(calls.length, 4);
+  await assert.rejects(
+    resolveMapLink('https://example.com/x', none),
+    fault(422, 'VALIDATION_FAILED'),
+  );
+  // The short-link host cannot be reached: said as such, and the link itself is not logged.
+  const { lines, logger } = recorder();
+  await assert.rejects(
+    resolveMapLink(
+      'https://maps.app.goo.gl/AbC123',
+      async () => {
+        throw new TypeError('fetch failed');
+      },
+      logger,
+    ),
+    fault(503, 'PLACE_SEARCH_UNAVAILABLE'),
+  );
+  assert.deepEqual(lines, [
+    { level: 'warn', event: 'place_search', step: 'link', outcome: 'unreachable' },
+  ]);
+});
+
+test('the link request answers members, within their limits, even when search has no key', async () => {
+  const asked = [];
+  const link = async (url) => {
+    asked.push(url);
+    if (url.includes('nowhere')) throw new Fault(422, 'VALIDATION_FAILED');
+    return { position: { latitude: 20.0122, longitude: 73.81604 }, name: 'Apollo Hospitals' };
+  };
+  await withApi({ search: null, link }, async (call) => {
+    assert.deepEqual(await call('/link', { url: 'https://maps.app.goo.gl/AbC123' }), {
+      status: 200,
+      data: { position: { latitude: 20.0122, longitude: 73.81604 }, name: 'Apollo Hospitals' },
+    });
+    assert.equal((await call('/link', { url: 'https://maps.app.goo.gl/nowhere' })).status, 422);
+    for (const body of [
+      {},
+      { url: 'Apollo Hospital' },
+      { url: 'ftp://x/y' },
+      { url: 'https://a b' },
+    ])
+      assert.equal((await call('/link', body)).status, 400, JSON.stringify(body));
+    assert.equal(asked.length, 2);
+  });
+  const stranger = async () => {
+    throw new Fault(403, 'NOT_GROUP_MEMBER');
+  };
+  await withApi({ search: null, link, member: stranger }, async (call) => {
+    assert.equal((await call('/link', { url: 'https://maps.app.goo.gl/AbC123' })).status, 403);
+  });
+  await withApi({ search: null, link, limits: placeLimits(() => 0) }, async (call) => {
+    for (let i = 0; i < SEARCHES_PER_MINUTE; i++)
+      assert.equal((await call('/link', { url: 'https://maps.app.goo.gl/AbC123' })).status, 200);
+    assert.equal((await call('/link', { url: 'https://maps.app.goo.gl/AbC123' })).status, 429);
   });
 });
