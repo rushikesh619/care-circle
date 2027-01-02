@@ -163,6 +163,14 @@ const mutationBodies = {
   post_groups_groupId_invites_inviteId_remember: {
     token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   },
+  post_groups_groupId_place_search_suggestions: {
+    query: 'aaa',
+    sessionToken: '6f9619ff-8b86-4d11-b42d-00c04fc964ff',
+  },
+  post_groups_groupId_place_search_details: {
+    placeId: 'a',
+    sessionToken: '6f9619ff-8b86-4d11-b42d-00c04fc964ff',
+  },
 };
 let db;
 before(async () => {
@@ -227,8 +235,9 @@ for (const [path, methods] of Object.entries(rest.paths)) {
 test('QA-AUTH-INVENTORY every protected mutation has an explicit authentication case', () => {
   // 48 + PATCH /tasks/{taskId}/checklist (batch save) + PUT /account/notification-preferences
   // + the four writes added up to REST 2.19.0 + POST /notifications/read-all (REST 2.20.0)
-  // + PUT and DELETE /account/picture (REST 2.26.0).
-  assert.equal(protectedWrites.length, 57);
+  // + PUT and DELETE /account/picture (REST 2.26.0)
+  // + POST place-search/suggestions and /details (REST 2.27.0).
+  assert.equal(protectedWrites.length, 59);
   for (const id of Object.keys(mutationBodies)) assert.ok(protectedWrites.includes(id));
 });
 test('QA-AUTH-PENDING devices remain unavailable until delivery integration is implemented', async () => {

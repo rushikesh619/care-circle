@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.26.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.27.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
@@ -513,6 +513,17 @@ export type DoseSummary = {
   medications: Array<DoseSummaryMedicine>;
   truncated: boolean;
 };
+export type PlaceSearchStatus = { enabled: boolean };
+export type PlaceSuggestionsRequest = { query: string; sessionToken: string };
+export type PlaceSuggestion = { placeId: string; name: string; detail?: string };
+export type PlaceSuggestions = { suggestions: Array<PlaceSuggestion> };
+export type PlaceDetailsRequest = { placeId: string; sessionToken: string };
+export type PlaceDetails = {
+  placeId: string;
+  address?: string;
+  latitude: number;
+  longitude: number;
+};
 export type VaultStatus = { enabled: boolean; virusScanning?: boolean };
 export interface ApiSchemas {
   Error: ApiErrorBody;
@@ -579,5 +590,11 @@ export interface ApiSchemas {
   DoseSummaryMedicineDay: DoseSummaryMedicineDay;
   DoseSummaryMedicine: DoseSummaryMedicine;
   DoseSummary: DoseSummary;
+  PlaceSearchStatus: PlaceSearchStatus;
+  PlaceSuggestionsRequest: PlaceSuggestionsRequest;
+  PlaceSuggestion: PlaceSuggestion;
+  PlaceSuggestions: PlaceSuggestions;
+  PlaceDetailsRequest: PlaceDetailsRequest;
+  PlaceDetails: PlaceDetails;
   VaultStatus: VaultStatus;
 }

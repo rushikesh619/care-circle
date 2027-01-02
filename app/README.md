@@ -194,24 +194,24 @@ Render's 750 free hours a month, so run no other free service in that workspace.
 after a sleep or deploy can time out while the service starts; the next one succeeds. The GitHub
 workflow stays on as a backup, and passes that overlap are safe.
 
-## Map proof pages (temporary)
+## Place search (optional)
 
-Test pages that answer one question before the place picker is built: does Google's map work
-inside a closed-off frame while the page around it keeps Ovi's own-files-only policy? They are
-not part of the app, hold no care data and read nothing from the database.
+The place picker's suggestions come from Google's Places API (New), asked by this server.
+Without the key below, search is off: `GET /groups/{groupId}/place-search/status` says
+`{"enabled":false}` and places are typed as text.
 
-1. Set `GOOGLE_MAPS_BROWSER_KEY` (a browser key limited to this site's address, with Maps
-   JavaScript API and Places API (New) allowed) and `MAPS_PROOF_ENABLED=true`, then deploy. The
-   log shows `"event":"startup","step":"maps_proof","outcome":"open"`. The pages never open
-   when `APP_ENV=production`.
-2. Open `/internal/maps-proof` in Chrome, Firefox and Safari (an iPhone included). Case 1 is the
-   plan; cases 2 to 4 say what to change if it fails (`server/maps-proof.mts`).
-3. For each case, wait for the results, drag the map, type a place, then press "Copy results".
-4. Afterwards set `MAPS_PROOF_ENABLED` back to `false`: the pages are open to anyone with the
-   address and every visit uses the key.
+1. In Google Cloud, create a second key for the server: application restriction None (it never
+   reaches a browser), API restriction Places API (New) only. Set a daily quota and a budget
+   alert on the project.
+2. Set it as `GOOGLE_MAPS_SERVER_KEY` (a secret, like `JWT_SECRET`) and deploy. The log shows
+   `"event":"startup","step":"place_search","outcome":"on"`.
+3. `GOOGLE_MAPS_BROWSER_KEY` is the other key: limited to this site's address, Maps JavaScript
+   API only. It is for the map in the picker's closed-off frame, which the next step adds;
+   nothing reads it yet.
 
-Locally the server listens on `http://127.0.0.1:8080`, so a key used there must allow that
-address too.
+Each person may make 40 searches a minute and 500 a day (`server/places.mts`); the counts are
+kept in memory and start again when the server restarts. A failed call to Google is logged as
+`"event":"place_search"` with the step and Google's status code, never with what was searched.
 
 ## Privacy requests (operator review)
 

@@ -60,7 +60,8 @@ import { mountNotifications } from './notifications.mts';
 import { mountPrivacy } from './privacy.mts';
 import { mountVault } from './vault.mts';
 import { mountSwagger } from './swagger.mts';
-import { mountMapsProof } from './maps-proof.mts';
+import { mountPlaceSearch } from './places.mts';
+import { createPlaceSearch, serverKey } from './place-search.mts';
 import { apiNotFound, notImplemented, errorHandler } from './http-errors.mts';
 import { log } from './log.mts';
 import { requestLog } from './request-log.mts';
@@ -208,8 +209,6 @@ app.use((req, res, next) => {
 // One line per request once its answer has been sent (request-log.mts).
 app.use(requestLog(log));
 mountSwagger(app);
-// Test pages for the map frame; off unless MAPS_PROOF_ENABLED asks for them (maps-proof.mts).
-log.info('startup', { step: 'maps_proof', outcome: mountMapsProof(app) ? 'open' : 'off' });
 // A profile picture is the one body larger than the general limit (picture-rules.mts).
 app.use('/api/v2/account/picture', express.json({ limit: '128kb', strict: true }));
 app.use(express.json({ limit: '32kb', strict: true }));
@@ -600,6 +599,21 @@ mountNotifications(api, db, auth, scope, sessionCheck);
 mountPrivacy(api, db, auth, scope, sessionCheck);
 mountAccount(api, db, auth, sessionCheck, emailSettings.enabled);
 mountVault(api, db, auth, scope);
+// Place search asks Google from here, with a key no browser sees (places.mts). Membership is
+// checked in its own short transaction, which is closed before Google is asked.
+const placeKey = serverKey();
+mountPlaceSearch(
+  api,
+  async (req) => {
+    const a = await auth(req);
+    await tx(async (s) => {
+      await scope(a, oid(req.params.groupId), s);
+    });
+    return idText(a.userId);
+  },
+  placeKey ? createPlaceSearch(placeKey) : null,
+);
+log.info('startup', { step: 'place_search', outcome: placeKey ? 'on' : 'off' });
 const read =
   (fn: (req: Request, a: Authenticated, s: Session) => Promise<unknown>): RequestHandler =>
   async (req, res) => {

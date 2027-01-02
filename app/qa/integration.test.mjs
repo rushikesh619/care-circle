@@ -752,6 +752,56 @@ test('QA-PICTURE-01 profile picture: save without metadata, who may see it, repl
   assert.equal((await api('/account/picture', { method: 'DELETE' })).status, 401);
 });
 
+test('QA-PLACE-01 place search without a server key: off for members, closed to everyone else', async () => {
+  const f = await fixture(db);
+  const other = await fixture(db);
+  const { admin, caregiver } = f.actors;
+  const base = '/groups/' + f.group + '/place-search';
+  const search = { query: 'Apollo Hospital Nashik', sessionToken: randomUUID() };
+  const chosen = { placeId: 'ChIJ_fictional-place-id', sessionToken: search.sessionToken };
+  const post = (path, body, token) => api(base + path, { token, method: 'POST', body });
+
+  // The QA server has no GOOGLE_MAPS_SERVER_KEY: every member is told that search is off, and
+  // a search answers 503 with its own code without anything being asked of Google.
+  for (const actor of [admin, caregiver]) {
+    assert.deepEqual(
+      success(await api(base + '/status', { token: actor.token }), 'PlaceSearchStatus'),
+      { enabled: false },
+    );
+    for (const [path, body] of [
+      ['/suggestions', search],
+      ['/details', chosen],
+    ]) {
+      const refused = await post(path, body, actor.token);
+      assert.equal(refused.status, 503);
+      assert.equal(refused.data.error.code, 'PLACE_SEARCH_UNAVAILABLE');
+    }
+  }
+
+  // A body outside the contract is refused as such.
+  for (const [path, body] of [
+    ['/suggestions', { query: 'ab', sessionToken: search.sessionToken }],
+    ['/suggestions', { query: search.query, sessionToken: 'not-a-uuid' }],
+    ['/suggestions', { ...search, near: 'me' }],
+    ['/details', { placeId: 'a/b', sessionToken: search.sessionToken }],
+    ['/details', { sessionToken: search.sessionToken }],
+  ])
+    assert.equal((await post(path, body, admin.token)).status, 400, JSON.stringify(body));
+
+  // Someone from another circle, and a caller without a token, learn nothing: who is asking
+  // is settled before the body is looked at.
+  for (const [path, body] of [
+    ['/suggestions', search],
+    ['/details', chosen],
+    ['/suggestions', { nonsense: true }],
+  ]) {
+    assert.equal((await post(path, body, other.actors.admin.token)).status, 403);
+    assert.equal((await post(path, body)).status, 401);
+  }
+  assert.equal((await api(base + '/status', { token: other.actors.admin.token })).status, 403);
+  assert.equal((await api(base + '/status')).status, 401);
+});
+
 test('QA-NOTIFY-01 email digests: opt-in, visibility, exactly-once claims, retry and budget', async () => {
   const f = await fixture(db);
   const now = new Date();

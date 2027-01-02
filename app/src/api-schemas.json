@@ -3343,6 +3343,125 @@
     },
     "required": ["groupId", "timezone", "start", "end", "today", "days", "medications", "truncated"]
   },
+  "PlaceSearchStatus": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "enabled": {
+        "type": "boolean"
+      }
+    },
+    "required": ["enabled"]
+  },
+  "PlaceSuggestionsRequest": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "query": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 120,
+        "description": "The text typed so far."
+      },
+      "sessionToken": {
+        "type": "string",
+        "minLength": 36,
+        "maxLength": 36,
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+        "description": "A UUID made up by the screen for one search."
+      }
+    },
+    "required": ["query", "sessionToken"]
+  },
+  "PlaceSuggestion": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "placeId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "A Google place id."
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "detail": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "description": "Where the place is, as one line; absent when Google gives none."
+      }
+    },
+    "required": ["placeId", "name"]
+  },
+  "PlaceSuggestions": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "suggestions": {
+        "type": "array",
+        "maxItems": 5,
+        "items": {
+          "$ref": "#/components/schemas/PlaceSuggestion"
+        }
+      }
+    },
+    "required": ["suggestions"]
+  },
+  "PlaceDetailsRequest": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "placeId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "A Google place id."
+      },
+      "sessionToken": {
+        "type": "string",
+        "minLength": 36,
+        "maxLength": 36,
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+        "description": "A UUID made up by the screen for one search."
+      }
+    },
+    "required": ["placeId", "sessionToken"]
+  },
+  "PlaceDetails": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "placeId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "A Google place id."
+      },
+      "address": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "latitude": {
+        "type": "number",
+        "minimum": -90,
+        "maximum": 90
+      },
+      "longitude": {
+        "type": "number",
+        "minimum": -180,
+        "maximum": 180
+      }
+    },
+    "required": ["placeId", "latitude", "longitude"]
+  },
   "VaultStatus": {
     "type": "object",
     "additionalProperties": false,
