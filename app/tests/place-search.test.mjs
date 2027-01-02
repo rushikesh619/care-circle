@@ -388,8 +388,7 @@ test('the link request answers members, within their limits, even when search ha
   await withApi({ search: null, link, member: stranger }, async (call) => {
     assert.equal((await call('/link', { url: 'https://maps.app.goo.gl/AbC123' })).status, 403);
   });
-  let now = 0;
-  await withApi({ search: null, link, limits: placeLimits(() => now) }, async (call) => {
+  await withApi({ search: null, link, limits: placeLimits(() => 0) }, async (call) => {
     for (let i = 0; i < SEARCHES_PER_MINUTE; i++)
       assert.equal((await call('/link', { url: 'https://maps.app.goo.gl/AbC123' })).status, 200);
     assert.equal((await call('/link', { url: 'https://maps.app.goo.gl/AbC123' })).status, 429);
