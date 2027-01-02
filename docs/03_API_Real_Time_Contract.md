@@ -185,6 +185,23 @@ request is `PENDING_APPROVAL`; otherwise, and when the person has no picture, 40
 `RESOURCE_NOT_FOUND`. `User`, `Member` (snapshot and member list) and `AdminRedemption` (a
 waiting request only) gain the optional `pictureVersion`.
 
+REST 2.27.0 (2 January 2027), place search for the place picker. Three requests for the active
+members of the care circle in the path; none stores anything, none takes an Idempotency-Key or
+If-Match. `GET /groups/{groupId}/place-search/status` returns `{enabled}`: whether this
+deployment has a server key for Google's Places API (New). `POST
+/groups/{groupId}/place-search/suggestions` takes `{query, sessionToken}` (3 to 120 characters;
+a UUID the screen makes up for one search) and returns `{suggestions}`: at most five of
+`{placeId, name, detail?}`, places in and around India first. `POST
+/groups/{groupId}/place-search/details` takes `{placeId, sessionToken}` and returns `{placeId,
+address?, latitude, longitude}`; the name is the one the suggestion carried, and `placeId` may be
+a newer id for the same place. Both searches are POSTs so that typed text and the chosen place
+travel in the body, never in an address. Membership is checked before the body: 401 and 403 come
+before 400. Then 400 `INVALID_REQUEST` for a body of another shape, 503
+`PLACE_SEARCH_UNAVAILABLE` when search is off or Google cannot be reached or refuses, 429
+`RATE_LIMITED` over the per-person limit (40 searches a minute and 500 a day, both requests
+counted together), 422 `VALIDATION_FAILED` for text under 3 characters once trimmed, 404
+`RESOURCE_NOT_FOUND` for a place Google does not know or has no position for.
+
 REST 2.25.1 (31 December 2026), unread count. `GET /notifications/unread-count` counts inbox
 entries, not stored notifications: unread notifications about the same handover are one entry in
 the inbox and count once; every other unread notification counts on its own. The response shape

@@ -576,6 +576,64 @@ reaches no access log; this section says what the screen does with it.
 - Setting and removing a picture write `ACCOUNT_PICTURE_SET` and `ACCOUNT_PICTURE_REMOVED` to the audit log, without the picture.
 - No limits are set on how often a picture may be changed (owner rule: no restrictions in the app yet).
 
+## Place search and the map frame (2 January 2027, REST 2.27.0)
+
+Owner decisions of 31 December 2026 and 2 January 2027: the place picker uses Google Maps; the
+map runs in a closed-off frame; the search runs through this server.
+
+- **What reaches Google from a search**: the text typed into the search box, a random session
+  id, and, for a chosen place, its Google place id. It is sent by the server (`server/place-search.mts`), so Google
+  receives no account, no care circle, no device and no network address of the person. Results
+  are biased to India by a fixed box, not by where anyone is.
+- **What is kept**: nothing. A search is not stored, not written to the timeline or the audit
+  log, and not logged: a failed call to Google logs the step and Google's status code only. Both
+  searches are POSTs, so typed text and place ids never appear in an address or a hosting log.
+- **Who may search**: active members of the care circle in the path, with the same session
+  checks as every other read. Each person may make 40 searches a minute and 500 a day, counted
+  in memory (`server/places.mts`), so one account cannot use up the Google allowance.
+- **Two keys.** `GOOGLE_MAPS_SERVER_KEY` is a secret: it is sent to Google in a header, never
+  to a browser, and in Google Cloud it has no website limit and is limited to Places API (New).
+  `GOOGLE_MAPS_BROWSER_KEY` is public by nature (a page that shows a map must carry it): it is
+  limited to this site's address and to Maps JavaScript API.
+- **What Google's answer may put on a screen**: a place id of letters, digits, `_` and `-`, a
+  name and a one-line detail or address cut to a fixed length with control characters removed,
+  and a latitude and longitude on the globe (`server/place-search-rules.mts`). Anything else in
+  the answer is dropped, and the screen shows these as text.
+- **Stored place data (owner decision, option A).** When places are saved (a later step), the
+  Google place id is kept; a pin the person moved is their own and is kept; a pin left where
+  Google put it is fetched again from the place id once it is 30 days old; the address is the
+  person's text, filled in as a suggestion. For the legal review before real users: whether an
+  address confirmed without a change, and a moved pin, count as the person's own.
+
+**The closed-off map frame, as proved on 2 January 2027** (test pages of pull request #44, since
+removed; Chrome on Windows step by step, Firefox and Safari reported working by the owner). The
+picker's frame is to be built exactly this way:
+
+- The app's page keeps its policy with one change, `frame-src 'self'`, and keeps
+  `Cross-Origin-Embedder-Policy: require-corp`. Google's code is not allowed on it.
+- The frame is a page of this server with a policy of its own and nothing of Ovi's in it:
+  `default-src 'none'`; `script-src 'nonce-…' 'strict-dynamic' https: 'unsafe-eval' blob:`;
+  `style-src 'nonce-…' https://fonts.googleapis.com`; `img-src` and `connect-src` for
+  `https://*.googleapis.com`, `https://*.gstatic.com` and `https://*.google.com` (images also
+  `https://*.googleusercontent.com` and `data:`; connections also `data:` and `blob:`);
+  `font-src https://fonts.gstatic.com`; `worker-src blob:`; `frame-src https://*.google.com`;
+  `base-uri 'none'`; `form-action 'none'`; `object-src 'none'`; `frame-ancestors 'self'`. It
+  cannot connect to Ovi's API at all.
+- It is sandboxed without `allow-same-origin`, twice: by the frame element (`sandbox="allow-scripts
+  allow-popups allow-popups-to-escape-sandbox"`) and by the same `sandbox` rule in its own
+  policy, so it is closed off even when opened directly. Its origin is `null`: it cannot read
+  the page around it, Ovi's saved data or its cookies. The popups are for Google's own "Terms"
+  and "Report a map error" links.
+- It sends `Cross-Origin-Embedder-Policy: require-corp` itself, and `Referrer-Policy:
+  strict-origin-when-cross-origin` so that Google can check the browser key against the site.
+- The two pages talk only by `postMessage`. The app's page accepts a message only from that
+  frame's window with origin `null`, and reads only fields it knows.
+- **The limit that was found.** Inside that frame the map works with the website-limited
+  browser key, but Google refuses Places requests ("Permission denied on the service"), because
+  a frame with no address of its own cannot be matched against the key's website limit. With
+  the limit removed for a test every step passed. Hence the search through the server; the
+  browser key stays limited to the site.
+
 ## Page addresses (UI/UX step 19, 27 December 2026)
 
 Every page of the signed-in app has an address after "#", for example
