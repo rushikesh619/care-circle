@@ -70,6 +70,9 @@ export type GroupRow = {
   name: string;
   timezone: string;
   recipient: Record<string, unknown>;
+  preferredHospital?: string | null;
+  /** Where the preferred hospital is: an address, a place id and a pin (place-rules.mts). */
+  preferredHospitalPlace?: unknown;
   emergencyContacts: StoredContact[];
   authFence?: number;
   activeMemberCount?: number;

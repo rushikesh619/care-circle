@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "CareCircle REST API",
-    "version": "2.27.0",
+    "version": "2.28.0",
     "description": "Normative with docs/01–04. Conditional authorization and business validation are specified there."
   },
   "servers": [
@@ -2254,6 +2254,16 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "preferredHospitalPlace": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/HospitalPlace"
                       },
                       {
                         "type": "null"
@@ -16633,6 +16643,16 @@
               }
             ]
           },
+          "preferredHospitalPlace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HospitalPlace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "insurance": {
             "anyOf": [
               {
@@ -16918,6 +16938,16 @@
             "minLength": 1,
             "maxLength": 2000,
             "pattern": "^https://"
+          },
+          "placeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The Google place id of the place, when it was chosen from a suggestion."
+          },
+          "pin": {
+            "$ref": "#/components/schemas/PlacePin"
           }
         },
         "required": ["facilityName"]
@@ -19736,6 +19766,62 @@
           "latitude",
           "longitude"
         ]
+      },
+      "PlacePin": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Where a place is on the map. PERSON: the person put the pin there, and it is kept. GOOGLE: the position is Google's, kept and served for 30 days from setAt; a GOOGLE pin needs the place's placeId.",
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "PERSON",
+              "GOOGLE"
+            ]
+          },
+          "setAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the pin was stored. Set by the server; a value in a request is ignored."
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude",
+          "source"
+        ]
+      },
+      "HospitalPlace": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Where the preferred hospital is. Each part is optional.",
+        "properties": {
+          "address": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "placeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The Google place id of the place, when it was chosen from a suggestion."
+          },
+          "pin": {
+            "$ref": "#/components/schemas/PlacePin"
+          }
+        }
       }
     }
   }

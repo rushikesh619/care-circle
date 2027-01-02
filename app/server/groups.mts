@@ -63,6 +63,7 @@ import {
   insuranceInput,
   groupWithHealthEntries,
 } from './recipient-rules.mts';
+import { hospitalPlaceInput, withServedHospital } from './place-rules.mts';
 import {
   dateOrders,
   enumParam,
@@ -242,7 +243,7 @@ export function mountGroups(
   // what an earlier attempt of the same request put here.
   const outgoing = new WeakMap<Request, Outgoing>();
   const groupDto = (g: GroupRow, m: MemberRow) =>
-    dto('Group', { ...groupWithHealthEntries(g), role: m.role });
+    dto('Group', { ...withServedHospital(groupWithHealthEntries(g), new Date()), role: m.role });
   const inviteDto = (i: InviteRow, a?: Authenticated) =>
     dto('Invite', {
       ...i,
@@ -909,6 +910,19 @@ export function mountGroups(
       }
       if (b.preferredHospital !== undefined)
         patch.preferredHospital = hospitalInput(b.preferredHospital);
+      if (b.preferredHospitalPlace !== undefined)
+        patch.preferredHospitalPlace = hospitalPlaceInput(
+          b.preferredHospitalPlace,
+          z.group.preferredHospitalPlace,
+          new Date(),
+        );
+      // Where a hospital is belongs to its name: without a name there is no place.
+      const hospital =
+        patch.preferredHospital === undefined ? z.group.preferredHospital : patch.preferredHospital;
+      if (!hospital) {
+        ensure(!patch.preferredHospitalPlace, 422, 'VALIDATION_FAILED');
+        if (z.group.preferredHospitalPlace) patch.preferredHospitalPlace = null;
+      }
       if (b.insurance !== undefined) patch.insurance = insuranceInput(b.insurance);
       const g = await changed('care_groups', z.group, patch, s);
       await event(s, a, req, g._id, 'GROUP_PROFILE_UPDATED', 'GROUP', g._id, g.version, {

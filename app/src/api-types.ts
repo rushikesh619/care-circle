@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.27.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.28.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
@@ -67,6 +67,7 @@ export type Group = {
   recipient: Recipient;
   emergencyContacts: Array<Contact>;
   preferredHospital?: string | null;
+  preferredHospitalPlace?: HospitalPlace | null;
   insurance?: Insurance | null;
   role: 'PRIMARY_ADMIN' | 'FAMILY_MEMBER' | 'CARE_RECIPIENT' | 'CAREGIVER';
   updatedAt: string;
@@ -113,6 +114,8 @@ export type Location = {
   address?: string;
   doctorName?: string;
   mapUrl?: string;
+  placeId?: string;
+  pin?: PlacePin;
 };
 export type TaskInput = {
   type: 'APPOINTMENT' | 'ERRAND' | 'LAB_TEST';
@@ -524,6 +527,13 @@ export type PlaceDetails = {
   latitude: number;
   longitude: number;
 };
+export type PlacePin = {
+  latitude: number;
+  longitude: number;
+  source: 'PERSON' | 'GOOGLE';
+  setAt?: string;
+};
+export type HospitalPlace = { address?: string; placeId?: string; pin?: PlacePin };
 export type VaultStatus = { enabled: boolean; virusScanning?: boolean };
 export interface ApiSchemas {
   Error: ApiErrorBody;
@@ -596,5 +606,7 @@ export interface ApiSchemas {
   PlaceSuggestions: PlaceSuggestions;
   PlaceDetailsRequest: PlaceDetailsRequest;
   PlaceDetails: PlaceDetails;
+  PlacePin: PlacePin;
+  HospitalPlace: HospitalPlace;
   VaultStatus: VaultStatus;
 }

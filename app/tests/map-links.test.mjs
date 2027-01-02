@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MAX_PLACE_LENGTH, directionsUrl, isAppleDevice, placeLink } from '../src/map-links.mts';
+import {
+  MAX_PLACE_LENGTH,
+  directionsUrl,
+  isAppleDevice,
+  keptPlace,
+  pinDirectionsUrl,
+  placeLink,
+} from '../src/map-links.mts';
 
 const agents = {
   iphone:
@@ -98,4 +105,89 @@ test('placeLink: without a usable pasted link, directions go to the name and add
 test('placeLink: nothing to go to gives no link', () => {
   assert.equal(placeLink({ facilityName: '  ' }, false), null);
   assert.equal(placeLink({ facilityName: '', address: '' }, true), null);
+});
+
+test('placeLink: a place with a pin is sent to the pin, with its place id for Google Maps', () => {
+  const pin = { latitude: 20.0122, longitude: 73.81604 };
+  const place = { facilityName: 'Apollo Hospitals', address: 'Nashik', placeId: 'ChIJ_abc-1', pin };
+  const google = placeLink(place, false);
+  assert.equal(google.kind, 'pin');
+  assert.equal(
+    google.href,
+    'https://www.google.com/maps/dir/?api=1&destination=20.0122%2C73.81604&destination_place_id=ChIJ_abc-1',
+  );
+  assert.equal(new URL(google.href).searchParams.get('destination'), '20.0122,73.81604');
+  assert.deepEqual(placeLink(place, true), {
+    href: 'https://maps.apple.com/?daddr=20.0122%2C73.81604',
+    kind: 'pin',
+  });
+  // A pin the person placed by hand has no place id.
+  assert.equal(
+    placeLink({ facilityName: 'Home', pin }, false).href,
+    'https://www.google.com/maps/dir/?api=1&destination=20.0122%2C73.81604',
+  );
+  // A pasted link still wins over the pin.
+  assert.equal(placeLink({ ...place, mapUrl: 'https://maps.app.goo.gl/x' }, false).kind, 'pasted');
+  // Southern and western positions keep their signs.
+  assert.equal(
+    pinDirectionsUrl({ latitude: -33.8688, longitude: -70.5 }, true),
+    'https://maps.apple.com/?daddr=-33.8688%2C-70.5',
+  );
+});
+
+test('placeLink: a place id without a pin goes by name, and Google Maps is told the place', () => {
+  const place = { facilityName: 'Apollo Hospitals', address: 'Nashik', placeId: 'ChIJ_abc-1' };
+  assert.deepEqual(placeLink(place, false), {
+    href: 'https://www.google.com/maps/dir/?api=1&destination=Apollo%20Hospitals%2C%20Nashik&destination_place_id=ChIJ_abc-1',
+    kind: 'directions',
+  });
+  assert.deepEqual(placeLink(place, true), {
+    href: 'https://maps.apple.com/?daddr=Apollo%20Hospitals%2C%20Nashik',
+    kind: 'directions',
+  });
+});
+
+test('placeLink: a pin off the globe or a malformed place id is never put into a link', () => {
+  const place = { facilityName: 'City Lab', placeId: 'x&y=z' };
+  assert.equal(
+    placeLink(place, false).href,
+    'https://www.google.com/maps/dir/?api=1&destination=City%20Lab',
+  );
+  for (const pin of [
+    { latitude: 91, longitude: 10 },
+    { latitude: 10, longitude: 181 },
+    { latitude: Number.NaN, longitude: 10 },
+    { latitude: Infinity, longitude: 10 },
+  ]) {
+    assert.equal(pinDirectionsUrl(pin, false), null);
+    assert.equal(placeLink({ facilityName: 'City Lab', pin }, false).kind, 'directions');
+  }
+  assert.equal(
+    pinDirectionsUrl({ latitude: 20, longitude: 73 }, false, 'bad id'),
+    'https://www.google.com/maps/dir/?api=1&destination=20%2C73',
+  );
+});
+
+test('keptPlace: a pin stays with a place only while its name and address are unchanged', () => {
+  const pin = {
+    latitude: 20.0122,
+    longitude: 73.81604,
+    source: 'GOOGLE',
+    setAt: '2027-01-02T10:00:00Z',
+  };
+  const saved = { name: 'Apollo Hospitals', address: 'Nashik', placeId: 'ChIJ1', pin };
+  // Sent back without the server's own stamp.
+  assert.deepEqual(keptPlace(saved, ' Apollo Hospitals ', 'Nashik'), {
+    placeId: 'ChIJ1',
+    pin: { latitude: 20.0122, longitude: 73.81604, source: 'GOOGLE' },
+  });
+  assert.deepEqual(keptPlace(saved, 'Apollo Clinic', 'Nashik'), {});
+  assert.deepEqual(keptPlace(saved, 'Apollo Hospitals', 'Pune'), {});
+  assert.deepEqual(keptPlace(saved, 'Apollo Hospitals', ''), {});
+  // A place saved without an address matches an empty address field.
+  assert.deepEqual(keptPlace({ name: 'Home', pin: { ...pin, source: 'PERSON' } }, 'Home', ''), {
+    pin: { latitude: 20.0122, longitude: 73.81604, source: 'PERSON' },
+  });
+  assert.deepEqual(keptPlace({ name: 'City Lab' }, 'City Lab', ''), {});
+  for (const none of [null, undefined]) assert.deepEqual(keptPlace(none, 'City Lab', ''), {});
 });

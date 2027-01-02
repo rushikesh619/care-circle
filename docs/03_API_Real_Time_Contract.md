@@ -202,6 +202,18 @@ before 400. Then 400 `INVALID_REQUEST` for a body of another shape, 503
 counted together), 422 `VALIDATION_FAILED` for text under 3 characters once trimmed, 404
 `RESOURCE_NOT_FOUND` for a place Google does not know or has no position for.
 
+REST 2.28.0 (2 January 2027), places with a pin. No new request. `Location` (a handover's
+place) gains `placeId` (a Google place id) and `pin`: `{latitude, longitude, source, setAt}`,
+where `source` is `PERSON` (the person put the pin there; kept for good) or `GOOGLE` (the
+position is Google's; kept and served for 30 days from `setAt`). `Group` and the body of `PATCH
+/groups/{groupId}` gain `preferredHospitalPlace`: `{address?, placeId?, pin?}` or null. Rules: a
+`GOOGLE` pin needs a `placeId`, else 422 `VALIDATION_FAILED`; positions are stored to six
+decimal places; `setAt` is the server's, a value in a request is ignored, and the same pin sent
+back unchanged keeps its `setAt`; a `GOOGLE` pin past its 30 days is left out of every answer
+while its `placeId` stays. A location sent without `placeId` or `pin` has none afterwards.
+`preferredHospitalPlace` needs a `preferredHospital` name (422 without one), and clearing the
+name clears the place. Records written before 2.28.0 are served unchanged.
+
 REST 2.25.1 (31 December 2026), unread count. `GET /notifications/unread-count` counts inbox
 entries, not stored notifications: unread notifications about the same handover are one entry in
 the inbox and count once; every other unread notification counts on its own. The response shape

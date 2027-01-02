@@ -433,6 +433,10 @@ export function GroupProfile(
                 chronicConditions: healthList(conditionMode, conditions),
               },
               preferredHospital: hospital.trim() || null,
+              // Where the hospital is was saved for the name it had: a new name clears it.
+              ...(g.preferredHospitalPlace && hospital.trim() !== (g.preferredHospital ?? '')
+                ? { preferredHospitalPlace: null }
+                : {}),
               insurance: Object.keys(insurance).length ? insurance : null,
             },
             g.version,

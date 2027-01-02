@@ -802,6 +802,151 @@ test('QA-PLACE-01 place search without a server key: off for members, closed to 
   assert.equal((await api(base + '/status')).status, 401);
 });
 
+test('QA-PLACE-02 places with a pin: stored by the server rules, served while they may be', async () => {
+  const f = await fixture(db);
+  const { admin, caregiver } = f.actors;
+  const at = { latitude: 20.0122, longitude: 73.81604 };
+  const when = new Date(Date.now() + 86400000).toISOString();
+  const create = (location) =>
+    api('/groups/' + f.group + '/tasks', {
+      ...mutation(admin.token, {
+        type: 'APPOINTMENT',
+        title: 'Cardiology review',
+        scheduledAt: when,
+        requiresDocumentUpload: false,
+        location,
+      }),
+      version: undefined,
+    });
+  const read = async (actor, id) =>
+    success(await api('/tasks/' + id, { token: actor.token }), 'Task');
+
+  // A pin the person placed: stored to six decimals and stamped by the server, not the request.
+  const mine = success(
+    await create({
+      facilityName: 'Dr Mehta clinic',
+      pin: {
+        latitude: 20.01220049,
+        longitude: 73.81604,
+        source: 'PERSON',
+        setAt: '2030-01-01T00:00:00Z',
+      },
+    }),
+    'Task',
+    201,
+  );
+  assert.deepEqual(
+    { ...mine.location.pin, setAt: undefined },
+    { ...at, source: 'PERSON', setAt: undefined },
+  );
+  assert.ok(Math.abs(Date.parse(mine.location.pin.setAt) - Date.now()) < 60000);
+
+  // A pin from Google needs the place id it belongs to.
+  assert.equal(
+    (await create({ facilityName: 'Apollo Hospitals', pin: { ...at, source: 'GOOGLE' } })).status,
+    422,
+  );
+  assert.equal(
+    (
+      await create({
+        facilityName: 'Apollo Hospitals',
+        placeId: 'a/b',
+        pin: { ...at, source: 'GOOGLE' },
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await create({
+        facilityName: 'Apollo Hospitals',
+        pin: { latitude: 91, longitude: 0, source: 'PERSON' },
+      })
+    ).status,
+    400,
+  );
+  const google = success(
+    await create({
+      facilityName: 'Apollo Hospitals',
+      address: 'Nashik',
+      placeId: 'ChIJ_fictional-1',
+      pin: { ...at, source: 'GOOGLE' },
+    }),
+    'Task',
+    201,
+  );
+  assert.equal(google.location.placeId, 'ChIJ_fictional-1');
+  assert.equal(google.location.pin.source, 'GOOGLE');
+  // Every member who may read the handover reads the same place.
+  assert.deepEqual((await read(caregiver, google.id)).location, google.location);
+
+  // Saving the same pin again keeps its moment; the words around it may change.
+  const edited = success(
+    await api('/tasks/' + google.id, {
+      ...mutation(
+        admin.token,
+        {
+          location: {
+            facilityName: 'Apollo Hospitals',
+            address: 'Swaminarayan Nagar, Nashik',
+            placeId: 'ChIJ_fictional-1',
+            pin: { ...at, source: 'GOOGLE' },
+          },
+        },
+        randomUUID(),
+        google.version,
+      ),
+      method: 'PATCH',
+    }),
+    'Task',
+  );
+  assert.equal(edited.location.pin.setAt, google.location.pin.setAt);
+  assert.equal(edited.location.address, 'Swaminarayan Nagar, Nashik');
+
+  // After 30 days a pin that came from Google is no longer served; the place id is.
+  await db
+    .collection('tasks')
+    .updateOne(
+      { _id: oid(google.id) },
+      { $set: { 'location.pin.setAt': new Date(Date.now() - 31 * 86400000) } },
+    );
+  const aged = (await read(admin, google.id)).location;
+  assert.equal(aged.pin, undefined);
+  assert.equal(aged.placeId, 'ChIJ_fictional-1');
+  // A person's pin is served however old it is.
+  await db
+    .collection('tasks')
+    .updateOne(
+      { _id: oid(mine.id) },
+      { $set: { 'location.pin.setAt': new Date(Date.now() - 400 * 86400000) } },
+    );
+  assert.equal((await read(admin, mine.id)).location.pin.source, 'PERSON');
+
+  // The preferred hospital: a place needs a name, and clearing the name clears the place.
+  const group = async () =>
+    success(await api('/groups/' + f.group, { token: admin.token }), 'Group');
+  const patch = async (body) =>
+    api('/groups/' + f.group, {
+      ...mutation(admin.token, body, randomUUID(), (await group()).version),
+      method: 'PATCH',
+    });
+  const place = {
+    address: 'Nashik',
+    placeId: 'ChIJ_fictional-1',
+    pin: { ...at, source: 'GOOGLE' },
+  };
+  assert.equal((await patch({ preferredHospitalPlace: place })).status, 422);
+  const saved = success(
+    await patch({ preferredHospital: 'Apollo Hospitals', preferredHospitalPlace: place }),
+    'Group',
+  );
+  assert.equal(saved.preferredHospitalPlace.address, 'Nashik');
+  assert.equal(saved.preferredHospitalPlace.pin.source, 'GOOGLE');
+  const cleared = success(await patch({ preferredHospital: null }), 'Group');
+  assert.equal(cleared.preferredHospital, null);
+  assert.equal(cleared.preferredHospitalPlace, null);
+});
+
 test('QA-NOTIFY-01 email digests: opt-in, visibility, exactly-once claims, retry and budget', async () => {
   const f = await fixture(db);
   const now = new Date();

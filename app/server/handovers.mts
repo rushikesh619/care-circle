@@ -8,6 +8,7 @@ import { ensure, taskReadable, taskWritable } from './rules.mts';
 import { dateOrders, listOrder, taskOrders } from './list-order.mts';
 import { dto } from './contracts.mts';
 import { canReadDocument, validEvidence } from './vault-rules.mts';
+import { placeInput } from './place-rules.mts';
 import { noteCountsFromGroups, noteCountsOf, noteSeverities } from './note-rules.mts';
 import {
   careService,
@@ -32,6 +33,7 @@ type StoredTask = VersionedResource & {
   requiresDocumentUpload?: boolean;
   outcome?: StoredOutcome;
   noteCounts?: unknown;
+  location?: unknown;
 };
 type Body = Record<string, unknown>;
 type TaskPatch = Body & { scheduledAt?: Date };
@@ -204,7 +206,8 @@ export function mountHandovers(
       opt(x.s),
     );
   }
-  async function fields(x: RequestContext, b: Body): Promise<TaskPatch> {
+  /** The fields of a request as they are stored; `stored` is the handover being edited. */
+  async function fields(x: RequestContext, b: Body, stored?: StoredTask): Promise<TaskPatch> {
     const p: TaskPatch = {};
     for (const k of ['type', 'requiresDocumentUpload']) if (b[k] !== undefined) p[k] = b[k];
     if (b.title !== undefined) p.title = clean(b.title, 1, 200);
@@ -222,7 +225,13 @@ export function mountHandovers(
         }
         ensure(u?.protocol === 'https:' && !u.username && !u.password, 422, 'VALIDATION_FAILED');
       }
-      p.location = { ...location, facilityName: clean(location.facilityName, 1, 200) };
+      // The place id and pin are stored as place-rules.mts decides, never as they were sent.
+      const { placeId: _placeId, pin: _pin, ...words } = location;
+      p.location = {
+        ...words,
+        facilityName: clean(location.facilityName, 1, 200),
+        ...placeInput(location, stored?.location, new Date()),
+      };
     }
     if (b.prerequisiteDocIds !== undefined) {
       const ids = array(b.prerequisiteDocIds).map(oid);
@@ -311,7 +320,7 @@ export function mountHandovers(
     });
   task('', 'patch', 'EDIT_TASK', manage, async (x, t, b) => {
     open(t);
-    const p = await fields(x, b),
+    const p = await fields(x, b, t),
       rescheduled = p.scheduledAt && +p.scheduledAt !== +t.scheduledAt;
     if (rescheduled) {
       p.scheduleVersion = t.scheduleVersion + 1;

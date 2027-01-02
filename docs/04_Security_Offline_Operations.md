@@ -599,11 +599,20 @@ map runs in a closed-off frame; the search runs through this server.
   name and a one-line detail or address cut to a fixed length with control characters removed,
   and a latitude and longitude on the globe (`server/place-search-rules.mts`). Anything else in
   the answer is dropped, and the screen shows these as text.
-- **Stored place data (owner decision, option A).** When places are saved (a later step), the
-  Google place id is kept; a pin the person moved is their own and is kept; a pin left where
-  Google put it is fetched again from the place id once it is 30 days old; the address is the
-  person's text, filled in as a suggestion. For the legal review before real users: whether an
-  address confirmed without a change, and a moved pin, count as the person's own.
+- **Stored place data (owner decision, option A; REST 2.28.0).** A handover's place and the
+  preferred hospital may keep a Google place id and a pin (`server/place-rules.mts`). The place
+  id is kept. A pin the person put there (`PERSON`) is their own and is kept. A pin left where
+  Google put it (`GOOGLE`) is served for 30 days from the moment the server stored it and is
+  left out of every answer after that; the moment is the server's and cannot be set or pushed
+  forward by a request. The address is the person's text, filled in as a suggestion. **Still to
+  build before the picker is used:** a job that asks Google for a fresh position by place id, or
+  removes the old one from the database, once a `GOOGLE` pin is 30 days old; until then such a
+  pin is hidden but still stored, and a privacy export would still hold it. For the legal review
+  before real users: whether an address confirmed without a change, and a moved pin, count as
+  the person's own.
+- **What a directions link carries** (`app/src/map-links.mts`): for a place with a pin, the
+  position, and for Google Maps the place id; otherwise the place's name and address as before.
+  The link opens the device's maps app; nothing is sent from Ovi's servers.
 
 **The closed-off map frame, as proved on 2 January 2027** (test pages of pull request #44, since
 removed; Chrome on Windows step by step, Firefox and Safari reported working by the owner). The

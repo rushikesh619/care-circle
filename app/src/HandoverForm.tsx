@@ -3,6 +3,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import type { Task } from './api-types';
 import { pageReader, type RequestBody } from './api-response';
+import { keptPlace } from './map-links.mts';
 import { useWording } from './app-mode-store';
 import { PageMore, dateInput, instant, title, usePage, type CareProps } from './care-common';
 import { dayBounds, localDay } from './date-limits.mts';
@@ -109,6 +110,12 @@ export function HandoverForm({ p, task, save, close }: Props) {
               ...(doctor.trim() ? { doctorName: doctor.trim() } : {}),
               ...(address.trim() ? { address: address.trim() } : {}),
               ...(map.trim() ? { mapUrl: map.trim() } : {}),
+              // This form edits the place's words only; its pin stays while they are unchanged.
+              ...keptPlace(
+                task?.location ? { ...task.location, name: task.location.facilityName } : undefined,
+                facility,
+                address,
+              ),
             },
           }
         : {}),
