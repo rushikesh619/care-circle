@@ -7,9 +7,14 @@ import {
   hospitalPlaceBody,
   isMapLink,
   locationProblem,
+  matchingSaved,
+  pickedFromSaved,
   pinFields,
   pinLine,
+  retryKey,
+  savedByName,
   savedPick,
+  savedPlaceBody,
   searchProblem,
   searchText,
   showMessage,
@@ -179,4 +184,95 @@ test('a form sends the pin in place of a pasted link, and the link when there is
   );
   assert.deepEqual(savedPick({ placeId: 'ChIJ1' }), {});
   assert.deepEqual(savedPick(undefined), {});
+});
+
+const saved = [
+  {
+    id: '1',
+    name: 'Apollo Hospitals',
+    address: 'Panchavati, Nashik',
+    placeId: 'ChIJ1',
+    pin: { ...at, source: 'GOOGLE' },
+  },
+  {
+    id: '2',
+    name: 'Dr Mehta clinic',
+    address: 'Camp Road, Malegaon',
+    pin: { ...at, source: 'PERSON' },
+  },
+  { id: '3', name: 'Home' },
+  { id: '4', name: 'SMBT Lab', address: 'Nashik Road' },
+];
+
+test('saved places are listed for an empty box and narrowed by every typed word', () => {
+  assert.deepEqual(
+    matchingSaved('', saved).map((p) => p.id),
+    ['1', '2', '3', '4'],
+  );
+  assert.deepEqual(
+    matchingSaved('  ', saved, 2).map((p) => p.id),
+    ['1', '2'],
+  );
+  assert.deepEqual(
+    matchingSaved('nashik', saved).map((p) => p.id),
+    ['1', '4'],
+  );
+  // Every word must be in the name or the address, in any order and any case.
+  assert.deepEqual(
+    matchingSaved('ROAD nashik', saved).map((p) => p.id),
+    ['4'],
+  );
+  assert.deepEqual(
+    matchingSaved('mehta mal', saved).map((p) => p.id),
+    ['2'],
+  );
+  assert.deepEqual(matchingSaved('pune', saved), []);
+  // A pasted link is a link, not words to match.
+  assert.deepEqual(matchingSaved('https://maps.app.goo.gl/home', saved), []);
+});
+
+test('a saved place is copied into the picker and back into the list’s shape', () => {
+  assert.deepEqual(
+    pickedFromSaved({ ...saved[0], pin: { ...saved[0].pin, setAt: 'x' }, version: 3 }),
+    {
+      name: 'Apollo Hospitals',
+      address: 'Panchavati, Nashik',
+      placeId: 'ChIJ1',
+      pin: { ...at, source: 'GOOGLE' },
+    },
+  );
+  assert.deepEqual(pickedFromSaved(saved[2]), { name: 'Home', address: '' });
+  // A place id without its pin (a Google pin no longer served) is not carried along.
+  assert.deepEqual(pickedFromSaved({ id: '9', name: 'Lab', placeId: 'ChIJ9' }), {
+    name: 'Lab',
+    address: '',
+  });
+  assert.deepEqual(
+    savedPlaceBody({
+      name: '  Dr  Mehta clinic ',
+      address: ' Camp Road ',
+      pin: { ...at, source: 'PERSON' },
+    }),
+    { name: 'Dr Mehta clinic', address: 'Camp Road', pin: { ...at, source: 'PERSON' } },
+  );
+  assert.deepEqual(savedPlaceBody({ name: 'Home', address: '  ' }), { name: 'Home' });
+});
+
+test('a name already on the list is recognised however it is written', () => {
+  assert.equal(savedByName('apollo  HOSPITALS ', saved), true);
+  assert.equal(savedByName('Apollo', saved), false);
+  assert.equal(savedByName('', saved), false);
+  assert.equal(savedByName('Home', []), false);
+});
+
+test('a write keeps its key while its content is the same', () => {
+  let made = 0;
+  const fresh = () => 'key-' + ++made;
+  const first = retryKey(null, '{"name":"Home"}', fresh);
+  assert.deepEqual(first, { content: '{"name":"Home"}', key: 'key-1' });
+  assert.equal(retryKey(first, '{"name":"Home"}', fresh), first);
+  assert.deepEqual(retryKey(first, '{"name":"Lab"}', fresh), {
+    content: '{"name":"Lab"}',
+    key: 'key-2',
+  });
 });

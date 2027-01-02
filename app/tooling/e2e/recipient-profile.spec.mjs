@@ -172,6 +172,9 @@ test('the preferred hospital is found with the place picker and saved with its a
     places: { search: true, map: false },
   };
   const patches = [];
+  // The circle's saved places: read by the picker and the list, changed by both.
+  let saved = [];
+  const savedWrites = [];
   await page.route('**/api/v2/**', async (route) => {
     const request = route.request(),
       path = new URL(request.url()).pathname.replace('/api/v2', ''),
@@ -186,6 +189,30 @@ test('the preferred hospital is found with the place picker and saved with its a
         },
       });
     if (path === '/groups') return route.fulfill({ json: { items: [group], nextCursor: null } });
+    if (path === '/groups/' + groupId + '/saved-places') {
+      if (method === 'GET') return route.fulfill({ json: { items: saved, truncated: false } });
+      const body = request.postDataJSON(),
+        place = { id: String(900 + saved.length).padStart(24, '0'), groupId, version: 1, ...body };
+      savedWrites.push({ kind: 'add', body });
+      saved = [...saved, place];
+      return route.fulfill({ status: 201, json: place });
+    }
+    const one = /^\/saved-places\/([a-f0-9]{24})(\/remove)?$/.exec(path);
+    if (one) {
+      const before = saved.find((place) => place.id === one[1]);
+      if (!before) return error(route, 404, 'RESOURCE_NOT_FOUND');
+      const ifMatch = request.headers()['if-match'];
+      if (one[2]) {
+        savedWrites.push({ kind: 'remove', id: before.id, ifMatch });
+        saved = saved.filter((place) => place !== before);
+        return route.fulfill({ json: { ...before, version: before.version + 1 } });
+      }
+      const body = request.postDataJSON(),
+        after = { id: before.id, groupId, version: before.version + 1, ...body };
+      savedWrites.push({ kind: 'change', id: before.id, ifMatch, body });
+      saved = saved.map((place) => (place === before ? after : place));
+      return route.fulfill({ json: after });
+    }
     if (path.endsWith('/place-search/suggestions'))
       return route.fulfill({
         json: {
@@ -245,8 +272,22 @@ test('the preferred hospital is found with the place picker and saved with its a
   await picker.getByLabel('Search for a place, or paste a map link').fill('fictional hospital');
   await picker.getByRole('button', { name: /Fictional City Hospital/ }).click();
   await expect(picker.getByText('Pin where Google Maps has the place')).toBeVisible();
+  // The hospital is a place the circle goes to again: it joins the saved places unless
+  // the person unticks it.
+  await expect(picker.getByLabel('Save this place for the circle')).toBeChecked();
   await picker.getByRole('button', { name: 'Use this place' }).click();
   await expect(picker).toHaveCount(0);
+  expect(savedWrites).toEqual([
+    {
+      kind: 'add',
+      body: {
+        name: 'Fictional City Hospital',
+        address: '12 Fictional Road, Pune',
+        placeId: 'ChIJfictional1',
+        pin: { latitude: 18.52043, longitude: 73.85674, source: 'GOOGLE' },
+      },
+    },
+  ]);
 
   // The place's words are ordinary fields in the form; the pin is named beside them.
   const hospital = page.getByLabel('Fictional hospital', { exact: true }),
@@ -296,4 +337,44 @@ test('the preferred hospital is found with the place picker and saved with its a
   await expect.poll(() => patches.length).toBe(2);
   expect(patches[1].preferredHospital).toBeNull();
   expect(patches[1].preferredHospitalPlace).toBeNull();
+
+  // Saved places: the circle's list, with the hospital that was saved from the picker.
+  await page.getByText('Saved places', { exact: true }).click();
+  const list = page.locator('.saved-place-list');
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await expect(list.getByText('Fictional City Hospital')).toBeVisible();
+  await expect(list.getByText('Pin where Google Maps has the place')).toBeVisible();
+  // Changing a place gives the whole place again, with the version it had.
+  await page.getByRole('button', { name: 'Change Fictional City Hospital' }).click();
+  const editor = page.getByRole('dialog', { name: 'Change saved place', exact: true });
+  const name = editor.getByLabel('Name of the place');
+  await expect(name).toHaveValue('Fictional City Hospital');
+  // A saved place is known by its name: without one it cannot be saved.
+  await name.fill('');
+  await expect(editor.getByRole('button', { name: 'Save place' })).toBeDisabled();
+  await name.fill('City Hospital (main gate)');
+  await editor.getByRole('button', { name: 'Save place' }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(list.getByText('City Hospital (main gate)')).toBeVisible();
+  expect(savedWrites.at(-1)).toMatchObject({
+    kind: 'change',
+    ifMatch: '"1"',
+    body: {
+      name: 'City Hospital (main gate)',
+      address: '12 Fictional Road, Pune',
+      placeId: 'ChIJfictional1',
+      pin: { latitude: 18.52043, longitude: 73.85674, source: 'GOOGLE' },
+    },
+  });
+  // Removing asks first and says what it does not touch.
+  await page.getByRole('button', { name: 'Remove City Hospital (main gate)' }).click();
+  const ask = page.getByRole('dialog', { name: 'Remove this saved place?' });
+  await expect(ask).toContainText('Handovers that already use it keep their place.');
+  await ask.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(page.getByText('No saved places yet.')).toBeVisible();
+  expect(savedWrites.at(-1)).toEqual({
+    kind: 'remove',
+    id: '000000000000000000000900',
+    ifMatch: '"2"',
+  });
 });

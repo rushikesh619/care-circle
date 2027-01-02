@@ -424,6 +424,9 @@ export function GroupProfile(
           features={places}
           initial={{ name: hospital, address: hospitalAddress, ...hospitalPick }}
           nameLabel={copy.hospital}
+          savedPlaces
+          // The hospital is a place the circle will go to again: saved unless unticked.
+          saveForCircle={{ ticked: true }}
           onError={p.onError}
           use={takeHospital}
           close={() => setPicking(false)}
