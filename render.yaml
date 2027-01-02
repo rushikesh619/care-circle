@@ -57,3 +57,9 @@ services:
         sync: false
       - key: EMAIL_DAILY_LIMIT
         value: "80"
+      # Temporary map proof pages (app/README "Map proof pages"). The key is a browser key limited
+      # to this site's address; the pages stay off unless MAPS_PROOF_ENABLED is "true".
+      - key: GOOGLE_MAPS_BROWSER_KEY
+        sync: false
+      - key: MAPS_PROOF_ENABLED
+        sync: false

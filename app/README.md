@@ -194,6 +194,25 @@ Render's 750 free hours a month, so run no other free service in that workspace.
 after a sleep or deploy can time out while the service starts; the next one succeeds. The GitHub
 workflow stays on as a backup, and passes that overlap are safe.
 
+## Map proof pages (temporary)
+
+Test pages that answer one question before the place picker is built: does Google's map work
+inside a closed-off frame while the page around it keeps Ovi's own-files-only policy? They are
+not part of the app, hold no care data and read nothing from the database.
+
+1. Set `GOOGLE_MAPS_BROWSER_KEY` (a browser key limited to this site's address, with Maps
+   JavaScript API and Places API (New) allowed) and `MAPS_PROOF_ENABLED=true`, then deploy. The
+   log shows `"event":"startup","step":"maps_proof","outcome":"open"`. The pages never open
+   when `APP_ENV=production`.
+2. Open `/internal/maps-proof` in Chrome, Firefox and Safari (an iPhone included). Case 1 is the
+   plan; cases 2 to 4 say what to change if it fails (`server/maps-proof.mts`).
+3. For each case, wait for the results, drag the map, type a place, then press "Copy results".
+4. Afterwards set `MAPS_PROOF_ENABLED` back to `false`: the pages are open to anyone with the
+   address and every visit uses the key.
+
+Locally the server listens on `http://127.0.0.1:8080`, so a key used there must allow that
+address too.
+
 ## Privacy requests (operator review)
 
 Users file privacy requests from Account security. Nothing happens until an operator with the
