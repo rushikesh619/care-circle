@@ -832,7 +832,7 @@ test('QA-PLACE-01 place search without a server key: off for members, closed to 
 
 test('QA-PLACE-02 places with a pin: stored by the server rules, served while they may be', async () => {
   const f = await fixture(db);
-  const { admin, caregiver } = f.actors;
+  const { admin, family, caregiver } = f.actors;
   const at = { latitude: 20.0122, longitude: 73.81604 };
   const when = new Date(Date.now() + 86400000).toISOString();
   const create = (location) =>
@@ -905,8 +905,10 @@ test('QA-PLACE-02 places with a pin: stored by the server rules, served while th
   );
   assert.equal(google.location.placeId, 'ChIJ_fictional-1');
   assert.equal(google.location.pin.source, 'GOOGLE');
-  // Every member who may read the handover reads the same place.
-  assert.deepEqual((await read(caregiver, google.id)).location, google.location);
+  // Another member who may read the handover reads the same place. A caregiver it is not
+  // assigned to is told nothing about it, as for any handover.
+  assert.deepEqual((await read(family, google.id)).location, google.location);
+  assert.equal((await api('/tasks/' + google.id, { token: caregiver.token })).status, 404);
 
   // Saving the same pin again keeps its moment; the words around it may change.
   const edited = success(
