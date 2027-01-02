@@ -23,6 +23,7 @@ import { Today, TodayLinks } from './Today';
 import { todayLine, type TodayTarget } from './today-rules.mts';
 import { startFacts, type StartItemId } from './first-run-rules.mts';
 import { Settings } from './Settings';
+import { SavedPlaces } from './SavedPlaces';
 import { AppHeader } from './AppHeader';
 import { NotificationBell } from './NotificationBell';
 import { EmergencyView, type EmergencySource } from './EmergencyView';
@@ -512,6 +513,14 @@ function App() {
       // The Team page says what happened itself, naming the person.
       !teamChange.test(path)
     ) {
+      // A saved place says what happened to it.
+      const placeNote = path.endsWith('/saved-places')
+        ? 'Place saved for the circle.'
+        : !path.startsWith('/saved-places/')
+          ? ''
+          : path.endsWith('/remove')
+            ? 'Saved place removed.'
+            : 'Saved place changed.';
       const msg = path.endsWith('/documents')
         ? 'Document saved successfully.'
         : path.endsWith('/sharing')
@@ -547,7 +556,7 @@ function App() {
                                 : 'Changes saved successfully.';
       toast(
         'success',
-        path === '/notifications/read-all' ? 'All notifications marked as read.' : msg,
+        path === '/notifications/read-all' ? 'All notifications marked as read.' : placeNote || msg,
       );
     }
     return result;
@@ -2196,6 +2205,18 @@ function App() {
                     group={snap.group}
                     openRequest={profileRequest}
                     onOpened={() => setProfileRequest(false)}
+                  />
+                )}
+              {online &&
+                page === 'Overview' &&
+                ['PRIMARY_ADMIN', 'FAMILY_MEMBER'].includes(role) &&
+                (snap.group.places?.search || snap.group.places?.map) && (
+                  <SavedPlaces
+                    key={'places:' + snap.group.id}
+                    request={request}
+                    group={snap.group}
+                    busy={busy}
+                    onError={setError}
                   />
                 )}
               {online && page === 'Handovers' && (

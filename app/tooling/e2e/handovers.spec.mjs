@@ -64,6 +64,9 @@ function newState(role, tasks) {
     // picker asked of place search.
     places: null,
     searches: [],
+    // The circle's saved places, and what was added to them.
+    saved: [],
+    savedWrites: [],
     listQueries: [],
     // The next write is answered with this error once, then cleared.
     refuseNext: null,
@@ -132,6 +135,14 @@ async function workspace(page, state) {
       return json({ membershipVersion: 1, revision: state.revision });
     if (path === '/notifications/unread-count') return json({ count: 0, capped: false });
     if (path === '/groups/' + groupId + '/documents') return json({ items: [], nextCursor: null });
+    if (path === '/groups/' + groupId + '/saved-places') {
+      if (method === 'GET') return json({ items: state.saved, truncated: false });
+      const body = request.postDataJSON(),
+        place = { id: id(700 + state.saved.length), groupId, version: 1, ...body };
+      state.savedWrites.push({ body, key: request.headers()['idempotency-key'] ?? null });
+      state.saved = [...state.saved, place];
+      return route.fulfill({ status: 201, json: place });
+    }
     const found = /^\/tasks\/([a-f0-9]{24})(\/[a-z]+)?$/.exec(path);
     const t = found ? state.tasks.find((x) => x.id === found[1]) : null;
     if (method === 'GET') {
@@ -499,6 +510,75 @@ test('place: a pin alone needs the place’s name, and removing the pin sends no
   await form.getByRole('button', { name: 'Save handover' }).click();
   await expect(form).toHaveCount(0);
   expect(state.writes[0].body.location).toEqual({ facilityName: 'Fictional City Lab' });
+});
+
+test('saved places: listed first in the picker, and a new place joins the list with a tick', async ({
+  page,
+}) => {
+  const state = newState('PRIMARY_ADMIN', []);
+  state.places = { search: true, map: false };
+  state.saved = [
+    {
+      id: id(701),
+      groupId,
+      version: 2,
+      name: 'Fictional Home Clinic',
+      address: '4 Fictional Lane, Pune',
+      pin: { latitude: 18.51, longitude: 73.84, source: 'PERSON', setAt: timestamp },
+    },
+    { id: id(702), groupId, version: 1, name: 'Fictional Pharmacy' },
+  ];
+  await workspace(page, state);
+  await page.getByRole('button', { name: 'New handover' }).click();
+  const form = dialog(page, 'New handover');
+  await form.getByText('Place (optional)').click();
+  await form.getByRole('button', { name: 'Find on map' }).click();
+  const picker = dialog(page, 'Find the place');
+  // Before anything is typed the circle's own places are offered.
+  const saved = picker.getByRole('list', { name: 'Saved places' });
+  await expect(saved.getByRole('button')).toHaveText([
+    /Fictional Home Clinic/,
+    /Fictional Pharmacy/,
+  ]);
+  // Typing narrows them, beside what Google suggests.
+  const box = picker.getByLabel('Search for a place, or paste a map link');
+  await box.fill('home');
+  await expect(saved.getByRole('button')).toHaveText([/Fictional Home Clinic/]);
+  await expect(picker.getByRole('list', { name: 'Places found' })).toBeVisible();
+  // A saved place is copied in with its pin; nothing is asked of Google for it.
+  await saved.getByRole('button', { name: /Fictional Home Clinic/ }).click();
+  await expect(picker.getByText('Pin placed by you')).toBeVisible();
+  await expect(picker.getByLabel('Fictional facility')).toHaveValue('Fictional Home Clinic');
+  await expect(picker.getByLabel('Address', { exact: true })).toHaveValue('4 Fictional Lane, Pune');
+  expect(state.searches.map((s) => s.kind)).toEqual(['suggestions']);
+  // It is on the list already, so there is nothing to tick.
+  await expect(picker.getByLabel('Save this place for the circle')).toHaveCount(0);
+  await expect(
+    picker.getByText('This place’s name is in the circle’s saved places.'),
+  ).toBeVisible();
+
+  // Another place: the tick is offered, off until the person sets it.
+  await box.fill('fictional lab');
+  await picker
+    .getByRole('list', { name: 'Places found' })
+    .getByRole('button', { name: /Fictional City Lab/ })
+    .click();
+  const tick = picker.getByLabel('Save this place for the circle');
+  await expect(tick).not.toBeChecked();
+  await tick.check();
+  await picker.getByRole('button', { name: 'Use this place' }).click();
+  await expect(picker).toHaveCount(0);
+  await expect(form.getByLabel('Fictional facility')).toHaveValue('Fictional City Lab');
+  expect(state.savedWrites).toHaveLength(1);
+  expect(state.savedWrites[0].key).toBeTruthy();
+  expect(state.savedWrites[0].body).toEqual({
+    name: 'Fictional City Lab',
+    address: '12 Fictional Road, Pune',
+    placeId: 'ChIJfictional1',
+    pin: { latitude: 18.52043, longitude: 73.85674, source: 'GOOGLE' },
+  });
+  // The handover itself is not sent by that.
+  expect(state.writes).toEqual([]);
 });
 
 test('a form with input asks before closing; an untouched one closes at once', async ({ page }) => {

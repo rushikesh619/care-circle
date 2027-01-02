@@ -187,3 +187,76 @@ export function locationProblem(code: number | undefined): string {
     return 'This device did not share where it is. Allow location for this site, or move the map to the place.';
   return 'This device could not tell where it is. Move the map to the place instead.';
 }
+
+// Saved places (build sheet step 32): the places a care circle goes to again and again. The
+// picker lists them first; a place is copied from the list, never pointed at, so changing or
+// removing a saved place changes nothing that was already planned.
+
+/** A saved place as the circle's list gives it. */
+export type SavedPlaceLike = {
+  id: string;
+  name: string;
+  address?: string;
+  placeId?: string;
+  pin?: { latitude: number; longitude: number; source: PinSource };
+};
+/** How many saved places the picker shows before anything is typed. */
+export const SAVED_SHOWN = 5;
+
+const words = (text: string): string[] => text.toLowerCase().split(/\s+/).filter(Boolean);
+
+/**
+ * The saved places to show for what is typed: all of them (up to `limit`) for an empty box,
+ * otherwise those whose name or address holds every typed word. A pasted link matches none.
+ */
+export function matchingSaved<T extends SavedPlaceLike>(
+  text: string,
+  list: readonly T[],
+  limit = SAVED_SHOWN,
+): T[] {
+  if (isMapLink(text)) return [];
+  const typed = words(text);
+  return list
+    .filter((place) => {
+      const held = (place.name + ' ' + (place.address ?? '')).toLowerCase();
+      return typed.every((word) => held.includes(word));
+    })
+    .slice(0, limit);
+}
+
+/** A saved place as the picker holds it once chosen: a copy, with the pin as it was saved. */
+export function pickedFromSaved(saved: SavedPlaceLike): PickedPlace {
+  return { name: saved.name, address: saved.address ?? '', ...savedPick(saved) };
+}
+
+/** The place as the circle's list takes it: a name, and what else there is. */
+export function savedPlaceBody(place: PickedPlace): {
+  name: string;
+  address?: string;
+  placeId?: string;
+  pin?: PickedPin;
+} {
+  return {
+    name: place.name.trim().replace(/\s+/g, ' '),
+    ...(place.address.trim() ? { address: place.address.trim() } : {}),
+    ...pinFields(place, ''),
+  };
+}
+
+/** Whether the list already has a place of this name (however it is capitalised or spaced). */
+export function savedByName(name: string, list: readonly SavedPlaceLike[]): boolean {
+  const wanted = words(name).join(' ');
+  return !!wanted && list.some((place) => words(place.name).join(' ') === wanted);
+}
+
+/**
+ * The key a write is sent with, so that sending it again after no answer does not do it
+ * twice: the same key for the same content, a new key once the content differs.
+ */
+export function retryKey(
+  last: { content: string; key: string } | null,
+  content: string,
+  fresh: () => string,
+): { content: string; key: string } {
+  return last && last.content === content ? last : { content, key: fresh() };
+}

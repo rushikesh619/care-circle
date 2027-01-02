@@ -5,7 +5,7 @@
 // name and address as the person left them, and the pin.
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import type { PlaceSuggestion } from './api-types';
+import type { PlaceSuggestion, SavedPlace } from './api-types';
 import { parseResponse, type ApiRequest } from './api-response';
 import {
   MAX_SEARCH,
@@ -15,7 +15,12 @@ import {
   frameMessage,
   isMapLink,
   locationProblem,
+  matchingSaved,
+  pickedFromSaved,
   pinLine,
+  retryKey,
+  savedByName,
+  savedPlaceBody,
   searchProblem,
   searchText,
   showMessage,
@@ -24,6 +29,7 @@ import {
   type PickedPlace,
 } from './place-picker-rules.mts';
 import { safeHandler } from './safe-handler';
+import { addSavedPlace, loadSavedPlaces } from './saved-places';
 import { useLatestCallback } from './use-latest-callback';
 import { Dialog } from './ui/Dialog';
 import { Icon } from './ui/Icon';
@@ -45,6 +51,18 @@ type Props = {
   onError: (message: string) => void;
   use: (place: PickedPlace) => void;
   close: () => void;
+  /** Lists the circle's saved places to pick from. Off where a saved place itself is edited. */
+  savedPlaces?: boolean;
+  /**
+   * Offers "Save this place for the circle", for those who may change the list; `ticked` is
+   * how the tick starts.
+   */
+  saveForCircle?: { ticked: boolean };
+  /** The place must have a name to be used: a saved place is known by its name. */
+  requireName?: boolean;
+  /** The dialog's title and its confirming button, where they differ from a form's picker. */
+  title?: string;
+  confirmLabel?: string;
 };
 
 export function PlacePicker(props: Props) {
@@ -57,7 +75,11 @@ export function PlacePicker(props: Props) {
     [problem, setProblem] = useState(''),
     [note, setNote] = useState(''),
     [mapState, setMapState] = useState<'loading' | 'ready' | 'failed'>('loading'),
-    [dirty, setDirty] = useState(false);
+    [dirty, setDirty] = useState(false),
+    // The circle's saved places: null until they are loaded, 'failed' when they could not be.
+    [savedList, setSavedList] = useState<SavedPlace[] | 'failed' | null>(null),
+    [saveTick, setSaveTick] = useState(props.saveForCircle?.ticked ?? false),
+    [saving, setSaving] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null),
     // The frame can be told a position only once it listens; until then the latest one waits.
     listening = useRef(false),
@@ -65,7 +87,23 @@ export function PlacePicker(props: Props) {
     // Each search, choice and link gets a number; an answer to an older one is dropped.
     turn = useRef(0),
     // One token per search, as Google bills a search and the choice that ends it together.
-    session = useRef(crypto.randomUUID());
+    session = useRef(crypto.randomUUID()),
+    // The key the place is saved to the list with; kept while the place stays the same.
+    saveKey = useRef<{ content: string; key: string } | null>(null);
+  const listsSaved = !!props.savedPlaces || !!props.saveForCircle;
+  // Loaded once when the picker opens: `request` is a new function on every render of the page.
+  const loadSaved = useLatestCallback(() => loadSavedPlaces(request, groupId));
+  useEffect(() => {
+    if (!listsSaved) return;
+    let current = true;
+    loadSaved().then(
+      (list) => current && setSavedList(list.items),
+      () => current && setSavedList('failed'),
+    );
+    return () => {
+      current = false;
+    };
+  }, [listsSaved, loadSaved]);
   const { requestClose, question } = useDiscardGuard(dirty, props.close);
   const base = '/groups/' + groupId + '/place-search';
   const post = (path: string, body: Record<string, string>) =>
@@ -222,12 +260,52 @@ export function PlacePicker(props: Props) {
     );
   }
 
-  function submit(e: FormEvent) {
+  function chooseSaved(saved: SavedPlace) {
+    turn.current++;
+    const picked = pickedFromSaved(saved);
+    setPlace(picked);
+    if (picked.pin) show(picked.pin);
+    setDirty(true);
+    setFound(null);
+    setText('');
+    setBusy('');
+    setProblem('');
+    setNote(picked.pin && features.map ? 'Move the map if the pin is not on the exact spot.' : '');
+  }
+
+  const saved = Array.isArray(savedList) ? savedList : [],
+    // Before anything is chosen the list is offered as it is; after that, only for typed words.
+    savedShown =
+      props.savedPlaces && (text.trim() || (!dirty && !canUse(props.initial)))
+        ? matchingSaved(text, saved)
+        : [],
+    usable = canUse(place) && (!props.requireName || !!place.name.trim()),
+    onList = savedByName(place.name, saved),
+    offersSaving = !!props.saveForCircle && !!place.name.trim() && !onList;
+
+  async function submit(e: FormEvent) {
     e.preventDefault();
     // The outer form (the handover) must not be sent by this one.
     e.stopPropagation();
-    if (!canUse(place)) return;
-    props.use({ ...place, name: place.name.trim(), address: place.address.trim() });
+    if (!usable || saving) return;
+    const chosen = { ...place, name: place.name.trim(), address: place.address.trim() };
+    if (offersSaving && saveTick) {
+      const body = savedPlaceBody(chosen);
+      saveKey.current = retryKey(saveKey.current, JSON.stringify(body), () => crypto.randomUUID());
+      setSaving(true);
+      props.onError('');
+      try {
+        await addSavedPlace(request, groupId, body, saveKey.current.key);
+      } catch {
+        props.onError(
+          'The place was not added to the circle’s saved places. Try again, or untick the box to use it without saving.',
+        );
+        return;
+      } finally {
+        setSaving(false);
+      }
+    }
+    props.use(chosen);
     props.close();
   }
 
@@ -247,10 +325,11 @@ export function PlacePicker(props: Props) {
   // would take on the drawer's layout, and a form inside a form is not allowed.
   return createPortal(
     <Dialog
-      title="Find the place"
+      title={props.title ?? 'Find the place'}
       size="wide"
       className="place-picker-dialog"
       errors
+      busy={saving}
       onClose={requestClose}
     >
       {question}
@@ -293,6 +372,24 @@ export function PlacePicker(props: Props) {
               Use where I am now
             </button>
           </div>
+          {savedShown.length > 0 && (
+            <div className="place-saved">
+              <small id={ids + 'saved'}>Saved places</small>
+              <ul className="place-suggestions" aria-labelledby={ids + 'saved'}>
+                {savedShown.map((s) => (
+                  <li key={s.id}>
+                    <button type="button" onClick={() => chooseSaved(s)}>
+                      <strong>{s.name}</strong>
+                      {s.address && <span>{s.address}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {props.savedPlaces && savedList === 'failed' && (
+            <p className="place-status">The circle’s saved places could not be loaded.</p>
+          )}
           {found && found.length > 0 && (
             <ul className="place-suggestions" aria-label="Places found">
               {found.map((s) => (
@@ -374,12 +471,25 @@ export function PlacePicker(props: Props) {
             }}
           />
         </label>
+        {offersSaving && (
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={saveTick}
+              onChange={(e) => setSaveTick(e.target.checked)}
+            />
+            Save this place for the circle
+          </label>
+        )}
+        {props.saveForCircle && onList && (
+          <p className="place-status">This place’s name is in the circle’s saved places.</p>
+        )}
         <div className="actions ui-dialog-actions">
-          <button type="button" onClick={requestClose}>
+          <button type="button" disabled={saving} onClick={requestClose}>
             Back
           </button>
-          <button className="primary" disabled={!canUse(place)}>
-            Use this place
+          <button className="primary" disabled={!usable || saving}>
+            {saving ? 'Saving…' : (props.confirmLabel ?? 'Use this place')}
           </button>
         </div>
       </form>

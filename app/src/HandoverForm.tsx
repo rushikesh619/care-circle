@@ -7,7 +7,15 @@ import { keptPlace } from './map-links.mts';
 import { PlacePicker } from './PlacePicker';
 import { pinFields, pinLine, savedPick, type PickedPlace } from './place-picker-rules.mts';
 import { useWording } from './app-mode-store';
-import { PageMore, dateInput, instant, title, usePage, type CareProps } from './care-common';
+import {
+  PageMore,
+  dateInput,
+  instant,
+  manager,
+  title,
+  usePage,
+  type CareProps,
+} from './care-common';
 import { dayBounds, localDay } from './date-limits.mts';
 import { DateTime12 } from './DateTime12';
 import { checklistLines, formErrors, typeLabels, type FormErrors } from './handover-card-rules.mts';
@@ -186,6 +194,8 @@ export function HandoverForm({ p, task, save, close }: Props) {
           features={places}
           initial={{ name: facility, address, ...pick }}
           nameLabel={copy.facility}
+          savedPlaces
+          saveForCircle={manager(p) ? { ticked: false } : undefined}
           onError={p.onError}
           use={takePlace}
           close={() => setPicking(false)}
