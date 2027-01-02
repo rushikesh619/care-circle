@@ -1,4 +1,4 @@
-// Derived from contracts/openapi.json (REST 2.30.0). Regenerate when response schemas change.
+// Derived from contracts/openapi.json (REST 2.31.0). Regenerate when response schemas change.
 export type ApiErrorBody = {
   error: { code: string; message: string; details: Record<string, unknown>; requestId: string };
 };
@@ -68,6 +68,7 @@ export type Group = {
   emergencyContacts: Array<Contact>;
   preferredHospital?: string | null;
   preferredHospitalPlace?: HospitalPlace | null;
+  places?: PlaceFeatures;
   insurance?: Insurance | null;
   role: 'PRIMARY_ADMIN' | 'FAMILY_MEMBER' | 'CARE_RECIPIENT' | 'CAREGIVER';
   updatedAt: string;
@@ -546,6 +547,13 @@ export type SavedPlace = {
   removedAt?: string;
 };
 export type SavedPlaceList = { items: Array<SavedPlace>; truncated: boolean };
+export type PlaceLinkRequest = { url: string };
+export type PlaceLink = {
+  position?: { latitude: number; longitude: number };
+  name?: string;
+  query?: string;
+};
+export type PlaceFeatures = { search: boolean; map: boolean };
 export type VaultStatus = { enabled: boolean; virusScanning?: boolean };
 export interface ApiSchemas {
   Error: ApiErrorBody;
@@ -623,5 +631,8 @@ export interface ApiSchemas {
   SavedPlaceInput: SavedPlaceInput;
   SavedPlace: SavedPlace;
   SavedPlaceList: SavedPlaceList;
+  PlaceLinkRequest: PlaceLinkRequest;
+  PlaceLink: PlaceLink;
+  PlaceFeatures: PlaceFeatures;
   VaultStatus: VaultStatus;
 }

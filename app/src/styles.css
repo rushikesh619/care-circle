@@ -5339,3 +5339,145 @@ button.link-action {
   background: var(--color-surface);
   color: var(--color-danger);
 }
+
+/* The place picker: one search box, the places found, the map with its pin, and the place's
+   words. The map is a frame that Ovi serves; Google's code runs inside it and nowhere else. */
+.ui-dialog.place-picker-dialog {
+  width: min(640px, calc(100vw - 32px));
+}
+.place-picker {
+  display: grid;
+  gap: var(--space-3);
+}
+.place-picker label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+}
+.place-picker input {
+  width: 100%;
+  min-width: 0;
+}
+.place-search {
+  display: grid;
+  gap: var(--space-2);
+}
+.place-search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+.place-here,
+.place-find {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--color-primary-strong);
+}
+.place-suggestions {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  list-style: none;
+}
+.place-suggestions li + li {
+  border-top: 1px solid var(--color-border);
+}
+.place-suggestions button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+.place-suggestions button:focus-visible {
+  outline-offset: -3px;
+}
+.place-suggestions strong {
+  overflow-wrap: anywhere;
+}
+.place-suggestions span {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.place-credit {
+  padding: 6px 14px;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+.place-status {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+/* Kept in the page while empty, so that a screen reader hears what is written into it. */
+.place-status:empty {
+  margin-top: calc(-1 * var(--space-2));
+}
+.place-search .field-problem {
+  margin: 0;
+  font-weight: 600;
+}
+.place-map {
+  position: relative;
+  height: clamp(220px, 38dvh, 340px);
+  overflow: hidden;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+.place-map iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.place-map-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--space-4);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+.place-pin-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-muted);
+}
+.place-pin-line > span {
+  flex: 1 1 12rem;
+}
+.place-pin-line .icon {
+  flex: 0 0 auto;
+  color: var(--color-primary-strong);
+}
+.place-field {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.group-form .place-find {
+  justify-self: stretch;
+}
+@media (max-width: 740px) {
+  .place-search-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

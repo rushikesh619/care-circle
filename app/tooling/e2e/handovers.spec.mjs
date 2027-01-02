@@ -60,6 +60,10 @@ function newState(role, tasks) {
     tasks,
     notes: {},
     writes: [],
+    // What this deployment offers the place picker (absent: places are typed), and what the
+    // picker asked of place search.
+    places: null,
+    searches: [],
     listQueries: [],
     // The next write is answered with this error once, then cleared.
     refuseNext: null,
@@ -87,6 +91,7 @@ async function workspace(page, state) {
     emergencyContacts: [],
     role: state.role,
     updatedAt: timestamp,
+    ...(state.places ? { places: state.places } : {}),
   };
   const members = [
     { userId: me, name: 'QA user', role: state.role, version: 1 },
@@ -150,6 +155,30 @@ async function workspace(page, state) {
       if (t && found[2] === '/notes')
         return json({ items: state.notes[t.id] ?? [], nextCursor: null });
       return error(route, 503, 'DEPENDENCY_UNAVAILABLE');
+    }
+    // Place search saves nothing, so it is not among the writes.
+    const search = /\/place-search\/(suggestions|details|link)$/.exec(path);
+    if (search) {
+      state.searches.push({ kind: search[1], body: request.postDataJSON() });
+      if (search[1] === 'suggestions')
+        return json({
+          suggestions: [
+            {
+              placeId: 'ChIJfictional1',
+              name: 'Fictional City Lab',
+              detail: 'Fictional Road, Pune',
+            },
+            { placeId: 'ChIJfictional2', name: 'Fictional Clinic' },
+          ],
+        });
+      if (search[1] === 'details')
+        return json({
+          placeId: 'ChIJfictional1',
+          address: '12 Fictional Road, Pune',
+          latitude: 18.52043,
+          longitude: 73.85674,
+        });
+      return json({ position: { latitude: 18.5335, longitude: 73.877 }, name: 'Fictional Clinic' });
     }
     // Writes: recorded, optionally refused once, then applied to the handovers in memory.
     const body = request.postDataJSON();
@@ -330,6 +359,145 @@ test('create: the panel validates beside the fields, sends the same request and 
   await expect(
     created.getByRole('link', { name: /^Open map for Fictional City Lab/ }),
   ).toHaveAttribute('href', 'https://maps.example/lab');
+});
+
+// The map is a page of its own in a closed-off frame; here a stand-in plays it. It shows the
+// position it was told to show, and a press on it is the person moving the map.
+const MAP_STAND_IN = `<!doctype html><title>Map</title><button type="button">nothing shown</button><script>
+const tell = (type, more) => parent.postMessage({ ovi: 'place-frame', type, ...more }, '*');
+const spot = document.querySelector('button');
+addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'show')
+    spot.textContent = event.data.latitude + ',' + event.data.longitude;
+});
+spot.addEventListener('click', () => tell('moved', { latitude: 18.6, longitude: 73.9 }));
+tell('loaded');
+tell('ready');
+</script>`;
+
+test('place: found by search or a pasted link, pinned on the map, saved with the handover', async ({
+  page,
+}) => {
+  const state = newState('PRIMARY_ADMIN', []);
+  state.places = { search: true, map: true };
+  await page.route('**/place-frame', (route) =>
+    route.fulfill({ contentType: 'text/html', body: MAP_STAND_IN }),
+  );
+  await workspace(page, state);
+  await page.getByRole('button', { name: 'New handover' }).click();
+  const form = dialog(page, 'New handover');
+  await form.getByText('Place (optional)').click();
+  // The field for a pasted link has made way for the picker, which takes a link too.
+  await expect(form.getByLabel('Paste a maps link (optional)')).toHaveCount(0);
+  await form.getByRole('button', { name: 'Find on map' }).click();
+  const picker = dialog(page, 'Find the place');
+  await expect(picker).toBeVisible();
+  const use = picker.getByRole('button', { name: 'Use this place' });
+  await expect(use).toBeDisabled();
+  const map = picker.frameLocator('iframe').getByRole('button');
+  await expect(map).toHaveText('nothing shown');
+
+  // Typing searches; choosing a place fills its words and puts the pin where Google has it.
+  const box = picker.getByLabel('Search for a place, or paste a map link');
+  await box.fill('fictional lab');
+  await picker.getByRole('button', { name: /Fictional City Lab/ }).click();
+  await expect(picker.getByText('Pin where Google Maps has the place')).toBeVisible();
+  await expect(picker.getByLabel('Fictional facility')).toHaveValue('Fictional City Lab');
+  await expect(picker.getByLabel('Address', { exact: true })).toHaveValue(
+    '12 Fictional Road, Pune',
+  );
+  await expect(map).toHaveText('18.52043,73.85674');
+  await expect(box).toHaveValue('');
+  // One search and the choice that ends it share a token; nothing else was asked.
+  expect(state.searches.map((s) => s.kind)).toEqual(['suggestions', 'details']);
+  expect(state.searches[0].body.query).toBe('fictional lab');
+  expect(state.searches[0].body.sessionToken).toMatch(/^[0-9a-f-]{36}$/);
+  expect(state.searches[1].body).toEqual({
+    placeId: 'ChIJfictional1',
+    sessionToken: state.searches[0].body.sessionToken,
+  });
+
+  // Moving the map makes the pin the person's own; the place stays the same place.
+  await map.click();
+  await expect(picker.getByText('Pin placed by you')).toBeVisible();
+  await use.click();
+  await expect(picker).toHaveCount(0);
+  await expect(form.getByText('Pin placed by you. The card gives directions to it.')).toBeVisible();
+  await expect(form.getByLabel('Fictional facility')).toHaveValue('Fictional City Lab');
+  // Searching saved nothing, and said nothing of the kind.
+  await expect(page.getByText('Changes saved successfully.')).toHaveCount(0);
+  expect(state.writes).toEqual([]);
+
+  // Back in the picker, which opens on the pin: a pasted link moves the pin to its place and
+  // leaves the name the person already has.
+  await form.getByRole('button', { name: 'Change the place or its pin' }).click();
+  await expect(map).toHaveText('18.6,73.9');
+  await box.fill('https://maps.app.goo.gl/Fictional123');
+  await expect(picker.getByText('Pin placed from the link.')).toBeVisible();
+  await expect(map).toHaveText('18.5335,73.877');
+  await expect(picker.getByLabel('Fictional facility')).toHaveValue('Fictional City Lab');
+  expect(state.searches.at(-1)).toEqual({
+    kind: 'link',
+    body: { url: 'https://maps.app.goo.gl/Fictional123' },
+  });
+  await use.click();
+
+  await form.getByLabel('Title').fill('Fictional blood test');
+  await form.getByLabel('Date', { exact: true }).fill(SOON);
+  await form.getByLabel('Hour').selectOption('9');
+  await form.getByLabel('Minutes').selectOption('30');
+  await form.getByLabel('AM / PM').selectOption('AM');
+  await form.getByRole('button', { name: 'Create handover' }).click();
+  await expect(form).toHaveCount(0);
+  expect(state.writes).toHaveLength(1);
+  // A pin from a link is the person's own, so the place id of the earlier choice is not sent.
+  expect(state.writes[0].body.location).toEqual({
+    facilityName: 'Fictional City Lab',
+    address: '12 Fictional Road, Pune',
+    pin: { latitude: 18.5335, longitude: 73.877, source: 'PERSON' },
+  });
+});
+
+test('place: a pin alone needs the place’s name, and removing the pin sends none', async ({
+  page,
+}) => {
+  const state = newState('PRIMARY_ADMIN', [
+    task(1, 'Fictional review', {
+      location: {
+        facilityName: 'Fictional City Lab',
+        placeId: 'ChIJfictional1',
+        pin: { latitude: 18.52043, longitude: 73.85674, source: 'GOOGLE', setAt: timestamp },
+      },
+    }),
+  ]);
+  // Search alone: without the browser key there is no map, and the picker works without one.
+  state.places = { search: true, map: false };
+  await workspace(page, state);
+  await more(page, 'Fictional review').click();
+  await menuItems(page).filter({ hasText: 'Edit' }).click();
+  const form = dialog(page, 'Edit handover');
+  await expect(
+    form.getByText('Pin where Google Maps has the place. The card gives directions to it.'),
+  ).toBeVisible();
+  await form.getByRole('button', { name: 'Change the place or its pin' }).click();
+  const picker = dialog(page, 'Find the place');
+  await expect(picker.locator('iframe')).toHaveCount(0);
+  // Closing the picker untouched asks nothing and changes nothing.
+  await picker.getByRole('button', { name: 'Back' }).click();
+  await expect(picker).toHaveCount(0);
+
+  await form.getByLabel('Fictional facility').fill('');
+  await form.getByRole('button', { name: 'Save handover' }).click();
+  await expect(
+    form.getByText('Add the name of the place to save its other details.'),
+  ).toBeVisible();
+  expect(state.writes).toEqual([]);
+  await form.getByLabel('Fictional facility').fill('Fictional City Lab');
+  await form.getByRole('button', { name: 'Remove pin' }).click();
+  await expect(form.getByRole('button', { name: 'Find on map' })).toBeVisible();
+  await form.getByRole('button', { name: 'Save handover' }).click();
+  await expect(form).toHaveCount(0);
+  expect(state.writes[0].body.location).toEqual({ facilityName: 'Fictional City Lab' });
 });
 
 test('a form with input asks before closing; an untouched one closes at once', async ({ page }) => {

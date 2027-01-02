@@ -471,21 +471,19 @@ function App() {
         if (await serverAnswers()) throw new SlowServerError();
         goOffline();
       }
-      if (
-        !(
-          interactive &&
-          e instanceof ApiError &&
-          e.status === 403 &&
-          e.code === 'MFA_REQUIRED' &&
-          (path.startsWith('/groups') ||
-            path.startsWith('/documents/') ||
-            path.startsWith('/upload-sessions/') ||
-            path === '/auth/password' ||
-            path === '/auth/mfa/recovery-codes' ||
-            path === '/auth/mfa/enroll' ||
-            path === '/auth/mfa/confirm')
-        )
-      )
+      if (!(
+        interactive &&
+        e instanceof ApiError &&
+        e.status === 403 &&
+        e.code === 'MFA_REQUIRED' &&
+        (path.startsWith('/groups') ||
+          path.startsWith('/documents/') ||
+          path.startsWith('/upload-sessions/') ||
+          path === '/auth/password' ||
+          path === '/auth/mfa/recovery-codes' ||
+          path === '/auth/mfa/enroll' ||
+          path === '/auth/mfa/confirm')
+      ))
         throw e;
       await requireStepUp();
       if (sessionIdentity(current.current.token) !== identity)
@@ -505,6 +503,8 @@ function App() {
       !path.endsWith('/mfa/enroll') &&
       !path.endsWith('/presign-upload') &&
       !path.endsWith('/validate') &&
+      // Searching for a place saves nothing.
+      !path.includes('/place-search/') &&
       // Marking one notification, or one handover's updates, as read needs no message.
       !(path.startsWith('/notifications/') && path !== '/notifications/read-all') &&
       // The Team page says what happened itself, naming the person.

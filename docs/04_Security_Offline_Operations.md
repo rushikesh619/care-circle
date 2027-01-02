@@ -613,6 +613,21 @@ map runs in a closed-off frame; the search runs through this server.
   the place id only. The job raises no version and notifies nobody. For the legal review
   before real users: whether an address confirmed without a change, and a moved pin, count as
   the person's own.
+- **A pasted maps link** (`server/map-link-rules.mts`, `resolveMapLink` in
+  `server/place-search.mts`; REST 2.31.0). The picker's search box also takes a link. It is
+  read on the server, as text: only links of Google Maps and Apple Maps are read, and only a
+  position (or a place's name) is taken from one. A short link (`maps.app.goo.gl`, `goo.gl/maps`)
+  says nothing by itself, so the server asks that host where it leads: one request that
+  follows nothing automatically, reads the `Location` header and no body, and goes on only
+  if the next address is again a maps link it knows, four steps at most. So the request
+  cannot be pointed at any other host, inside or outside. Google receives the short link from
+  Ovi's server and nothing about the person. The link is not stored and not logged.
+- **"Use where I am now"** (`app/src/PlacePicker.tsx`). The device is asked for its position
+  only when the person presses that button; the browser asks their permission. The app's
+  `Permissions-Policy` therefore allows `geolocation` for Ovi's own pages (`self`) and for
+  nothing else: the map frame, which has no origin, cannot ask. The position goes to the map
+  frame so the map can show it, and to Ovi's server only as the pin of a place the person
+  then saves. It is never read in the background.
 - **What a directions link carries** (`app/src/map-links.mts`): for a place with a pin, the
   position, and for Google Maps the place id; otherwise the place's name and address as before.
   The link opens the device's maps app; nothing is sent from Ovi's servers.

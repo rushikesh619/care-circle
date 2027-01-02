@@ -4,6 +4,8 @@ import { useId, useState, type FormEvent } from 'react';
 import type { Task } from './api-types';
 import { pageReader, type RequestBody } from './api-response';
 import { keptPlace } from './map-links.mts';
+import { PlacePicker } from './PlacePicker';
+import { pinFields, pinLine, savedPick, type PickedPlace } from './place-picker-rules.mts';
 import { useWording } from './app-mode-store';
 import { PageMore, dateInput, instant, title, usePage, type CareProps } from './care-common';
 import { dayBounds, localDay } from './date-limits.mts';
@@ -11,6 +13,7 @@ import { DateTime12 } from './DateTime12';
 import { checklistLines, formErrors, typeLabels, type FormErrors } from './handover-card-rules.mts';
 import { safeHandler } from './safe-handler';
 import { Dialog } from './ui/Dialog';
+import { Icon } from './ui/Icon';
 import { useDiscardGuard } from './ui/use-discard-guard';
 
 type Props = {
@@ -33,6 +36,8 @@ export function HandoverForm({ p, task, save, close }: Props) {
     [doctor, setDoctor] = useState(task?.location?.doctorName || ''),
     [address, setAddress] = useState(task?.location?.address || ''),
     [map, setMap] = useState(task?.location?.mapUrl || ''),
+    [pick, setPick] = useState(() => savedPick(task?.location)),
+    [picking, setPicking] = useState(false),
     [who, setWho] = useState(''),
     [check, setCheck] = useState(''),
     [docs, setDocs] = useState(task?.requiresDocumentUpload === true),
@@ -47,6 +52,27 @@ export function HandoverForm({ p, task, save, close }: Props) {
       !task || task.requiresDocumentUpload || (task.prerequisiteDocIds || []).length > 0,
     );
   const { requestClose, question } = useDiscardGuard(dirty, close);
+  // With search or the map set up for this deployment the place is found on the map; without
+  // either it is typed, with a pasted link, as before.
+  const places = p.group.places,
+    onMap = !!places && (places.search || places.map);
+  function takePlace(place: PickedPlace) {
+    setDirty(true);
+    setFacility(place.name);
+    setAddress(place.address);
+    setPick({
+      ...(place.placeId ? { placeId: place.placeId } : {}),
+      ...(place.pin ? { pin: place.pin } : {}),
+    });
+    // A pin replaces a pasted link.
+    if (place.pin) setMap('');
+    setErrors((now) => {
+      const next = { ...now };
+      delete next.map;
+      if (place.name) delete next.facility;
+      return next;
+    });
+  }
   const documentList = usePage(
     p,
     '/groups/' + p.group.id + '/documents',
@@ -86,6 +112,7 @@ export function HandoverForm({ p, task, save, close }: Props) {
       doctor,
       address,
       map,
+      pinned: onMap && !!pick.pin,
       checklist: check,
       now: new Date(),
       keptWhen: dateInput(task?.scheduledAt),
@@ -109,13 +136,20 @@ export function HandoverForm({ p, task, save, close }: Props) {
               facilityName: facility.trim(),
               ...(doctor.trim() ? { doctorName: doctor.trim() } : {}),
               ...(address.trim() ? { address: address.trim() } : {}),
-              ...(map.trim() ? { mapUrl: map.trim() } : {}),
-              // This form edits the place's words only; its pin stays while they are unchanged.
-              ...keptPlace(
-                task?.location ? { ...task.location, name: task.location.facilityName } : undefined,
-                facility,
-                address,
-              ),
+              ...(onMap
+                ? pinFields(pick, map)
+                : {
+                    ...(map.trim() ? { mapUrl: map.trim() } : {}),
+                    // Here the form edits the place's words only; its pin stays while they
+                    // are unchanged.
+                    ...keptPlace(
+                      task?.location
+                        ? { ...task.location, name: task.location.facilityName }
+                        : undefined,
+                      facility,
+                      address,
+                    ),
+                  }),
             },
           }
         : {}),
@@ -145,6 +179,18 @@ export function HandoverForm({ p, task, save, close }: Props) {
       onClose={requestClose}
     >
       {question}
+      {picking && places && (
+        <PlacePicker
+          request={p.request}
+          groupId={p.group.id}
+          features={places}
+          initial={{ name: facility, address, ...pick }}
+          nameLabel={copy.facility}
+          onError={p.onError}
+          use={takePlace}
+          close={() => setPicking(false)}
+        />
+      )}
       <form
         className="group-form care-form handover-form"
         // Checked by formErrors instead, so every problem is named at its field at once.
@@ -224,6 +270,36 @@ export function HandoverForm({ p, task, save, close }: Props) {
           onToggle={(e) => setPlaceOpen(e.currentTarget.open)}
         >
           <summary>Place (optional)</summary>
+          {onMap && (
+            <div className="place-field">
+              <button type="button" className="place-find" onClick={() => setPicking(true)}>
+                <Icon name="pin" size={18} />
+                {pick.pin ? 'Change the place or its pin' : 'Find on map'}
+              </button>
+              <p className="place-pin-line">
+                <span>
+                  {pick.pin
+                    ? pinLine(pick.pin) + '. The card gives directions to it.'
+                    : map
+                      ? 'A map link is saved with this place. A pin on the map replaces it.'
+                      : 'Search for the place, paste a map link, or use where you are now.'}
+                </span>
+                {(pick.pin || map) && (
+                  <button
+                    type="button"
+                    className="link-action"
+                    onClick={() => {
+                      setDirty(true);
+                      if (pick.pin) setPick({});
+                      else setMap('');
+                    }}
+                  >
+                    {pick.pin ? 'Remove pin' : 'Remove link'}
+                  </button>
+                )}
+              </p>
+            </div>
+          )}
           <div className="field">
             <label>
               {copy.facility}
@@ -253,24 +329,26 @@ export function HandoverForm({ p, task, save, close }: Props) {
               onChange={(e) => edit(setAddress)(e.target.value)}
             />
           </label>
-          <div className="field">
-            <label>
-              Paste a maps link (optional)
-              <input
-                type="url"
-                inputMode="url"
-                maxLength={2000}
-                value={map}
-                aria-invalid={!!errors.map}
-                aria-describedby={[describe('map'), ids + 'maphint'].filter(Boolean).join(' ')}
-                onChange={(e) => edit(setMap)(e.target.value)}
-              />
-            </label>
-            {problem('map')}
-            <small id={ids + 'maphint'} className="field-hint">
-              Leave this empty and the card offers directions to the place and address above.
-            </small>
-          </div>
+          {!onMap && (
+            <div className="field">
+              <label>
+                Paste a maps link (optional)
+                <input
+                  type="url"
+                  inputMode="url"
+                  maxLength={2000}
+                  value={map}
+                  aria-invalid={!!errors.map}
+                  aria-describedby={[describe('map'), ids + 'maphint'].filter(Boolean).join(' ')}
+                  onChange={(e) => edit(setMap)(e.target.value)}
+                />
+              </label>
+              {problem('map')}
+              <small id={ids + 'maphint'} className="field-hint">
+                Leave this empty and the card offers directions to the place and address above.
+              </small>
+            </div>
+          )}
         </details>
         <details
           className="form-section"

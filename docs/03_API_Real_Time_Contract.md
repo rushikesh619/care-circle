@@ -234,6 +234,17 @@ also returns `map`: whether this deployment has a browser key, so the picker can
 The map is not part of the API: it is the page `/place-frame`, which the app shows in a
 sandboxed frame and talks to by `postMessage` (`docs/04`, "Place search and the map frame").
 
+REST 2.31.0 (2 January 2027), the picker on the handover form. `POST
+/groups/{groupId}/place-search/link` takes `{url}` (a pasted maps link, `http` or `https`, up
+to 2000 characters) and returns what the link names: `{position: {latitude, longitude},
+name?}` when it carries a position, or `{query}` when it only names a place to search for. It
+needs no Google key, is open to every active member within the same per-person limits as the
+searches, stores and logs nothing, and answers `422 VALIDATION_FAILED` for a link that is no
+maps link or names no place, and `503 PLACE_SEARCH_UNAVAILABLE` when a short link's host
+cannot be reached. Every `Group` answer now carries `places: {search, map}`: what the place
+picker can use on this deployment (the same two facts as the status request), so a screen
+asks nothing extra before showing the picker.
+
 REST 2.25.1 (31 December 2026), unread count. `GET /notifications/unread-count` counts inbox
 entries, not stored notifications: unread notifications about the same handover are one entry in
 the inbox and count once; every other unread notification counts on its own. The response shape

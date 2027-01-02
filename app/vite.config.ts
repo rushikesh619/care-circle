@@ -56,6 +56,11 @@ export default defineConfig(({ mode }) => ({
     proxy:
       mode === 'qa'
         ? undefined
-        : { '/api': 'http://127.0.0.1:8080', '/health': 'http://127.0.0.1:8080' },
+        : {
+            '/api': 'http://127.0.0.1:8080',
+            '/health': 'http://127.0.0.1:8080',
+            // The place picker's map is a page the server sends with its own security headers.
+            '/place-frame': 'http://127.0.0.1:8080',
+          },
   },
 }));

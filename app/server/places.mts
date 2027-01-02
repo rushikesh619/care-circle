@@ -3,15 +3,16 @@
 //   GET  /groups/{groupId}/place-search/status        is search switched on here, and the map?
 //   POST /groups/{groupId}/place-search/suggestions   places that match what was typed
 //   POST /groups/{groupId}/place-search/details       one chosen place: address and position
-// The two searches are POSTs so that what a person types, and the place they choose, travel in
-// the body and never in an address that a proxy or a hosting log would keep.
+//   POST /groups/{groupId}/place-search/link          the place a pasted maps link names
+// The searches are POSTs so that what a person types or pastes, and the place they choose,
+// travel in the body and never in an address that a proxy or a hosting log would keep.
 //
 // Nothing is stored and nothing is logged about what was searched. Each person has a limit per
 // minute and per day, so one account cannot use up the Google allowance.
 import type { Request, Router } from 'express';
 import { createRateLimit } from './client-log.mts';
 import { input, output } from './contracts.mts';
-import type { PlaceSearch } from './place-search.mts';
+import { resolveMapLink, type MapLinkAnswer, type PlaceSearch } from './place-search.mts';
 import { cleanQuery } from './place-search-rules.mts';
 import { ensure } from './rules.mts';
 
@@ -32,42 +33,58 @@ export const placeLimits = (now: () => number = Date.now): PlaceLimits => ({
 
 type SuggestionsBody = { query: string; sessionToken: string };
 type DetailsBody = { placeId: string; sessionToken: string };
+type LinkBody = { url: string };
+
+export type PlaceSearchOptions = {
+  /** The service that asks Google, or null when this deployment has no server key. */
+  search: PlaceSearch | null;
+  limits?: PlaceLimits;
+  /** Whether the picker's map frame is available (place-frame.mts). */
+  map?: boolean;
+  /** Reads a pasted maps link; it needs no key. */
+  link?: (url: string) => Promise<MapLinkAnswer>;
+};
 
 export function mountPlaceSearch(
   api: Router,
   member: PlaceSearcher,
-  search: PlaceSearch | null,
-  limits: PlaceLimits = placeLimits(),
-  /** Whether the picker's map frame is available (place-frame.mts). */
-  map = false,
+  { search, limits = placeLimits(), map = false, link = resolveMapLink }: PlaceSearchOptions,
 ) {
-  /** The steps every search shares; returns the service once the caller may use it. */
-  async function allowed(req: Request, path: string): Promise<PlaceSearch> {
+  /**
+   * The steps every search shares: who is asking, the shape of the body, and the person's
+   * limits. `google` is false for the one request that needs no key.
+   */
+  async function allowed(req: Request, path: string, google = true): Promise<void> {
     const user = await member(req);
     input(CONTRACT + path, 'post', req.body);
-    ensure(search, 503, 'PLACE_SEARCH_UNAVAILABLE');
+    ensure(!google || search, 503, 'PLACE_SEARCH_UNAVAILABLE');
     // Both windows count every call, so a call refused by one still counts in the other.
     const minute = limits.minute(user),
       day = limits.day(user);
     ensure(minute && day, 429, 'RATE_LIMITED');
-    return search;
   }
   api.get(BASE + '/status', async (req, res) => {
     await member(req);
     res.json(output('PlaceSearchStatus', { enabled: search !== null, map }));
   });
   api.post(BASE + '/suggestions', async (req, res) => {
-    const service = await allowed(req, '/suggestions'),
-      body = req.body as SuggestionsBody,
+    await allowed(req, '/suggestions');
+    ensure(search, 503, 'PLACE_SEARCH_UNAVAILABLE');
+    const body = req.body as SuggestionsBody,
       query = cleanQuery(body.query);
     ensure(query, 422, 'VALIDATION_FAILED');
     res.json(
-      output('PlaceSuggestions', { suggestions: await service.suggest(query, body.sessionToken) }),
+      output('PlaceSuggestions', { suggestions: await search.suggest(query, body.sessionToken) }),
     );
   });
   api.post(BASE + '/details', async (req, res) => {
-    const service = await allowed(req, '/details'),
-      body = req.body as DetailsBody;
-    res.json(output('PlaceDetails', await service.details(body.placeId, body.sessionToken)));
+    await allowed(req, '/details');
+    ensure(search, 503, 'PLACE_SEARCH_UNAVAILABLE');
+    const body = req.body as DetailsBody;
+    res.json(output('PlaceDetails', await search.details(body.placeId, body.sessionToken)));
+  });
+  api.post(BASE + '/link', async (req, res) => {
+    await allowed(req, '/link', false);
+    res.json(output('PlaceLink', await link((req.body as LinkBody).url)));
   });
 }

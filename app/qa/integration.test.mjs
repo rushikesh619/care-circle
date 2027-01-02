@@ -778,8 +778,35 @@ test('QA-PLACE-01 place search without a server key: off for members, closed to 
     }
   }
 
+  // A pasted maps link needs no key: a long link is read on the server without asking
+  // anyone, and every member may ask. What is no maps link is refused as unreadable.
+  const link =
+    'https://www.google.com/maps/place/Apollo+Hospitals/@20.0135,73.8142,17z/data=!3d20.0121955!4d73.8160368';
+  for (const actor of [admin, caregiver])
+    assert.deepEqual(success(await post('/link', { url: link }, actor.token), 'PlaceLink'), {
+      position: { latitude: 20.0121955, longitude: 73.8160368 },
+      name: 'Apollo Hospitals',
+    });
+  assert.deepEqual(
+    success(
+      await post('/link', { url: 'https://maps.google.com/?q=Apollo+Hospitals' }, admin.token),
+      'PlaceLink',
+    ),
+    { query: 'Apollo Hospitals' },
+  );
+  for (const url of ['https://example.com/maps/@20,73,17z', 'https://www.google.com/search?q=x'])
+    assert.equal((await post('/link', { url }, admin.token)).status, 422, url);
+  // The group that every care circle answer carries says the same as the status request.
+  assert.deepEqual(
+    success(await api('/groups/' + f.group, { token: admin.token }), 'Group').places,
+    { search: false, map: false },
+  );
+
   // A body outside the contract is refused as such.
   for (const [path, body] of [
+    ['/link', { url: 'Apollo Hospital' }],
+    ['/link', { url: 'ftp://maps.google.com/x' }],
+    ['/link', {}],
     ['/suggestions', { query: 'ab', sessionToken: search.sessionToken }],
     ['/suggestions', { query: search.query, sessionToken: 'not-a-uuid' }],
     ['/suggestions', { ...search, near: 'me' }],
@@ -793,6 +820,7 @@ test('QA-PLACE-01 place search without a server key: off for members, closed to 
   for (const [path, body] of [
     ['/suggestions', search],
     ['/details', chosen],
+    ['/link', { url: link }],
     ['/suggestions', { nonsense: true }],
   ]) {
     assert.equal((await post(path, body, other.actors.admin.token)).status, 403);

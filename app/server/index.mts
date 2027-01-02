@@ -62,6 +62,7 @@ import { mountVault } from './vault.mts';
 import { mountSwagger } from './swagger.mts';
 import { mountPlaceSearch } from './places.mts';
 import { mountPlaceFrame } from './place-frame.mts';
+import { placeFeatures } from './place-features.mts';
 import { mountSavedPlaces } from './saved-places.mts';
 import { servedPlace, withServedHospital } from './place-rules.mts';
 import { createPlaceSearch, serverKey } from './place-search.mts';
@@ -197,7 +198,8 @@ app.disable('x-powered-by');
 if (hosting.trustProxyHops !== false) app.set('trust proxy', hosting.trustProxyHops);
 app.use(helmet(browserSecurity(process.env)));
 app.use((_req, res, next) => {
-  res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  // The place picker may ask where the device is ("Use where I am now"); nothing else may.
+  res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), payment=(), usb=()');
   next();
 });
 // Each request gets its own audit context; auth() records the token's user as the actor.
@@ -343,7 +345,11 @@ mountGroups(api, db, auth, sessionCheck, scope, {
   appOrigin: emailSettings.enabled ? emailSettings.appOrigin : null,
 });
 const groupDto = (g: GroupRow, m: { role: string }) =>
-  dto('Group', { ...withServedHospital(groupWithHealthEntries(g), new Date()), role: m.role });
+  dto('Group', {
+    ...withServedHospital(groupWithHealthEntries(g), new Date()),
+    role: m.role,
+    places: placeFeatures(),
+  });
 api.post('/groups', async (req, res) => {
   input('/groups', 'post', req.body);
   const a = await auth(req),
@@ -620,9 +626,7 @@ mountPlaceSearch(
     });
     return idText(a.userId);
   },
-  placeKey ? createPlaceSearch(placeKey) : null,
-  undefined,
-  placeMap,
+  { search: placeKey ? createPlaceSearch(placeKey) : null, map: placeMap },
 );
 log.info('startup', { step: 'place_search', outcome: placeKey ? 'on' : 'off' });
 const read =

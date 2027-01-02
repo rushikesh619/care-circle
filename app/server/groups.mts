@@ -64,6 +64,7 @@ import {
   groupWithHealthEntries,
 } from './recipient-rules.mts';
 import { hospitalPlaceInput, withServedHospital } from './place-rules.mts';
+import { placeFeatures } from './place-features.mts';
 import {
   dateOrders,
   enumParam,
@@ -243,7 +244,11 @@ export function mountGroups(
   // what an earlier attempt of the same request put here.
   const outgoing = new WeakMap<Request, Outgoing>();
   const groupDto = (g: GroupRow, m: MemberRow) =>
-    dto('Group', { ...withServedHospital(groupWithHealthEntries(g), new Date()), role: m.role });
+    dto('Group', {
+      ...withServedHospital(groupWithHealthEntries(g), new Date()),
+      role: m.role,
+      places: placeFeatures(),
+    });
   const inviteDto = (i: InviteRow, a?: Authenticated) =>
     dto('Invite', {
       ...i,
