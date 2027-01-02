@@ -76,14 +76,17 @@ export function suggestionRequest(query: string, sessionToken: string) {
   };
 }
 
-/** The address of a place-details request; the id must have passed PLACE_ID. */
-export function detailsUrl(placeId: string, sessionToken: string): string {
+/**
+ * The address of a place-details request; the id must have passed PLACE_ID. A request that ends
+ * a person's search carries that search's session; the background job that asks for a place's
+ * position again has none.
+ */
+export function detailsUrl(placeId: string, sessionToken?: string): string {
   return (
     'https://places.googleapis.com/v1/places/' +
     encodeURIComponent(placeId) +
-    '?sessionToken=' +
-    encodeURIComponent(sessionToken) +
-    '&languageCode=en&regionCode=in'
+    '?languageCode=en&regionCode=in' +
+    (sessionToken ? '&sessionToken=' + encodeURIComponent(sessionToken) : '')
   );
 }
 

@@ -18,7 +18,7 @@ import {
 
 export type PlaceSearch = {
   suggest(query: string, sessionToken: string): Promise<PlaceSuggestion[]>;
-  details(placeId: string, sessionToken: string): Promise<PlaceDetails>;
+  details(placeId: string, sessionToken?: string): Promise<PlaceDetails>;
 };
 
 /** How long Google may take before the person is told that search is unavailable. */

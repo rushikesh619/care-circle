@@ -115,6 +115,12 @@ const indexes: IndexDefinition[] = softDeleteAware([
   ['sync_signals', { userId: 1, groupId: 1 }, { unique: true }],
   ['task_notes', { groupId: 1, taskId: 1, createdAt: 1 }, {}],
   ['dose_history', { groupId: 1, logId: 1, recordedAt: 1 }, {}],
+  // Saved places by circle and name; and, for the job that refreshes pins that came from
+  // Google (place-pin-job.mts), each kind of place by when its pin was stored.
+  ['saved_places', { groupId: 1, name: 1 }, {}],
+  ['saved_places', { 'pin.setAt': 1 }, {}],
+  ['tasks', { 'location.pin.setAt': 1 }, {}],
+  ['care_groups', { 'preferredHospitalPlace.pin.setAt': 1 }, {}],
 ]);
 
 type ExistingIndex = {

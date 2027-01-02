@@ -3531,6 +3531,98 @@
       }
     }
   },
+  "SavedPlaceInput": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "address": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "placeId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "The Google place id of the place, when it was chosen from a suggestion."
+      },
+      "pin": {
+        "$ref": "#/components/schemas/PlacePin"
+      }
+    },
+    "required": ["name"]
+  },
+  "SavedPlace": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 24,
+        "maxLength": 24,
+        "pattern": "^[a-fA-F0-9]{24}$"
+      },
+      "groupId": {
+        "type": "string",
+        "minLength": 24,
+        "maxLength": 24,
+        "pattern": "^[a-fA-F0-9]{24}$"
+      },
+      "version": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483647
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "address": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "placeId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "The Google place id of the place, when it was chosen from a suggestion."
+      },
+      "pin": {
+        "$ref": "#/components/schemas/PlacePin"
+      },
+      "removedAt": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "required": ["id", "groupId", "version", "name"]
+  },
+  "SavedPlaceList": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "items": {
+        "type": "array",
+        "maxItems": 200,
+        "items": {
+          "$ref": "#/components/schemas/SavedPlace"
+        }
+      },
+      "truncated": {
+        "type": "boolean"
+      }
+    },
+    "required": ["items", "truncated"]
+  },
   "VaultStatus": {
     "type": "object",
     "additionalProperties": false,
