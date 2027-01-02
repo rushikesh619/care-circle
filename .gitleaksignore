@@ -1,0 +1,9 @@
+# Reviewed false positives only: public RFC TOTP vector and fictional archived invitation.
+# Git history fingerprints are commit/path/rule/line-specific.
+6fde30bea324b16dcb4532db129a43d4deab8026:app/tests/mfa-qr.test.mjs:generic-api-key:7
+9182353b2001f5a0500367129790272238eaadfe:archive/v1.0/carecircle_api_real_time_events_contract.md:generic-api-key:58
+9182353b2001f5a0500367129790272238eaadfe:archive/v1.0/carecircle_web_app_prototype.tsx:generic-api-key:676
+# Committed tree scan runs in an isolated clone mounted at /src.
+/src/app/tests/mfa-qr.test.mjs:generic-api-key:7
+/src/archive/v1.0/carecircle_api_real_time_events_contract.md:generic-api-key:58
+/src/archive/v1.0/carecircle_web_app_prototype.tsx:generic-api-key:676

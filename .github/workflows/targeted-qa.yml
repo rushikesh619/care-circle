@@ -1,0 +1,197 @@
+name: CareCircle parallel targeted QA
+on:
+  push:
+    branches: ['qa/verify-*']
+  workflow_dispatch:
+    inputs:
+      module:
+        description: Select all independent modules or rerun one
+        type: choice
+        options:
+          - all
+          - atlas
+          - atlas-election
+          - api
+          - auth
+          - recovery
+          - vault
+          - fixtures
+          - browser
+          - dast
+          - faults
+          - redis
+          - source-security
+          - mocked-browser
+        default: all
+permissions:
+  contents: read
+concurrency:
+  group: carecircle-targeted-${{ github.ref }}-${{ inputs.module || 'branch' }}
+  cancel-in-progress: false
+jobs:
+  prepare:
+    name: Exact candidate quality and target selection
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      public: ${{ steps.targets.outputs.public }}
+      cloud: ${{ steps.targets.outputs.cloud }}
+    defaults:
+      run:
+        working-directory: app
+    env:
+      HUSKY: '0'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            app/tooling/package-lock.json
+      - name: Select allowlisted modules
+        id: targets
+        env:
+          SELECTED: ${{ inputs.module }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync } from 'node:fs';
+          const publicModules = ['redis', 'source-security', 'mocked-browser'];
+          const cloudModules = ['atlas', 'atlas-election', 'api', 'auth', 'recovery', 'vault', 'fixtures', 'browser', 'dast', 'faults'];
+          const branch = process.env.REF_NAME;
+          if (!/^qa\/verify-[a-z-]+$/.test(branch) && !['qa/preflight-real-infrastructure', 'production-foundation'].includes(branch))
+            throw new Error('Targeted QA is restricted to reviewed candidate branches.');
+          const selection = process.env.SELECTED || branch.replace(/^qa\/verify-/, '');
+          if (!['all', ...publicModules, ...cloudModules].includes(selection))
+            throw new Error('Unknown targeted QA selection.');
+          const selected = (modules) => JSON.stringify(modules.filter(m => selection === 'all' || m === selection));
+          appendFileSync(process.env.GITHUB_OUTPUT, 'public=' + selected(publicModules) + '\n');
+          appendFileSync(process.env.GITHUB_OUTPUT, 'cloud=' + selected(cloudModules) + '\n');
+          JS
+      - run: npm ci --no-audit --no-fund
+      - run: npm run preflight
+      - run: git diff --exit-code
+      - name: Print exact formatting patch if quality fails
+        if: ${{ failure() }}
+        run: |
+          if [ -x node_modules/.bin/prettier ]; then
+            git diff --quiet || exit 1
+            npm run format
+            git diff -- .
+            git restore --worktree -- .
+          fi
+  independent:
+    name: Independent / ${{ matrix.module }}
+    needs: prepare
+    if: ${{ needs.prepare.outputs.public != '[]' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        module: ${{ fromJSON(needs.prepare.outputs.public) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            app/tooling/package-lock.json
+      - name: Run independent QA module
+        env:
+          QA_MODULE: ${{ matrix.module }}
+          QA_ENABLE_PERFORMANCE: 'false'
+        run: npm run qa:target
+      - name: Upload module evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-${{ matrix.module }}-${{ github.run_attempt }}
+          path: app/qa-results/
+          if-no-files-found: error
+          retention-days: 14
+  cloud:
+    name: Real infrastructure / ${{ matrix.module }}
+    needs: prepare
+    if: ${{ needs.prepare.outputs.cloud != '[]' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        module: ${{ fromJSON(needs.prepare.outputs.cloud) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment: real-qa
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            app/tooling/package-lock.json
+      - name: Run isolated real infrastructure QA module
+        env:
+          QA_INFRA_MODE: real
+          QA_RETAIN_DATA: 'true'
+          QA_ALLOW_DESTRUCTIVE: 'true'
+          QA_ENABLE_PERFORMANCE: 'false'
+          QA_ATLAS_HOST: ${{ vars.QA_ATLAS_HOST }}
+          QA_EXPECTED_BUCKET: ${{ vars.QA_EXPECTED_BUCKET }}
+          MONGO_URI: ${{ secrets.MONGO_URI }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          VAULT_BUCKET: ${{ vars.VAULT_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          QA_MODULE: ${{ matrix.module }}
+        run: npm run qa:target
+      - name: Upload sanitized module status
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-${{ matrix.module }}-${{ github.run_attempt }}
+          path: app/qa-results/latest.json
+          if-no-files-found: error
+          retention-days: 14
+  acceptance:
+    name: Selected modules acceptance
+    if: ${{ always() }}
+    needs: [prepare, independent, cloud]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Reject failed, cancelled or unexpectedly skipped modules
+        env:
+          PREPARE: ${{ needs.prepare.result }}
+          PUBLIC: ${{ needs.independent.result }}
+          CLOUD: ${{ needs.cloud.result }}
+          PUBLIC_MATRIX: ${{ needs.prepare.outputs.public }}
+          CLOUD_MATRIX: ${{ needs.prepare.outputs.cloud }}
+        run: |
+          test "$PREPARE" = success
+          if [ "$PUBLIC_MATRIX" != '[]' ]; then test "$PUBLIC" = success; fi
+          if [ "$CLOUD_MATRIX" != '[]' ]; then test "$CLOUD" = success; fi

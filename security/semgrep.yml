@@ -1,0 +1,53 @@
+rules:
+  - id: carecircle-no-eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Dynamic code execution is forbidden in application code.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+  - id: carecircle-no-disabled-tls
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: TLS certificate or hostname verification must not be disabled.
+    pattern-either:
+      - pattern: |
+          { ..., rejectUnauthorized: false, ... }
+      - pattern: |
+          { ..., tlsAllowInvalidCertificates: true, ... }
+      - pattern: |
+          { ..., tlsAllowInvalidHostnames: true, ... }
+      - pattern: |
+          { ..., tlsInsecure: true, ... }
+  - id: carecircle-no-raw-html
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Do not insert untrusted HTML in application views.
+    pattern-either:
+      - pattern: $EL.innerHTML = $VALUE
+      - pattern: $EL.outerHTML = $VALUE
+      - pattern: $EL.insertAdjacentHTML(...)
+  - id: carecircle-no-shell-exec
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Application request handling must not invoke a shell.
+    pattern-either:
+      - pattern: exec(...)
+      - pattern: execSync(...)
+      - pattern: |
+          { ..., shell: true, ... }
+  - id: carecircle-no-weak-hash
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Do not use MD5 or SHA-1 for application hashes (HMAC TOTP is separate).
+    pattern-either:
+      - pattern: createHash('md5')
+      - pattern: createHash('sha1')
+  - id: carecircle-no-jwt-decode-auth
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Backend authorization must verify JWT signatures, not merely decode claims.
+    paths:
+      include:
+        - app/server/**
+    pattern: decodeJwt(...)

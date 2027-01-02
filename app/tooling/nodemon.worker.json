@@ -1,0 +1,8 @@
+{
+  "watch": ["server", ".env"],
+  "ext": "mts,mjs,json,env",
+  "ignore": ["dist/**", "tests/**", "tooling/**"],
+  "delay": 500,
+  "signal": "SIGTERM",
+  "exec": "node --env-file=.env server/reconcile.mjs --watch"
+}

@@ -1,0 +1,80 @@
+/* Ovi loading screen. Served as its own file because the Content Security Policy allows only
+   same-origin stylesheets (no inline styles). Used by index.html before the app script runs and
+   by the Loader component afterwards. */
+.ovi-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  min-height: 60vh;
+  padding: 40px 20px;
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #566773;
+}
+.ovi-loader-boot {
+  min-height: 100vh;
+  background: #f5f7fa;
+}
+/* The Care ring in the loader and the brand block. */
+.ovi-mark-ring {
+  stroke: #087b70;
+}
+.ovi-mark-dot {
+  fill: #172d35;
+}
+/*
+ * Dark mode. Before the app script runs, the device's own setting is all that is known; once it
+ * runs, theme.ts sets data-theme on <html> from the choice in Settings → Appearance.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ovi-loader {
+    color: #9aa4b0;
+  }
+  :root:not([data-theme='light']) .ovi-loader-boot {
+    background: #0a0d12;
+  }
+  :root:not([data-theme='light']) .ovi-mark-ring {
+    stroke: #2fc7b6;
+  }
+  :root:not([data-theme='light']) .ovi-mark-dot {
+    fill: #f0f6fc;
+  }
+}
+:root[data-theme='dark'] .ovi-loader {
+  color: #9aa4b0;
+}
+:root[data-theme='dark'] .ovi-loader-boot {
+  background: #0a0d12;
+}
+:root[data-theme='dark'] .ovi-mark-ring {
+  stroke: #2fc7b6;
+}
+:root[data-theme='dark'] .ovi-mark-dot {
+  fill: #f0f6fc;
+}
+.ovi-loader-mark {
+  width: 72px;
+  height: 72px;
+}
+.ovi-loader-ring {
+  transform-box: view-box;
+  transform-origin: 32px 32px;
+  animation: ovi-spin 1.6s linear infinite;
+}
+.ovi-loader-label {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+@keyframes ovi-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* Without motion the ring stays still and the label alone says it is loading. */
+@media (prefers-reduced-motion: reduce) {
+  .ovi-loader-ring {
+    animation: none;
+  }
+}
