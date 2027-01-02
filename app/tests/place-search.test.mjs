@@ -95,6 +95,10 @@ test('a chosen place is asked for by id within the same session', async () => {
   assert.equal(new URL(url).pathname, '/v1/places/ChIJ1');
   assert.equal(new URL(url).searchParams.get('sessionToken'), TOKEN);
   assert.equal(url.includes(KEY), false);
+  // The background job asks for a position with no person's search behind it.
+  await search.details('ChIJ1');
+  assert.equal(new URL(calls[1].url).searchParams.has('sessionToken'), false);
+  assert.equal(new URL(calls[1].url).pathname, '/v1/places/ChIJ1');
 });
 
 test('when Google fails the person is told search is unavailable, and nothing typed is logged', async () => {

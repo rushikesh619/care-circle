@@ -214,6 +214,21 @@ while its `placeId` stays. A location sent without `placeId` or `pin` has none a
 `preferredHospitalPlace` needs a `preferredHospital` name (422 without one), and clearing the
 name clears the place. Records written before 2.28.0 are served unchanged.
 
+REST 2.29.0 (2 January 2027), saved places: the places a care circle goes to again, kept once
+and picked from a list. A saved place is `{id, groupId, version, name, address?, placeId?,
+pin?}`, with `pin` under the rules of 2.28.0. `GET /groups/{groupId}/saved-places` (every active
+member) returns `{items, truncated}`: at most 200 places by name, removed ones left out. `POST
+/groups/{groupId}/saved-places` (primary admin, family member; Idempotency-Key) takes `{name,
+address?, placeId?, pin?}` and returns 201 with the place. `PATCH /saved-places/{savedPlaceId}`
+(same roles; Idempotency-Key and If-Match) takes the same body and replaces the place: a part
+that is left out is removed, and the same pin sent back keeps its `setAt`. `POST
+/saved-places/{savedPlaceId}/remove` (same roles; Idempotency-Key and If-Match, no body) takes
+the place off the list and returns it with `removedAt`; a removed place answers 404 to a change.
+A handover never refers to a saved place: the picker copies the place into the handover, so a
+change to the list changes nothing already planned. Each change writes one audit entry about the
+care circle (`SAVED_PLACE_CREATED`, `SAVED_PLACE_UPDATED`, `SAVED_PLACE_REMOVED`, with the saved
+place's id and no name) and signals the circle's devices.
+
 REST 2.25.1 (31 December 2026), unread count. `GET /notifications/unread-count` counts inbox
 entries, not stored notifications: unread notifications about the same handover are one entry in
 the inbox and count once; every other unread notification counts on its own. The response shape

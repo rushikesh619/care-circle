@@ -54,7 +54,8 @@ const findings = [...new Set(audit.match(/\bCC-\d{3}\b/g) ?? [])].sort();
 // + GET /groups/{groupId}/planned-doses (REST 2.25.0)
 // + PUT and DELETE /account/picture and GET /users/{userId}/picture (REST 2.26.0).
 // + GET place-search/status and POST place-search/suggestions and /details (REST 2.27.0).
-assert.equal(operations.length, 99);
+// + GET and POST saved-places, PATCH /saved-places/{id} and POST …/remove (REST 2.29.0).
+assert.equal(operations.length, 103);
 assert.equal(findings.length, 78);
 assert.equal(new Set(operations.map((op) => op.id)).size, operations.length);
 const scopedAuditCases = {
@@ -198,6 +199,9 @@ const implementedMutationCases = {
   delete_account_picture: ['QA-PICTURE-01'],
   post_groups_groupId_place_search_suggestions: ['QA-PLACE-01'],
   post_groups_groupId_place_search_details: ['QA-PLACE-01'],
+  post_groups_groupId_saved_places: ['QA-PLACE-03'],
+  patch_saved_places_savedPlaceId: ['QA-PLACE-03'],
+  post_saved_places_savedPlaceId_remove: ['QA-PLACE-03'],
   patch_medications_medId_stop: ['QA-EXIST-07'],
   post_medication_logs_logId_correct: ['QA-EXIST-08'],
   post_medication_logs_logId_ack: ['QA-EXIST-09'],

@@ -13,13 +13,20 @@ import { ensure } from './rules.mts';
 
 /** How long a position that came from Google may be kept and served. */
 export const GOOGLE_PIN_DAYS = 30;
+/**
+ * When the background job asks Google for the position again: some days before it stops being
+ * served, so that a pin does not disappear from a screen while the place still exists.
+ */
+export const GOOGLE_PIN_REFRESH_DAYS = 25;
 const DAY_MS = 86_400_000;
 const MAX_ADDRESS = 500;
+const MAX_NAME = 200;
 
 export type PinSource = 'PERSON' | 'GOOGLE';
 export type StoredPin = { latitude: number; longitude: number; source: PinSource; setAt: Date };
 export type StoredPlace = { placeId?: string; pin?: StoredPin };
 export type StoredHospitalPlace = StoredPlace & { address?: string };
+export type StoredSavedPlace = StoredPlace & { name: string; address?: string };
 
 /** Six decimal places are about 11 centimetres; more is noise that would make pins differ. */
 const rounded = (degrees: number) => Math.round(degrees * 1e6) / 1e6;
@@ -44,6 +51,32 @@ function readPin(value: unknown): StoredPin | undefined {
 /** Whether a stored pin may still be served: always for a person's, 30 days for Google's. */
 const current = (pin: StoredPin, now: Date): boolean =>
   pin.source === 'PERSON' || +now - +pin.setAt < GOOGLE_PIN_DAYS * DAY_MS;
+
+/**
+ * For the background job: a pin that came from Google and is `due` to be asked for again, or
+ * `expired` and may no longer be kept. null for any other pin, and for what is not a pin.
+ */
+export function googlePinAge(
+  value: unknown,
+  now: Date,
+): { pin: StoredPin; age: 'due' | 'expired' } | null {
+  const pin = readPin(value);
+  if (!pin || pin.source !== 'GOOGLE') return null;
+  const days = (+now - +pin.setAt) / DAY_MS;
+  if (days < GOOGLE_PIN_REFRESH_DAYS) return null;
+  return { pin, age: days < GOOGLE_PIN_DAYS ? 'due' : 'expired' };
+}
+
+/** A position from Google as a pin stored now. */
+export function googlePin(latitude: number, longitude: number, now: Date): StoredPin | null {
+  if (!onGlobe(latitude, longitude)) return null;
+  return {
+    latitude: rounded(latitude),
+    longitude: rounded(longitude),
+    source: 'GOOGLE',
+    setAt: now,
+  };
+}
 
 /** The stored pin if it may be served now, otherwise undefined. */
 export function servedPin(value: unknown, now: Date): StoredPin | undefined {
@@ -111,6 +144,31 @@ export function servedPlace(place: Record<string, unknown>, now: Date): Record<s
   return pin ? { ...rest, pin } : rest;
 }
 
+/** An optional address as one line; undefined when it is absent or blank. */
+function addressInput(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  ensure(typeof value === 'string', 422, 'VALIDATION_FAILED');
+  const address = value.trim().replace(/\s+/g, ' ');
+  ensure(address.length <= MAX_ADDRESS, 422, 'VALIDATION_FAILED');
+  return address || undefined;
+}
+
+/**
+ * A place saved for a care circle to pick again: a name, and optionally an address, a place id
+ * and a pin. The whole place is given each time; what is left out is not kept.
+ */
+export function savedPlaceInput(
+  value: Record<string, unknown>,
+  stored: unknown,
+  now: Date,
+): StoredSavedPlace {
+  ensure(typeof value.name === 'string', 422, 'VALIDATION_FAILED');
+  const name = value.name.trim().replace(/\s+/g, ' ');
+  ensure(name.length >= 1 && name.length <= MAX_NAME, 422, 'VALIDATION_FAILED');
+  const address = addressInput(value.address);
+  return { name, ...(address ? { address } : {}), ...placeInput(value, stored, now) };
+}
+
 /**
  * Where the preferred hospital is: null clears it; an address, a place id and a pin are each
  * optional, and a place with none of them is stored as null.
@@ -122,13 +180,9 @@ export function hospitalPlaceInput(
 ): StoredHospitalPlace | null {
   if (value === null) return null;
   ensure(isRecord(value), 400, 'INVALID_REQUEST');
-  const place: StoredHospitalPlace = placeInput(value, stored, now);
-  if (value.address !== undefined) {
-    ensure(typeof value.address === 'string', 422, 'VALIDATION_FAILED');
-    const address = value.address.trim().replace(/\s+/g, ' ');
-    ensure(address.length <= MAX_ADDRESS, 422, 'VALIDATION_FAILED');
-    if (address) place.address = address;
-  }
+  const place: StoredHospitalPlace = placeInput(value, stored, now),
+    address = addressInput(value.address);
+  if (address) place.address = address;
   return Object.keys(place).length ? place : null;
 }
 

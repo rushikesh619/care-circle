@@ -13,6 +13,8 @@ import { createMailer, emailConfig } from './email.mts';
 import { environmentPolicy } from './pilot-identifiers.mts';
 import { deliverNotificationEmails } from './notification-email.mts';
 import { errorFields, log } from './log.mts';
+import { createPlaceSearch, serverKey } from './place-search.mts';
+import { pinLookup, refreshGooglePins } from './place-pin-job.mts';
 type Id = mongoose.Types.ObjectId;
 type GroupRow = {
   _id: Id;
@@ -122,6 +124,8 @@ type Collections = {
 // Read before connecting so a misconfigured provider fails fast without touching Atlas.
 const emailSettings = emailConfig();
 const notificationMailer = emailSettings.enabled ? createMailer(emailSettings) : null;
+const placeKey = serverKey();
+const placeLookup = placeKey ? pinLookup(createPlaceSearch(placeKey)) : null;
 const db = await connect(),
   c = <K extends keyof Collections>(n: K) => db.collection<Collections[K]>(n);
 const group = process.env.QA_WORKER_GROUP;
@@ -526,6 +530,10 @@ try {
         });
       }
       await cleanupVault(db);
+      // Pins that came from Google: a fresh position before 30 days, or removal after.
+      const pins = await refreshGooglePins(db, placeLookup, new Date(), scope.groupId);
+      if (pins.refreshed || pins.removed || pins.deferred)
+        log.info('job', { job: 'place_pins', outcome: 'complete', ...pins });
       if (!publishing) {
         const result = await publishOutbox(db, 50, scope.groupId);
         if (result.failed) process.exitCode = 1;

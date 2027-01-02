@@ -47,6 +47,8 @@ const FIELDS = {
   deferred: 'int',
   failed: 'int',
   expired: 'int',
+  refreshed: 'int',
+  removed: 'int',
   // A problem reported by the screen (client-log.mts).
   source: 'word',
   kind: 'word',

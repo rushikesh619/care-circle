@@ -2,9 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   GOOGLE_PIN_DAYS,
+  GOOGLE_PIN_REFRESH_DAYS,
+  googlePin,
+  googlePinAge,
   hospitalPlaceInput,
   pinInput,
   placeInput,
+  savedPlaceInput,
   servedPin,
   servedPlace,
   withServedHospital,
@@ -143,4 +147,63 @@ test("the hospital's place: null clears it, blank parts are dropped, nothing lef
     () => hospitalPlaceInput('Apollo', undefined, now),
     refused(400, 'INVALID_REQUEST'),
   );
+});
+
+test('a saved place is a name with optional parts; the whole place is given each time', () => {
+  assert.deepEqual(savedPlaceInput({ name: '  Dr  Mehta clinic ' }, undefined, now), {
+    name: 'Dr Mehta clinic',
+  });
+  assert.deepEqual(
+    savedPlaceInput(
+      { name: 'Apollo', address: ' Nashik ', placeId: 'ChIJ1', pin: { ...at, source: 'GOOGLE' } },
+      undefined,
+      now,
+    ),
+    {
+      name: 'Apollo',
+      address: 'Nashik',
+      placeId: 'ChIJ1',
+      pin: { ...at, source: 'GOOGLE', setAt: now },
+    },
+  );
+  // Saved again with the same pin: the pin keeps its moment.
+  const stored = {
+    name: 'Apollo',
+    placeId: 'ChIJ1',
+    pin: { ...at, source: 'GOOGLE', setAt: ago(9) },
+  };
+  assert.equal(
+    +savedPlaceInput(
+      { name: 'Apollo Hospitals', placeId: 'ChIJ1', pin: { ...at, source: 'GOOGLE' } },
+      stored,
+      now,
+    ).pin.setAt,
+    +ago(9),
+  );
+  for (const bad of [{}, { name: '   ' }, { name: 7 }, { name: 'n'.repeat(201) }])
+    assert.throws(() => savedPlaceInput(bad, undefined, now), refused(422, 'VALIDATION_FAILED'));
+  assert.throws(
+    () => savedPlaceInput({ name: 'Apollo', pin: { ...at, source: 'GOOGLE' } }, undefined, now),
+    refused(422, 'VALIDATION_FAILED'),
+  );
+});
+
+test('the job looks at a pin from Google five days before its thirty days are over', () => {
+  const pin = (days, source = 'GOOGLE') => ({ ...at, source, setAt: ago(days) });
+  assert.equal(googlePinAge(pin(GOOGLE_PIN_REFRESH_DAYS - 1), now), null);
+  assert.equal(googlePinAge(pin(GOOGLE_PIN_REFRESH_DAYS), now).age, 'due');
+  assert.equal(googlePinAge(pin(GOOGLE_PIN_DAYS - 1), now).age, 'due');
+  assert.equal(googlePinAge(pin(GOOGLE_PIN_DAYS), now).age, 'expired');
+  assert.equal(googlePinAge(pin(400), now).age, 'expired');
+  // A person's pin is never the job's business, however old.
+  assert.equal(googlePinAge(pin(400, 'PERSON'), now), null);
+  for (const broken of [undefined, null, {}, { ...at, source: 'GOOGLE' }])
+    assert.equal(googlePinAge(broken, now), null);
+  assert.deepEqual(googlePin(20.01219551, 73.8160368, now), {
+    latitude: 20.012196,
+    longitude: 73.816037,
+    source: 'GOOGLE',
+    setAt: now,
+  });
+  assert.equal(googlePin(120, 73, now), null);
 });

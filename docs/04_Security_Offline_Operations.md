@@ -604,10 +604,13 @@ map runs in a closed-off frame; the search runs through this server.
   id is kept. A pin the person put there (`PERSON`) is their own and is kept. A pin left where
   Google put it (`GOOGLE`) is served for 30 days from the moment the server stored it and is
   left out of every answer after that; the moment is the server's and cannot be set or pushed
-  forward by a request. The address is the person's text, filled in as a suggestion. **Still to
-  build before the picker is used:** a job that asks Google for a fresh position by place id, or
-  removes the old one from the database, once a `GOOGLE` pin is 30 days old; until then such a
-  pin is hidden but still stored, and a privacy export would still hold it. For the legal review
+  forward by a request. The address is the person's text, filled in as a suggestion. The same
+  holds for a care circle's saved places (REST 2.29.0). **The 30 days are also kept in the
+  database** (`server/place-pin-job.mts`, run with every reconcile pass): from the 25th day the
+  job asks Google for the place's position again by its place id and stores the fresh one; it
+  removes a pin when Google no longer knows the place, and when the 30 days are over and no
+  fresh position could be had (no key, Google unreachable, no place id). That request carries
+  the place id only. The job raises no version and notifies nobody. For the legal review
   before real users: whether an address confirmed without a change, and a moved pin, count as
   the person's own.
 - **What a directions link carries** (`app/src/map-links.mts`): for a place with a pin, the

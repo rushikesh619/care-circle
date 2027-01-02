@@ -61,6 +61,7 @@ import { mountPrivacy } from './privacy.mts';
 import { mountVault } from './vault.mts';
 import { mountSwagger } from './swagger.mts';
 import { mountPlaceSearch } from './places.mts';
+import { mountSavedPlaces } from './saved-places.mts';
 import { servedPlace, withServedHospital } from './place-rules.mts';
 import { createPlaceSearch, serverKey } from './place-search.mts';
 import { apiNotFound, notImplemented, errorHandler } from './http-errors.mts';
@@ -602,6 +603,7 @@ mountNotifications(api, db, auth, scope, sessionCheck);
 mountPrivacy(api, db, auth, scope, sessionCheck);
 mountAccount(api, db, auth, sessionCheck, emailSettings.enabled);
 mountVault(api, db, auth, scope);
+mountSavedPlaces(api, db, auth, scope);
 // Place search asks Google from here, with a key no browser sees (places.mts). Membership is
 // checked in its own short transaction, which is closed before Google is asked.
 const placeKey = serverKey();

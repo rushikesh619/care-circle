@@ -947,6 +947,140 @@ test('QA-PLACE-02 places with a pin: stored by the server rules, served while th
   assert.equal(cleared.preferredHospitalPlace, null);
 });
 
+test('QA-PLACE-03 saved places: who may change the list, whole-place edits, removal, replay', async () => {
+  const f = await fixture(db);
+  const other = await fixture(db);
+  const { admin, family, caregiver } = f.actors;
+  const list = '/groups/' + f.group + '/saved-places';
+  const at = { latitude: 20.0122, longitude: 73.81604 };
+  const listed = async (actor) =>
+    success(await api(list, { token: actor.token }), 'SavedPlaceList').items;
+  const create = (actor, body, key = randomUUID()) =>
+    api(list, { token: actor.token, method: 'POST', key, body });
+  const change = (actor, place, body) =>
+    api('/saved-places/' + place.id, {
+      ...mutation(actor.token, body, randomUUID(), place.version),
+      method: 'PATCH',
+    });
+  const remove = (actor, place, key = randomUUID()) =>
+    api('/saved-places/' + place.id + '/remove', {
+      token: actor.token,
+      method: 'POST',
+      key,
+      version: place.version,
+    });
+
+  assert.deepEqual(await listed(caregiver), []);
+  // Administrators and family members save places; a caregiver may only read the list.
+  assert.equal((await create(caregiver, { name: 'Dr Mehta clinic' })).status, 403);
+  const key = randomUUID();
+  const clinic = success(
+    await create(family, { name: ' Dr Mehta clinic ', pin: { ...at, source: 'PERSON' } }, key),
+    'SavedPlace',
+    201,
+  );
+  assert.equal(clinic.name, 'Dr Mehta clinic');
+  assert.equal(clinic.version, 1);
+  // The same request again answers with the same place and saves nothing twice.
+  assert.equal(
+    success(
+      await create(family, { name: ' Dr Mehta clinic ', pin: { ...at, source: 'PERSON' } }, key),
+      'SavedPlace',
+      201,
+    ).id,
+    clinic.id,
+  );
+  const hospital = success(
+    await create(admin, {
+      name: 'Apollo Hospitals',
+      address: 'Nashik',
+      placeId: 'ChIJ_fictional-1',
+      pin: { ...at, source: 'GOOGLE' },
+    }),
+    'SavedPlace',
+    201,
+  );
+  assert.equal(
+    (await create(admin, { name: 'No id', pin: { ...at, source: 'GOOGLE' } })).status,
+    422,
+  );
+  assert.equal((await create(admin, { address: 'Nashik' })).status, 400);
+  // Listed by name, to every member of the circle and to nobody else.
+  assert.deepEqual(
+    (await listed(caregiver)).map((p) => p.name),
+    ['Apollo Hospitals', 'Dr Mehta clinic'],
+  );
+  assert.equal((await api(list, { token: other.actors.admin.token })).status, 403);
+  assert.equal((await change(other.actors.admin, clinic, { name: 'Theirs now' })).status, 403);
+
+  // The whole place is given again: the address is new, the pin that was left out is gone,
+  // and the pin that came back unchanged keeps its moment.
+  assert.equal((await change(caregiver, clinic, { name: 'Clinic' })).status, 403);
+  const renamed = success(
+    await change(admin, clinic, { name: 'Mehta clinic', address: 'MG Road' }),
+    'SavedPlace',
+  );
+  assert.deepEqual(
+    [renamed.name, renamed.address, renamed.pin, renamed.version],
+    ['Mehta clinic', 'MG Road', undefined, 2],
+  );
+  assert.equal((await change(admin, clinic, { name: 'Stale' })).status, 409);
+  const kept = success(
+    await change(admin, hospital, {
+      name: 'Apollo Hospitals Nashik',
+      placeId: 'ChIJ_fictional-1',
+      pin: { ...at, source: 'GOOGLE' },
+    }),
+    'SavedPlace',
+  );
+  assert.equal(kept.pin.setAt, hospital.pin.setAt);
+  assert.equal(kept.address, undefined);
+
+  // After 30 days a pin from Google is not served; the place and its id are.
+  await db
+    .collection('saved_places')
+    .updateOne(
+      { _id: oid(hospital.id) },
+      { $set: { 'pin.setAt': new Date(Date.now() - 31 * 86400000) } },
+    );
+  const aged = (await listed(family)).find((p) => p.id === hospital.id);
+  assert.equal(aged.pin, undefined);
+  assert.equal(aged.placeId, 'ChIJ_fictional-1');
+
+  // Removed: off the list for everyone, and no longer there to change.
+  assert.equal((await remove(caregiver, renamed)).status, 403);
+  const removeKey = randomUUID();
+  const gone = success(await remove(family, renamed, removeKey), 'SavedPlace');
+  assert.ok(gone.removedAt);
+  assert.equal(success(await remove(family, renamed, removeKey), 'SavedPlace').id, gone.id);
+  assert.deepEqual(
+    (await listed(admin)).map((p) => p.id),
+    [hospital.id],
+  );
+  assert.equal((await change(admin, gone, { name: 'Back again' })).status, 404);
+  // Each change left one audit entry about the circle, naming the saved place by id only.
+  const audit = await db
+    .collection('audit_logs')
+    .find({ groupId: f.group, action: /^SAVED_PLACE_/ })
+    .sort({ occurredAt: 1, _id: 1 })
+    .toArray();
+  assert.deepEqual(
+    audit.map((entry) => entry.action),
+    [
+      'SAVED_PLACE_CREATED',
+      'SAVED_PLACE_CREATED',
+      'SAVED_PLACE_UPDATED',
+      'SAVED_PLACE_UPDATED',
+      'SAVED_PLACE_REMOVED',
+    ],
+  );
+  assert.ok(
+    audit.every(
+      (entry) => entry.entityType === 'GROUP' && !JSON.stringify(entry).includes('Mehta'),
+    ),
+  );
+});
+
 test('QA-NOTIFY-01 email digests: opt-in, visibility, exactly-once claims, retry and budget', async () => {
   const f = await fixture(db);
   const now = new Date();
