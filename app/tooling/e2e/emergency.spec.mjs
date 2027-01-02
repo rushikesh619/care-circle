@@ -355,6 +355,29 @@ test.describe('real flow on an iPhone', () => {
   });
 });
 
+test('directions go to the hospital’s pin when it has one, and its address is shown', async ({
+  page,
+}) => {
+  await workspace(page, {
+    ...fullGroup(),
+    preferredHospitalPlace: {
+      address: 'Sassoon Road, Pune',
+      placeId: 'ChIJfictional1',
+      pin: { latitude: 18.5335, longitude: 73.877, source: 'PERSON', setAt: timestamp },
+    },
+  });
+  await sos(page).click();
+  const emergency = view(page);
+  await expect(emergency.getByText('Sassoon Road, Pune')).toBeVisible();
+  // The position, and the place id so that the maps app shows the hospital by name.
+  await expect(
+    emergency.getByRole('link', { name: /^Directions to Ruby Hall Clinic, Pune/ }),
+  ).toHaveAttribute(
+    'href',
+    'https://www.google.com/maps/dir/?api=1&destination=18.5335%2C73.877&destination_place_id=ChIJfictional1',
+  );
+});
+
 const todayCard = (page) => page.getByRole('article', { name: 'Fictional recipient' });
 
 test('Today’s emergency card: three facts and the first two to call, each with its default number', async ({

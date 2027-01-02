@@ -90,19 +90,33 @@ export function withMovedPin(place: PickedPlace, latitude: number, longitude: nu
 
 /**
  * A position from somewhere else (a pasted link, or where the device is): the pin is the
- * person's, and a place id from an earlier choice no longer belongs to it. A name is taken
- * from the link only when the place has none yet; the person's own words are never replaced.
+ * person's, and a place id from an earlier choice no longer belongs to it.
+ *
+ * A link may name its place. That name fills an empty name. It also replaces the words of a
+ * suggestion chosen before it (known by the place id), address included: they describe the
+ * other place. Words the person typed for a place without a place id are never replaced, and
+ * the device's position, which names nothing, changes no words.
  */
 export function withOwnPosition(
   place: PickedPlace,
   at: { latitude: number; longitude: number },
   name = '',
 ): PickedPlace {
-  return {
-    name: place.name.trim() ? place.name : name,
-    address: place.address,
-    pin: { latitude: at.latitude, longitude: at.longitude, source: 'PERSON' },
-  };
+  const pin: PickedPin = { latitude: at.latitude, longitude: at.longitude, source: 'PERSON' };
+  if (name && place.placeId) return { name, address: '', pin };
+  return { name: place.name.trim() ? place.name : name, address: place.address, pin };
+}
+
+/**
+ * The preferred hospital's place as a form sends it: its address and pin, or null when there
+ * is neither.
+ */
+export function hospitalPlaceBody(
+  place: Pick<PickedPlace, 'placeId' | 'pin'>,
+  address: string,
+): { address?: string; placeId?: string; pin?: PickedPin } | null {
+  const body = { ...(address.trim() ? { address: address.trim() } : {}), ...pinFields(place, '') };
+  return Object.keys(body).length ? body : null;
 }
 
 /**

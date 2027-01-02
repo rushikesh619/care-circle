@@ -628,6 +628,16 @@ map runs in a closed-off frame; the search runs through this server.
   nothing else: the map frame, which has no origin, cannot ask. The position goes to the map
   frame so the map can show it, and to Ovi's server only as the pin of a place the person
   then saves. It is never read in the background.
+- **The hospital's place on the device** (`app/src/emergency-card-rules.mts`). The emergency
+  details kept on a device now include where the preferred hospital is, so directions work
+  without a connection: its address, its Google place id, and its pin only when the person
+  placed it. A pin that came from Google is never written to the device, because a card has
+  no end date and such a pin may be kept for 30 days; the place id lets the maps app find
+  the hospital by name instead. A stored card whose place has any other shape is refused whole.
+- **One message in the map frame's console, traced on staging on 2 January 2027**: Google's
+  code tries to listen on the page around the frame and the sandbox refuses it ("Sandbox
+  access violation"). That refusal is the frame doing its job; the map, the pin and the
+  messages to the app work. It is the "Script error." noted during the proof.
 - **What a directions link carries** (`app/src/map-links.mts`): for a place with a pin, the
   position, and for Google Maps the place id; otherwise the place's name and address as before.
   The link opens the device's maps app; nothing is sent from Ovi's servers.

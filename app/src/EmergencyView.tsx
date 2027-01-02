@@ -15,7 +15,7 @@ import {
   shareText,
   telHref,
 } from './emergency-rules.mts';
-import { directionsUrl, isAppleDevice } from './map-links.mts';
+import { isAppleDevice, placeLink } from './map-links.mts';
 import { formatPhone } from './phone-rules.mts';
 import { safeHandler } from './safe-handler';
 import { todayIn, type SosRow } from './sos-rules.mts';
@@ -82,7 +82,19 @@ export function EmergencyView(p: Props) {
     medicines = p.details.medicines,
     missing = missingDetails(g, today),
     hospital = (g.preferredHospital ?? '').trim(),
-    directions = directionsUrl(hospital, isAppleDevice(navigator.userAgent)),
+    spot = g.preferredHospitalPlace,
+    // To the hospital's pin when it has one, otherwise to its name and address.
+    directions = hospital
+      ? (placeLink(
+          {
+            facilityName: hospital,
+            ...(spot?.address ? { address: spot.address } : {}),
+            ...(spot?.placeId ? { placeId: spot.placeId } : {}),
+            ...(spot?.pin ? { pin: spot.pin } : {}),
+          },
+          isAppleDevice(navigator.userAgent),
+        )?.href ?? null)
+      : null,
     policy = (g.insurance?.policyNumber ?? '').trim(),
     tpa = g.insurance?.tpaPhone ?? '',
     tpaHref = dial ? telHref(tpa) : null;
@@ -222,6 +234,7 @@ export function EmergencyView(p: Props) {
             <div className={'emergency-tile' + (hospital ? '' : ' unknown')}>
               <small>Preferred hospital</small>
               <strong>{rows['Preferred hospital'].value}</strong>
+              {hospital && spot?.address && <span>{spot.address}</span>}
               {directions && (
                 <a
                   className="link-action"
