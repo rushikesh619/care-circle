@@ -61,6 +61,7 @@ import { mountPrivacy } from './privacy.mts';
 import { mountVault } from './vault.mts';
 import { mountSwagger } from './swagger.mts';
 import { mountPlaceSearch } from './places.mts';
+import { servedPlace, withServedHospital } from './place-rules.mts';
 import { createPlaceSearch, serverKey } from './place-search.mts';
 import { apiNotFound, notImplemented, errorHandler } from './http-errors.mts';
 import { log } from './log.mts';
@@ -337,7 +338,7 @@ mountGroups(api, db, auth, sessionCheck, scope, {
   appOrigin: emailSettings.enabled ? emailSettings.appOrigin : null,
 });
 const groupDto = (g: GroupRow, m: { role: string }) =>
-  dto('Group', { ...groupWithHealthEntries(g), role: m.role });
+  dto('Group', { ...withServedHospital(groupWithHealthEntries(g), new Date()), role: m.role });
 api.post('/groups', async (req, res) => {
   input('/groups', 'post', req.body);
   const a = await auth(req),
@@ -584,6 +585,8 @@ async function taskDto(t: GroupResource, role: string, s: Session) {
       );
   return dto('Task', {
     ...t,
+    // A pin that came from Google is served for 30 days (place-rules.mts).
+    ...(isRecord(t.location) ? { location: servedPlace(t.location, new Date()) } : {}),
     isOverdue:
       !['COMPLETED', 'CANCELLED'].includes(t.executionStatus) &&
       Date.now() >= +t.scheduledAt + 7200000,
